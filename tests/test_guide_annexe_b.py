@@ -144,6 +144,7 @@ def _ports() -> set[str]:
     hotes: set[str] = set()
     for fichier in _FICHIERS_COMPOSE:
         for element in _elements(_compose(fichier), "ports"):
+            element = re.sub(r"\$\{[A-Z_]+:-([^}]*)\}", r"\1", element)  # `${APP_PORT:-8000}` : sa valeur par défaut
             corps, _, protocole = element.partition("/")
             morceaux = _decoupe(corps)
             assert len(morceaux) in (2, 3), f"{fichier} : port non lu : {element}"

@@ -39,6 +39,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - Wrecks and tallies now count the F-100D, F-14A-95-GR and F-14BU as aircraft instead of an unknown type, in past sessions too; new debrief reports name them as aircraft.
 - Fixed: the F-14A-135-GR-Early is no longer shown as an F-14B.
 
+**Several Ready Rooms on one machine**
+- Two new optional settings, the project name and the port, let another Ready Room run next to the first on the same server, each with its own web address, database and backups; an existing Ready Room keeps its name and its port.
+- The installation guide gains appendix F, which explains how.
+
 ## RR-V1.1.0 — 2026-11-26
 
 Every time now reads in the wing's time zone, the Pilot Manual gains a Help annex, and four fixes.

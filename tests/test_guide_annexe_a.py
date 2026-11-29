@@ -56,7 +56,8 @@ def _noms(texte: str, ancre: str, langue: str) -> list[str]:
 
 def _variables_compose() -> set[str]:
     compose = (_RACINE / "docker-compose.yml").read_text(encoding="utf-8")
-    return {"COMPOSE_FILE"} | set(re.findall(r"\$\{([A-Z_]+_HOST_DIR)", compose))
+    # Lues par Compose seul : COMPOSE_FILE et COMPOSE_PROJECT_NAME (le .env), les dossiers de l'hôte et le port de l'App.
+    return {"COMPOSE_FILE", "COMPOSE_PROJECT_NAME"} | set(re.findall(r"\$\{([A-Z_]+_HOST_DIR|APP_PORT)\b", compose))
 
 
 def test_annexe_a_variables_app():

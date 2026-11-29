@@ -54,6 +54,10 @@ tailscale funnel status
 !!! note "A delay at first"
     A new Funnel address can take a few minutes to become reachable from the Internet.
 
+!!! note "Several Ready Rooms"
+    Funnel gives this machine a single name. To run several Ready Rooms here, see
+    [appendix F](f-several-ready-rooms.md#add).
+
 ## 6.4 · Option C — a Cloudflare tunnel { #option-c }
 
 The tunnel installed in [§2.5](02-prepare-the-server.md#address) must forward to `http://localhost:8000`. Two settings

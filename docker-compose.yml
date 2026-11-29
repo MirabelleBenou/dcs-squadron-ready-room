@@ -1,3 +1,6 @@
+# Le nom du projet préfixe les conteneurs et les volumes. COMPOSE_PROJECT_NAME, dans le .env, le remplace : une
+# Ready Room de plus sur la même machine (annexe F du guide). Jamais changé sur une Ready Room en service : ses
+# volumes seraient neufs, vides.
 name: readyroom
 services:
   db:
@@ -23,7 +26,8 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8000:8000"
+      # APP_PORT (annexe A du guide) : le port de l'hôte, 8000 par défaut ; celui du conteneur ne change pas.
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
     volumes:
       # Lot D1 -- module Debriefing : conservation des fichiers bruts (ACMI +
       # debrief.log) à travers les redéploiements (le service tourne 100%

@@ -222,6 +222,9 @@ POSTGRES_DB=@POSTGRES_DB@
 # SUITES_HOST_DIR=./data/suites
 # TILES_HOST_DIR=./data/tiles
 # TILES_CACHE_HOST_DIR=./data/tiles-cache
+# --- Several Ready Rooms on one machine (appendix F of the guide): one project name and one host port each.
+# COMPOSE_PROJECT_NAME=readyroom
+# APP_PORT=8000
 EOF
 }
 

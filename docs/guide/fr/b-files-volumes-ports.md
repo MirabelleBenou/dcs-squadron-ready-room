@@ -24,6 +24,8 @@ Dans `/opt/readyroom` ([§4.1](04-get-the-ready-room.md#folder)), à côté du c
 | `readyroom_caddy_data` | option A : les certificats de Caddy | non : Caddy les redemande | — |
 | `readyroom_caddy_config` | option A : la configuration de Caddy | non : Caddy la réécrit | — |
 
+Le préfixe `readyroom_` est le nom du projet : avec `COMPOSE_PROJECT_NAME` ([annexe F](f-several-ready-rooms.md#own)), les volumes prennent ce nom à la place.
+
 ## B.3 · Les montages { #mounts }
 
 Les dossiers de l'hôte que voit le conteneur `app` :
@@ -39,7 +41,7 @@ Les dossiers de l'hôte que voit le conteneur `app` :
 
 | port | service | ouvert à | à quoi il sert |
 |---|---|---|---|
-| `127.0.0.1:8000` | `app` | ce serveur seulement | l'application, que joint le proxy HTTPS |
+| `127.0.0.1:8000` | `app` | ce serveur seulement | l'application, que joint le proxy HTTPS ; `APP_PORT` change le port ([annexe A](a-environment.md#compose-variables)) |
 | `80` | `caddy` (option A) | Internet | le certificat Let's Encrypt, et la redirection vers HTTPS |
 | `443` | `caddy` (option A) | Internet | la Ready Room en HTTPS |
 | `443/udp` | `caddy` (option A) | Internet | HTTPS par HTTP/3 |
