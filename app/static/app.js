@@ -975,6 +975,11 @@ const I18N = {
     cc_sqn_sleep_confirm:"Mettre {squadron} en sommeil ? Son rôle Discord cesse d'être reconnu. Au prochain appel ou à leur prochaine connexion, ses {count} membres la quittent : Free Agents s'ils gardent l'accès à l'application, archivés sinon.",
     cc_sqn_sleep_confirm_empty:"Mettre {squadron} en sommeil ? Elle ne rattache aucun membre ; son rôle Discord cesse d'être reconnu.",
     cc_sqn_wake_pick:"Réveiller {squadron} : choisissez le rôle Discord qui rattachera désormais ses membres.",
+    cc_sqn_act_delete:"Supprimer",
+    cc_sqn_delete_titre:"Supprimer définitivement cette escadrille ?",
+    cc_sqn_delete_confirm:"Supprimer {squadron} ? Elle disparaît du Centre et de l'Escadre, avec son écusson et la trace de ses {count} appartenances passées (qui y a servi, et quand). Le journal du Centre garde la suppression. L'effet est immédiat et définitif.",
+    cc_sqn_delete_confirm_empty:"Supprimer {squadron} ? Personne n'y a jamais été rattaché. Elle disparaît du Centre avec son écusson ; le journal du Centre garde la suppression. L'effet est immédiat et définitif.",
+    cc_sqn_delete_deny:"Impossible de supprimer {squadron} pour l'instant : {count} membres y sont encore rattachés. Ils la quittent au prochain appel ou à leur prochaine connexion ; elle pourra être supprimée ensuite.",
     cc_sqn_wake_deny:"Choisissez d'abord le rôle Discord qui rattachera les membres — sans lui, {squadron} serait active et ne rattacherait personne.",
     cc_sqn_create_title:"Créer une escadrille",
     cc_sqn_create_hint:"L'identifiant est retiré des pseudos des membres partout dans l'application — saisissez-le exactement tel qu'il apparaît dans leurs noms Discord.",
@@ -1152,6 +1157,7 @@ const I18N = {
     cc_jr_a_squadron_crest:"Écusson posé",
     cc_jr_a_squadron_sleep:"Mise en sommeil",
     cc_jr_a_squadron_wake:"Réveil",
+    cc_jr_a_squadron_delete:"Escadrille supprimée",
     cc_jr_a_squadron_leader:"Chef désigné",
     cc_jr_a_squadron_deputy:"Adjoint désigné",
     cc_jr_a_campaign_create:"Campagne créée",
@@ -2217,6 +2223,11 @@ const I18N = {
     cc_sqn_sleep_confirm:"Put {squadron} to sleep? Its Discord role stops being recognised. At the next roll call or on their next login, its {count} members leave it: Free Agents if they keep access to the app, archived otherwise.",
     cc_sqn_sleep_confirm_empty:"Put {squadron} to sleep? It has no members; its Discord role stops being recognised.",
     cc_sqn_wake_pick:"Wake up {squadron}: pick the Discord role that will now attach its members.",
+    cc_sqn_act_delete:"Delete",
+    cc_sqn_delete_titre:"Delete this squadron permanently?",
+    cc_sqn_delete_confirm:"Delete {squadron}? It disappears from the Command Centre and the Wing, with its crest and the record of its {count} past memberships (who served in it, and when). The Command Centre journal keeps the deletion. The effect is immediate and permanent.",
+    cc_sqn_delete_confirm_empty:"Delete {squadron}? No one has ever belonged to it. It disappears from the Command Centre with its crest; the Command Centre journal keeps the deletion. The effect is immediate and permanent.",
+    cc_sqn_delete_deny:"Can't delete {squadron} yet: {count} members are still attached to it. They leave it at the next roll call or on their next login; it can be deleted after that.",
     cc_sqn_wake_deny:"Pick a Discord role first — without one, {squadron} would be active and attach no one.",
     cc_sqn_create_title:"Create a squadron",
     cc_sqn_create_hint:"The identifier is stripped from members' callsigns everywhere in the app — enter it exactly as it appears in their Discord names.",
@@ -2392,6 +2403,7 @@ const I18N = {
     cc_jr_a_squadron_crest:"Crest set",
     cc_jr_a_squadron_sleep:"Put to sleep",
     cc_jr_a_squadron_wake:"Woken",
+    cc_jr_a_squadron_delete:"Squadron deleted",
     cc_jr_a_squadron_leader:"Leader set",
     cc_jr_a_squadron_deputy:"Deputy set",
     cc_jr_a_campaign_create:"Campaign created",
@@ -11480,6 +11492,7 @@ function commandSquadronRowHtml(sq){
         b.push(`<button type="button" class="btn btn-sm cc-act${armed && armed.gesture==="sleep" ? " arm" : ""}" data-act="sqn-sleep" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_sleep"))}</button>`);
       } else {
         b.push(`<button type="button" class="btn btn-sm cc-act${armed && armed.gesture==="wake" ? " arm" : ""}" data-act="sqn-wake" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_wake"))}</button>`);
+        b.push(`<button type="button" class="btn btn-sm cc-act${armed && armed.gesture==="delete" ? " arm" : ""}" data-act="sqn-delete" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_delete"))}</button>`);
       }
     }
     cAct = b.length ? `<div class="cc-row">${b.join("")}</div>` : "";
@@ -11561,6 +11574,24 @@ function renderCommandSquadronsNote(){
     zone.innerHTML = ccConfirmHtml({
       titre: t("cc_sqn_sleep_titre"), texte: phrase, danger: true, err: commandSquadronsArmed.erreur || null, occupe: !!commandSquadronsArmed.enCours,
       annuler: "sqn-cancel-arm", ok: "sqn-sleep-ok", libelle: t("cc_rights_confirm_apply"),
+    });
+    return;
+  }
+
+  if(commandSquadronsArmed.gesture === "delete"){
+    const m = sq.member_count || 0;
+    if(m > 0){
+      zone.innerHTML = `<div class="cc-note deny">${escapeHtml(t("cc_sqn_delete_deny").replace("{squadron}", sq.designation).replace("{count}", m))}
+        <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel-arm">${escapeHtml(t("cc_camp_note_close"))}</button></div>`;
+      return;
+    }
+    const h = sq.membership_count || 0;
+    const phrase = h > 0
+      ? t("cc_sqn_delete_confirm").replace("{squadron}", escapeHtml(sq.designation)).replace("{count}", h)
+      : t("cc_sqn_delete_confirm_empty").replace("{squadron}", escapeHtml(sq.designation));
+    zone.innerHTML = ccConfirmHtml({
+      titre: t("cc_sqn_delete_titre"), texte: phrase, danger: true, err: commandSquadronsArmed.erreur || null, occupe: !!commandSquadronsArmed.enCours,
+      annuler: "sqn-cancel-arm", ok: "sqn-delete-ok", libelle: t("cc_sqn_act_delete"),
     });
     return;
   }
@@ -11694,6 +11725,10 @@ async function putSquadronWake(squadronId, discordRoleId){
     method: "PUT", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({discord_role_id: discordRoleId}),
   });
+}
+
+async function deleteSquadron(squadronId){
+  return apiFetch(`/api/command/squadrons/${squadronId}`, {method: "DELETE"});
 }
 
 async function postSquadron(body){
@@ -11941,6 +11976,14 @@ function wireCommandSquadronsEvents(){
       renderCommandSquadrons();
       return;
     }
+    if(act === "sqn-delete"){
+      if(!sq) return;
+      commandSquadronsResetEdit();
+      commandSquadronsArmed = (commandSquadronsArmed && commandSquadronsArmed.id===id && commandSquadronsArmed.gesture==="delete")
+        ? null : {id, gesture:"delete"};
+      renderCommandSquadrons();
+      return;
+    }
     if(act === "sqn-cancel-arm"){
       if(commandSquadronsArmed && commandSquadronsArmed.enCours) return; // addendum 1 : la note est occupée
       commandSquadronsArmed = null;
@@ -11963,6 +12006,27 @@ function wireCommandSquadronsEvents(){
           await loadCommandSquadrons();
         } catch(err){
           // Lot « Le Centre au doigt et à la charte » (R5) : l'état armé reste, le refus du serveur est dans la note.
+          armed.enCours = false;
+          armed.erreur = err.message || t("error_generic");
+          if(commandSquadronsArmed === armed) renderCommandSquadrons();
+        }
+      })();
+      return;
+    }
+    if(act === "sqn-delete-ok"){
+      const armed = commandSquadronsArmed;
+      if(!armed || armed.gesture !== "delete" || armed.enCours) return;
+      armed.erreur = null;
+      armed.enCours = true;
+      ccConfirmOccupe(b);
+      (async ()=>{
+        try {
+          await deleteSquadron(armed.id);
+          armed.enCours = false;
+          commandSquadronsArmed = null;
+          await loadCommandSquadrons();
+        } catch(err){
+          // Le refus du serveur reste dans la note (R5 du lot « Le Centre au doigt et à la charte »).
           armed.enCours = false;
           armed.erreur = err.message || t("error_generic");
           if(commandSquadronsArmed === armed) renderCommandSquadrons();

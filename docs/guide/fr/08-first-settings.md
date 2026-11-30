@@ -83,7 +83,10 @@ ordre de bataille, relances) ; pour qu'il y paraisse, donnez-lui l'un de ces rô
 
 **Une escadrille qui ne vole plus** : **Endormir**, sur sa ligne. Son rôle cesse d'être reconnu ; ses membres la
 quittent à l'appel suivant (Free Agents s'ils gardent l'accès, archivés sinon). **Réveiller** la rend active, avec le
-rôle que vous choisissez alors.
+rôle que vous choisissez alors. **Supprimer**, sur la ligne d'une escadrille en sommeil, l'efface pour de bon, avec son
+écusson et la trace de qui y a servi ; le journal du Centre garde la suppression. Elle ne se supprime qu'une fois tous
+ses membres partis, après l'appel qui suit sa mise en sommeil. Les pseudos qui portent encore son identifiant ne sont
+plus raccourcis.
 
 ## 8.4 · L'appel des membres { #roll-call }
 

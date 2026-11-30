@@ -47,6 +47,7 @@ PATCH	/api/command/squadrons/{squadron_id}	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/squadrons/{squadron_id}/crest	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/squadrons/{squadron_id}/sleep	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/squadrons/{squadron_id}/wake	401	403	403	403	403	403	403	403	403	E
+DELETE	/api/command/squadrons/{squadron_id}	401	403	403	403	403	403	403	403	403	E
 GET	/api/command/campaigns	401	L	403	403	403	403	403	L	L	L
 POST	/api/command/campaigns	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/command/campaigns/{campaign_id}	401	403	403	403	403	403	403	403	403	E

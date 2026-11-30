@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 import time
 from datetime import datetime, timezone
@@ -81,6 +82,8 @@ from app.models import (
     SquadronMembership,
     Wing,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/command")
 
@@ -539,10 +542,22 @@ async def list_command_squadrons(
         ).all()
     )
 
+    # Lot « Supprimer une escadrille en sommeil » : TOUTES les appartenances, ouvertes et closes --
+    # ce que la suppression efface avec l'escadrille (cc_sqn_delete_confirm).
+    totaux = dict(
+        (
+            await db.execute(
+                select(SquadronMembership.squadron_id, func.count())
+                .group_by(SquadronMembership.squadron_id)
+            )
+        ).all()
+    )
+
     squadrons_payload = []
     for sq in squadrons:
         entry = _squadron_to_dict(sq)
         entry["member_count"] = counts.get(sq.id, 0)
+        entry["membership_count"] = totaux.get(sq.id, 0)
         squadrons_payload.append(entry)
 
     actor_id = int(user["id"])
@@ -1026,6 +1041,67 @@ async def wake_squadron(
     # Lot « rr-appel-apres-config » : réveiller change l'effectif -- après le commit.
     appel.demander_appel("escadrilles")
     return _squadron_to_dict(squadron)
+
+
+@router.delete("/squadrons/{squadron_id}")
+async def delete_squadron(
+    squadron_id: int,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Supprimer une escadrille en sommeil (R1007) -- administrateur seul,
+    sur le patron de `delete_command_campaign`. Quatre refus, dans cet ordre :
+    non administrateur (403), escadrille absente (404), escadrille qui n'est
+    pas en sommeil (409 : on l'endort d'abord), membres encore rattachés
+    (409, avec leur nombre : le sommeil ne détache les membres qu'au prochain
+    appel ou à leur prochaine connexion). Sinon, dans UNE transaction : la
+    ligne du journal, les appartenances closes, l'escadrille. L'écusson
+    s'efface APRÈS le `commit` (le patron de `tests/test_suppression_apres_commit.py`) :
+    un échec d'effacement se journalise et ne change pas la réponse. Aucun
+    appel : sans appartenance ouverte, l'effectif ne change pas."""
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+
+    squadron = await db.get(Squadron, squadron_id)
+    if squadron is None:
+        raise HTTPException(status_code=404, detail="Escadrille introuvable.")
+
+    if squadron.status != "sommeil":
+        raise HTTPException(
+            status_code=409,
+            detail="Seule une escadrille en sommeil se supprime : endormez-la d'abord.",
+        )
+
+    n = await db.scalar(
+        select(func.count())
+        .select_from(SquadronMembership)
+        .where(
+            SquadronMembership.squadron_id == squadron.id,
+            SquadronMembership.ended_at.is_(None),
+        )
+    ) or 0
+    if n > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"{n} membres sont encore rattachés à {squadron.designation} : "
+                "ils la quittent au prochain appel ou à leur prochaine connexion."
+            ),
+        )
+
+    journal.consigner(db, user, "squadron.delete", objet=squadron.designation, toujours=True)
+    await db.execute(
+        delete(SquadronMembership).where(SquadronMembership.squadron_id == squadron.id)
+    )
+    await db.delete(squadron)
+    await db.commit()
+
+    # Après le commit seulement : un fichier effacé avant un commit qui échoue serait perdu pour rien.
+    try:
+        crests.crest_path(squadron_id).unlink(missing_ok=True)
+    except OSError:
+        logger.warning("Écusson de l'escadrille %s : effacement impossible après suppression", squadron_id)
+    return {"deleted": True}
 
 
 # --- Campagnes (Lot 3.4, §3/§6/§7) -------------------------------------------

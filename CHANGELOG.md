@@ -74,6 +74,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - The manual update token described as optional, with how to create and keep it, here and on the Configuration screen; the commands use each Ready Room's own port.
 - A search box for the whole guide; the French guide names the Discord portal pages as the French portal shows them.
 
+**Deleting a squadron**
+- A squadron that is asleep can now be deleted for good from the Command Centre, once all its members have left it: its crest and the record of its past memberships go with it, and the Command Centre journal keeps the deletion.
+
 ## RR-V1.1.0 — 2026-11-26
 
 Every time now reads in the wing's time zone, the Pilot Manual gains a Help annex, and four fixes.

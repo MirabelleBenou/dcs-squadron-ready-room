@@ -81,7 +81,10 @@ order of battle, reminders); to make them appear, give them one of these roles.
 
 **A squadron that no longer flies**: **Put to sleep**, on its line. Its role is no longer recognised; its members
 leave it at the next roll call (Free Agents if they keep access, archived otherwise). **Wake up** makes it active again,
-with the role you then choose.
+with the role you then choose. **Delete**, on the line of a squadron that is asleep, removes it for good, with its crest
+and the record of who served in it; the Command Centre journal keeps the deletion. It can only be deleted once all its
+members have left, after the roll call that follows putting it to sleep. Nicknames that still carry its identifier are
+no longer shortened.
 
 ## 8.4 · The roll call { #roll-call }
 
