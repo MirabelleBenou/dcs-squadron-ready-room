@@ -57,7 +57,9 @@ removing a role takes effect **immediately**.
 ## 8.3 · Squadrons { #squadrons }
 
 A squadron attaches its members through **a Discord role**: whoever holds it belongs to it. A member who has access
-without holding a squadron role is a **Free Agent**.
+without holding a squadron role is a **Free Agent**. An administrator who holds neither a squadron role nor an
+**Application access** role is not on the roster: they administer without appearing in the lists (members, planning,
+order of battle, reminders); to make them appear, give them one of these roles.
 
 1. **Command Center › Squadrons**, block **Create a squadron**.
 2. Fill in:
@@ -160,10 +162,11 @@ Configuration**, table **Server settings**, group **Mission report narrative**: 
 model**, **Writing effort** ("Medium" is the proven setting). Without a key or without a model, no narrative is
 written. What is then sent to Anthropic is described in [§14.4](14-security.md#third-parties).
 
-**The wing key in Mission Plan**: Mission Plan and Mission Tools, if the Ready Room serves them
-([§4.3](04-get-the-ready-room.md#suites)), store their settings in each member's browser under a key.
-**Configuration**, group **Suites (Mission Plan)**, **Wing key**: left empty, it is derived from the designation; do
-not change it afterwards, or your members would lose their saved settings. **Configuration › Server folders**, line
+**The wing ID in Mission Plan**: Mission Plan and Mission Tools, if the Ready Room serves them
+([§4.3](04-get-the-ready-room.md#suites)), store their settings in each member's browser under the wing ID.
+**Configuration**, group **Suites (Mission Plan)**, **Wing ID**: the Ready Room writes it itself as soon as the wing
+has a designation ([§8.2](#wing)), then it no longer moves, even if you rename the wing. Do not change it: your
+members would lose their saved settings. **Configuration › Server folders**, line
 **The suites**, says what the Ready Room finds in their folder.
 
 **The DCS map**: nothing to download. The Ready Room fetches each tile from DCS Olympus (the **Tile server**, group **Map tiles**) and keeps it in `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` is optional: tiles you already have there, as `<map key>/<z>/<x>/<y>.png`, are served first.

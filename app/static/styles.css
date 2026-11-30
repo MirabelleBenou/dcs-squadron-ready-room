@@ -365,6 +365,10 @@ html[data-theme="light"] #screen-app[data-module="debrief"] .emb.otan{
   margin-left:.8rem;text-align:right;font-family:var(--font-label);letter-spacing:.06em;
   text-transform:uppercase;font-size:.74rem;color:var(--text-dim);
 }
+/* Lot « rr-escadre-filaire-tete » : sur le dossier d'une unité, la tête prend la place libre de
+   la barre, et la silhouette (`.esq-filaires`, `margin-left:auto`) va à droite, quel que soit
+   le titre. */
+#screen-app[data-module="debrief"] .idbar > .esq-tete{flex:1 1 auto;}
 
 /* Lot A, geste 2 (v0.9920) : la rangée d'actions de sessionHeaderHtml() était
    un `style=` en dur (`display:flex;gap:.5rem;align-items:center;
@@ -2972,6 +2976,10 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:.72rem; padding:.32r
 
 /* R8 — rangée de saisie d'un bloc : champ + bouton alignés. */
 #screen-app[data-module="command"] .cc-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;}
+/* Lot « rr-escadrille-creer-libelles » : un libellé au-dessus de chaque champ de « Créer une escadrille ». */
+#screen-app[data-module="command"] .cc-champ{display:inline-flex;flex-direction:column;gap:.25rem;min-width:0;}
+#screen-app[data-module="command"] .cc-champ-l{font-family:var(--font-label);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-mute);}
+#screen-app[data-module="command"] #cc-sqn-create .cc-row{align-items:flex-end;}
 
 /* R9 — pastille de valeur listée (un rôle Discord, une personne). */
 #screen-app[data-module="command"] .cc-chip{display:inline-flex;align-items:center;gap:.4rem;padding:.18rem .45rem;border:1px solid var(--border);border-radius:3px;background:var(--panel);font-family:var(--font-label);font-size:.72rem;letter-spacing:.04em;color:var(--text);}

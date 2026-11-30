@@ -740,10 +740,13 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <h3 class="cc-sub" data-i18n="cc_sqn_create_title">Créer une escadrille</h3>
       <p class="cc-hint" data-i18n="cc_sqn_create_hint">L'identifiant est retiré des pseudos des membres partout dans l'application — saisissez-le exactement tel qu'il apparaît dans leurs noms Discord.</p>
       <div class="cc-row">
-        <input class="cc-set" id="cc-sqn-new-desig" type="text" maxlength="24" size="16" data-i18n-ph="cc_sqn_col_designation" placeholder="Identifiant" data-i18n-aria="cc_sqn_col_designation" aria-label="Identifiant">
-        <input class="cc-set" id="cc-sqn-new-callsign" type="text" maxlength="32" size="12" data-i18n-ph="cc_sqn_col_callsign" placeholder="Callsign" data-i18n-aria="cc_sqn_col_callsign" aria-label="Callsign">
-        <input class="cc-set" id="cc-sqn-new-fullname" type="text" maxlength="100" size="24" data-i18n-ph="cc_sqn_col_fullname" placeholder="Nom complet" data-i18n-aria="cc_sqn_col_fullname" aria-label="Nom complet">
-        <span id="cc-sqn-new-role-wrap"></span>
+        <label class="cc-champ"><span class="cc-champ-l" data-i18n="cc_sqn_col_designation">Identifiant</span>
+          <input class="cc-set" id="cc-sqn-new-desig" type="text" maxlength="24" size="16" data-i18n-ph="cc_sqn_col_designation" placeholder="Identifiant" data-i18n-aria="cc_sqn_col_designation" aria-label="Identifiant"></label>
+        <label class="cc-champ"><span class="cc-champ-l" data-i18n="cc_sqn_col_callsign">Callsign</span>
+          <input class="cc-set" id="cc-sqn-new-callsign" type="text" maxlength="32" size="12" data-i18n-ph="cc_sqn_col_callsign" placeholder="Callsign" data-i18n-aria="cc_sqn_col_callsign" aria-label="Callsign"></label>
+        <label class="cc-champ"><span class="cc-champ-l" data-i18n="cc_sqn_col_fullname">Nom complet</span>
+          <input class="cc-set" id="cc-sqn-new-fullname" type="text" maxlength="100" size="24" data-i18n-ph="cc_sqn_col_fullname" placeholder="Nom complet" data-i18n-aria="cc_sqn_col_fullname" aria-label="Nom complet"></label>
+        <div class="cc-champ"><span class="cc-champ-l" data-i18n="cc_sqn_col_role">Rôle Discord</span><span id="cc-sqn-new-role-wrap"></span></div>
         <button type="button" class="btn btn-sm btn-accent cc-act" id="cc-sqn-create-btn" data-act="sqn-create" data-i18n="cc_sqn_create_submit">Créer</button>
       </div>
       <div id="cc-sqn-create-note"></div>

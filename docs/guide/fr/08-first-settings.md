@@ -58,7 +58,9 @@ leurs rôles. Un ajout ou un retrait prend effet **immédiatement**.
 ## 8.3 · Les escadrilles { #squadrons }
 
 Une escadrille rattache ses membres par **un rôle Discord** : celui qui le porte en fait partie. Un membre qui a
-l'accès sans porter de rôle d'escadrille est **Free Agent**.
+l'accès sans porter de rôle d'escadrille est **Free Agent**. Un administrateur qui ne porte ni rôle d'escadrille ni rôle
+d'**Accès à l'application** n'est pas dans l'effectif : il administre sans paraître dans les listes (membres, planning,
+ordre de bataille, relances) ; pour qu'il y paraisse, donnez-lui l'un de ces rôles.
 
 1. **Centre de Commandement › Escadrilles**, bloc **Créer une escadrille**.
 2. Remplissez :
@@ -166,10 +168,11 @@ l'API Anthropic**, **Modèle de rédaction**, **Effort de rédaction** (« Moyen
 modèle, le Récit ne se rédige pas. Ce qui part alors chez Anthropic est dit au
 [§14.4](14-security.md#third-parties).
 
-**La clé de l'escadre dans Mission Plan** : Mission Plan et Mission Tools, s'ils sont servis par la Ready Room
-([§4.3](04-get-the-ready-room.md#suites)), rangent leurs réglages dans le navigateur de chaque membre sous une clé.
-**Configuration**, groupe **Les suites (Mission Plan)**, **Clé de l'escadre** : vide, elle est tirée de la désignation ;
-ne la changez pas ensuite, vos membres perdraient leurs réglages enregistrés. **Configuration › Dossiers du serveur**,
+**L'identifiant de l'escadre dans Mission Plan** : Mission Plan et Mission Tools, s'ils sont servis par la Ready Room
+([§4.3](04-get-the-ready-room.md#suites)), rangent leurs réglages dans le navigateur de chaque membre sous
+l'identifiant de l'escadre. **Configuration**, groupe **Les suites (Mission Plan)**, **Identifiant de l'escadre** : la
+Ready Room l'écrit elle-même dès que l'escadre a une désignation ([§8.2](#wing)), puis il ne bouge plus, même si vous
+renommez l'escadre. Ne le changez pas : vos membres perdraient leurs réglages enregistrés. **Configuration › Dossiers du serveur**,
 ligne **Les suites**, dit ce que la Ready Room trouve dans leur dossier.
 
 **La carte DCS** : rien à télécharger. La Ready Room va chercher chaque tuile chez DCS Olympus (le **Serveur de tuiles**, groupe **Les tuiles de la carte**) et la garde dans `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` est facultatif : les tuiles que vous y avez déjà, en `<clé de carte>/<z>/<x>/<y>.png`, sont servies d'abord. **Configuration › Dossiers du serveur** dit ce que chaque dossier contient.

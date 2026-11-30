@@ -480,7 +480,6 @@ const I18N = {
     escadre_designation:"Désignation",
     escadre_nom_complet:"Nom complet",
     escadre_periode:"Période",
-    escadre_sim:"Simulateur",
     escadre_actives:"Escadrilles en activité",
     escadre_sommeil:"Escadrilles en sommeil",
     escadre_effectif:"Effectif documenté",
@@ -1336,8 +1335,8 @@ const I18N = {
     cc_cfg_h_DISCORD_RSVP_HORIZON_DAYS:"Seuls les évènements des prochains jours reçoivent un message, de 1 à 120 jours.",
     cc_cfg_l_TILES_UPSTREAM:"Serveur de tuiles",
     cc_cfg_h_TILES_UPSTREAM:"Le serveur interrogé quand une tuile de la carte n'est ni dans le miroir ni dans le cache. https:// seulement.",
-    cc_cfg_l_WING_ID:"Clé de l'escadre",
-    cc_cfg_h_WING_ID:"La clé sous laquelle Mission Plan et HQ rangent les réglages de l'escadre dans le navigateur des membres. Vide : tirée de la désignation, les espaces devenus des tirets. La changer fait perdre ces réglages. Lettres, chiffres, « . », « _ » et « - », 64 caractères au plus, le premier une lettre ou un chiffre.",
+    cc_cfg_l_WING_ID:"Identifiant de l'escadre",
+    cc_cfg_h_WING_ID:"Le nom sous lequel Mission Plan et HQ rangent les réglages de l'escadre dans le navigateur des membres. Écrit par la Ready Room à la première désignation de l'escadre (les espaces devenus des tirets), puis figé : renommer l'escadre ne le change pas. Le changer fait perdre ces réglages. Lettres, chiffres, « . », « _ » et « - », 64 caractères au plus, le premier une lettre ou un chiffre.",
     cc_cfg_s_rempli:"Renseigné",
     cc_cfg_s_vide:"Vide",
     cc_cfg_s_remplace:"Remplacé",
@@ -1726,7 +1725,6 @@ const I18N = {
     escadre_designation:"Designation",
     escadre_nom_complet:"Full name",
     escadre_periode:"Period",
-    escadre_sim:"Simulator",
     escadre_actives:"Active squadrons",
     escadre_sommeil:"Dormant squadrons",
     escadre_effectif:"Documented strength",
@@ -2577,8 +2575,8 @@ const I18N = {
     cc_cfg_h_DISCORD_RSVP_HORIZON_DAYS:"Only events in the coming days get a message, from 1 to 120 days.",
     cc_cfg_l_TILES_UPSTREAM:"Tile server",
     cc_cfg_h_TILES_UPSTREAM:"The server queried when a map tile is neither in the mirror nor in the cache. https:// only.",
-    cc_cfg_l_WING_ID:"Wing key",
-    cc_cfg_h_WING_ID:"The key under which Mission Plan and HQ store the wing's settings in members' browsers. Empty: taken from the designation, spaces turned into hyphens. Changing it loses those settings. Letters, digits, “.”, “_” and “-”, at most 64 characters, starting with a letter or a digit.",
+    cc_cfg_l_WING_ID:"Wing ID",
+    cc_cfg_h_WING_ID:"The name under which Mission Plan and HQ store the wing's settings in members' browsers. Written by the Ready Room from the wing's first designation (spaces turned into hyphens), then fixed: renaming the wing does not change it. Changing it loses those settings. Letters, digits, “.”, “_” and “-”, at most 64 characters, starting with a letter or a digit.",
     cc_cfg_s_rempli:"Set",
     cc_cfg_s_vide:"Empty",
     cc_cfg_s_remplace:"Replaced",
@@ -11011,7 +11009,6 @@ function escadreHtml(d){
   const effectif = actives.reduce((n, s) => n + (s.members || []).length, 0) + libres.length;
   const pilotesN = n => t(n === 1 ? "escadre_pilotes_un" : "escadre_pilotes_n").replace("{n}", n);
   const designation = (d.wing && d.wing.designation) || "—";
-  const sims = (d.sims || []).map(s => s.toUpperCase()).join(" · ") || "—";
   const activesN = t("escadre_actives_n").replace("{n}", actives.length);
 
   // Correctif « Le logo de l'escadre » : l'emblème ouvre la barre, à gauche du
@@ -11026,7 +11023,7 @@ function escadreHtml(d){
   const etat = `<div class="framed">
     <div class="sec ink">${escapeHtml(t("escadre_etat_title"))}</div>
     <div class="es-duo">
-      <div class="list">${kv(t("escadre_designation"), designation)}${kv(t("escadre_nom_complet"), (WING && WING.full_name) || "—")}${kv(t("escadre_periode"), (WING && WING.period) || "—")}${kv(t("escadre_sim"), sims)}</div>
+      <div class="list">${kv(t("escadre_designation"), designation)}${kv(t("escadre_nom_complet"), (WING && WING.full_name) || "—")}${kv(t("escadre_periode"), (WING && WING.period) || "—")}</div>
       <div class="list">${kv(t("escadre_actives"), String(actives.length))}${kv(t("escadre_sommeil"), String(dorment.length))}${kv(t("escadre_effectif"), pilotesN(effectif))}</div>
     </div>
   </div>`;

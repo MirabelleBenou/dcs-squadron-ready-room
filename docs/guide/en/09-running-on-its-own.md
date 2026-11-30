@@ -6,7 +6,9 @@ itself, as long as the `app` container is up. This chapter says which ones, when
 ## 9.1 · The roll call { #roll-call-schedule }
 
 The roll call ([§8.4](08-first-settings.md#roll-call)) starts **one minute after each start**, then **every 24
-hours**. It counts by interval, not at a fixed time: a restart shifts it. At the end of each successful roll call, the
+hours**; after a failed roll call (no bot token, server not listed), it tries again **15 minutes** later, until it
+succeeds. It also starts at once when you save the **Bot token**, the **Application access** roles or a squadron's
+Discord role, and when you put a squadron to sleep or wake it up. It counts by interval, not at a fixed time: a restart shifts it. At the end of each successful roll call, the
 **planning reminders** ([§8.5](08-first-settings.md#rights)) go out to their recipients.
 
 ## 9.2 · The daily 6 a.m. pass { #daily-pass }

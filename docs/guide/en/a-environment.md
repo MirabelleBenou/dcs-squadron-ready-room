@@ -63,9 +63,9 @@ Emptying a setting gives it back its default. A secret is never shown again: the
 | `DISCORD_RSVP_HORIZON_DAYS` | Replies horizon (days) | Discord — replies | 14 | |
 | `REFERENCE_TZ` | Wing time zone | Time zone | `Europe/Paris` | |
 | `TILES_UPSTREAM` | Tile server | Map tiles | `https://maps.dcsolympus.com/maps` | |
-| `WING_ID` | Wing key | Suites (Mission Plan) | empty: derived from the wing's designation | |
+| `WING_ID` | Wing ID | Suites (Mission Plan) | empty: written from the wing's first designation, then fixed | |
 
 !!! warning "Warning"
     Secrets are encrypted with `CONFIG_KEY` ([§5.4](05-configure.md#config-key)): without it, they can be neither read
     nor saved. Set the **Wing time zone** at installation: changing it later recalculates nothing already saved.
-    Changing the **Wing key** makes members lose the wing settings Mission Plan keeps in their browser.
+    Changing the **Wing ID** makes members lose the wing settings Mission Plan keeps in their browser.

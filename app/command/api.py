@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
-from app import appel, connexion_secours, crests, relances, reglages, sauvegardes, sauvegardes_auto
+from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
     echeance_initiale,
@@ -702,6 +702,8 @@ async def create_squadron(
             detail="Ce rôle Discord rattache déjà une escadrille active.",
         )
     await db.refresh(squadron)
+    # Lot « rr-appel-apres-config » : une escadrille neuve change l'appel -- après le commit.
+    appel.demander_appel("escadrilles")
     return _squadron_to_dict(squadron)
 
 
@@ -810,6 +812,7 @@ async def update_squadron(
     renamed = "designation" in fields and new_designation != squadron.designation
 
     avant_journal = _etat_escadrille(squadron)   # lot « Polish du Centre »
+    role_change = "discord_role_id" in fields and new_role_id != squadron.discord_role_id
     squadron.designation = new_designation
     # Lot « L'identité de l'escadrille » : facultatifs, vides -> NULL.
     if "callsign" in fields:
@@ -858,6 +861,9 @@ async def update_squadron(
             detail="Ce rôle Discord rattache déjà une escadrille active.",
         )
     await db.refresh(squadron)
+    if role_change:
+        # Lot « rr-appel-apres-config » : le rôle Discord a changé -- après le commit.
+        appel.demander_appel("escadrilles")
     return _squadron_to_dict(squadron)
 
 
@@ -964,6 +970,8 @@ async def sleep_squadron(
     journal.consigner(db, user, "squadron.sleep", objet=squadron.designation, toujours=True)
     await db.commit()
     await db.refresh(squadron)
+    # Lot « rr-appel-apres-config » : endormir change l'effectif -- après le commit.
+    appel.demander_appel("escadrilles")
     return _squadron_to_dict(squadron)
 
 
@@ -1015,6 +1023,8 @@ async def wake_squadron(
             detail="Ce rôle Discord rattache déjà une escadrille active.",
         )
     await db.refresh(squadron)
+    # Lot « rr-appel-apres-config » : réveiller change l'effectif -- après le commit.
+    appel.demander_appel("escadrilles")
     return _squadron_to_dict(squadron)
 
 
@@ -1228,7 +1238,10 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
         .where(Profile.archived_at.is_(None))
         .order_by(Profile.global_name, Profile.username)
     )
-    rows = result.all()
+    # Lot « rr-admin-hors-effectif » (R1004) : un administrateur hors effectif
+    # ne figure dans aucune liste.
+    dehors = await effectif.hors_effectif(db)
+    rows = [r for r in result.all() if r[0].id not in dehors]
     return {
         "appel": appel.dernier_appel(),
         "members": [
@@ -2033,6 +2046,8 @@ async def put_app_access(
     # Sans quoi l'effet immédiat promis par l'écran Droits n'existe pas
     # (§6.2) -- après commit, jamais avant.
     invalidate_app_access_cache()
+    # Lot « rr-appel-apres-config » : les rôles d'accès changent l'effectif -- après le commit.
+    appel.demander_appel("droits")
 
     return {
         "app_access": {
@@ -2367,6 +2382,9 @@ async def patch_wing(
         lignes=journal.ecarts(avant_journal, {c: getattr(wing, c) for c in _CHAMPS_ESCADRE}),
     )
     await db.commit()
+    if "designation" in valeurs:
+        # Lot « rr-wing-id-prerempli » : la première désignation fige l'identifiant de l'escadre.
+        await reglages.figer_wing_id(db, user)
     await db.refresh(wing)
     return _wing_to_dict(wing)
 

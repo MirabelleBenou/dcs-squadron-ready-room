@@ -34,7 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app import crests, llm, taches
+from app import crests, effectif, llm, taches
 from app.auth import get_current_user
 from app.capabilities import can_edit_session, is_admin
 from app.command import journal
@@ -2044,6 +2044,10 @@ async def get_escadre(
             .where(Profile.archived_at.is_(None))
         )
     ).all()
+    # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors effectif
+    # n'est ni dans une escadrille ni Free Agent.
+    dehors = await effectif.hors_effectif(db)
+    rows = [r for r in rows if r[0].id not in dehors]
     missions = (await db.execute(select(func.count()).select_from(DebriefSession))).scalar() or 0
     campagnes = (await db.execute(select(func.count()).select_from(Campaign))).scalar() or 0
     sims = sorted(s for (s,) in (await db.execute(select(DebriefSession.sim).distinct())).all() if s)

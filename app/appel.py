@@ -45,7 +45,7 @@ from typing import Awaitable, Callable, Iterable, Optional
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import relances
+from app import effectif, relances, taches
 from app.auth import _app_access_role_ids
 from app.config import settings
 from app.db import AsyncSessionLocal
@@ -57,6 +57,7 @@ logger = logging.getLogger(__name__)
 
 DELAI_DEMARRAGE_S = 60
 INTERVALLE_S = 24 * 3600
+REESSAI_S = 15 * 60  # lot « rr-appel-apres-config » : l'attente après un appel en échec
 PAUSE_S = 0.25
 _DEPARTS = (10007, 10013)  # membre inconnu, compte supprimé
 PAGE = 1000  # lot « L'effectif complet » : le maximum de Discord par page
@@ -67,6 +68,11 @@ FA = "FA"
 
 _verrou = asyncio.Lock()
 _dernier: Optional[dict] = None
+# Lot « rr-appel-apres-config » : l'état de `demander_appel`. `_en_cours` : un
+# appel demandé tourne ; `_suivant` : la source du seul appel de plus à faire
+# après lui, None s'il n'y en a pas.
+_en_cours = False
+_suivant: Optional[str] = None
 
 
 class AppelInterrompu(Exception):
@@ -167,9 +173,12 @@ async def _cases(db) -> tuple[dict, dict]:
         .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
         .where(SquadronMembership.ended_at.is_(None), Squadron.status == "actif")
     )).all())
+    dehors = await effectif.hors_effectif(db)
     cases, noms = {}, {}
     for p in (await db.execute(select(Profile))).scalars().all():
-        cases[p.id] = HORS if p.archived_at is not None else ouvertes.get(p.id, FA)
+        # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors
+        # effectif se range en HORS, comme un archivé -- sans être archivé.
+        cases[p.id] = HORS if p.archived_at is not None or p.id in dehors else ouvertes.get(p.id, FA)
         noms[p.id] = p.global_name or p.username
     return cases, noms
 
@@ -329,16 +338,63 @@ async def passe_apres_reglage() -> None:
             logger.exception("Relances : erreur de la passe")
 
 
+def prochaine_attente(cr: Optional[dict]) -> tuple[int, str]:
+    """Lot « rr-appel-apres-config ». Pure. L'attente avant le prochain appel
+    de la boucle et sa source : `REESSAI_S` et `"reessai"` après un appel dont
+    le compte rendu porte `erreur` (ou qui n'a rien rendu), `INTERVALLE_S` et
+    `"quotidien"` après un appel réussi."""
+    if not cr or cr.get("erreur"):
+        return REESSAI_S, "reessai"
+    return INTERVALLE_S, "quotidien"
+
+
+async def _appels_demandes() -> None:
+    """Fait l'appel demandé -- après celui qui tourne déjà, s'il y en a un --,
+    puis, si d'autres demandes sont arrivées pendant qu'il tournait, UN seul
+    appel de plus, de la dernière source retenue. Jamais fatale : une erreur
+    se journalise."""
+    global _en_cours, _suivant
+    while True:
+        if _verrou.locked():
+            async with _verrou:  # un appel (boucle, bouton) tourne : on passe après lui
+                pass
+        source, _suivant = _suivant, None
+        try:
+            await faire_appel(source)
+        except Exception:
+            logger.exception("Appel (%s) : erreur non bloquante", source)
+        if _suivant is None:
+            _en_cours = False
+            return
+
+
+def demander_appel(source: str) -> None:
+    """Lot « rr-appel-apres-config ». Synchrone, sans attente : l'appel que
+    réclame un réglage enregistré (jeton du bot, rôles d'accès, rôle d'une
+    escadrille). Aucun appel en cours : il part en tâche de fond. Un appel en
+    cours : UN seul appel de plus, après lui, quel que soit le nombre de
+    demandes reçues entre-temps (la source retenue est la dernière). Le verrou
+    `_verrou` reste le seul garde de `faire_appel`."""
+    global _en_cours, _suivant
+    _suivant = source
+    if _en_cours:
+        return
+    _en_cours = True
+    taches.lancer(_appels_demandes())
+
+
 async def boucle_appel() -> None:
     """Tâche de fond lancée par le lifespan (`app/main.py`) : un appel après
-    `DELAI_DEMARRAGE_S`, puis toutes les `INTERVALLE_S` secondes. Jamais
+    `DELAI_DEMARRAGE_S`, puis, selon `prochaine_attente`, `INTERVALLE_S`
+    secondes après un appel réussi ou `REESSAI_S` après un échec. Jamais
     fatale : une erreur se journalise, la boucle continue."""
     await asyncio.sleep(DELAI_DEMARRAGE_S)
     source = "demarrage"
     while True:
+        cr = None
         try:
-            await faire_appel(source)
+            cr = await faire_appel(source)
         except Exception:
             logger.exception("Appel : erreur non bloquante")
-        source = "quotidien"
-        await asyncio.sleep(INTERVALLE_S)
+        attente, source = prochaine_attente(cr)
+        await asyncio.sleep(attente)

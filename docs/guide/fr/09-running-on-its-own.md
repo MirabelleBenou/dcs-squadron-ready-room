@@ -7,7 +7,9 @@ vérifier qu'ils ont tourné.
 ## 9.1 · L'appel { #roll-call-schedule }
 
 L'appel ([§8.4](08-first-settings.md#roll-call)) part **une minute après chaque démarrage**, puis **toutes les 24
-heures**. Il compte par intervalle, pas à heure fixe : un redémarrage le décale. À la fin de chaque appel réussi, les
+heures** ; après un appel en échec (le jeton du bot absent, le serveur non listé), il réessaie **15 minutes** plus tard,
+jusqu'à ce qu'il réussisse. Il part aussi aussitôt quand vous enregistrez le **Jeton du bot**, les rôles d'**Accès à
+l'application** ou le rôle Discord d'une escadrille, et quand vous endormez ou réveillez une escadrille. Il compte par intervalle, pas à heure fixe : un redémarrage le décale. À la fin de chaque appel réussi, les
 **relances de planning** ([§8.5](08-first-settings.md#rights)) partent à leurs destinataires.
 
 ## 9.2 · Le passage quotidien de 6 h { #daily-pass }

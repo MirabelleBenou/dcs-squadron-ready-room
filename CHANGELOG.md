@@ -47,6 +47,21 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - The Rights tab now shows every setting even when no squadron exists yet; only squadron command waits for one.
 - Choosing the squadron leaders' role, a leader or no leader now opens its confirmation right under the list, instead of at the bottom of the tab.
 
+**Administrators outside the roster**
+- An administrator who holds neither a squadron role nor an application access role no longer appears as a Free Agent: they keep their access and are listed nowhere (members, planning, order of battle, reminders).
+
+**The roll call starts again on its own**
+- Saving the bot token, the access roles or a squadron's role, or putting a squadron to sleep or waking it up, starts a roll call.
+- After a failed roll call, the next try comes 15 minutes later instead of 24 hours.
+
+**A wing ID that no longer follows the wing's name**
+- The wing ID is written once from the wing's first designation, then stays: renaming the wing keeps members' Mission Plan settings. The setting is now called "Wing ID".
+
+**Squadron screens**
+- "Create a squadron" keeps each field's name above it once filled in.
+- On a squadron's file, the aircraft outline stays to the right of the title, however short the squadron's name.
+- The "Simulator" line is gone from the wing's details in the order of battle.
+
 ## RR-V1.1.0 — 2026-11-26
 
 Every time now reads in the wing's time zone, the Pilot Manual gains a Help annex, and four fixes.

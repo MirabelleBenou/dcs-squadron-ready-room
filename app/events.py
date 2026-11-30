@@ -21,6 +21,7 @@ from sqlalchemy import Date, and_, case, delete, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import effectif
 from app.auth import get_current_user
 from app.capabilities import can_create_event, can_edit_event
 from app.config import settings
@@ -1345,6 +1346,8 @@ async def hebdo(
     created_at_by_event = {str(e.id): e.created_at for e in events}
 
     # Lot « L'appel » (R184) : un profil archivé sort du hebdo.
+    # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors effectif aussi.
+    dehors = await effectif.hors_effectif(db)
     members_result = await db.execute(
         select(Profile)
         .where(Profile.archived_at.is_(None))
@@ -1359,6 +1362,7 @@ async def hebdo(
             "squadron": p.squadron or "Free Agent",
         }
         for p in members_result.scalars().all()
+        if p.id not in dehors
     ]
 
     states: dict[tuple[str, date], dict[str, str]] = defaultdict(dict)

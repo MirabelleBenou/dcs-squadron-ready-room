@@ -397,6 +397,9 @@ async def charger_au_demarrage() -> None:
                 logger.warning("Réglage en base illisible, le défaut est gardé : %s", d.cle)
                 setattr(settings, d.cle, d.defaut)
         settings.ADMINS_NOMMES = frozenset(str(p) for p in nommes)
+        # Lot « rr-wing-id-prerempli » : l'identifiant de l'escadre, figé dès qu'elle a une désignation.
+        async with AsyncSessionLocal() as db:
+            await figer_wing_id(db, None)
         _avertir(settings, _LIGNE_REPRISE in lignes)
     except Exception as e:
         # Par le type seul, jamais `logger.exception` : la trace de SQLAlchemy porterait des paramètres.
@@ -491,12 +494,58 @@ async def ecrire(db, definition: Definition, brut: Any, user: dict) -> None:
 
     if definition.cle in _CLES_DISCORD_SURFACE:
         taches.lancer(_reconcilier_surface())
+    if definition.cle == "DISCORD_BOT_TOKEN" and settings.bot_token_present:
+        # Lot « rr-appel-apres-config » : un jeton enregistré relance l'appel (import local,
+        # comme `_reconcilier_surface`).
+        from app import appel
+
+        appel.demander_appel("reglage")
     if (
         definition.cle in ("DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY")
         and settings.bot_token_present
         and settings.DISCORD_PUBLIC_KEY
     ):
         taches.lancer(_enregistrer_commande())
+
+
+async def figer_wing_id(db, user: dict | None) -> bool:
+    """Lot « rr-wing-id-prerempli » : l'identifiant de l'escadre, écrit une fois puis figé. Si
+    `WING_ID` est vide et que la ligne `wing` a une désignation non vide, le réglage reçoit la
+    clé que Mission Plan lit déjà (`wing_config.cle_escadre("", désignation)`, les blancs
+    devenus des `-`), pourvu qu'elle passe le motif de sa définition -- sinon rien, un
+    avertissement qui nomme le réglage et jamais la valeur. `user` donné (l'enregistrement de
+    l'escadre) : par `ecrire`, tel quel (ligne, `maj_par`, journal `reglage.edit`). `user`
+    `None` (le démarrage) : la ligne posée directement, `maj_par` nul, sans journal, comme la
+    reprise du `.env`, puis `settings.WING_ID`. Rend `True` s'il a écrit. Ensuite, `WING_ID` ne
+    suit plus la désignation."""
+    from sqlalchemy import select
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    from app import wing_config
+    from app.config import settings
+    from app.models import Reglage, Wing
+
+    if (settings.WING_ID or "").strip():
+        return False
+    designation = (await db.execute(select(Wing.designation).order_by(Wing.id.asc()).limit(1))).scalar_one_or_none()
+    if not (designation or "").strip():
+        return False
+    definition = PAR_CLE["WING_ID"]
+    valeur = wing_config.cle_escadre("", designation)
+    if not re.fullmatch(definition.motif, valeur):
+        logger.warning("Réglage non écrit, la désignation de l'escadre ne donne pas une valeur valide : %s", definition.cle)
+        return False
+    if user is not None:
+        await ecrire(db, definition, valeur, user)
+        return True
+    await db.execute(
+        pg_insert(Reglage)
+        .values(cle=definition.cle, valeur=valeur, maj_par=None)
+        .on_conflict_do_nothing(index_elements=[Reglage.cle])
+    )
+    await db.commit()
+    settings.WING_ID = valeur
+    return True
 
 
 # --- 5. La liste des modèles --------------------------------------------------------

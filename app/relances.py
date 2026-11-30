@@ -25,6 +25,7 @@ from typing import Iterable, Optional
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import effectif
 from app.config import settings
 from app.db import AsyncSessionLocal
 from app.discord_rsvp import _bot_request
@@ -236,13 +237,16 @@ async def _candidats(db: AsyncSession, debut: date) -> list[Candidat]:
         select(Presence.profile_id, func.max(Presence.created_at)).group_by(Presence.profile_id)
     )).all())
     rx = await _build_name_strip_regex(db)
+    # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors effectif
+    # ne se compte pas parmi les retards (il reste destinataire s'il est choisi).
+    dehors = await effectif.hors_effectif(db)
     return [
         Candidat(
             id=p.id,
             nom=_callsign(p.global_name or p.username, rx),
             escadrille=designation,
             depuis=debut_membre.astimezone(fuseau_reference()).date() if designation and debut_membre else None,
-            archive=p.archived_at is not None,
+            archive=p.archived_at is not None or p.id in dehors,
             reponses=reponses_depuis(lignes_reponses.get(p.id, ())),
             derniere=dernieres.get(p.id),
         )

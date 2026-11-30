@@ -62,10 +62,10 @@ seulement **Renseigné**, **Vide** ou **Remplacé**.
 | `DISCORD_RSVP_HORIZON_DAYS` | Horizon des réponses (jours) | Discord — les réponses | 14 | |
 | `REFERENCE_TZ` | Fuseau de l'escadre | Fuseau horaire | `Europe/Paris` | |
 | `TILES_UPSTREAM` | Serveur de tuiles | Les tuiles de la carte | `https://maps.dcsolympus.com/maps` | |
-| `WING_ID` | Clé de l'escadre | Les suites (Mission Plan) | vide : tirée de la désignation de l'escadre | |
+| `WING_ID` | Identifiant de l'escadre | Les suites (Mission Plan) | vide : écrit à la première désignation de l'escadre, puis figé | |
 
 !!! warning "Attention"
     Les secrets sont chiffrés par `CONFIG_KEY` ([§5.4](05-configure.md#config-key)) : sans elle, ils ne peuvent être ni
     lus ni enregistrés. Le **Fuseau de l'escadre** se règle à l'installation : le changer ensuite ne recalcule rien de
-    ce qui est déjà enregistré. Changer la **Clé de l'escadre** fait perdre aux membres les réglages d'escadre que Mission Plan
+    ce qui est déjà enregistré. Changer l'**Identifiant de l'escadre** fait perdre aux membres les réglages d'escadre que Mission Plan
     garde dans leur navigateur.
