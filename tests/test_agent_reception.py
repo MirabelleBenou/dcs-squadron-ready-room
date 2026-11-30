@@ -190,6 +190,8 @@ def banc(tmp_path, monkeypatch):
     """La fausse base, un dossier de stockage neuf, un client ; les dépendances remplacées."""
     monkeypatch.setattr(settings, "DEBRIEF_STORAGE_DIR", str(tmp_path))
     monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])
+    # Lot « Le moteur du Débrief lit le journal du serveur DCS » : la lecture de fond, neutralisée.
+    monkeypatch.setattr(agent, "_lancer_la_lecture", lambda: None)
     db = FausseBase()
     acteur = {"user": ADMIN}
 

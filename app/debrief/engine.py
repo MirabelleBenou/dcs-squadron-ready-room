@@ -157,6 +157,7 @@ from app.debrief import debriefer as debriefer_mod
 from app.debrief import lexique
 from app.debrief import rattachement as rattachement_mod
 from app.debrief import revision
+from app.debrief import rrlog as rrlog_mod
 from app.debrief_models import (
     Campaign,
     DebriefEvent,
@@ -167,7 +168,7 @@ from app.debrief_models import (
     DebriefUpload,
     ProfileDcsAlias,
 )
-from app.models import Profile
+from app.models import AgentRrlog, Profile
 
 logger = logging.getLogger(__name__)
 
@@ -548,6 +549,11 @@ async def _ingest_file_sous_verrou(
         summary["note_applied"] = note_applied
         summary["campaign_applied"] = campaign_applied
         summary["campaign_conflict"] = campaign_conflict
+        # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : la session a
+        # un `.rrlog` v4, qui fait foi.
+        summary["serveur_fait_foi"] = (
+            kind == "debrief" and await _serveur_fait_foi(db, existing.session_id)
+        )
         return summary
 
     tmp_dir = _storage_dir() / "_tmp"
@@ -656,7 +662,118 @@ async def _ingest_file_sous_verrou(
     summary["note_applied"] = note_applied
     summary["campaign_applied"] = campaign_applied
     summary["campaign_conflict"] = campaign_conflict
+    # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : un `debrief.log`
+    # posé sur une session qui a un `.rrlog` v4 est gardé, sans effet ; la réponse le dit.
+    summary["serveur_fait_foi"] = kind == "debrief" and await _serveur_fait_foi(db, session.id)
     return summary
+
+
+# =============================================================================
+# 2 bis. Le `.rrlog` du serveur DCS (lot « Le moteur du Débrief lit le journal du
+#        serveur DCS », rr-v1.1.0+13, R2, R3, R6)
+# =============================================================================
+
+
+async def _rrlogs_de_la_session(db: AsyncSession, session_id: uuid.UUID) -> list[DebriefUpload]:
+    """Les fichiers `rrlog` d'une session (un seul, par construction)."""
+    return list(
+        (
+            await db.execute(
+                select(DebriefUpload).where(
+                    DebriefUpload.session_id == session_id, DebriefUpload.kind == "rrlog"
+                )
+            )
+        ).scalars().all()
+    )
+
+
+async def _serveur_fait_foi(db: AsyncSession, session_id: uuid.UUID) -> bool:
+    """R4 : la session a un `.rrlog` v4 (la version de sa ligne `H`)."""
+    for u in await _rrlogs_de_la_session(db, session_id):
+        if u.raw_stored_path:
+            version = await asyncio.to_thread(rrlog_mod.version_du_fichier, u.raw_stored_path)
+            if version is not None and version >= 4:
+                return True
+    return False
+
+
+async def ingest_rrlog(db: AsyncSession, recu_id: int) -> str:
+    """R6 : lit un `.rrlog` reçu de l'agent (`agent_rrlog`), sous `_verrou_depot`, et le
+    rattache à sa session. Rend l'état posé : `ingere`, `refuse`, ou l'état inchangé d'un
+    reçu qui n'est plus `en_attente` (jamais lu deux fois). Valide (`commit`) ; une autre
+    erreur remonte, à l'appelant d'annuler."""
+    async with _verrou_depot:
+        return await _ingest_rrlog_sous_verrou(db, recu_id)
+
+
+async def _ingest_rrlog_sous_verrou(db: AsyncSession, recu_id: int) -> str:
+    recu = await db.get(AgentRrlog, recu_id)
+    if recu is None:
+        return "absent"
+    if recu.etat != "en_attente":
+        return recu.etat
+    chemin = Path(settings.DEBRIEF_STORAGE_DIR) / recu.chemin
+    try:
+        lu = await asyncio.to_thread(rrlog_mod.lire, chemin)
+    except rrlog_mod.RrlogErreur as err:
+        recu.etat = "refuse"
+        recu.raison = err.code
+        await db.commit()
+        return "refuse"
+
+    # R2 : déjà ligne `debrief_upload` (même sha256) -- jamais relu deux fois.
+    deja = await db.scalar(select(DebriefUpload).where(DebriefUpload.sha256 == recu.sha256))
+    if deja is not None:
+        recu.etat = "ingere"
+        recu.session_id = deja.session_id
+        await db.commit()
+        return "ingere"
+
+    # R3 : le contenu d'abord (règles et seuils de `rattachement.py`), puis le titre et
+    # l'heure réelle de départ de `H` ; une session qui a déjà un `.rrlog` n'en prend pas
+    # un second : il en crée une autre.
+    titre = _display_mission_name(lu.mission)
+    ancre = lu.depart_reel
+    session = await _session_par_contenu(db, lu.events)
+    par_contenu = session is not None
+    if session is None:
+        session = await _resolve_session(db, candidate_title=titre, reference_time=ancre)
+    if await _rrlogs_de_la_session(db, session.id):
+        par_contenu = False
+        session = DebriefSession(
+            title=titre or "Session sans titre",
+            reference_time=ancre,
+            mission_date=ancre.date() if ancre else None,
+            sim="dcs",
+        )
+        db.add(session)
+        await db.flush()
+    if session.reference_time is None and ancre is not None:
+        session.reference_time = ancre
+        session.mission_date = ancre.date()
+
+    # R2 : une ligne par `.rrlog`, sans déposant ; le gzip rangé par la réception, sans copie.
+    db.add(
+        DebriefUpload(
+            session_id=session.id,
+            kind="rrlog",
+            depositor_profile_id=None,
+            filename=recu.fichier,
+            sha256=recu.sha256,
+            raw_stored_path=str(chemin),
+            rattachement=rattachement_mod.rattachement_du_depot(
+                par_contenu, _normalize_mission_key(session.title), _normalize_mission_key(titre)
+            ),
+            entete_titre=titre,
+            entete_exemple=False,
+        )
+    )
+    await db.flush()
+    await recompute_session(db, session.id)
+    recu.etat = "ingere"
+    recu.session_id = session.id
+    await db.commit()
+    return "ingere"
 
 
 # =============================================================================
@@ -3416,15 +3533,34 @@ async def _persist_flights(
 # =============================================================================
 
 
+def _sources_du_calcul(debrief_pairs: list, rrlog_pairs: list) -> list:
+    """Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : les journaux
+    dont la session tire ses évènements, ses vols et son cimetière. Un `.rrlog` v4 fait
+    foi seul : les `debrief.log` restent attachés, sans effet. Un `.rrlog` v2 ou v3 entre
+    dans la fusion comme une source de plus. Pure."""
+    v4 = [pair for pair in rrlog_pairs if pair[1].version >= 4]
+    if v4:
+        return v4
+    return debrief_pairs + rrlog_pairs
+
+
 def _duree_session(acmi_data, debrief_pairs) -> int | None:
     """Lot « Les dettes du moteur » : la durée de la session, de la première
     arrivée à la dernière sortie, en temps de mission. Chaque journal y entre
     de son premier évènement (son arrivée) à sa sortie (`mission_time`, ou à
     défaut son dernier évènement) ; la durée de l'ACMI l'emporte si elle est
-    plus longue. `None` sans aucune source."""
+    plus longue. `None` sans aucune source.
+    Lot « Le moteur du Débrief lit le journal du serveur DCS » (R5) : un `.rrlog` y entre
+    par les vies de ses joueurs, du premier début de vol à la dernière fin -- jamais par
+    l'étendue de ses `t` (la mission du serveur reste ouverte)."""
     debuts: list[float] = []
     fins: list[float] = []
     for _upload, journal in debrief_pairs:
+        if isinstance(journal, rrlog_mod.RrlogData):
+            for vie in journal.vies:
+                debuts.append(vie.debut)
+                fins.append(vie.fin)
+            continue
         temps = [e.t for e in journal.events if e.t is not None]
         if not temps:
             continue
@@ -3468,11 +3604,17 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
         acmi_data = await asyncio.to_thread(acmi_mod.parse_acmi, acmi_upload.raw_stored_path)
 
     debrief_pairs: list[tuple[DebriefUpload, debriefer_mod.DebriefLogData]] = []
+    rrlog_pairs: list[tuple[DebriefUpload, rrlog_mod.RrlogData]] = []
     for u in uploads:
         if u.kind == "debrief" and u.raw_stored_path:
             # Même correctif que ci-dessus, même raison (brief §5).
             parsed = await asyncio.to_thread(debriefer_mod.parse_debrief_log, u.raw_stored_path)
             debrief_pairs.append((u, parsed))
+        elif u.kind == "rrlog" and u.raw_stored_path:
+            # Lot « Le moteur du Débrief lit le journal du serveur DCS » : le `.rrlog`, lu
+            # sous la forme d'un `debrief.log`.
+            rrlog_pairs.append((u, await asyncio.to_thread(rrlog_mod.lire, u.raw_stored_path)))
+    debrief_pairs = _sources_du_calcul(debrief_pairs, rrlog_pairs)
 
     merged_events = _merge_events(debrief_pairs)
     # Lot « Le Débrief : la destruction probable » (R9) : les morts sans tueur

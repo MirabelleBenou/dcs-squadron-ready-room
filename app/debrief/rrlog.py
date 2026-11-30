@@ -60,9 +60,10 @@ ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
                                          |   `S_EVENT_CRASH`) : position de l'initiateur
                                          |   (E10 à E12) ; à défaut, le dernier `P` ;
                                          |   type et coalition par `O(id_)` ; y = z DCS
-  `S_EVENT_UNIT_LOST`                    | aucun évènement : il double un `DEAD` ou un
-                                         |   `CRASH` au même t (mesuré sur les sept
-                                         |   reçus) ; il ne sert qu'au cimetière
+  `S_EVENT_UNIT_LOST`                    | aucun évènement : il double un `DEAD`, un
+                                         |   `CRASH`, une `EJECTION` ou un `PILOT_DEAD`
+                                         |   au même t (1015 sur 1015, mesuré sur les
+                                         |   sept reçus) ; il ne sert qu'au cimetière
   `failure`, `score` (bruit écarté)      | `S_EVENT_SCORE` ignoré
 Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
 `MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,

@@ -4,9 +4,10 @@ que l'agent du serveur DCS (0.2.0) appelle pour envoyer un `.rrlog`.
 `POST /api/agent/rrlog` vit hors de la session : seul l'authentifie l'en-tête
 `Authorization: Bearer <jeton>` (R1, R2). Le jeton ne se garde que haché (sha256) ; l'App ne
 fait que ranger le fichier reçu (`DEBRIEF_STORAGE_DIR/_agent/<sha256>.rrlog.gz`) et le noter
-au registre `agent_rrlog` -- aucune session de Débrief n'en naît. La lecture du fichier est
-l'affaire d'un autre lot. Le contrat d'envoi est celui du §3.4 de `ag-v0.2.0` : seul le code
-de la réponse compte pour l'agent.
+au registre `agent_rrlog`. Lot « Le moteur du Débrief lit le journal du serveur DCS »
+(`rr-v1.1.0+13`) : la lecture par le Débrief suit, en tâche de fond (`lire_les_recus`). Le
+contrat d'envoi est celui du §3.4 de `ag-v0.2.0` : seul le code de la réponse compte pour
+l'agent.
 
 Ce module sert aussi les routes du Centre (`app.command.api`) : fabrication et empreinte
 du jeton.
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
@@ -31,10 +33,14 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import taches
 from app.config import settings
-from app.db import get_db
+from app.db import AsyncSessionLocal, get_db
+from app.debrief import engine as debrief_engine
 from app.defense import PLAFOND_AGENT
 from app.models import AgentJeton, AgentRrlog
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/agent")
 
@@ -314,6 +320,9 @@ async def recevoir_rrlog(request: Request, db: AsyncSession = Depends(get_db)):
             await db.flush()
             await _poser_dernier_envoi(db, jeton_id, maintenant)
             await db.commit()
+            # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R6) : la lecture, en
+            # tâche de fond ; la réponse à l'agent ne change pas.
+            _lancer_la_lecture()
             return JSONResponse({"statut": "recu"}, status_code=201)
         except IntegrityError:
             # Deux envois du même fichier : la contrainte d'unicité tranche, le perdant rend 200. Le fichier rangé
@@ -336,3 +345,56 @@ async def recevoir_rrlog(request: Request, db: AsyncSession = Depends(get_db)):
         raise
     finally:
         _retirer(temporaire)
+
+
+# --- La lecture par le Débrief ----------------------------------------------------------
+# Lot « Le moteur du Débrief lit le journal du serveur DCS » (`rr-v1.1.0+13`, R6) : chaque reçu
+# `en_attente` est lu par le moteur du Débrief (`engine.ingest_rrlog`, sous `_verrou_depot`),
+# juste après sa réception et une fois au démarrage, avant le recalcul des sessions périmées.
+# `etat` : `en_attente` -> `ingere` (avec `session_id`) ou `refuse` (avec `raison`). Un reçu
+# déjà lu ne se relit jamais.
+
+
+async def lire_les_recus(fabrique=None) -> tuple[int, int, int]:
+    """Lit, un par un, les reçus `en_attente` (du plus ancien au plus récent), chacun dans sa
+    propre session de base. Une erreur autre qu'un refus est annulée, journalisée, et laisse le
+    reçu `en_attente`. Rend `(lus, refuses, echecs)`."""
+    fabrique = fabrique or AsyncSessionLocal
+    async with fabrique() as db:
+        ids = [
+            i for (i,) in (
+                await db.execute(
+                    select(AgentRrlog.id)
+                    .where(AgentRrlog.etat == "en_attente")
+                    .order_by(AgentRrlog.recu_le, AgentRrlog.id)
+                )
+            ).all()
+        ]
+    lus = refuses = echecs = 0
+    for recu_id in ids:
+        async with fabrique() as db:
+            try:
+                etat = await debrief_engine.ingest_rrlog(db, recu_id)
+            except Exception as exc:
+                await db.rollback()
+                echecs += 1
+                logger.warning("Agent : lecture du reçu %s en échec : %r", recu_id, exc)
+                continue
+        if etat == "ingere":
+            lus += 1
+        elif etat == "refuse":
+            refuses += 1
+    return lus, refuses, echecs
+
+
+async def _lire_en_tache() -> None:
+    try:
+        lus, refuses, echecs = await lire_les_recus()
+        logger.info("Agent : %d reçu(s) lu(s), %d refusé(s), %d en échec", lus, refuses, echecs)
+    except Exception:
+        logger.exception("Agent : la lecture des reçus a échoué")
+
+
+def _lancer_la_lecture() -> None:
+    """R6 : la lecture des reçus en attente, en tâche de fond."""
+    taches.lancer(_lire_en_tache())
