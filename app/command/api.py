@@ -1062,7 +1062,8 @@ async def delete_squadron(
     if not is_admin(user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
 
-    squadron = await db.get(Squadron, squadron_id)
+    # Ligne verrouillée : une seconde suppression attend la première, puis rend 404 ; un réveil concurrent attend de même.
+    squadron = await db.get(Squadron, squadron_id, with_for_update=True)
     if squadron is None:
         raise HTTPException(status_code=404, detail="Escadrille introuvable.")
 
@@ -1099,8 +1100,10 @@ async def delete_squadron(
     # Après le commit seulement : un fichier effacé avant un commit qui échoue serait perdu pour rien.
     try:
         crests.crest_path(squadron_id).unlink(missing_ok=True)
-    except OSError:
-        logger.warning("Écusson de l'escadrille %s : effacement impossible après suppression", squadron_id)
+    except OSError as exc:
+        logger.warning(
+            "Écusson de l'escadrille %s : effacement impossible après suppression (%s)", squadron_id, exc
+        )
     return {"deleted": True}
 
 

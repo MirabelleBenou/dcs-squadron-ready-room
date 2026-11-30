@@ -29,23 +29,29 @@ class _FausseBase:
         self.ouvertes = ouvertes
         self.ecusson = ecusson
         self.appels: list[str] = []
-        self.requete = None
+        self.requete = None  # la requête de `execute` (le delete des appartenances)
+        self.requete_compte = None  # la requête de `scalar` (le compte des appartenances ouvertes)
+        self.kwargs_get: dict = {}
+        self.supprime = None  # l'objet reçu par `delete`
         self.ecusson_au_commit = None
 
-    async def get(self, _modele, _ident):
+    async def get(self, _modele, _ident, **kwargs):
         self.appels.append("get")
+        self.kwargs_get = kwargs
         return self.squadron
 
-    async def scalar(self, *_args, **_kwargs):
+    async def scalar(self, requete, *_args, **_kwargs):
         self.appels.append("scalar")
+        self.requete_compte = requete
         return self.ouvertes
 
     async def execute(self, requete, *_args, **_kwargs):
         self.appels.append("execute")
         self.requete = requete
 
-    async def delete(self, *_args, **_kwargs):
+    async def delete(self, objet, *_args, **_kwargs):
         self.appels.append("delete")
+        self.supprime = objet
 
     async def commit(self):
         self.appels.append("commit")
@@ -105,8 +111,13 @@ def test_sommeil_avec_deux_appartenances_ouvertes_409(monkeypatch):
     with pytest.raises(HTTPException) as e:
         _supprimer(db)
     assert e.value.status_code == 409
-    assert "2 membres" in e.value.detail
-    assert "T-MEMB" in e.value.detail
+    assert e.value.detail == (
+        "2 membres sont encore rattachés à T-MEMB : ils la quittent au prochain appel ou à leur prochaine connexion."
+    )
+    # le compte ne porte que sur les appartenances OUVERTES de CETTE escadrille
+    compte = str(db.requete_compte)
+    assert "squadron_membership.ended_at IS NULL" in compte
+    assert "squadron_membership.squadron_id =" in compte
     assert "delete" not in db.appels and "commit" not in db.appels and "execute" not in db.appels
 
 
@@ -115,7 +126,8 @@ def test_sommeil_sans_appartenance_ouverte_supprime_puis_efface_l_ecusson(monkey
     monkeypatch.setattr(crests, "_storage_dir", lambda: tmp_path)
     ecusson = tmp_path / "7.png"
     ecusson.write_bytes(b"png")
-    db = _FausseBase(_sommeil(), ouvertes=0, ecusson=ecusson)
+    squadron = _sommeil()
+    db = _FausseBase(squadron, ouvertes=0, ecusson=ecusson)
     _journal_espion(monkeypatch, db)
 
     rendu = _supprimer(db)
@@ -123,7 +135,12 @@ def test_sommeil_sans_appartenance_ouverte_supprime_puis_efface_l_ecusson(monkey
     assert db.appels == [
         "get", "scalar", "journal:squadron.delete:T-MEMB:True:False", "execute", "delete", "commit",
     ]
-    assert str(db.requete).startswith("DELETE FROM squadron_membership")
+    assert db.kwargs_get == {"with_for_update": True}  # la ligne est verrouillée : deux suppressions ne se croisent pas
+    assert db.supprime is squadron  # c'est l'escadrille rendue par `get` qui est supprimée
+    requete = str(db.requete)
+    assert requete.startswith("DELETE FROM squadron_membership")
+    assert "squadron_membership.squadron_id =" in requete  # jamais un delete sans where
+    assert list(db.requete.compile().params.values()) == [7]  # et ce filtre vaut l'identifiant de l'escadrille
     assert db.ecusson_au_commit is True  # encore là au moment du commit
     assert not ecusson.exists()  # effacé après
     assert rendu == {"deleted": True}
