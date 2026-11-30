@@ -3179,6 +3179,14 @@ async def get_agent(
             select(AgentRrlog).order_by(AgentRrlog.recu_le.desc(), AgentRrlog.id.desc()).limit(AGENT_RECUS_PAGE)
         )
     ).scalars().all()
+    # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R8, addendum 1 A6) : la session
+    # d'un reçu lu, seulement si elle existe encore (`null` sinon : l'écran dit « Lu » sans lien).
+    ids_sessions = [r.session_id for r in recus if r.session_id is not None]
+    existantes = set()
+    if ids_sessions:
+        existantes = set(
+            (await db.execute(select(DebriefSession.id).where(DebriefSession.id.in_(ids_sessions)))).scalars().all()
+        )
     return {
         "jeton": jeton,
         "recus": [
@@ -3190,6 +3198,8 @@ async def get_agent(
                 "date_mission": r.date_mission,
                 "taille": r.taille,
                 "etat": r.etat,
+                "session_id": str(r.session_id) if r.session_id in existantes else None,
+                "raison": r.raison,
             }
             for r in recus
         ],

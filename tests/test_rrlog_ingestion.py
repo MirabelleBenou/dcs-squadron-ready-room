@@ -29,6 +29,8 @@ quelques instructions SQLAlchemy que le moteur émet (`select` filtré, `delete`
     le déposant d'un `debrief.log` (par son `object_id`) garde son déposant.
 11. `test_v4_sommeil_ne_fait_pas_foi` -- addendum 1 (A4) : un v4 qui porte une ligne `Z` ne
     remplace pas ; `serveur_fait_foi` faux.
+12. `test_api_agent_etat` -- R8 et addendum 1 (A6) : `GET /api/command/agent` rend
+    `session_id` (`null` quand la session n'existe plus) et `raison`.
 """
 from __future__ import annotations
 
@@ -483,3 +485,34 @@ def test_v4_sommeil_ne_fait_pas_foi(banc) -> None:
     # Le v4 interrompu reste listé, sans effet : les chiffres sont ceux du `debrief.log`.
     assert sorted(u.kind for u in _uploads(db, recu.session_id)) == ["debrief", "rrlog"]
     assert chiffres(db, recu.session_id) == attendu
+
+
+def test_api_agent_etat(banc, monkeypatch) -> None:
+    from app.command import api as command_api
+
+    monkeypatch.setattr(settings, "ADMIN_IDS", "111")
+    db = _base()
+    lu = lire_rrlog(db, banc, "rrlog_v4.rrlog.gz")
+    disparu = lire_rrlog(db, banc, "rrlog_v2.rrlog.gz")
+    lignes = _octets("rrlog_v2.rrlog.gz").split(b"\n")
+    champs = lignes[0].split(b"\t")
+    champs[2] = b"1"
+    refuse = lire_rrlog(db, banc, b"\n".join([b"\t".join(champs)] + lignes[1:]))
+    attente = recevoir(db, banc, _octets("rrlog_v3.rrlog.gz"))
+    # La session du second reçu a été supprimée depuis.
+    db.lignes[DebriefSession] = [x for x in db.lignes[DebriefSession] if x.id != disparu.session_id]
+    for i, recu in enumerate((lu, disparu, refuse, attente)):
+        recu.recu_le = datetime(2026, 11, 30, 20, i, tzinfo=timezone.utc)
+
+    rendu = asyncio.run(command_api.get_agent(user={"id": "111", "name": "Admin", "roles": []}, db=db))
+    par_fichier = {r["recu_le"]: r for r in rendu["recus"]}
+    etats = [(r["etat"], r["session_id"], r["raison"]) for r in rendu["recus"]]
+    assert etats == [
+        ("en_attente", None, None),
+        ("refuse", None, "version"),
+        ("ingere", None, None),                   # A6 : la session n'existe plus
+        ("ingere", str(lu.session_id), None),
+    ]
+    assert len(par_fichier) == 4
+    with pytest.raises(Exception):
+        asyncio.run(command_api.get_agent(user={"id": "222", "name": "Membre", "roles": []}, db=db))
