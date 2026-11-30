@@ -16,7 +16,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 **The DCS server's log feeds the debriefing**
 - When the squadron flies on the DCS server, the Ready Room reads the log the server sends after each session: shots, hits, kills, take-offs and landings of every participant, without waiting for pilots to upload their debrief.log.
-- A session already created from pilots' files picks up the server's log, which takes precedence; the pilots' files stay listed. Logs from earlier versions of the server agent only add what the pilots' files lack.
+- A session already created from pilots' files picks up the server's log, which takes precedence; the pilots' files stay listed. Logs from earlier versions of the server agent, or interrupted logs, are kept without changing the figures once a pilot has uploaded a file.
 - In Archives, the "DCS server" block shows whether each received log has been read, with a link to its session.
 
 **The Pilot Manual catches up with the latest screens**

@@ -31,6 +31,13 @@ quelques instructions SQLAlchemy que le moteur émet (`select` filtré, `delete`
     remplace pas ; `serveur_fait_foi` faux.
 12. `test_api_agent_etat` -- R8 et addendum 1 (A6) : `GET /api/command/agent` rend
     `session_id` (`null` quand la session n'existe plus) et `raison`.
+Addendum 3 -- quatre gardes, chacune vue par un test qui tombe quand on la retire :
+13. `test_ingestion_jamais_deux_fois_etat` -- un reçu déjà `ingere` ou `refuse` ne se relit pas.
+14. `test_ingestion_jamais_deux_fois_sha` -- un reçu dont le sha256 a déjà sa ligne
+    `debrief_upload` passe `ingere` sur sa session, sans ligne neuve.
+15. `test_lecture_apres_reception` -- un `201` planifie la lecture ; un refus ou un doublon, non.
+16. `test_erreur_non_fatale` -- une erreur imprévue n'arrête pas la passe ; le démarrage ne lève
+    jamais.
 """
 from __future__ import annotations
 
@@ -516,3 +523,119 @@ def test_api_agent_etat(banc, monkeypatch) -> None:
     assert len(par_fichier) == 4
     with pytest.raises(Exception):
         asyncio.run(command_api.get_agent(user={"id": "222", "name": "Membre", "roles": []}, db=db))
+
+
+# --- Addendum 3 : les gardes ----------------------------------------------------------
+
+
+def test_ingestion_jamais_deux_fois_etat(banc, monkeypatch) -> None:
+    db = _base()
+    recalculs: list = []
+
+    async def recalcul(db_, sid):
+        recalculs.append(sid)
+        return {}
+
+    monkeypatch.setattr(engine, "recompute_session", recalcul)
+    lu = recevoir(db, banc, _octets("rrlog_v4.rrlog.gz"))
+    session_id = uuid.uuid4()
+    lu.etat, lu.session_id = "ingere", session_id
+    refuse = recevoir(db, banc, _octets("rrlog_v2.rrlog.gz"))
+    refuse.etat, refuse.raison = "refuse", "lecture"
+    assert asyncio.run(engine.ingest_rrlog(db, lu.id)) == "ingere"
+    assert asyncio.run(engine.ingest_rrlog(db, refuse.id)) == "refuse"
+    assert db.lignes[DebriefUpload] == [] and db.lignes[DebriefSession] == []
+    assert recalculs == []
+    assert (lu.etat, lu.session_id) == ("ingere", session_id)
+    assert (refuse.etat, refuse.raison, refuse.session_id) == ("refuse", "lecture", None)
+
+
+def test_ingestion_jamais_deux_fois_sha(banc) -> None:
+    db = _base()
+    premier = lire_rrlog(db, banc, "rrlog_v4.rrlog.gz")
+    # Un second reçu du même fichier (même sha256), encore en attente.
+    second = AgentRrlog(
+        sha256=premier.sha256, fichier="rr_bis.rrlog", chemin=premier.chemin, taille_gz=premier.taille_gz,
+        taille=premier.taille, jeton_id=1, etat="en_attente", format=4,
+    )
+    db.add(second)
+    n_uploads, n_sessions = len(db.lignes[DebriefUpload]), len(db.lignes[DebriefSession])
+    assert asyncio.run(engine.ingest_rrlog(db, second.id)) == "ingere"
+    assert second.session_id == premier.session_id
+    assert (len(db.lignes[DebriefUpload]), len(db.lignes[DebriefSession])) == (n_uploads, n_sessions)
+
+
+def test_lecture_apres_reception(banc, monkeypatch) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import test_agent_reception as reception
+    from starlette.testclient import TestClient
+
+    from app.db import get_db
+    from app.main import app
+
+    db = reception.FausseBase()
+    planifiees: list[int] = []
+    monkeypatch.setattr(agent, "_lancer_la_lecture", lambda: planifiees.append(len(db.recus)))
+
+    async def _db():
+        return db
+
+    app.dependency_overrides[get_db] = _db
+    try:
+        client = TestClient(app, follow_redirects=False)
+        jeton = reception.donner_un_jeton(db)
+        brut = reception.rrlog()
+        corps = gzip.compress(brut)
+
+        def envoyer(cle: str):
+            return client.post(reception.CHEMIN, content=corps, headers={
+                "Authorization": f"Bearer {cle}", "Content-Type": "application/gzip",
+                "X-RR-Fichier": "rr_essai.rrlog", "X-RR-Sha256": reception.sha(brut),
+            })
+
+        refus = envoyer("rra_inconnu")
+        assert refus.status_code == 401 and planifiees == []
+        recu = envoyer(jeton)
+        # La réponse à l'agent ne change pas ; la lecture est planifiée, une fois, le reçu créé.
+        assert (recu.status_code, recu.json()) == (201, {"statut": "recu"})
+        assert planifiees == [1]
+        double = envoyer(jeton)
+        assert (double.status_code, double.json()) == (200, {"statut": "deja_recu"})
+        assert planifiees == [1]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_erreur_non_fatale(banc, monkeypatch) -> None:
+    from app import main
+
+    db = _base()
+    recus = [recevoir(db, banc, _octets(nom)) for nom in ("rrlog_v2.rrlog.gz", "rrlog_v3.rrlog.gz", "rrlog_v4.rrlog.gz")]
+    vus: list[int] = []
+
+    async def lecture(db_, recu_id):
+        vus.append(recu_id)
+        if recu_id == recus[1].id:
+            raise RuntimeError("erreur imprévue")
+        return "ingere"
+
+    monkeypatch.setattr(engine, "ingest_rrlog", lecture)
+    fabrique = Fabrique(db)
+    assert asyncio.run(agent.lire_les_recus(fabrique)) == (2, 0, 1)
+    assert vus == [r.id for r in recus]
+
+    # La passe du démarrage ne lève jamais, et le recalcul des périmées suit.
+    async def panne(*args, **kwargs):
+        raise RuntimeError("base injoignable")
+
+    recalculs: list = []
+
+    async def recalcul(db_):
+        recalculs.append(db_)
+        return 0, 0
+
+    monkeypatch.setattr(agent, "lire_les_recus", panne)
+    monkeypatch.setattr(main, "AsyncSessionLocal", fabrique)
+    monkeypatch.setattr(engine, "recompute_stale_sessions", recalcul)
+    asyncio.run(main._startup_recompute_stale_sessions())
+    assert recalculs == [db]
