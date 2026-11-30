@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Pilot Manual catches up with the latest screens**
+- The Pilot Manual shows the four lists of Missions and says it opens on the latest year, has a page for a session's destruction map, and explains how an administrator deletes a squadron that is asleep.
+
 **A map of each session's destructions**
 - From a session, "Map" shows where each wreck fell, by side and by type, on the map of the theatre (Syria, Germany (Cold War), Caucasus).
 - Pick a pilot to show their kills: a wreck is credited by name only when it is the only one of its type. Ejections, pilots killed, take-offs and landings are listed beside the map.
