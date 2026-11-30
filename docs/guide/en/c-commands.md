@@ -31,15 +31,15 @@ docker compose logs app | grep "Digest Discord"                                 
 ## C.3 · Discord messages by hand { #discord-triggers }
 
 The token is the one in **Configuration › Discord — digest › Manual update token**
-([§9.5](09-running-on-its-own.md#manual-triggers)). Each command prints the response code: `204`, done; `403`, token
+([§9.5](09-running-on-its-own.md#manual-triggers)). `<APP_PORT>` is this Ready Room's port on the server: `8000`, unless its `.env` sets another one (`APP_PORT`, [appendix F](f-several-ready-rooms.md)). Each command prints the response code: `204`, done; `403`, token
 refused.
 
 ```sh
 # The 6 a.m. pass, right now: the digest, or the attendance messages
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <token>" http://127.0.0.1:8000/discord/rsvp/roll
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <token>" http://127.0.0.1:<APP_PORT>/discord/rsvp/roll
 
 # The digest alone, posted again — only if "Replies in Discord" is off
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <token>" http://127.0.0.1:8000/api/internal/digest
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <token>" http://127.0.0.1:<APP_PORT>/api/internal/digest
 ```
 
 ## C.4 · Back up and restore { #backup-commands }

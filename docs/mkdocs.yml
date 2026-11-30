@@ -13,6 +13,8 @@ theme:
   favicon: images/insigne-ready-room.svg
 
 plugins:
+  - search:
+      lang: [en, fr]
   - i18n:
       docs_structure: folder
       languages:

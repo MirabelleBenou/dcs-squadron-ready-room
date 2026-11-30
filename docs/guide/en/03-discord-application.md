@@ -64,7 +64,7 @@ The bot is **required**: the Ready Room reads your server's roles and members wi
 
 1. **Reset Token**, confirm, and write down the **token** shown (it is only shown once).
 2. Under **Privileged Gateway Intents**, switch on **Server Members Intent**, then **Save Changes**.
-3. Switch **Public Bot** off, so that only you can invite it.
+3. Switch **Public Bot** off, so that only you can invite it. Discord refuses while an install link exists: first, on the **Installation** page, set **Install Link** to **None**, **Save Changes**, then come back to the **Bot** page. If you do not run the wing's Discord server yourself, read [§3.5](#invite-bot) first.
 
 ![The Bot page: Reset Token and Server Members Intent](../images/discord-bot-fr.png)
 
@@ -97,6 +97,12 @@ https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot+applic
 !!! success "Check"
     The bot appears in your server's member list, offline: that is normal, it does not need to be connected.
 
+!!! note "Note"
+    A private bot (**Public Bot** off) can only be invited by the application's owner, and only to a server where they
+    have the **Manage Server** permission. If someone else runs the wing's Discord server: switch **Public Bot** back on
+    while that person opens the generated URL and chooses the server, then switch it off again (the install link stays
+    at **None**, [§3.4](#bot)). The bot stays on the server.
+
 ## 3.6 · The interactions address { #interactions-url }
 
 Discord must know where to send button clicks and the `/readyroom` command: that is the **Interactions Endpoint URL**
@@ -105,8 +111,19 @@ be running and know the *Public Key* to answer. You will set it in [§7.6](07-fi
 
 ## 3.7 · Optional: the digest webhook { #webhook }
 
-The digest posts the schedule to a channel every week. In Discord: channel settings › **Integrations › Webhooks › New
-Webhook**; give it a name and an avatar; **Copy Webhook URL**.
+The Ready Room can show the schedule in Discord in two ways, **one or the other**: the **digest** or **replies in
+Discord**. The bot is there in both cases ([§3.4](#bot)); you choose on the **Configuration** screen
+([§7.6](07-first-start.md#discord-settings)), and you can change your mind later.
+
+| | the digest | replies in Discord |
+|---|---|---|
+| in the channel | a single message: the schedule of the current and coming week, kept up to date | one message per session over the coming days (14 by default), kept up to date |
+| attendance buttons | no: members answer in the Ready Room | yes: members answer without leaving Discord |
+| what it needs | this webhook | the **Replies channel** and the interactions address ([§3.6](#interactions-url)) |
+| when to choose it | a quiet channel, members who answer in the Ready Room | members who want to answer without leaving Discord |
+
+Switching replies in Discord on replaces the digest. **The webhook is only needed for the digest.** In Discord: channel
+settings › **Integrations › Webhooks › New Webhook**; give it a name and an avatar; **Copy Webhook URL**.
 
 !!! warning "Warning"
     A webhook URL is a secret: anyone who knows it can post in the channel.

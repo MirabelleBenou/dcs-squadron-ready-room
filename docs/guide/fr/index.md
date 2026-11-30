@@ -15,7 +15,7 @@ leur compte Discord, depuis un ordinateur ou un téléphone. Elle a trois statio
 
 Certaines fonctions sont **facultatives** et s'allument plus tard, sans réinstaller :
 
-- le **digest** hebdomadaire du planning dans un salon Discord, et les **boutons de présence** dans Discord ;
+- le **planning dans Discord**, de l'une de deux façons : le **digest** de la semaine dans un salon, ou un message par séance avec les **boutons de présence** ([§3.7](03-discord-application.md#webhook)) ;
 - la commande **`/readyroom`**, qui donne un lien d'entrée quand la connexion Discord ne passe pas ;
 - les suites **Mission Plan** et **Mission Tools**, servies par la Ready Room avec l'identité de l'escadre et ses
   escadrilles ([§4.3](04-get-the-ready-room.md#suites)) ; sans elles, les tuiles de l'accueil ouvrent leur version
@@ -48,6 +48,7 @@ release est joint à la page de cette release, en PDF.
 - Une commande est dans un bloc ; copiez-la telle quelle. Ce qui est **`<entre chevrons>`** est à remplacer, chevrons
   compris : `https://<adresse>` devient par exemple `https://readyroom.example.org`.
 - Les noms d'écrans de la Ready Room sont **en gras**, tels qu'ils s'affichent.
+- Pour chercher un mot dans tout le guide : la loupe en haut de page.
 - Les repères :
 
 !!! note "Note"

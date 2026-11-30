@@ -116,7 +116,7 @@ daily 6:00 pass in **the wing's time zone**. Set it **now**, before creating the
 1. Still in **Configuration › Server settings**, **Discord — replies** group.
 2. **Bot token**: **Enter**, paste the token from [§3.4](03-discord-application.md#bot), **Save**.
 3. **Application public key**: **Enter**, paste the *Public Key* from
-   [§3.2](03-discord-application.md#create-application), **Save**.
+   [§3.2](03-discord-application.md#create-application) (portal, **General Information** page), **Save**.
 4. In the Discord Developer Portal, **General Information** page, **Interactions Endpoint URL**:
 
     ```text
@@ -143,9 +143,7 @@ daily 6:00 pass in **the wing's time zone**. Set it **now**, before creating the
     - `/readyroom` does not appear: the bot was not invited with the `applications.commands` scope
       ([§3.5](03-discord-application.md#invite-bot)); invite it again, then save the public key again.
 
-**The digest**, if you want it: **Discord — digest** group, **Digest webhook URL** (the one from
-[§3.7](03-discord-application.md#webhook)), and **Digest language**. The **attendance buttons** are switched on with
-**Replies in Discord**, once the **Replies channel** is entered (the channel ID of [§3.1](03-discord-application.md#developer-mode)): the Pilot’s Manual describes them to your members.
+**The schedule in Discord**, if you want it, one or the other ([§3.7](03-discord-application.md#webhook)): **the digest** — **Discord — digest** group, **Digest webhook URL** (the one from [§3.7](03-discord-application.md#webhook)) and **Digest language**; **or replies in Discord** — **Discord — replies** group, **Replies channel** (the channel ID of [§3.1](03-discord-application.md#developer-mode)), then **Replies in Discord**: the Pilot’s Manual describes the buttons to your members. The **Manual update token**, in the **Discord — digest** group, is **optional**: leave it empty; it only serves the commands of [§9.5](09-running-on-its-own.md#manual-triggers).
 
 ## 7.7 · Where you are { #where-you-are }
 

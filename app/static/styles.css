@@ -469,7 +469,8 @@ html[data-theme="light"] #screen-app[data-module="debrief"] .emb.otan{
 #screen-app[data-module="debrief"] .og-head{position:relative;display:flex;justify-content:center;gap:.4rem;margin-top:.35rem;}
 #screen-app[data-module="debrief"] .og-head::before{content:"";position:absolute;left:50%;top:-.8rem;height:.8rem;border-left:1.5px solid var(--ink);}
 #screen-app[data-module="debrief"] .og-head .og-pil{flex:1 1 0;}
-#screen-app[data-module="debrief"] .og-mem{display:flex;flex-direction:column;gap:.3rem;margin-left:.9rem;padding-left:.7rem;border-left:1.5px dotted var(--ink);}
+#screen-app[data-module="debrief"] .og-mem{display:block;columns:200px;column-gap:.6rem;margin-left:.9rem;padding-left:.7rem;border-left:1.5px dotted var(--ink);}
+#screen-app[data-module="debrief"] .og-mem > .og-pil{break-inside:avoid;margin-bottom:.3rem;}
 #screen-app[data-module="debrief"] .og-pil{display:flex;align-items:center;gap:.45rem;min-width:0;padding:.28rem .45rem;border:1px solid color-mix(in srgb,var(--ink) 45%,transparent);}
 #screen-app[data-module="debrief"] .og-lead{flex-wrap:wrap;row-gap:0;border:1.5px solid var(--ink);}
 #screen-app[data-module="debrief"] .og-av{width:22px;height:22px;font-size:.5rem;}

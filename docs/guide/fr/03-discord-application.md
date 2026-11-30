@@ -29,9 +29,9 @@ Un identifiant Discord est un nombre de 17 à 20 chiffres.
 1. Ouvrez <https://discord.com/developers/applications> et connectez-vous avec votre compte Discord.
 2. **New Application** ; donnez-lui un nom que vos membres reconnaîtront (il s'affiche quand ils se connectent), par
    exemple « Ready Room » suivi du nom de votre escadre ; acceptez les conditions ; **Create**.
-3. Page **General Information** : relevez l'**Application ID** et la **Public Key**.
+3. Page **Informations générales** (*General Information*) : relevez l'**Application ID** et la **Public Key**.
 
-    ![La page General Information du portail](../images/discord-general-information-fr.png)
+    ![La page Informations générales du portail](../images/discord-general-information-fr.png)
 
 4. Page **OAuth2** : sous **Client Secret**, **Reset Secret**, confirmez, et relevez le secret affiché.
 
@@ -64,7 +64,7 @@ Page **Bot** :
 
 1. **Reset Token**, confirmez, et relevez le **jeton** affiché (il ne s'affiche qu'une fois).
 2. Sous **Privileged Gateway Intents**, allumez **Server Members Intent**, puis **Save Changes**.
-3. Éteignez **Public Bot**, pour que vous seul puissiez l'inviter.
+3. Éteignez **Public Bot**, pour que vous seul puissiez l'inviter. Discord le refuse tant qu'un lien d'installation existe : d'abord page **Installation**, **Install Link** à **None**, **Save Changes**, puis revenez à la page **Bot**. Si ce n'est pas vous qui administrez le serveur Discord de l'escadre, lisez d'abord le [§3.5](#invite-bot).
 
 ![La page Bot : Reset Token et Server Members Intent](../images/discord-bot-fr.png)
 
@@ -78,15 +78,15 @@ Page **Bot** :
 
 ## 3.5 · Inviter le bot { #invite-bot }
 
-Page **OAuth2 › URL Generator** : cochez les portées **`bot`** et **`applications.commands`**, puis les permissions
+Page **OAuth2** › **Générateur d'URL OAuth2** (*URL Generator*) : cochez les portées **`bot`** et **`applications.commands`**, puis les permissions
 **View Channels**, **Send Messages**, **Embed Links** et **Read Message History**. Ouvrez l'adresse générée en bas de
 page, choisissez votre serveur, **Autoriser**.
 
-![URL Generator : les portées](../images/discord-url-generator-scopes-fr.png)
+![Générateur d'URL OAuth2 : les portées](../images/discord-url-generator-scopes-fr.png)
 
-![URL Generator : les permissions](../images/discord-url-generator-permissions-fr.png)
+![Générateur d'URL OAuth2 : les permissions](../images/discord-url-generator-permissions-fr.png)
 
-![URL Generator : l'adresse générée](../images/discord-url-generator-url-fr.png)
+![Générateur d'URL OAuth2 : l'adresse générée](../images/discord-url-generator-url-fr.png)
 
 C'est le même lien que celui-ci, à ouvrir avec votre *Application ID* :
 
@@ -98,17 +98,35 @@ https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot+applic
     Le bot apparaît dans la liste des membres de votre serveur, hors ligne : c'est normal, il n'a pas besoin d'être
     connecté.
 
+!!! note "Note"
+    Un bot privé (**Public Bot** éteint) ne s'invite que par le propriétaire de l'application, et seulement sur un
+    serveur où il a le droit **Gérer le serveur**. Si le serveur Discord de l'escadre est administré par quelqu'un
+    d'autre : rallumez **Public Bot** le temps que cette personne ouvre l'adresse générée et choisisse le serveur, puis
+    éteignez-le de nouveau (le lien d'installation reste à **None**, [§3.4](#bot)). Le bot reste sur le serveur.
+
 ## 3.6 · L'adresse des interactions { #interactions-url }
 
 Discord doit savoir où envoyer les clics de boutons et la commande `/readyroom` : c'est l'**Interactions Endpoint URL**
-de la page **General Information**. **Ne la remplissez pas maintenant** : Discord la vérifie aussitôt, et la Ready Room
+de la page **Informations générales** (*General Information*). **Ne la remplissez pas maintenant** : Discord la vérifie aussitôt, et la Ready Room
 doit tourner et connaître la *Public Key* pour lui répondre. Vous la poserez au
 [§7.6](07-first-start.md#discord-settings).
 
 ## 3.7 · Facultatif : le webhook du digest { #webhook }
 
-Le digest poste chaque semaine le planning dans un salon. Dans Discord : paramètres du salon › **Intégrations ›
-Webhooks › Nouveau webhook** ; donnez-lui un nom et un avatar ; **Copier l'URL du webhook**.
+La Ready Room peut montrer le planning dans Discord de deux façons, **l'une ou l'autre** : le **digest** ou les
+**réponses dans Discord**. Le bot est là dans les deux cas ([§3.4](#bot)) ; vous choisissez à l'écran **Configuration**
+([§7.6](07-first-start.md#discord-settings)), et vous pouvez changer d'avis plus tard.
+
+| | le digest | les réponses dans Discord |
+|---|---|---|
+| dans le salon | un seul message : le planning de la semaine en cours et à venir, tenu à jour | un message par séance des prochains jours (14 par défaut), tenu à jour |
+| les boutons de présence | non : on répond dans la Ready Room | oui : on répond sans quitter Discord |
+| ce qu'il faut | ce webhook | le **Salon des réponses** et l'adresse des interactions ([§3.6](#interactions-url)) |
+| quand le choisir | un salon calme, des membres qui répondent dans la Ready Room | des membres qui veulent répondre sans quitter Discord |
+
+Allumer les réponses dans Discord remplace le digest. **Le webhook n'est à créer que pour le digest.** Dans Discord :
+paramètres du salon › **Intégrations › Webhooks › Nouveau webhook** ; donnez-lui un nom et un avatar ; **Copier l'URL
+du webhook**.
 
 !!! warning "Attention"
     L'adresse d'un webhook est un secret : qui la connaît peut poster dans le salon.

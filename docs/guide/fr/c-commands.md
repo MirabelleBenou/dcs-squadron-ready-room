@@ -31,15 +31,15 @@ docker compose logs app | grep "Digest Discord"                                 
 ## C.3 · Les messages Discord à la main { #discord-triggers }
 
 Le jeton est celui de **Configuration › Discord — le digest › Jeton des mises à jour manuelles**
-([§9.5](09-running-on-its-own.md#manual-triggers)). Chaque commande affiche le code de la réponse : `204`, fait ;
+([§9.5](09-running-on-its-own.md#manual-triggers)). `<APP_PORT>` est le port de cette Ready Room sur le serveur : `8000`, sauf si son `.env` en donne un autre (`APP_PORT`, [annexe F](f-several-ready-rooms.md)). Chaque commande affiche le code de la réponse : `204`, fait ;
 `403`, jeton refusé.
 
 ```sh
 # Le passage de 6 h, tout de suite : le digest, ou les messages de présence
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <jeton>" http://127.0.0.1:8000/discord/rsvp/roll
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <jeton>" http://127.0.0.1:<APP_PORT>/discord/rsvp/roll
 
 # Le digest seul, reposté — seulement si « Réponses dans Discord » est éteint
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <jeton>" http://127.0.0.1:8000/api/internal/digest
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Digest-Token: <jeton>" http://127.0.0.1:<APP_PORT>/api/internal/digest
 ```
 
 ## C.4 · Sauvegarder et restaurer { #backup-commands }

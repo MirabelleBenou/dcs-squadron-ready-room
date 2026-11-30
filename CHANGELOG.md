@@ -62,6 +62,18 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - On a squadron's file, the aircraft outline stays to the right of the title, however short the squadron's name.
 - The "Simulator" line is gone from the wing's details in the order of battle.
 
+**Organisation chart on several columns**
+- When a squadron has room, its members in the wing organisation chart spread over several columns, read top to bottom.
+
+**Wing ID kept safe**
+- The wing ID no longer has a "Reset to default" button: one click could change it after renaming the wing, and members would lose their Mission Plan settings.
+
+**Installation guide**
+- The private bot, and how to invite it when someone else runs the Discord server.
+- The digest and replies in Discord explained as two alternatives, with when to choose each.
+- The manual update token described as optional, with how to create and keep it, here and on the Configuration screen; the commands use each Ready Room's own port.
+- A search box for the whole guide; the French guide names the Discord portal pages as the French portal shows them.
+
 ## RR-V1.1.0 — 2026-11-26
 
 Every time now reads in the wing's time zone, the Pilot Manual gains a Help annex, and four fixes.

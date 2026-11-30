@@ -118,8 +118,8 @@ créer le premier évènement :
 1. Toujours dans **Configuration › Paramètres du serveur**, groupe **Discord — les réponses**.
 2. **Jeton du bot** : **Saisir**, collez le jeton du [§3.4](03-discord-application.md#bot), **Enregistrer**.
 3. **Clé publique de l'application** : **Saisir**, collez la *Public Key* du
-   [§3.2](03-discord-application.md#create-application), **Enregistrer**.
-4. Au portail développeur de Discord, page **General Information**, **Interactions Endpoint URL** :
+   [§3.2](03-discord-application.md#create-application) (portail, page **Informations générales**), **Enregistrer**.
+4. Au portail développeur de Discord, page **Informations générales** (*General Information*), **Interactions Endpoint URL** :
 
     ```text
     https://<adresse>/discord/interactions
@@ -145,9 +145,7 @@ créer le premier évènement :
     - `/readyroom` n'apparaît pas : le bot n'a pas été invité avec la portée `applications.commands`
       ([§3.5](03-discord-application.md#invite-bot)) ; réinvitez-le, puis enregistrez de nouveau la clé publique.
 
-**Le digest**, si vous le voulez : groupe **Discord — le digest**, **Adresse du webhook du digest** (celle du
-[§3.7](03-discord-application.md#webhook)), et **Langue du digest**. Les **boutons de présence** s'allument par
-**Réponses dans Discord**, une fois saisi le **Salon des réponses** (l'identifiant du salon du [§3.1](03-discord-application.md#developer-mode)) : le Manuel Pilote les décrit à vos membres.
+**Le planning dans Discord**, si vous le voulez, l'un ou l'autre ([§3.7](03-discord-application.md#webhook)) : **le digest** — groupe **Discord — le digest**, **Adresse du webhook du digest** (celle du [§3.7](03-discord-application.md#webhook)) et **Langue du digest** ; **ou les réponses dans Discord** — groupe **Discord — les réponses**, **Salon des réponses** (l'identifiant du salon du [§3.1](03-discord-application.md#developer-mode)), puis **Réponses dans Discord** : le Manuel Pilote décrit les boutons à vos membres. Le **Jeton des mises à jour manuelles**, dans le groupe **Discord — le digest**, est **facultatif** : laissez-le vide ; il ne sert qu'aux commandes du [§9.5](09-running-on-its-own.md#manual-triggers).
 
 ## 7.7 · Où vous en êtes { #where-you-are }
 

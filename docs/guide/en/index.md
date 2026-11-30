@@ -13,7 +13,7 @@ account, from a computer or a phone. It has three stations and a manual:
 
 Some features are **optional** and can be switched on later, without reinstalling:
 
-- the weekly **digest** of the schedule in a Discord channel, and the **attendance buttons** in Discord;
+- the **schedule in Discord**, in one of two ways: the weekly **digest** in a channel, or one message per session with the **attendance buttons** ([§3.7](03-discord-application.md#webhook));
 - the **`/readyroom`** command, which gives an entry link when the Discord sign-in does not get through;
 - the **Mission Plan** and **Mission Tools** suites, served by the Ready Room with the identity of the wing and its
   squadrons ([§4.3](04-get-the-ready-room.md#suites)); without them, the tiles on the home page open their public
@@ -45,6 +45,7 @@ another release is attached, as a PDF, to that release's page.
 - A command is in a block; copy it as is. Anything **`<between angle brackets>`** is to be replaced, brackets
   included: `https://<address>` becomes, for example, `https://readyroom.example.org`.
 - Ready Room screen names are **in bold**, as they are displayed.
+- To search the whole guide for a word: the magnifier at the top of the page.
 - The markers:
 
 !!! note "Note"

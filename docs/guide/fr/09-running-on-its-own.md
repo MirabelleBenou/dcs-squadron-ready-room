@@ -66,10 +66,19 @@ Les trois travaux se lancent aussi à la main :
 - **une sauvegarde** : **Archives › Sauvegarder maintenant** ;
 - **les messages Discord**, sans attendre 6 h : une commande, depuis le serveur, protégée par un jeton.
 
-Le jeton se règle une fois : **Configuration › Paramètres du serveur**, groupe **Discord — le digest**, **Jeton des
-mises à jour manuelles**, **Saisir**, une longue chaîne aléatoire que vous gardez (par exemple
-`openssl rand -hex 32`), **Enregistrer**. Vide, les mises à jour manuelles sont refusées ; le passage de 6 h n'en a pas
-besoin. Les deux commandes sont à l'[annexe C](c-commands.md#discord-triggers).
+Les messages Discord se tiennent à jour d'eux-mêmes et repassent chaque matin à 6 h. Les deux commandes ne servent que
+si vous ne voulez pas attendre, par exemple juste après avoir branché le digest ou les réponses
+([§7.6](07-first-start.md#discord-settings)) :
+
+- **le passage de 6 h, tout de suite** : le digest, ou les messages de présence si **Réponses dans Discord** est allumé ;
+- **le digest seul**, reposté : seulement si **Réponses dans Discord** est éteint.
+
+Elles sont à l'[annexe C](c-commands.md#discord-triggers). **Le jeton est facultatif** : vide, ces commandes sont
+refusées, et rien d'autre ne change. Pour vous en servir, réglez-le une fois : **Configuration › Paramètres du
+serveur**, groupe **Discord — le digest**, **Jeton des mises à jour manuelles**, **Saisir**, une longue chaîne
+aléatoire, **Enregistrer**. Sans terminal, le générateur de votre gestionnaire de mots de passe la fabrique (40
+caractères, lettres et chiffres) ; sur le serveur, `openssl rand -hex 32`. La Ready Room ne la réaffiche pas : gardez-la
+dans votre gestionnaire de mots de passe ; perdue, **Remplacer** en enregistre une nouvelle.
 
 !!! success "Vérifier"
     La commande affiche `204` et les messages Discord sont à jour. `403` : le jeton n'est pas celui enregistré.

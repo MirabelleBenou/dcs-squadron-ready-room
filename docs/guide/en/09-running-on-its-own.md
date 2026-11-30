@@ -64,9 +64,18 @@ All three jobs can also be run by hand:
 - **a backup**: **Archives › Back up now**;
 - **the Discord messages**, without waiting for 6 a.m.: a command, from the server, protected by a token.
 
-The token is set once: **Configuration › Server settings**, group **Discord — digest**, **Manual update token**,
-**Enter**, a long random string that you keep (for example `openssl rand -hex 32`), **Save**. Left empty, manual
-updates are refused; the 6 a.m. pass does not need it. Both commands are in [appendix C](c-commands.md#discord-triggers).
+The Discord messages keep themselves up to date and are refreshed every morning at 6 a.m. The two commands only help
+if you do not want to wait, for example right after switching on the digest or replies
+([§7.6](07-first-start.md#discord-settings)):
+
+- **the 6 a.m. pass, right now**: the digest, or the attendance messages if **Replies in Discord** is on;
+- **the digest alone**, posted again: only if **Replies in Discord** is off.
+
+They are in [appendix C](c-commands.md#discord-triggers). **The token is optional**: left empty, those commands are
+refused, and nothing else changes. To use them, set it once: **Configuration › Server settings**, group **Discord —
+digest**, **Manual update token**, **Enter**, a long random string, **Save**. Without a terminal, your password
+manager's generator makes one (40 characters, letters and digits); on the server, `openssl rand -hex 32`. The Ready
+Room does not show it again: keep it in your password manager; if lost, **Replace** saves a new one.
 
 !!! success "Check"
     The command prints `204` and the Discord messages are up to date. `403`: the token is not the one saved.

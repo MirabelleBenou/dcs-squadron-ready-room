@@ -1322,9 +1322,9 @@ const I18N = {
     cc_cfg_l_DISCORD_DIGEST_LOCALE:"Langue du digest",
     cc_cfg_h_DISCORD_DIGEST_LOCALE:"La langue des messages du digest dans Discord.",
     cc_cfg_l_DISCORD_DIGEST_TOKEN:"Jeton des mises à jour manuelles",
-    cc_cfg_h_DISCORD_DIGEST_TOKEN:"Protège les mises à jour des messages Discord lancées à la main ou par un script. Vide : elles sont refusées ; la mise à jour de 6 h n'en a pas besoin.",
+    cc_cfg_h_DISCORD_DIGEST_TOKEN:"Facultatif. Protège les deux commandes qui mettent à jour les messages Discord sans attendre 6 h (guide d'installation, §9.5). Vide : ces commandes sont refusées ; la mise à jour de 6 h n'en a pas besoin.",
     cc_cfg_l_DISCORD_RSVP_ENABLED:"Réponses dans Discord",
-    cc_cfg_h_DISCORD_RSVP_ENABLED:"Les membres répondent aux évènements depuis Discord, par les boutons du bot. Désactivé : le bot dort et seul le digest est posté.",
+    cc_cfg_h_DISCORD_RSVP_ENABLED:"Les membres répondent aux évènements depuis Discord : un message par séance, avec les boutons du bot. Éteint : le planning part en un seul message, le digest de la semaine, par le webhook.",
     cc_cfg_l_DISCORD_BOT_TOKEN:"Jeton du bot",
     cc_cfg_h_DISCORD_BOT_TOKEN:"Le jeton du bot Discord de la Ready Room (portail développeur de Discord). Ne le videz pas en désactivant les réponses : le bot en a besoin pour retirer ses messages.",
     cc_cfg_l_DISCORD_PUBLIC_KEY:"Clé publique de l'application",
@@ -2562,9 +2562,9 @@ const I18N = {
     cc_cfg_l_DISCORD_DIGEST_LOCALE:"Digest language",
     cc_cfg_h_DISCORD_DIGEST_LOCALE:"The language of the digest messages in Discord.",
     cc_cfg_l_DISCORD_DIGEST_TOKEN:"Manual update token",
-    cc_cfg_h_DISCORD_DIGEST_TOKEN:"Protects Discord message updates started by hand or by a script. Empty: they are refused; the 6 a.m. update does not need it.",
+    cc_cfg_h_DISCORD_DIGEST_TOKEN:"Optional. Protects the two commands that update the Discord messages without waiting for 6 a.m. (installation guide, §9.5). Empty: those commands are refused; the 6 a.m. update does not need it.",
     cc_cfg_l_DISCORD_RSVP_ENABLED:"Replies in Discord",
-    cc_cfg_h_DISCORD_RSVP_ENABLED:"Members answer events from Discord, with the bot's buttons. Off: the bot sleeps and only the digest is posted.",
+    cc_cfg_h_DISCORD_RSVP_ENABLED:"Members answer events from Discord: one message per session, with the bot's buttons. Off: the schedule goes out as a single message, the weekly digest, through the webhook.",
     cc_cfg_l_DISCORD_BOT_TOKEN:"Bot token",
     cc_cfg_h_DISCORD_BOT_TOKEN:"The token of the Ready Room's Discord bot (Discord developer portal). Do not clear it when turning replies off: the bot needs it to remove its messages.",
     cc_cfg_l_DISCORD_PUBLIC_KEY:"Application public key",
@@ -15421,7 +15421,7 @@ function commandCfgActionClairHtml(e, occupe){
     return commandCfgBouton("cfg-save", e.cle, t("cc_cfg_enregistrer"), "btn-accent", occupe || inc)
       + commandCfgBouton("cfg-annuler", e.cle, t("cc_rights_cancel"), "", occupe) + raison;
   }
-  return e.rempli && e.cle !== "ANTHROPIC_MODEL" ? commandCfgBouton("cfg-defaut", e.cle, t("cc_cfg_defaut"), "", occupe) : "";
+  return e.rempli && e.cle !== "ANTHROPIC_MODEL" && e.cle !== "WING_ID" ? commandCfgBouton("cfg-defaut", e.cle, t("cc_cfg_defaut"), "", occupe) : "";
 }
 
 function commandCfgSecretValeurHtml(e, occupe){
