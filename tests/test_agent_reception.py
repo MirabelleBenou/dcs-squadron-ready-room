@@ -640,7 +640,7 @@ def test_centre_admin_seul(banc):
     assert jeton not in json.dumps(etat)
     # Les 20 plus récents, le plus récent d'abord, dans la forme de R10.
     assert [x["fichier"] for x in etat["recus"]] == [f"rr_{i}.rrlog" for i in range(24, 4, -1)]
-    assert set(etat["recus"][0]) == {"recu_le", "fichier", "mission", "theatre", "date_mission", "taille", "etat"}
+    assert set(etat["recus"][0]) == {"recu_le", "fichier", "mission", "theatre", "date_mission", "taille", "etat", "session_id", "raison"}
     assert etat["recus"][0]["taille"] == 2048 * 25 and etat["recus"][0]["etat"] == "en_attente"
     assert etat["recus"][0]["recu_le"] == (base + timedelta(hours=24)).isoformat()
     # Le dernier envoi, une fois posé, se lit.
