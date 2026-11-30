@@ -824,7 +824,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        (#blk-debrief), relances (#blk-relances), droits sur le contenu
        (#blk-droits) et tableau de référence des rôles (#blk-ref).
        Quatre états (chargement/vide/erreur/partiel, cf. brief §8.2) :
-       #cc-droits-loading / #cc-droits-empty / #cc-droits-error entourent
+       #cc-droits-loading / #cc-droits-error entourent
        #cc-droits-content, réservé au rendu réel une fois GET /rights
        résolu. Blocs 1 et 3 (réservés à l'administrateur) sont retirés par
        `hidden` en vue chef -- jamais grisés (brief §8.2). -->
@@ -847,8 +847,6 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 
     <div id="cc-droits-loading"></div>
 
-    <div id="cc-droits-empty" class="cc-state hidden" data-i18n="cc_rights_empty">Aucune escadrille active.</div>
-
     <div id="cc-droits-error" class="cc-state hidden">
       <div data-i18n="cc_rights_error">Impossible de charger les droits.</div>
       <div class="cc-state-act">
@@ -863,6 +861,8 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <h3 class="cc-sub" data-i18n="cc_rights_role_title">Rôle Discord « chef d'escadrille »</h3>
         <p class="cc-hint" data-i18n="cc_rights_role_hint">Un seul rôle pour toute l'escadre, choisi dans la liste des rôles du serveur Discord — aucun identifiant à saisir. Tant qu'il n'est pas renseigné, seuls les administrateurs et les adjoints entrent dans le module, et aucun chef ne peut être désigné ci-dessous.</p>
         <div class="cc-row" id="row-role"></div>
+
+        <div id="role-notes"></div>
       </div>
 
       <div class="cc-block" id="blk-cmd">
@@ -880,6 +880,8 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
             <tbody id="tb-cmd"></tbody>
           </table>
         </div>
+
+        <div id="cmd-notes"></div>
       </div>
 
       <div class="cc-block" id="blk-plan">
@@ -976,7 +978,6 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div id="ref-notes"></div>
       </div>
 
-      <div id="cc-note-zone"></div>
     </div>
   </div>
 

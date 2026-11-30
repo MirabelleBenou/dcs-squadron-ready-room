@@ -958,7 +958,7 @@ const I18N = {
     cc_rights_partial_sans_role:"Chefs sans le rôle Discord des chefs, qui n'entrent donc pas au Centre : {squadrons}.",
     cc_rights_deputy_note:"Votre rang : adjoint de {squadron}. Le chef et l'adjoint d'une escadrille sont désignés ici par un administrateur ; l'adjoint peut aussi l'être par le chef.",
     cc_rights_no_squadron:"Vous ne commandez aucune escadrille. Les chefs et les adjoints sont désignés à cet écran par un administrateur.",
-    cc_rights_empty:"Aucune escadrille active.",
+    cc_rights_cmd_empty:"Aucune escadrille active : créez-en une dans l'onglet Escadrilles, puis désignez ici son chef et son adjoint.",
     cc_rights_error:"Impossible de charger les droits.",
     cc_rights_retry:"Réessayer",
     cc_rights_confirm_chef:"Désigner {name} chef de {squadron} ?",
@@ -2201,7 +2201,7 @@ const I18N = {
     cc_rights_partial_sans_role:"Leaders without the Discord leader role, who therefore can't enter the Command Centre: {squadrons}.",
     cc_rights_deputy_note:"Your rank: deputy of {squadron}. A squadron's leader and deputy are appointed here by an administrator; the deputy can also be appointed by the leader.",
     cc_rights_no_squadron:"You don't lead any squadron. Leaders and deputies are appointed on this screen by an administrator.",
-    cc_rights_empty:"No active squadron.",
+    cc_rights_cmd_empty:"No active squadron: create one in the Squadrons tab, then appoint its leader and deputy here.",
     cc_rights_error:"Unable to load rights.",
     cc_rights_retry:"Retry",
     cc_rights_confirm_chef:"Appoint {name} as leader of {squadron}?",
@@ -11507,7 +11507,7 @@ function commandSquadronsIsPartial(list){
 
 // Ligne de conséquence -- affichée PENDANT la saisie (renommage/indicatif,
 // avant d'enregistrer) ou pour l'armement Endormir/Réveiller (patron :
-// écran Droits, `showCommandRightsNote`/`#cc-note-zone`, mais mobilier
+// écran Droits, `showCommandRightsNote`/`#role-notes`, `#cmd-notes`, mais mobilier
 // propre à cet écran -- pas de confirmation réseau avant clic explicite).
 // Lot « Le Centre au doigt et à la charte » (v1.0081, R617) : la forme commune (`.rr-confirm`) des confirmations du
 // Centre, qui gardent leur mécanique (gestes armés, zones de note). `texte` est du HTML déjà sûr ; `err` est un texte
@@ -12765,10 +12765,14 @@ function ccChipsHtml(list, kind, dispo){
 
 // Lot « Le Centre au doigt et à la charte » (R4, R5) : la note de confirmation prend la forme commune ; elle garde ses
 // arguments (`commandRightsNoteCourante`) pour se redessiner avec le refus du serveur (`erreur`). `deny` = l'action retire.
-function showCommandRightsNote(titre, text, deny, onConfirm, erreur = null){
+// La note s'ouvre dans la zone de note du bloc du geste (`zoneSel` : #role-notes ou #cmd-notes), jamais en bas de
+// l'onglet ; une seule note à la fois ; ramenée à la vue si elle en sort.
+const CC_RIGHTS_NOTE_ZONES = ["#role-notes", "#cmd-notes"];
+function showCommandRightsNote(zoneSel, titre, text, deny, onConfirm, erreur = null){
   commandRightsPending = onConfirm || null;
-  commandRightsNoteCourante = onConfirm ? {titre, text, deny} : null;
-  const zone = $("#cc-note-zone");
+  commandRightsNoteCourante = onConfirm ? {zoneSel, titre, text, deny} : null;
+  CC_RIGHTS_NOTE_ZONES.forEach(s=>{ const z = $(s); if(z && s !== zoneSel) z.innerHTML = ""; });
+  const zone = $(zoneSel);
   if(!zone) return;
   zone.innerHTML = onConfirm
     ? ccConfirmHtml({
@@ -12776,13 +12780,13 @@ function showCommandRightsNote(titre, text, deny, onConfirm, erreur = null){
         annuler: "cc-cancel", ok: "cc-confirm", libelle: t("cc_rights_confirm_apply"),
       })
     : `<div class="cc-note${deny?" deny":""}"><span>${text}</span></div>`;
+  zone.scrollIntoView({block: "nearest"});
 }
 
 function clearCommandRightsNote(){
   commandRightsPending = null;
   commandRightsNoteCourante = null;
-  const zone = $("#cc-note-zone");
-  if(zone) zone.innerHTML = "";
+  CC_RIGHTS_NOTE_ZONES.forEach(s=>{ const z = $(s); if(z) z.innerHTML = ""; });
 }
 
 // Lot « Le Centre au doigt et à la charte » (R5) : appelée par la note de confirmation seule, elle LÈVE son échec ;
@@ -12919,13 +12923,11 @@ function commandContentRightsLists(){
 
 function renderCommandRights(){
   const loadingEl = $("#cc-droits-loading");
-  const emptyEl = $("#cc-droits-empty");
   const errorEl = $("#cc-droits-error");
   const contentEl = $("#cc-droits-content");
-  if(!loadingEl || !emptyEl || !errorEl || !contentEl) return;
+  if(!loadingEl || !errorEl || !contentEl) return;
 
   loadingEl.innerHTML = "";
-  emptyEl.classList.add("hidden");
   errorEl.classList.add("hidden");
   contentEl.classList.add("hidden");
 
@@ -12941,10 +12943,6 @@ function renderCommandRights(){
   if(!data) return;
 
   const squadrons = data.squadrons || [];
-  if(squadrons.length === 0){
-    emptyEl.classList.remove("hidden");
-    return;
-  }
   contentEl.classList.remove("hidden");
 
   const admin = !!data.you.is_admin;
@@ -12985,6 +12983,10 @@ function renderCommandRights(){
   $("#hint-cmd").textContent = admin ? t("cc_rights_cmd_hint_admin")
     : deputySq ? t("cc_rights_deputy_note").replace("{squadron}", deputySq.designation)
     : t("cc_rights_cmd_hint_chef");
+  // Sans escadrille active, seul le commandement attend : la table se cache, la note dit quoi faire.
+  const sansEscadrille = squadrons.length === 0;
+  $("#tbl-cmd").closest(".cc-wrap").classList.toggle("hidden", sansEscadrille);
+  if(sansEscadrille) $("#hint-cmd").textContent = t("cc_rights_cmd_empty");
   $("#tb-cmd").innerHTML = squadrons.map(sq=>{
     const isMine = sq.id === mySquadronId;
     const otherMembers = (sq.members||[]).filter(m=> !sq.leader || String(m.id)!==String(sq.leader.id));
@@ -13420,7 +13422,7 @@ function renderConnBlock(data){
 }
 
 // Zone de notes du bloc 4 : confirmation armée d'un retrait, le cas
-// échéant. Zone LOCALE au bloc (#conn-notes), distincte de #cc-note-zone
+// échéant. Zone LOCALE au bloc (#conn-notes), distincte de #role-notes et #cmd-notes
 // (blocs 1/2, mécanisme de set-chef/set-rolechef) -- éviter qu'une
 // confirmation en cours sur un autre bloc ne s'efface au moindre
 // re-rendu de celui-ci, et vice-versa.
@@ -13573,6 +13575,7 @@ function wireCommandRightsEvents(){
       if(commandRightsEnCours) return; // addendum 1 : une note occupée agit sur sa propre note, aucune autre ne s'ouvre
       const roleName = value ? ccRoleName(value) : t("cc_rights_role_none");
       showCommandRightsNote(
+        "#role-notes",
         t("cc_rights_role_titre"),
         escapeHtml(t("cc_rights_confirm_role").replace("{role}", roleName)),
         !value,
@@ -13589,6 +13592,7 @@ function wireCommandRightsEvents(){
       if(!value){
         const previousName = sq.leader ? callsign(sq.leader.name) : "";
         showCommandRightsNote(
+          "#cmd-notes",
           t("cc_rights_chef_none_titre"),
           escapeHtml(t("cc_rights_confirm_chef_none").replace("{previous}", previousName).replace("{squadron}", sq.designation)),
           true,
@@ -13610,6 +13614,7 @@ function wireCommandRightsEvents(){
               .replace("{name}", name)
               .replace("{squadron}", sq.designation);
         showCommandRightsNote(
+          "#cmd-notes",
           t("cc_rights_chef_titre"),
           escapeHtml(msg),
           false,
@@ -13640,7 +13645,7 @@ function wireCommandRightsEvents(){
           clearCommandRightsNote();
         } catch(err){
           commandRightsEnCours = false;
-          showCommandRightsNote(note.titre, note.text, note.deny, fn, err.message || t("error_generic"));
+          showCommandRightsNote(note.zoneSel, note.titre, note.text, note.deny, fn, err.message || t("error_generic"));
         }
       })();
       return;
