@@ -10,11 +10,11 @@ quelques instructions SQLAlchemy que le moteur émet (`select` filtré, `delete`
 1. `test_m1_meme_session` -- un `debrief.log` et le `.rrlog` de la même soirée vont à la
    même session (v4 et v2).
 2. `test_v4_remplace` -- les chiffres d'une session qui a un `.rrlog` v4 égalent ceux du
-   `.rrlog` seul.
-3. `test_v2_fusion` -- un `.rrlog` v2 entre dans la fusion : un fait du seul `debrief.log`
-   reste.
+   `.rrlog` seul (l'attribution au déposant mise à part, A3).
+3. `test_v2_sans_effet` -- addendum 1 (A2) : une session qui a un `debrief.log` et un
+   `.rrlog` v2 a exactement les chiffres du `debrief.log` seul.
 4. `test_debrief_apres_v4_sans_effet` -- un `debrief.log` après un v4 : gardé, sans
-   effet, `serveur_fait_foi`.
+   effet sur les chiffres, `serveur_fait_foi`.
 5. `test_ordre_arrivee_sans_effet` -- `.rrlog` puis `debrief.log`, et l'inverse : mêmes
    vols, mêmes évènements.
 6. `test_passe_demarrage` -- la passe du démarrage lit les reçus en attente, avant le
@@ -25,6 +25,10 @@ quelques instructions SQLAlchemy que le moteur émet (`select` filtré, `delete`
    joueur à la dernière fin (R5).
 9. `test_empreinte_base_types` -- un octet changé dans la base des types change
    `ENGINE_REVISION` (R7).
+10. `test_v4_garde_deposant` -- addendum 1 (A3) : sur une session v4, le vol que pilotait
+    le déposant d'un `debrief.log` (par son `object_id`) garde son déposant.
+11. `test_v4_sommeil_ne_fait_pas_foi` -- addendum 1 (A4) : un v4 qui porte une ligne `Z` ne
+    remplace pas ; `serveur_fait_foi` faux.
 """
 from __future__ import annotations
 
@@ -240,14 +244,19 @@ def deposer(db, nom: str) -> dict:
     )
 
 
-def chiffres(db: FausseBase, session_id) -> dict:
+_ATTRIBUTION = ("pilot_deposited", "precision_reliability")
+
+
+def chiffres(db: FausseBase, session_id, attribution: bool = True) -> dict:
     """Ce que la session donne à lire -- vols, évènements, cimetière, durée --, sans les
-    identifiants propres à une base (ids, `seen_in`)."""
-    vols = sorted(
-        (f.object_id or "", f.acmi_track_id or "", f.aircraft_type, f.coalition, f.pilot_callsign,
-         f.identity_state, f.identity_source, f.t_start, f.t_end, repr(f.stats))
-        for f in db.lignes[DebriefFlight] if f.session_id == session_id
-    )
+    identifiants propres à une base (ids, `seen_in`). `attribution=False` : sans ce qui
+    dit le déposant d'un vol (addendum 1, A3)."""
+    def vol(f):
+        stats = f.stats if attribution else {k: v for k, v in f.stats.items() if k not in _ATTRIBUTION}
+        qui = (f.pilote_profile_id, f.identity_state, f.identity_source) if attribution else ()
+        return (f.object_id or "", f.acmi_track_id or "", f.aircraft_type, f.coalition, f.pilot_callsign,
+                qui, f.t_start, f.t_end, repr(stats))
+    vols = sorted(vol(f) for f in db.lignes[DebriefFlight] if f.session_id == session_id)
     evenements = sorted(
         (e.type, e.t, e.initiator_object_id or "", e.target_object_id or "", e.weapon or "",
          e.initiator_unit_type or "", e.target_unit_type or "", e.place or "")
@@ -292,46 +301,44 @@ def test_v4_remplace(banc) -> None:
     avant = chiffres(db, session_id)
     recu2 = lire_rrlog(db, banc, "rrlog_v4.rrlog.gz")
     assert recu2.session_id == session_id
-    apres = chiffres(db, session_id)
-    assert apres == attendu
-    assert apres != avant
+    # Les chiffres sont ceux du `.rrlog` seul ; seule l'attribution au déposant (A3) diffère.
+    apres = chiffres(db, session_id, attribution=False)
+    assert apres == chiffres(seul, recu.session_id, attribution=False)
+    assert apres["evenements"] == attendu["evenements"]
+    assert apres["cimetiere"] == attendu["cimetiere"] and apres["duree"] == attendu["duree"]
+    assert avant["evenements"] != apres["evenements"]
     # Le `debrief.log` reste attaché et listé.
     assert sorted(u.kind for u in _uploads(db, session_id)) == ["debrief", "rrlog"]
 
 
-def test_v2_fusion(banc) -> None:
+def test_v2_sans_effet(banc) -> None:
+    seul = _base()
+    resume_seul = deposer(seul, "debrief_v2.log.gz")
+    attendu = chiffres(seul, uuid.UUID(resume_seul["session_id"]))
+
     db = _base()
     resume = deposer(db, "debrief_v2.log.gz")
     session_id = uuid.UUID(resume["session_id"])
     recu = lire_rrlog(db, banc, "rrlog_v2.rrlog.gz")
-    assert recu.session_id == session_id
-    ids = {u.kind: str(u.id) for u in _uploads(db, session_id)}
-    vus = [e.seen_in for e in db.lignes[DebriefEvent] if e.session_id == session_id]
-    # Ce que le `debrief.log` porte de plus reste ; ce que le `.rrlog` apporte s'ajoute ; ce
-    # qu'ils voient tous deux ne compte qu'une fois.
-    assert [ids["debrief"]] in vus
-    assert [ids["rrlog"]] in vus
-    assert sorted(ids.values()) in vus
-    # Un fait présent dans le seul `debrief.log` : un tir nommé comme le journal du pilote.
-    seul = _base()
-    recu_seul = lire_rrlog(seul, banc, "rrlog_v2.rrlog.gz")
-    faits_seul = {(e.type, e.initiator_object_id, e.weapon) for e in seul.lignes[DebriefEvent]
-                  if e.session_id == recu_seul.session_id}
-    du_journal = [e for e in db.lignes[DebriefEvent]
-                  if e.session_id == session_id and e.seen_in == [ids["debrief"]] and e.type == "shot"]
-    assert any((e.type, e.initiator_object_id, e.weapon) not in faits_seul for e in du_journal)
+    # Le `.rrlog` v2 rejoint la session (M1), y reste listé, sans effet sur les chiffres.
+    assert recu.etat == "ingere" and recu.session_id == session_id
+    assert sorted(u.kind for u in _uploads(db, session_id)) == ["debrief", "rrlog"]
+    assert chiffres(db, session_id) == attendu
+    assert all(len(e.seen_in) == 1 for e in db.lignes[DebriefEvent] if e.session_id == session_id)
+    assert asyncio.run(engine._serveur_fait_foi(db, session_id)) is False
 
 
 def test_debrief_apres_v4_sans_effet(banc) -> None:
     db = _base()
     recu = lire_rrlog(db, banc, "rrlog_v4.rrlog.gz")
-    avant = chiffres(db, recu.session_id)
+    chiffres_sans = chiffres(db, recu.session_id, attribution=False)
     resume = deposer(db, "debrief_v4.log.gz")
     assert resume["serveur_fait_foi"] is True
     assert resume["session_created"] is False
     assert uuid.UUID(resume["session_id"]) == recu.session_id
     assert len(db.lignes[DebriefSession]) == 1
-    assert chiffres(db, recu.session_id) == avant
+    # Les chiffres ne bougent pas ; seule l'attribution au déposant s'ajoute (A3).
+    assert chiffres(db, recu.session_id, attribution=False) == chiffres_sans
     assert resume["n_uploads"] == 2
     # Sans `.rrlog` v4, la réponse ne le dit pas.
     autre = _base()
@@ -429,3 +436,50 @@ def test_empreinte_base_types(tmp_path, monkeypatch) -> None:
     octets[i] = ord("X") if octets[i] != ord("X") else ord("Y")
     base.write_bytes(bytes(octets))
     assert revision._compute_engine_revision() != revision.ENGINE_REVISION
+
+
+def _vies_du_journal(nom: str) -> set[str]:
+    import tempfile
+    from app.debrief.debriefer import parse_debrief_log
+    chemin = Path(tempfile.mkdtemp()) / "debrief.log"
+    chemin.write_bytes(_octets(nom))
+    return {oid for oid in parse_debrief_log(chemin).under_control_object_ids() if oid not in ("", "0")}
+
+
+def test_v4_garde_deposant(banc) -> None:
+    db = _base()
+    resume = deposer(db, "debrief_v4.log.gz")
+    session_id = uuid.UUID(resume["session_id"])
+    lire_rrlog(db, banc, "rrlog_v4.rrlog.gz")
+    vies = _vies_du_journal("debrief_v4.log.gz")
+    vols = [f for f in db.lignes[DebriefFlight] if f.session_id == session_id]
+    du_deposant = [f for f in vols if f.object_id in vies]
+    assert vies and len(du_deposant) == len(vies)          # chaque unité du journal a son vol
+    for f in du_deposant:
+        assert (f.pilote_profile_id, f.identity_state, f.identity_source) == (DEPOSANT, "nomme", "under_control")
+        assert f.stats["pilot_deposited"] is True and f.stats["precision_reliability"] == "fiable"
+    autres = [f for f in vols if f.object_id not in vies]
+    assert autres and all(f.pilote_profile_id is None and f.stats["pilot_deposited"] is False for f in autres)
+    # Le `.rrlog` seul : personne.
+    seul = _base()
+    recu = lire_rrlog(seul, banc, "rrlog_v4.rrlog.gz")
+    assert all(f.pilote_profile_id is None for f in seul.lignes[DebriefFlight] if f.session_id == recu.session_id)
+
+
+def test_v4_sommeil_ne_fait_pas_foi(banc) -> None:
+    lignes = _octets("rrlog_v4.rrlog.gz").rstrip(b"\n").split(b"\n")
+    endormi = b"\n".join(lignes + [b"Z\t2026-11-23T21:20:00Z\t3300.000\tcollecteur:pont muet"]) + b"\n"
+    assert rrlog.fait_foi(rrlog.lire(FIXTURES / "rrlog_v4.rrlog.gz")) is True
+
+    seul = _base()
+    attendu = chiffres(seul, uuid.UUID(deposer(seul, "debrief_v4.log.gz")["session_id"]))
+
+    db = _base()
+    recu = lire_rrlog(db, banc, endormi)
+    assert recu.etat == "ingere"
+    resume = deposer(db, "debrief_v4.log.gz")
+    assert uuid.UUID(resume["session_id"]) == recu.session_id
+    assert resume["serveur_fait_foi"] is False
+    # Le v4 interrompu reste listé, sans effet : les chiffres sont ceux du `debrief.log`.
+    assert sorted(u.kind for u in _uploads(db, recu.session_id)) == ["debrief", "rrlog"]
+    assert chiffres(db, recu.session_id) == attendu

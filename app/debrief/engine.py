@@ -688,12 +688,11 @@ async def _rrlogs_de_la_session(db: AsyncSession, session_id: uuid.UUID) -> list
 
 
 async def _serveur_fait_foi(db: AsyncSession, session_id: uuid.UUID) -> bool:
-    """R4 : la session a un `.rrlog` v4 (la version de sa ligne `H`)."""
+    """R4 : la session a un `.rrlog` qui fait foi (addendum 1, A4 : `rrlog.fait_foi`, v4
+    sans ligne `Z`)."""
     for u in await _rrlogs_de_la_session(db, session_id):
-        if u.raw_stored_path:
-            version = await asyncio.to_thread(rrlog_mod.version_du_fichier, u.raw_stored_path)
-            if version is not None and version >= 4:
-                return True
+        if u.raw_stored_path and await asyncio.to_thread(rrlog_mod.fait_foi, u.raw_stored_path):
+            return True
     return False
 
 
@@ -2201,6 +2200,7 @@ def _compute_flight_stats(
     merged_events: list[MergedEvent],
     acmi_data: acmi_mod.AcmiData | None,
     debrief_pairs: list[tuple[DebriefUpload, "debriefer_mod.DebriefLogData"]],
+    deposants_en_plus: set[int] = frozenset(),
 ) -> None:
     events_by_initiator: dict[str, list[MergedEvent]] = defaultdict(list)
     events_by_target: dict[str, list[MergedEvent]] = defaultdict(list)
@@ -2227,6 +2227,9 @@ def _compute_flight_stats(
     depositor_profile_ids = {
         u.depositor_profile_id for u, _ in debrief_pairs if u.depositor_profile_id is not None
     }
+    # Addendum 1 (A3) : les déposants des `debrief.log` d'une session dont le `.rrlog` fait
+    # foi comptent comme si leur journal était la source.
+    depositor_profile_ids |= set(deposants_en_plus)
 
     alt_max_by_track: dict[str, float] = {}
     if acmi_data is not None:
@@ -3534,14 +3537,55 @@ async def _persist_flights(
 
 
 def _sources_du_calcul(debrief_pairs: list, rrlog_pairs: list) -> list:
-    """Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : les journaux
-    dont la session tire ses évènements, ses vols et son cimetière. Un `.rrlog` v4 fait
-    foi seul : les `debrief.log` restent attachés, sans effet. Un `.rrlog` v2 ou v3 entre
-    dans la fusion comme une source de plus. Pure."""
-    v4 = [pair for pair in rrlog_pairs if pair[1].version >= 4]
-    if v4:
-        return v4
-    return debrief_pairs + rrlog_pairs
+    """Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4, addendum 1 A2 et
+    A4) : les journaux dont la session tire ses évènements, ses vols et son cimetière. Un
+    `.rrlog` qui fait foi (`rrlog.fait_foi` : v4 sans `Z`) : lui seul, les `debrief.log`
+    restent attachés, sans effet. Sinon, s'il y a un `debrief.log` : les `debrief.log`
+    seuls (un `.rrlog` v2, v3 ou interrompu reste attaché, sans effet). Sinon, le ou les
+    `.rrlog`. Pure."""
+    foi = [pair for pair in rrlog_pairs if rrlog_mod.fait_foi(pair[1])]
+    if foi:
+        return foi
+    if debrief_pairs:
+        return debrief_pairs
+    return rrlog_pairs
+
+
+def _vies_des_deposants(debrief_pairs: list) -> dict[str, int]:
+    """Addendum 1 (A3) : `object_id -> déposant` -- les unités que chaque `debrief.log`
+    pilotait (ses `under control` réels, hors sièges d'équipage de son déposant, la règle
+    de `_resolve_identities`). Le premier journal par `sha256` l'emporte. Pure."""
+    object_types = _collect_object_types(debrief_pairs)
+    sieges: dict[int, set[str]] = defaultdict(set)
+    for upload, log in debrief_pairs:
+        if upload.depositor_profile_id is not None:
+            sieges[upload.depositor_profile_id] |= _sieges_equipage(log, object_types)
+    vies: dict[str, int] = {}
+    for upload, log in sorted(debrief_pairs, key=lambda pair: pair[0].sha256):
+        deposant = upload.depositor_profile_id
+        if deposant is None:
+            continue
+        for oid in sorted(log.under_control_object_ids()):
+            if _is_real_oid(oid) and oid not in sieges[deposant]:
+                vies.setdefault(oid, deposant)
+    return vies
+
+
+def _attribuer_aux_deposants(computed_flights: list, vies: dict[str, int]) -> int:
+    """Addendum 1 (A3) : sur une session dont le `.rrlog` fait foi, le vol de chaque unité
+    qu'un `debrief.log` pilotait reçoit son déposant, comme si ce journal était la source
+    (`under_control`, `nomme`). Rend le nombre de vols attribués ; un `object_id` sans vol
+    n'attribue rien."""
+    n = 0
+    for cf in computed_flights:
+        deposant = vies.get(cf.object_id) if cf.object_id else None
+        if deposant is None:
+            continue
+        cf.pilote_profile_id = deposant
+        cf.identity_state = "nomme"
+        cf.identity_source = "under_control"
+        n += 1
+    return n
 
 
 def _duree_session(acmi_data, debrief_pairs) -> int | None:
@@ -3614,6 +3658,14 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
             # Lot « Le moteur du Débrief lit le journal du serveur DCS » : le `.rrlog`, lu
             # sous la forme d'un `debrief.log`.
             rrlog_pairs.append((u, await asyncio.to_thread(rrlog_mod.lire, u.raw_stored_path)))
+    # Addendum 1 (A3) : les unités des déposants, lues avant que le `.rrlog` ne fasse foi.
+    vies_deposants: dict[str, int] = {}
+    deposants: set[int] = set()
+    if any(rrlog_mod.fait_foi(lu) for _, lu in rrlog_pairs):
+        vies_deposants = _vies_des_deposants(debrief_pairs)
+        deposants = {
+            u.depositor_profile_id for u, _ in debrief_pairs if u.depositor_profile_id is not None
+        }
     debrief_pairs = _sources_du_calcul(debrief_pairs, rrlog_pairs)
 
     merged_events = _merge_events(debrief_pairs)
@@ -3631,9 +3683,12 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
         object_types=object_types,
         identities=identities,
     )
+    _attribuer_aux_deposants(computed_flights, vies_deposants)
     await _attach_profiles_by_name(db, computed_flights)
     await _apply_manual_overrides(db, session_id, computed_flights)
-    _compute_flight_stats(computed_flights, merged_events, acmi_data, debrief_pairs)
+    _compute_flight_stats(
+        computed_flights, merged_events, acmi_data, debrief_pairs, deposants_en_plus=deposants
+    )
     # Lot « Les heures de jour et de nuit » : la période de chaque vol, après
     # les stats (elle lit les phases).
     horloge = _horloge_mission(debrief_pairs)

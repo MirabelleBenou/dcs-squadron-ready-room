@@ -65,12 +65,20 @@ ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
                                          |   au même t (1015 sur 1015, mesuré sur les
                                          |   sept reçus) ; il ne sert qu'au cimetière
   `failure`, `score` (bruit écarté)      | `S_EVENT_SCORE` ignoré
+  (addendum 1, A1 : le décor)            | un `KILL`/`HIT` dont la cible, un `DEAD`/
+                                         |   `CRASH`/`UNIT_LOST` dont l'objet n'a pas de
+                                         |   ligne `O` (le décor de la carte) : écarté --
+                                         |   ni évènement, ni cimetière ; statics comptés
 Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
 `MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,
 `M`, `A`, `Z`, `D` (les `P` ne servent qu'au cimetière).
 
 Un siège d'équipage : un joueur dont le slot `J` finit par `_2` (`_3`…) n'est jamais le
 pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie.
+
+Addendum 1 (A4) : un `.rrlog` fait foi seul (R4) s'il est de version 4 et sans ligne `Z`
+(l'agent ne s'est pas endormi) -- `fait_foi`, la seule règle, pour le calcul comme pour la
+réponse d'un dépôt.
 """
 from __future__ import annotations
 
@@ -122,6 +130,8 @@ FINS = frozenset({
 })
 # Le cimetière : mort, perte, crash.
 MORTS = frozenset({"S_EVENT_DEAD", "S_EVENT_UNIT_LOST", "S_EVENT_CRASH"})
+# Addendum 1 (A1) : les évènements dont la CIBLE doit avoir une ligne `O` (le décor écarté).
+A_CIBLE = frozenset({"S_EVENT_KILL", "S_EVENT_HIT"})
 
 _SIEGE = re.compile(r"_\d+$")
 _CAMPS = {"0": "neutral", "1": "red", "2": "blue"}
@@ -174,6 +184,8 @@ class RrlogData(DebriefLogData):
     joueurs: list[RrlogJoueur] = field(default_factory=list)
     vies: list[RrlogVie] = field(default_factory=list)
     fin_de_mission: bool = False
+    # Addendum 1 (A4) : une ligne `Z` (l'agent s'est endormi) -- le journal est interrompu.
+    sommeil: bool = False
 
 
 def _champ(c: list[str], i: int) -> str | None:
@@ -242,6 +254,23 @@ def _entete(ligne: str) -> list[str]:
     return c
 
 
+def fait_foi(source: Union[str, Path, "RrlogData"]) -> bool:
+    """Addendum 1 (A4) : le `.rrlog` fait foi seul pour sa session -- version 4 et aucune
+    ligne `Z`. `source` : un journal déjà lu, ou un chemin (lu en flux jusqu'au premier
+    `Z` ; illisible -> `False`). La seule règle, pour `engine._sources_du_calcul` comme
+    pour `engine._serveur_fait_foi`."""
+    if isinstance(source, RrlogData):
+        return source.version == 4 and not source.sommeil
+    try:
+        with _ouvrir(Path(source)) as f:
+            c = f.readline().rstrip("\r\n").split("\t")
+            if len(c) < 3 or c[0] != "H" or c[1] != "rrlog" or c[2] != "4":
+                return False
+            return not any(ligne.startswith("Z\t") for ligne in f)
+    except (OSError, EOFError, zlib.error):
+        return False
+
+
 def version_du_fichier(source: Union[str, Path]) -> int | None:
     """La version que dit la ligne `H`, ou `None` si le fichier est illisible ou n'est pas
     un `.rrlog`. Ne lit que la première ligne."""
@@ -271,6 +300,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
             evenements: list[list[str]] = []
             joueurs: list[RrlogJoueur] = []
             fin_de_mission = False
+            sommeil = False
             for ligne in f:
                 c = ligne.rstrip("\r\n").split("\t")
                 genre = c[0]
@@ -291,6 +321,8 @@ def lire(source: Union[str, Path]) -> RrlogData:
                     ))
                 elif genre == "F":
                     fin_de_mission = True
+                elif genre == "Z":
+                    sommeil = True
     except RrlogErreur:
         raise
     except (OSError, EOFError, zlib.error) as exc:
@@ -315,6 +347,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
         depart_reel=_date(_champ(h, 8)),
         joueurs=joueurs,
         fin_de_mission=fin_de_mission,
+        sommeil=sommeil,
     )
     if donnees.depart_reel is not None:
         donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())
@@ -391,6 +424,11 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
         for oid in (init, cible):
             if oid:
                 dernier_t[oid] = max(dernier_t.get(oid, t), t)
+        # Addendum 1 (A1) : le décor (aucune ligne `O`) ne fait ni évènement ni cimetière.
+        if nom in MORTS and init not in objets:
+            continue
+        if nom in A_CIBLE and cible not in objets:
+            continue
         if nom in MORTS and init:
             morts.setdefault(init, []).append(c)
 

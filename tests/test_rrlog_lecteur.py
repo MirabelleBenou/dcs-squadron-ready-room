@@ -1,8 +1,8 @@
 """Lot « Le moteur du Débrief lit le journal du serveur DCS » (`rr-v1.1.0+13`, R1) -- le
 lecteur du `.rrlog` (`app/debrief/rrlog.py`).
 
-Six tests, hors ligne, sur les fixtures réduites de `tests/fixtures/rrlog/` (des journaux
-réels anonymisés : joueurs `Joueur N`, ucid hachés) :
+Sept tests, hors ligne, sur les fixtures réduites de `tests/fixtures/rrlog/` (des journaux
+réels anonymisés : joueurs `Joueur N`, ucid hachés, noms de mission neutralisés) :
 
 1. `test_lecteur_v2` -- un `.rrlog` v2 se lit : en-tête, types du moteur, liens tir–impact,
    familles d'armes, obus d'une rafale.
@@ -12,6 +12,8 @@ réels anonymisés : joueurs `Joueur N`, ucid hachés) :
 4. `test_lecteur_refuse_v1` -- une version 1 lève `version` ; un fichier illisible, `lecture`.
 5. `test_lecteur_cimetiere` -- la position des `E` de mort ; à défaut, le dernier `P`.
 6. `test_lecteur_siege_equipage` -- un joueur au slot `_2` n'est jamais le pilote.
+7. `test_lecteur_decor_ecarte` -- addendum 1 (A1) : un kill et un mort sans ligne `O` (le
+   décor) ne font ni évènement ni entrée au cimetière ; un static à ligne `O` compte.
 """
 from __future__ import annotations
 
@@ -47,7 +49,7 @@ def test_lecteur_v2() -> None:
     lu = rrlog.lire(FIXTURES / "rrlog_v2.rrlog.gz")
     assert lu.version == 2
     assert lu.fin_de_mission is True
-    assert lu.mission == "Template_Entrainement_Syrie_2023_0.86W_MSN261026"
+    assert lu.mission == "Mission_Entrainement"
     assert lu.header.mission_file_path == lu.mission
     assert lu.depart_reel is not None and lu.header.mission_file_mark == int(lu.depart_reel.timestamp())
     assert lu.header.mission_time is None
@@ -182,3 +184,34 @@ def test_lecteur_siege_equipage(tmp_path) -> None:
     assert [e.initiator_pilot_name for e in vies] == [pilote]
     demarrage = [e for e in lu.events if e.type == "engine startup" and e.t == pytest.approx(t + 3)]
     assert demarrage and demarrage[0].initiator_pilot_name is None
+
+
+def test_lecteur_decor_ecarte(tmp_path) -> None:
+    texte = _texte("rrlog_v4.rrlog.gz")
+    lignes = [ligne.split("\t") for ligne in texte.rstrip("\n").split("\n")]
+    objets = {c[2]: c for c in lignes if c[0] == "O"}
+    # Dans la fixture, plus aucun `KILL` ni `HIT` ne vise un objet sans ligne `O`.
+    lu = rrlog.lire(FIXTURES / "rrlog_v4.rrlog.gz")
+    assert all(e.target_object_id in objets for e in lu.events if e.type in ("kill", "hit"))
+    assert all(e.initiator_object_id in objets for e in lu.events if e.type in ("dead", "crash"))
+    # Un static (ligne `O`, catégorie `statique`) compte : ses impacts restent.
+    static = next(k for k, c in objets.items() if c[4] == "statique")
+    assert any(e.type == "hit" and e.target_object_id == static for e in lu.events)
+
+    tireur = next(e for e in lu.events if e.type == "kill")
+    decor = "1700000001"
+    vides = [""] * 5
+    ajout = [
+        ["E", "3000.000", "28", "S_EVENT_KILL", tireur.initiator_object_id, decor, "", "Ataka_9M120", "",
+         "1", "2", "3", "91000", "-2000", "10"] + vides,
+        ["E", "3000.000", "8", "S_EVENT_DEAD", decor, "", "", "", "", "91000", "-2000", "10", "", "", ""] + vides,
+        ["E", "3001.000", "30", "S_EVENT_UNIT_LOST", decor, "", "", "", "", "91000", "-2000", "10", "", "", ""] + vides,
+        ["E", "3002.000", "8", "S_EVENT_DEAD", static, "", "", "", "", "92000", "-3000", "20", "", "", ""] + vides,
+    ]
+    lu2 = rrlog.lire(_ecrire(tmp_path, "\n".join("\t".join(c) for c in lignes + ajout) + "\n"))
+    assert not any(decor in (e.initiator_object_id, e.target_object_id) for e in lu2.events)
+    assert not any((g.x, g.y) == (91000.0, -2000.0) for g in lu2.graveyard)
+    assert any(e.type == "dead" and e.initiator_object_id == static for e in lu2.events)
+    entree = next(g for g in lu2.graveyard if (g.x, g.y) == (92000.0, -3000.0))
+    assert entree.unit_type == objets[static][5]
+    assert len(lu2.graveyard) == len(lu.graveyard) + 1
