@@ -1,0 +1,474 @@
+"""Lot « Le moteur du Débrief lit le journal du serveur DCS » (`rr-v1.1.0+13`, R1) -- le
+lecteur du `.rrlog`, le journal que l'agent du serveur DCS envoie (format v4,
+`FORMAT_RRLOG_v4.md`).
+
+Module PUR : ni base, ni réseau. Il lit un `.rrlog` (gzip ou non) EN FLUX, ligne par
+ligne -- les relevés `P` ne sont pas gardés, seul le dernier de chaque objet l'est (le
+cimetière) -- et rend la forme de `debriefer.parse_debrief_log` (`DebriefLogData` :
+en-tête, évènements, cimetière), plus la liste des joueurs des lignes `J` (nom, ucid,
+côté, slot) pour le lot suivant, et les vies des joueurs (R5, la durée de la session).
+
+Versions lues : 2, 3 et 4 (2ᵉ champ de `H`). Toute autre version lève `RrlogErreur`
+(`version`) ; un fichier illisible (gzip, absent, sans ligne `H`) lève `RrlogErreur`
+(`lecture`). Un fichier sans `F` (serveur arrêté sans fermer la mission) se lit.
+
+--- La table de correspondance (R1) -------------------------------------------------
+Ce que le moteur (`debriefer.py`, `engine.py`) lit dans un `debrief.log`, et d'où ce
+lecteur le tire dans le `.rrlog`. `E⟨n⟩` : le n-ième champ d'une ligne `E` (le type de
+ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
+
+  le moteur lit                          | dans le `.rrlog`
+  ---------------------------------------+---------------------------------------------
+  en-tête `mission_file_path` (titre)    | `H` champ 5 : le nom de la mission
+  en-tête `mission_file_mark` et         | `H` champ 9 : le départ réel UTC (`mark`) ;
+    `mission_time` (ancre réelle)        |   `mission_time` vide
+  `mission_time` (fin du journal, durée) | vide : R5, la durée se lit sur les vies des
+                                         |   joueurs (`RrlogData.vies`)
+  `mission start`, champ `ta` (horloge)  | `H` champ 8 (heure de départ en s), à t = 0
+  `under control` (chaque vie d'un       | `S_EVENT_BIRTH`, `S_EVENT_PLAYER_ENTER_AIRCRAFT`
+    joueur) ; `target` (slot),           |   d'une unité au champ joueur (E16) rempli,
+    `targetMissionID`                    |   hors siège d'équipage ; slot = nom de
+                                         |   l'unité (champ 7 de `O`), id de mission
+                                         |   (champ 4 de `O`) ; le nom = l'indicatif
+  `shot`                                 | `S_EVENT_SHOT`
+  `hit` et son `linked_event_id`         | `S_EVENT_HIT` ; lié au `S_EVENT_SHOT` de la
+                                         |   même arme (E7, l'`id_` de l'arme)
+  `kill`                                 | `S_EVENT_KILL`
+  `takeoff`, `land`                      | `S_EVENT_TAKEOFF`, `S_EVENT_LAND`
+  `dead`, `crash`, `eject`, `pilot dead` | `S_EVENT_DEAD`, `S_EVENT_CRASH`,
+                                         |   `S_EVENT_EJECTION`, `S_EVENT_PILOT_DEAD`
+  `engine startup`, `engine shutdown`    | `S_EVENT_ENGINE_STARTUP`, `..._SHUTDOWN`
+  `start shooting`, `end shooting`       | `S_EVENT_SHOOTING_START`, `..._END`
+  `ammo_consumption` (obus d'une rafale) | E18 (obus restants, v2+) : restants au
+                                         |   dernier relevé de l'initiateur (son `START`)
+                                         |   − restants à la fin (`END`)
+  `relinquished` (fin d'une vie : borne  | `S_EVENT_PLAYER_LEAVE_UNIT`
+    le vol, `_build_flights`)            |
+  `initiator_object_id`,                 | E5, E6 (l'`id_` est l'`object_id`, M1)
+    `target_object_id`                   |
+  `initiatorPilotName`,                  | E16, E17 (joueur ; vide pour l'IA -- le
+    `targetPilotName`                    |   marqueur `PLAYER` n'existe pas ici)
+  `*_unit_type`, `*_coalition`,          | `O(id_)` : type (6), coalition (8), id de
+    `initiatorMissionID`                 |   mission (4)
+  `weapon`                               | E8 (type d'arme)
+  `weapon_type` (famille, `_famille_arme`) | `O(arme)` champs 12 à 14, v2+ (cf.
+                                         |   `famille_arme`) ; posé `famille << 8`
+  `place` (lieu)                         | E9
+  `event_id`                             | le rang de la ligne `E` (local au fichier)
+  `graveyard` (type, coalition, x, y,    | `E` de mort, de perte, de crash
+    alt, cap)                            |   (`S_EVENT_DEAD`, `S_EVENT_UNIT_LOST`,
+                                         |   `S_EVENT_CRASH`) : position de l'initiateur
+                                         |   (E10 à E12) ; à défaut, le dernier `P` ;
+                                         |   type et coalition par `O(id_)` ; y = z DCS
+  `S_EVENT_UNIT_LOST`                    | aucun évènement : il double un `DEAD` ou un
+                                         |   `CRASH` au même t (mesuré sur les sept
+                                         |   reçus) ; il ne sert qu'au cimetière
+  `failure`, `score` (bruit écarté)      | `S_EVENT_SCORE` ignoré
+Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
+`MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,
+`M`, `A`, `Z`, `D` (les `P` ne servent qu'au cimetière).
+
+Un siège d'équipage : un joueur dont le slot `J` finit par `_2` (`_3`…) n'est jamais le
+pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie.
+"""
+from __future__ import annotations
+
+import gzip
+import math
+import re
+import zlib
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Union
+
+from app.debrief.debriefer import (
+    DebriefEvent,
+    DebriefGraveyardEntry,
+    DebriefHeader,
+    DebriefLogData,
+)
+
+# Les versions du format que ce lecteur lit (R1).
+VERSIONS = (2, 3, 4)
+
+# Les deux codes d'un refus (`agent_rrlog.raison`, migration 0048).
+VERSION, LECTURE = "version", "lecture"
+
+# `S_EVENT_*` -> le type que le moteur lit dans un `debrief.log`.
+TYPES: dict[str, str] = {
+    "S_EVENT_SHOT": "shot",
+    "S_EVENT_HIT": "hit",
+    "S_EVENT_KILL": "kill",
+    "S_EVENT_TAKEOFF": "takeoff",
+    "S_EVENT_LAND": "land",
+    "S_EVENT_DEAD": "dead",
+    "S_EVENT_CRASH": "crash",
+    "S_EVENT_EJECTION": "eject",
+    "S_EVENT_PILOT_DEAD": "pilot dead",
+    "S_EVENT_ENGINE_STARTUP": "engine startup",
+    "S_EVENT_ENGINE_SHUTDOWN": "engine shutdown",
+    "S_EVENT_SHOOTING_START": "start shooting",
+    "S_EVENT_SHOOTING_END": "end shooting",
+    "S_EVENT_PLAYER_LEAVE_UNIT": "relinquished",
+}
+# Les débuts d'une vie de joueur (`under control`).
+NAISSANCES = frozenset({"S_EVENT_BIRTH", "S_EVENT_PLAYER_ENTER_AIRCRAFT"})
+# Les fins d'une vie (la règle de la ligne `A`, moment `fin`, du format).
+FINS = frozenset({
+    "S_EVENT_PLAYER_LEAVE_UNIT", "S_EVENT_EJECTION", "S_EVENT_PILOT_DEAD",
+    "S_EVENT_CRASH", "S_EVENT_DEAD", "S_EVENT_UNIT_LOST",
+})
+# Le cimetière : mort, perte, crash.
+MORTS = frozenset({"S_EVENT_DEAD", "S_EVENT_UNIT_LOST", "S_EVENT_CRASH"})
+
+_SIEGE = re.compile(r"_\d+$")
+_CAMPS = {"0": "neutral", "1": "red", "2": "blue"}
+
+
+class RrlogErreur(Exception):
+    """Un `.rrlog` que ce lecteur refuse : `code` vaut `version` ou `lecture`."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass
+class RrlogJoueur:
+    """Une ligne `J` : un joueur à un instant (connexion, prise de slot, déconnexion)."""
+
+    t: float | None
+    action: str | None
+    nom: str | None
+    ucid: str | None
+    cote: str | None
+    slot: str | None
+    # Le slot finit par `_2` (`_3`…) : un siège d'équipage, jamais le pilote.
+    siege_equipage: bool = False
+
+
+@dataclass
+class RrlogVie:
+    """Une vie de joueur : l'unité, l'indicatif, du début (naissance ou entrée) à la fin
+    (sortie, éjection, mort, crash, perte ; à défaut le dernier t de l'unité)."""
+
+    object_id: str
+    nom: str
+    debut: float
+    fin: float
+
+
+@dataclass
+class RrlogData(DebriefLogData):
+    """La forme de `DebriefLogData`, plus ce que seul le `.rrlog` porte."""
+
+    version: int = 0
+    agent: str | None = None
+    mission: str | None = None
+    theatre: str | None = None
+    date_mission: str | None = None
+    heure_depart_s: float | None = None
+    depart_reel: datetime | None = None
+    joueurs: list[RrlogJoueur] = field(default_factory=list)
+    vies: list[RrlogVie] = field(default_factory=list)
+    fin_de_mission: bool = False
+
+
+def _champ(c: list[str], i: int) -> str | None:
+    """Le champ `i` (0 = le type de ligne), ou `None` s'il manque ou est vide."""
+    return (c[i] or None) if i < len(c) else None
+
+
+def _nombre(v: str | None) -> float | None:
+    if v is None:
+        return None
+    try:
+        x = float(v)
+    except ValueError:
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _date(v: str | None) -> datetime | None:
+    if not v:
+        return None
+    try:
+        return datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def famille_arme(categorie: str | None, missile: str | None) -> int | None:
+    """La famille d'arme du moteur (l'octet `(weapon_type >> 8) & 0xFF` du `debrief.log`)
+    d'après les champs 12 et 13 du `O` d'une arme (`desc.category`,
+    `desc.missileCategory`). Mesuré sur les quatre soirées appariées (un `shot` du
+    `debrief.log` et celui du `.rrlog` au même tireur, à 1 s) : missile air-air (1, 1) -> 7,
+    sol-air (1, 2) -> 34, tout autre missile (1, 3 à 6 : air-sol, antichar, anti-navire,
+    croisière) -> 8 ; roquette (2) -> 33. Une bombe (3) n'a pas de famille : à guidage
+    égal, la base n'y distingue pas une arme à sous-munitions (38, CBU-97 guidée) d'une
+    bombe unitaire (9, 36) -- `None`, et le moteur garde sa règle des armes de famille
+    inconnue. Jamais devinée."""
+    if categorie == "1":
+        if missile == "1":
+            return 7
+        if missile == "2":
+            return 34
+        if missile in ("3", "4", "5", "6"):
+            return 8
+        return None
+    if categorie == "2":
+        return 33
+    return None
+
+
+def _ouvrir(chemin: Path):
+    if chemin.suffix == ".gz":
+        return gzip.open(chemin, "rt", encoding="utf-8", errors="replace", newline="\n")
+    return open(chemin, "r", encoding="utf-8", errors="replace", newline="\n")
+
+
+def _entete(ligne: str) -> list[str]:
+    c = ligne.rstrip("\r\n").split("\t")
+    if len(c) < 3 or c[0] != "H" or c[1] != "rrlog":
+        raise RrlogErreur(LECTURE, "Première ligne : ce n'est pas un rrlog.")
+    try:
+        version = int(c[2])
+    except ValueError:
+        raise RrlogErreur(LECTURE, "Première ligne : version illisible.") from None
+    if version not in VERSIONS:
+        raise RrlogErreur(VERSION, f"Version du journal non prise en charge : {version}.")
+    return c
+
+
+def version_du_fichier(source: Union[str, Path]) -> int | None:
+    """La version que dit la ligne `H`, ou `None` si le fichier est illisible ou n'est pas
+    un `.rrlog`. Ne lit que la première ligne."""
+    try:
+        with _ouvrir(Path(source)) as f:
+            c = f.readline().rstrip("\r\n").split("\t")
+    except (OSError, EOFError, zlib.error):
+        return None
+    if len(c) < 3 or c[0] != "H" or c[1] != "rrlog":
+        return None
+    try:
+        return int(c[2])
+    except ValueError:
+        return None
+
+
+def lire(source: Union[str, Path]) -> RrlogData:
+    """Lit un `.rrlog` (`.gz` : décompressé au fil de la lecture). Lève `RrlogErreur`."""
+    try:
+        with _ouvrir(Path(source)) as f:
+            premiere = f.readline()
+            if not premiere:
+                raise RrlogErreur(LECTURE, "Fichier vide : ligne H absente.")
+            h = _entete(premiere)
+            objets: dict[str, list[str]] = {}
+            dernier_p: dict[str, list[str]] = {}
+            evenements: list[list[str]] = []
+            joueurs: list[RrlogJoueur] = []
+            fin_de_mission = False
+            for ligne in f:
+                c = ligne.rstrip("\r\n").split("\t")
+                genre = c[0]
+                if genre == "E":
+                    evenements.append(c)
+                elif genre == "P":
+                    if len(c) > 2:
+                        dernier_p[c[2]] = c
+                elif genre == "O":
+                    if len(c) > 2 and c[2] not in objets:
+                        objets[c[2]] = c
+                elif genre == "J":
+                    slot = _champ(c, 8)
+                    joueurs.append(RrlogJoueur(
+                        t=_nombre(_champ(c, 1)), action=_champ(c, 3), nom=_champ(c, 5),
+                        ucid=_champ(c, 6), cote=_champ(c, 7), slot=slot,
+                        siege_equipage=bool(slot and _SIEGE.search(slot)),
+                    ))
+                elif genre == "F":
+                    fin_de_mission = True
+    except RrlogErreur:
+        raise
+    except (OSError, EOFError, zlib.error) as exc:
+        raise RrlogErreur(LECTURE, f"Fichier illisible : {exc}") from None
+
+    version = int(h[2])
+    donnees = RrlogData(
+        header=DebriefHeader(
+            mission_file_path=_champ(h, 4),
+            callsign_header_unreliable=None,
+            mission_file_mark=None,
+            mission_time=None,
+        ),
+        events=[],
+        graveyard=[],
+        version=version,
+        agent=_champ(h, 3),
+        mission=_champ(h, 4),
+        theatre=_champ(h, 5),
+        date_mission=_champ(h, 6),
+        heure_depart_s=_nombre(_champ(h, 7)),
+        depart_reel=_date(_champ(h, 8)),
+        joueurs=joueurs,
+        fin_de_mission=fin_de_mission,
+    )
+    if donnees.depart_reel is not None:
+        donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())
+    _construire(donnees, evenements, objets, dernier_p, joueurs)
+    return donnees
+
+
+def _sieges(joueurs: list[RrlogJoueur]) -> dict[str, list[tuple[float, bool]]]:
+    """Par nom de joueur : `(t, siège d'équipage ?)` de chacune de ses lignes `J`, par t."""
+    par_nom: dict[str, list[tuple[float, bool]]] = {}
+    for j in sorted(joueurs, key=lambda j: j.t if j.t is not None else 0.0):
+        if j.nom:
+            par_nom.setdefault(j.nom, []).append((j.t or 0.0, j.siege_equipage))
+    return par_nom
+
+
+def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> None:
+    sieges = _sieges(joueurs)
+
+    def pilote(nom: str | None, t: float) -> str | None:
+        # Un joueur dont la dernière ligne `J` (à t) le met dans un siège d'équipage n'est
+        # jamais le pilote : son nom n'est pas retenu.
+        if not nom:
+            return None
+        dernier = None
+        for tj, siege in sieges.get(nom, ()):
+            if tj > t:
+                break
+            dernier = siege
+        return None if dernier else nom
+
+    def objet(oid: str | None) -> list[str]:
+        return objets.get(oid or "", [])
+
+    evenements: list[DebriefEvent] = []
+    index = 0
+
+    def ajouter(t, type_, init, cible, *, pilote_i=None, pilote_c=None, arme=None,
+                event_id=None, lie=None, slot=None, raw=None) -> None:
+        nonlocal index
+        index += 1
+        oi, oc = objet(init), objet(cible)
+        evenements.append(DebriefEvent(
+            index=index, t=t, type=type_,
+            initiator_object_id=init, initiator_pilot_name=pilote_i,
+            initiator_unit_type=_champ(oi, 5), initiator_mission_id=_champ(oi, 3),
+            initiator_coalition=_champ(oi, 7),
+            target_object_id=cible, target_pilot_name=pilote_c,
+            target_unit_type=_champ(oc, 5), weapon=arme,
+            event_id=event_id, linked_event_id=lie,
+            target_slot=slot, target_mission_id=_champ(oi, 3) if slot is not None else None,
+            target_coalition=_champ(oc, 7),
+            raw=raw or {},
+        ))
+
+    # L'horloge de la mission : un `mission start` à t = 0, `ta` = l'heure de départ.
+    if donnees.heure_depart_s is not None:
+        ajouter(0.0, "mission start", None, None,
+                raw={"ta": repr(donnees.heure_depart_s), "t": "0"})
+
+    tir_par_arme: dict[str, str] = {}      # id_ de l'arme -> event_id du `shot`
+    restants: dict[str, int] = {}          # initiateur -> obus au dernier relevé
+    vie_ouverte: dict[str, RrlogVie] = {}  # unité -> sa vie en cours
+    vies: list[RrlogVie] = []
+    dernier_t: dict[str, float] = {}       # unité -> son dernier t vu (E)
+    morts: dict[str, list[list[str]]] = {}
+
+    for rang, c in enumerate(lignes_e, start=1):
+        t = _nombre(_champ(c, 1))
+        if t is None:
+            continue
+        nom = _champ(c, 3) or ""
+        init, cible, arme_id = _champ(c, 4), _champ(c, 5), _champ(c, 6)
+        for oid in (init, cible):
+            if oid:
+                dernier_t[oid] = max(dernier_t.get(oid, t), t)
+        if nom in MORTS and init:
+            morts.setdefault(init, []).append(c)
+
+        if nom in NAISSANCES:
+            joueur = pilote(_champ(c, 15), t)
+            if init and joueur:
+                o = objet(init)
+                ajouter(t, "under control", init, None, pilote_i=joueur,
+                        event_id=str(rang), slot=_champ(o, 6) or "",
+                        raw={"t": c[1]})
+                if init not in vie_ouverte:
+                    vie = RrlogVie(object_id=init, nom=joueur, debut=t, fin=t)
+                    vie_ouverte[init] = vie
+                    vies.append(vie)
+            continue
+        if nom in FINS and init in vie_ouverte:
+            vie_ouverte.pop(init).fin = t
+        type_ = TYPES.get(nom)
+        if type_ is None:
+            continue
+
+        raw: dict[str, str] = {"t": c[1]}
+        lieu = _champ(c, 8)
+        if lieu:
+            raw["place"] = lieu
+        o_arme = objet(arme_id)
+        if _champ(o_arme, 4) == "arme":
+            famille = famille_arme(_champ(o_arme, 11), _champ(o_arme, 12))
+            if famille is not None:
+                raw["weapon_type"] = str(famille << 8)
+        lie = None
+        if type_ == "shot" and arme_id:
+            tir_par_arme.setdefault(arme_id, str(rang))
+        elif type_ == "hit" and arme_id:
+            lie = tir_par_arme.get(arme_id)
+        elif type_ in ("start shooting", "end shooting") and init:
+            reste = _nombre(_champ(c, 17))
+            if type_ == "end shooting" and reste is not None and init in restants:
+                raw["ammo_consumption"] = str(max(0, restants[init] - int(reste)))
+            if reste is not None:
+                restants[init] = int(reste)
+        ajouter(t, type_, init, cible,
+                pilote_i=pilote(_champ(c, 15), t), pilote_c=pilote(_champ(c, 16), t),
+                arme=_champ(c, 7), event_id=str(rang), lie=lie, raw=raw)
+
+    # Une vie jamais fermée finit au dernier t de son unité.
+    for oid, vie in vie_ouverte.items():
+        vie.fin = max(vie.debut, dernier_t.get(oid, vie.debut))
+    donnees.vies = vies
+    donnees.events = evenements
+    donnees.graveyard = _cimetiere(morts, objets, dernier_p)
+
+
+def _cimetiere(morts, objets, dernier_p) -> list[DebriefGraveyardEntry]:
+    """Une entrée par objet mort, perdu ou écrasé (hors armes) : la position du premier de
+    ses `E` de mort qui en porte une ; à défaut, son dernier `P` (cap en radians, comme le
+    `debrief.log`). Sans position : pas d'entrée."""
+    entrees: list[DebriefGraveyardEntry] = []
+    for oid, lignes in morts.items():
+        o = objets.get(oid, [])
+        if _champ(o, 4) == "arme":
+            continue
+        x = y = alt = cap = None
+        for c in lignes:
+            x, y = _nombre(_champ(c, 9)), _nombre(_champ(c, 10))
+            if x is not None and y is not None:
+                alt = _nombre(_champ(c, 11))
+                break
+        else:
+            p = dernier_p.get(oid)
+            if p is None:
+                continue
+            x, y, alt = _nombre(_champ(p, 3)), _nombre(_champ(p, 4)), _nombre(_champ(p, 5))
+            degres = _nombre(_champ(p, 6))
+            cap = math.radians(degres) if degres is not None else None
+            if x is None or y is None:
+                continue
+        entrees.append(DebriefGraveyardEntry(
+            index=len(entrees) + 1, unit_type=_champ(o, 5),
+            coalition=_CAMPS.get(_champ(o, 7) or ""), x=x, y=y, alt=alt, heading=cap,
+        ))
+    return entrees
