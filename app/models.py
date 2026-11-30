@@ -531,6 +531,9 @@ class AgentRrlog(Base):
     depart_reel: Mapped[str | None] = mapped_column(Text, nullable=True)
     etat: Mapped[str] = mapped_column(Text, nullable=False)
     session_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # Lot « Le moteur du Débrief lit le journal du serveur DCS » (migration 0048) : la
+    # raison d'un refus (`etat` `refuse`) -- `version` ou `lecture` ; vide sinon.
+    raison: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (Index("ix_agent_rrlog_recu_le", "recu_le"),)
 

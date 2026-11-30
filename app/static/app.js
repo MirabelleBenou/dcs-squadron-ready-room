@@ -772,6 +772,7 @@ const I18N = {
     deposer_name_applied:"Nom retenu",
     deposer_name_already_set:"Nom déjà défini",
     deposer_note_applied:"Note retenue",
+    deposer_serveur_fait_foi:"Le journal du serveur DCS fait foi pour cette session : votre fichier est gardé, sans effet sur les chiffres.",
     deposer_note_already_set:"Note déjà définie",
     // Lot 2.3 — la campagne en entité
     deposer_campaign_label:"Campagne",
@@ -1206,6 +1207,10 @@ const I18N = {
     cc_agent_col_taille:"Taille",
     cc_agent_col_etat:"État",
     cc_agent_etat_attente:"En attente de lecture",
+    cc_agent_etat_lu:"Lu",
+    cc_agent_etat_refuse:"Refusé",
+    cc_agent_raison_version:"Version du journal non prise en charge",
+    cc_agent_raison_lecture:"Fichier illisible",
     cc_agent_vide:"Aucun fichier reçu du serveur DCS.",
     cc_jr_a_agent_jeton_emis:"Jeton du serveur DCS émis",
     cc_jr_a_agent_jeton_revoque:"Jeton du serveur DCS révoqué",
@@ -2023,6 +2028,7 @@ const I18N = {
     deposer_name_applied:"Name saved",
     deposer_name_already_set:"Name already set",
     deposer_note_applied:"Note saved",
+    deposer_serveur_fait_foi:"The DCS server’s log is authoritative for this session: your file is kept, with no effect on the figures.",
     deposer_note_already_set:"Note already set",
     // Batch 2.3 — the campaign as an entity
     deposer_campaign_label:"Campaign",
@@ -2452,6 +2458,10 @@ const I18N = {
     cc_agent_col_taille:"Size",
     cc_agent_col_etat:"Status",
     cc_agent_etat_attente:"Awaiting reading",
+    cc_agent_etat_lu:"Read",
+    cc_agent_etat_refuse:"Rejected",
+    cc_agent_raison_version:"Unsupported log version",
+    cc_agent_raison_lecture:"Unreadable file",
     cc_agent_vide:"No file received from the DCS server.",
     cc_jr_a_agent_jeton_emis:"DCS server token issued",
     cc_jr_a_agent_jeton_revoque:"DCS server token revoked",
@@ -9224,9 +9234,12 @@ function appendConfirmationCard(summary, sentName, sentNote){
   const dateLabel = fmtSessionDateInline(summary.mission_date);
   const wrap = document.createElement("div");
   wrap.className = "upload-result" + (noop ? " noop" : "");
+  // Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : la session a un journal du serveur
+  // qui fait foi ; le fichier déposé est gardé, sans effet sur les chiffres.
+  const foiLine = summary.serveur_fait_foi ? `<li>${escapeHtml(t("deposer_serveur_fait_foi"))}</li>` : "";
   if(noop){
     wrap.innerHTML = `<div class="h">${escapeHtml(t("deposer_noop"))}</div>
-      <ul><li>${escapeHtml(t("deposer_attached_to"))} <b>${escapeHtml(summary.display_title||"")}</b> (${dateLabel})</li></ul>`;
+      <ul><li>${escapeHtml(t("deposer_attached_to"))} <b>${escapeHtml(summary.display_title||"")}</b> (${dateLabel})</li>${foiLine}</ul>`;
   } else {
     const originLine = summary.session_created ? t("deposer_mission_created") : t("deposer_mission_joined");
     const nameLine = sentName ? (summary.name_applied ? t("deposer_name_applied") : t("deposer_name_already_set")) : null;
@@ -9240,6 +9253,7 @@ function appendConfirmationCard(summary, sentName, sentNote){
         <li>${summary.acmi_present ? escapeHtml(t("acmi_on")) : escapeHtml(t("acmi_off"))}</li>
         ${nameLine ? `<li>${escapeHtml(nameLine)}</li>` : ""}
         ${noteLine ? `<li>${escapeHtml(noteLine)}</li>` : ""}
+        ${foiLine}
       </ul>`;
   }
   $("#deposer-results").appendChild(wrap);
@@ -14943,11 +14957,27 @@ function commandAgentChampHtml(cle, libelle, valeur){
     `<button type="button" class="btn btn-sm cc-act" data-act="agent-copy" data-champ="${cle}">${escapeHtml(t("cc_lien_copy"))}</button></div>`;
 }
 
+// Lot « Le moteur du Débrief lit le journal du serveur DCS » (R8, addendum 1 A6) : l'état d'un reçu --
+// en attente, lu (un lien vers sa session, au motif `data-ouvre-session` ; sans lien si la session
+// n'existe plus) ou refusé (la raison au survol).
+function commandAgentEtatHtml(x){
+  if(x.etat === "ingere"){
+    return x.session_id
+      ? `<a class="cc-office" href="#" data-ouvre-session="${escapeAttr(String(x.session_id))}">${escapeHtml(t("cc_agent_etat_lu"))}</a>`
+      : `<span class="cc-office">${escapeHtml(t("cc_agent_etat_lu"))}</span>`;
+  }
+  if(x.etat === "refuse"){
+    const raison = (x.raison === "version" || x.raison === "lecture") ? t("cc_agent_raison_" + x.raison) : (x.raison || "");
+    return `<span class="cc-office"${raison ? ` title="${escapeAttr(raison)}"` : ""}>${escapeHtml(t("cc_agent_etat_refuse"))}</span>`;
+  }
+  return `<span class="cc-office">${escapeHtml(x.etat === "en_attente" ? t("cc_agent_etat_attente") : x.etat)}</span>`;
+}
+
 function commandAgentRecuHtml(x){
   return `<tr><td class="mbr-seen"${chezVousTitre(x.recu_le)}>${escapeHtml(fmtLocalDate(x.recu_le))} · ${escapeHtml(fmtLocalTime(x.recu_le))}</td>
     <td class="sqn-full">${escapeHtml(x.mission || "—")}</td><td class="mbr-rank">${escapeHtml(x.theatre || "—")}</td>
     <td class="mbr-seen">${escapeHtml(x.date_mission || "—")}</td><td class="mbr-seen">${escapeHtml(fmtOctets(x.taille))}</td>
-    <td><span class="cc-office">${escapeHtml(x.etat === "en_attente" ? t("cc_agent_etat_attente") : x.etat)}</span></td></tr>`;
+    <td>${commandAgentEtatHtml(x)}</td></tr>`;
 }
 
 function commandAgentHtml(){

@@ -53,7 +53,10 @@ from pathlib import Path
 # Ordre de concaténation FIXE -- ne jamais réordonner (cf. docstring module).
 # Lot « Polish du moteur du Débrief » (v1.0039) : `lexique.py` en cinquième et
 # dernier module ; l'ordre des quatre autres ne bouge pas.
-_MODULES: tuple[str, ...] = ("engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py")
+# Lot « Le moteur du Débrief lit le journal du serveur DCS » (R7) : `rrlog.py` en
+# sixième ; et la base des types (`app/data/`), hachée telle quelle, après les modules.
+_MODULES: tuple[str, ...] = ("engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py")
+_DONNEES: tuple[str, ...] = ("object_db_v2_index.json",)
 
 _DEBRIEF_DIR = Path(__file__).resolve().parent
 
@@ -87,6 +90,8 @@ def _compute_engine_revision() -> str:
         tree = _strip_docstrings(tree)
         structure = ast.dump(tree)
         parts.append(name + structure)
+    for name in _DONNEES:
+        parts.append(name + hashlib.sha256((_DEBRIEF_DIR.parent / "data" / name).read_bytes()).hexdigest())
     blob = "".join(parts)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
 

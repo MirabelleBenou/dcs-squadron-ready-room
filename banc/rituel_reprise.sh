@@ -33,20 +33,23 @@ echo "--- empreinte du moteur ---"
 import ast,hashlib
 # banc v6 : la liste des modules est celle de _MODULES dans revision.py de l'archive mesurée, lue sans l'importer
 # (ast.literal_eval) : la formule reste calculée ici, à part de celle de l'application.
-def modules():
+# banc v9 (rr-v1.1.0+13, R7) : _DONNEES, s'il existe, ajoute le sha256 des fichiers de app/data/ qu'il nomme ;
+# une archive sans _DONNEES se mesure comme avant.
+def lire(nom, defaut=None):
     for n in ast.parse(open('revision.py',encoding='utf-8').read()).body:
         cibles=[n.target] if isinstance(n,ast.AnnAssign) else (n.targets if isinstance(n,ast.Assign) else [])
-        if any(isinstance(c,ast.Name) and c.id=='_MODULES' for c in cibles) and n.value is not None:
+        if any(isinstance(c,ast.Name) and c.id==nom for c in cibles) and n.value is not None:
             return ast.literal_eval(n.value)
-    raise SystemExit('  ENGINE_REVISION : _MODULES introuvable dans app/debrief/revision.py')
-m=modules()
+    if defaut is None: raise SystemExit('  ENGINE_REVISION : '+nom+' introuvable dans app/debrief/revision.py')
+    return defaut
+m=lire('_MODULES'); d=lire('_DONNEES', ())
 def s(t):
     for n in ast.walk(t):
         if isinstance(n,(ast.Module,ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)):
             b=n.body
             if b and isinstance(b[0],ast.Expr) and isinstance(b[0].value,ast.Constant) and isinstance(b[0].value.value,str): b.pop(0)
     return t
-print('  ENGINE_REVISION :', hashlib.sha256(''.join(f+ast.dump(s(ast.parse(open(f,encoding='utf-8').read()))) for f in m).encode()).hexdigest()[:12])
+print('  ENGINE_REVISION :', hashlib.sha256((''.join(f+ast.dump(s(ast.parse(open(f,encoding='utf-8').read()))) for f in m)+''.join(f+hashlib.sha256(open('../data/'+f,'rb').read()).hexdigest() for f in d)).encode()).hexdigest()[:12])
 " )
 ( cd "$R" && "$PY" -B -c "
 import sys; sys.path.insert(0, '.')

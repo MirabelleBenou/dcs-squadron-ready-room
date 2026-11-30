@@ -99,7 +99,22 @@ async def _startup_recompute_stale_sessions() -> None:
     démarrage ne doit jamais échouer à cause d'elle. Recalcule, une par
     une, toutes les sessions dont l'empreinte moteur est périmée (fonction
     unique `engine.recompute_stale_sessions`, partagée avec la route admin
-    `POST /sessions/recompute-stale`)."""
+    `POST /sessions/recompute-stale`).
+    Lot « Le moteur du Débrief lit le journal du serveur DCS » (R6) : avant ce recalcul,
+    une passe lit les `.rrlog` reçus encore `en_attente` (`agent.lire_les_recus`), jamais
+    fatale elle non plus."""
+    try:
+        lus, refuses, echecs = await agent.lire_les_recus()
+        _main_logger.info(
+            "Agent : %d reçu(s) lu(s), %d refusé(s), %d en échec, au démarrage (lifespan)",
+            lus,
+            refuses,
+            echecs,
+        )
+    except Exception:
+        _main_logger.exception(
+            "Lecture des reçus de l'agent : erreur non bloquante au démarrage (lifespan)"
+        )
     try:
         async with AsyncSessionLocal() as db:
             n, echecs = await debrief_engine.recompute_stale_sessions(db)

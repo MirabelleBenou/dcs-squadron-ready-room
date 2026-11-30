@@ -11,8 +11,9 @@ dans l'archive, ni base, ni clé API.
 3. `test_alias_armes_fusionnent` -- deux journaux écrivent `L31_120mm_HESH` et
    `L31 (120mm HESH)` au même tir : ce tir ne sort qu'une fois, sous le nom
    canonique, vu par les deux (règle 2).
-4. `test_lexique_dans_empreinte` -- `revision._MODULES` se termine par
-   `lexique.py` (règle 3).
+4. `test_lexique_dans_empreinte` -- `revision._MODULES` porte `lexique.py`,
+   suivi de `rrlog.py` (règle 3 ; lot « Le moteur du Débrief lit le journal du
+   serveur DCS », avec la base des types dans `_DONNEES`).
 5. `test_categorie_par_cle_suit_la_base` -- `lexique._CATEGORIE_PAR_CLE` est
    exactement la projection de `object_db_v2_index.json` sur le premier
    attribut trouvé dans l'ordre de priorité (classification par attributs).
@@ -89,8 +90,13 @@ def test_alias_armes_fusionnent() -> None:
 
 
 def test_lexique_dans_empreinte() -> None:
-    assert revision._MODULES[-1] == "lexique.py"
-    assert revision._MODULES == ("engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py")
+    # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R7) : `rrlog.py` suit
+    # `lexique.py`, et la base des types entre dans l'empreinte (`_DONNEES`).
+    assert revision._MODULES[-2] == "lexique.py"
+    assert revision._MODULES == (
+        "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py"
+    )
+    assert revision._DONNEES == ("object_db_v2_index.json",)
 
 
 def test_categorie_par_cle_suit_la_base() -> None:
