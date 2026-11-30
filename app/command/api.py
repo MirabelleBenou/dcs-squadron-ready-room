@@ -1241,24 +1241,28 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
     # Lot « rr-admin-hors-effectif » (R1004) : un administrateur hors effectif
     # ne figure dans aucune liste.
     dehors = await effectif.hors_effectif(db)
-    rows = [r for r in result.all() if r[0].id not in dehors]
+    toutes = result.all()
+
+    def _entree(p, role, designation) -> dict:
+        return {
+            # ⚠ str() impératif : snowflake Discord (BigInteger, 19
+            # chiffres) au-delà de Number.MAX_SAFE_INTEGER -- idiome
+            # repris de `app/events.py:1059`.
+            "id": str(p.id),
+            "name": p.global_name or p.username,
+            "avatar_hash": p.avatar_hash,
+            "squadron": designation,
+            "rank": role,
+            "is_admin": str(p.id) in settings.admin_ids_set,
+            "last_login_at": p.last_login_at.isoformat() if p.last_login_at else None,
+        }
+
     return {
         "appel": appel.dernier_appel(),
-        "members": [
-            {
-                # ⚠ str() impératif : snowflake Discord (BigInteger, 19
-                # chiffres) au-delà de Number.MAX_SAFE_INTEGER -- idiome
-                # repris de `app/events.py:1059`.
-                "id": str(p.id),
-                "name": p.global_name or p.username,
-                "avatar_hash": p.avatar_hash,
-                "squadron": designation,
-                "rank": role,
-                "is_admin": str(p.id) in settings.admin_ids_set,
-                "last_login_at": p.last_login_at.isoformat() if p.last_login_at else None,
-            }
-            for p, role, designation in rows
-        ]
+        "members": [_entree(*r) for r in toutes if r[0].id not in dehors],
+        # Lot « rr-admin-hors-effectif » : les profils écartés de `members`, de la même forme,
+        # que l'annuaire de l'écran Droits relit (un droit nominatif ou une relance par nom).
+        "hors_effectif": [_entree(*r) for r in toutes if r[0].id in dehors],
     }
 
 

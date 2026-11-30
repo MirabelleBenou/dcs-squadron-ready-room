@@ -171,7 +171,7 @@ modèle, le Récit ne se rédige pas. Ce qui part alors chez Anthropic est dit a
 **L'identifiant de l'escadre dans Mission Plan** : Mission Plan et Mission Tools, s'ils sont servis par la Ready Room
 ([§4.3](04-get-the-ready-room.md#suites)), rangent leurs réglages dans le navigateur de chaque membre sous
 l'identifiant de l'escadre. **Configuration**, groupe **Les suites (Mission Plan)**, **Identifiant de l'escadre** : la
-Ready Room l'écrit elle-même dès que l'escadre a une désignation ([§8.2](#wing)), puis il ne bouge plus, même si vous
+Ready Room l'écrit elle-même dès que vous nommez l'escadre ([§8.2](#wing)), puis il ne bouge plus, même si vous
 renommez l'escadre. Ne le changez pas : vos membres perdraient leurs réglages enregistrés. **Configuration › Dossiers du serveur**,
 ligne **Les suites**, dit ce que la Ready Room trouve dans leur dossier.
 

@@ -12662,7 +12662,7 @@ async function loadCommandRights(){
     if(rights.you && rights.you.is_admin){
       try {
         const members = await apiFetch("/api/command/members");
-        COMMAND_RIGHTS_DIRECTORY = members.members || [];
+        COMMAND_RIGHTS_DIRECTORY = (members.members || []).concat(members.hors_effectif || []);
       } catch(e){
         COMMAND_RIGHTS_DIRECTORY = null; // repli : identifiant + mention d'absence, comme un rôle absent du serveur
       }

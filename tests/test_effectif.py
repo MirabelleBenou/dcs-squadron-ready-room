@@ -75,7 +75,8 @@ class _Res:
 class FauxDb:
     """Répond à une requête selon la table qu'elle nomme ; garde ce qu'il reçoit."""
 
-    def __init__(self, profils=(), ouvertes=(), designation=None, escadrilles=()):
+    def __init__(self, profils=(), ouvertes=(), designation=None, escadrilles=(), insertion_vide=False):
+        self.insertion_vide = insertion_vide
         self.profils = list(profils)  # (id, roles_snapshot)
         self.ouvertes = list(ouvertes)  # profile_id des appartenances ouvertes à une escadrille active
         self.designation = designation
@@ -87,7 +88,9 @@ class FauxDb:
         texte = str(stmt)
         self.requetes.append(stmt)
         if texte.startswith("INSERT"):
-            return _Res([])
+            return _Res([] if self.insertion_vide else ["WING_ID"])  # `RETURNING reglage.cle`
+        if "squadron_membership.role" in texte and "FROM profiles" in texte:
+            return _Res([(p, None, None) for p in self._profils_complets()])
         if "FROM wing" in texte:
             return _Res([] if self.designation is None else [self.designation])
         if "FROM squadron_membership" in texte and "squadron.designation" in texte:
@@ -103,7 +106,8 @@ class FauxDb:
     def _profils_complets(self):
         from app.models import Profile
 
-        return [Profile(id=i, username=f"p{i}", global_name=None, roles_snapshot=r, archived_at=None)
+        return [Profile(id=i, username=f"p{i}", global_name=None, roles_snapshot=r, archived_at=None, avatar_hash=None,
+                        last_login_at=None)
                 for i, r in self.profils]
 
     async def get(self, *_a):
@@ -302,3 +306,81 @@ def test_wing_id_fige_ne_suit_plus_la_designation(wing_vide):
     asyncio.run(reglages.figer_wing_id(FauxDb(designation="Leading Edge"), {"id": 7}))
     assert settings.WING_ID == "Leading-Edge"
     assert wing_config.cle_escadre(settings.WING_ID, "Autre Nom") == "Leading-Edge"
+
+
+# --- Lot « rr-admin-hors-effectif » : la charge des membres et l'annuaire de l'écran Droits -----
+
+
+def test_charge_des_membres_porte_hors_effectif(decor):
+    from app.command.api import list_command_members
+
+    charge = asyncio.run(list_command_members(FauxDb(profils=[(7, []), (8, []), (9, ["900"])])))
+    assert [m["id"] for m in charge["members"]] == ["8", "9"]
+    assert [m["id"] for m in charge["hors_effectif"]] == ["7"]
+    # De la même forme que les entrées de `members`.
+    assert set(charge["hors_effectif"][0]) == set(charge["members"][0])
+    assert charge["hors_effectif"][0]["is_admin"] is True
+
+
+# --- B1 et B3 : la désignation de semis, l'insertion refusée, une tâche qui échoue ---------------
+
+
+def test_designation_de_semis_est_celle_de_main():
+    import app.main as main
+
+    assert reglages.DESIGNATION_DE_SEMIS == main._WING_FALLBACK_DESIGNATION
+
+
+def test_figer_wing_id_designation_de_semis(wing_vide):
+    # La désignation de semis ne fige rien, au démarrage comme à l'enregistrement...
+    assert asyncio.run(reglages.figer_wing_id(FauxDb(designation="Ready Room"), None)) is False
+    assert asyncio.run(reglages.figer_wing_id(FauxDb(designation="  Ready Room "), {"id": 7})) is False
+    assert wing_vide == [] and settings.WING_ID == ""
+    # ... puis le PATCH qui nomme l'escadre fige, par `ecrire`, au nom de l'administrateur.
+    assert asyncio.run(reglages.figer_wing_id(FauxDb(designation="Leading Edge"), {"id": 7})) is True
+    assert wing_vide == [("WING_ID", "Leading-Edge", 7)]
+
+
+def test_figer_wing_id_insertion_refusee(wing_vide):
+    # Une ligne déjà posée entre-temps : rien d'écrit, `settings` et la réponse le disent.
+    assert asyncio.run(reglages.figer_wing_id(FauxDb(designation="Leading Edge", insertion_vide=True), None)) is False
+    assert settings.WING_ID == ""
+
+
+def test_demander_appel_une_erreur_ne_bloque_pas(appel_faux, monkeypatch):
+    journal, _portails = appel_faux
+    echecs = []
+
+    async def faire(source):
+        echecs.append(source)
+        if len(echecs) == 1:
+            raise RuntimeError("faux")
+        journal.append(source)
+        return {"erreur": "faux"}
+
+    monkeypatch.setattr(appel, "faire_appel", faire)
+
+    async def scenario():
+        appel.demander_appel("reglage")
+        await asyncio.gather(*list(taches._TACHES))
+        assert appel._en_cours is False
+        appel.demander_appel("droits")
+        await asyncio.gather(*list(taches._TACHES))
+
+    asyncio.run(scenario())
+    assert echecs == ["reglage", "droits"] and journal == ["droits"] and appel._en_cours is False
+
+
+def test_demander_appel_tache_annulee_libere(appel_faux):
+    _journal, portails = appel_faux
+
+    async def scenario():
+        portails.append(asyncio.Event())
+        appel.demander_appel("reglage")
+        await asyncio.sleep(0)
+        for t in list(taches._TACHES):
+            t.cancel()
+        await asyncio.gather(*list(taches._TACHES), return_exceptions=True)
+        assert appel._en_cours is False
+
+    asyncio.run(scenario())

@@ -354,18 +354,21 @@ async def _appels_demandes() -> None:
     appel de plus, de la dernière source retenue. Jamais fatale : une erreur
     se journalise."""
     global _en_cours, _suivant
-    while True:
-        if _verrou.locked():
-            async with _verrou:  # un appel (boucle, bouton) tourne : on passe après lui
-                pass
-        source, _suivant = _suivant, None
-        try:
-            await faire_appel(source)
-        except Exception:
-            logger.exception("Appel (%s) : erreur non bloquante", source)
-        if _suivant is None:
-            _en_cours = False
-            return
+    try:
+        while True:
+            if _verrou.locked():
+                async with _verrou:  # un appel (boucle, bouton) tourne : on passe après lui
+                    pass
+            source, _suivant = _suivant, None
+            try:
+                await faire_appel(source)
+            except Exception:
+                logger.exception("Appel (%s) : erreur non bloquante", source)
+            if _suivant is None:
+                return
+    finally:
+        # Même une tâche annulée libère les demandes suivantes.
+        _en_cours = False
 
 
 def demander_appel(source: str) -> None:

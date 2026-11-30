@@ -397,9 +397,13 @@ async def charger_au_demarrage() -> None:
                 logger.warning("Réglage en base illisible, le défaut est gardé : %s", d.cle)
                 setattr(settings, d.cle, d.defaut)
         settings.ADMINS_NOMMES = frozenset(str(p) for p in nommes)
-        # Lot « rr-wing-id-prerempli » : l'identifiant de l'escadre, figé dès qu'elle a une désignation.
-        async with AsyncSessionLocal() as db:
-            await figer_wing_id(db, None)
+        # Lot « rr-wing-id-prerempli » : l'identifiant de l'escadre, figé dès qu'elle est nommée ;
+        # son propre `try` : une erreur ne prive pas `_avertir` de ses avertissements.
+        try:
+            async with AsyncSessionLocal() as db:
+                await figer_wing_id(db, None)
+        except Exception as e:
+            logger.error("Réglages : identifiant de l'escadre non écrit au démarrage : %s", type(e).__name__)
         _avertir(settings, _LIGNE_REPRISE in lignes)
     except Exception as e:
         # Par le type seul, jamais `logger.exception` : la trace de SQLAlchemy porterait des paramètres.
@@ -508,6 +512,11 @@ async def ecrire(db, definition: Definition, brut: Any, user: dict) -> None:
         taches.lancer(_enregistrer_commande())
 
 
+# La désignation que porte une installation neuve avant que l'administrateur nomme l'escadre
+# (`main._WING_FALLBACK_DESIGNATION`, migration 0011) : elle ne fige rien.
+DESIGNATION_DE_SEMIS = "Ready Room"
+
+
 async def figer_wing_id(db, user: dict | None) -> bool:
     """Lot « rr-wing-id-prerempli » : l'identifiant de l'escadre, écrit une fois puis figé. Si
     `WING_ID` est vide et que la ligne `wing` a une désignation non vide, le réglage reçoit la
@@ -528,7 +537,8 @@ async def figer_wing_id(db, user: dict | None) -> bool:
     if (settings.WING_ID or "").strip():
         return False
     designation = (await db.execute(select(Wing.designation).order_by(Wing.id.asc()).limit(1))).scalar_one_or_none()
-    if not (designation or "").strip():
+    designation = (designation or "").strip()
+    if not designation or designation == DESIGNATION_DE_SEMIS:
         return False
     definition = PAR_CLE["WING_ID"]
     valeur = wing_config.cle_escadre("", designation)
@@ -538,12 +548,15 @@ async def figer_wing_id(db, user: dict | None) -> bool:
     if user is not None:
         await ecrire(db, definition, valeur, user)
         return True
-    await db.execute(
+    ecrit = (await db.execute(
         pg_insert(Reglage)
         .values(cle=definition.cle, valeur=valeur, maj_par=None)
         .on_conflict_do_nothing(index_elements=[Reglage.cle])
-    )
+        .returning(Reglage.cle)
+    )).scalar_one_or_none()
     await db.commit()
+    if ecrit is None:
+        return False
     settings.WING_ID = valeur
     return True
 

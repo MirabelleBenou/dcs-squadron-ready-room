@@ -164,8 +164,8 @@ written. What is then sent to Anthropic is described in [§14.4](14-security.md#
 
 **The wing ID in Mission Plan**: Mission Plan and Mission Tools, if the Ready Room serves them
 ([§4.3](04-get-the-ready-room.md#suites)), store their settings in each member's browser under the wing ID.
-**Configuration**, group **Suites (Mission Plan)**, **Wing ID**: the Ready Room writes it itself as soon as the wing
-has a designation ([§8.2](#wing)), then it no longer moves, even if you rename the wing. Do not change it: your
+**Configuration**, group **Suites (Mission Plan)**, **Wing ID**: the Ready Room writes it itself as soon as you name
+the wing ([§8.2](#wing)), then it no longer moves, even if you rename the wing. Do not change it: your
 members would lose their saved settings. **Configuration › Server folders**, line
 **The suites**, says what the Ready Room finds in their folder.
 
