@@ -32,6 +32,7 @@ class _Banc:
         self.attentes: list[float] = []
         self.appels: list[tuple[str, str]] = []
         self.reponses: list[httpx.Response] = []
+        monkeypatch.setattr(discord_rsvp.settings, "DISCORD_BOT_TOKEN", "jeton-factice")
         monkeypatch.setattr(discord_rsvp._time, "monotonic", lambda: self.maintenant)
         monkeypatch.setattr(discord_rsvp.asyncio, "sleep", self._dormir)
         transport = httpx.MockTransport(self._repondre)
