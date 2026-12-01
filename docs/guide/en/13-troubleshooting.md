@@ -157,3 +157,23 @@ docker compose logs --tail 50 caddy
 
 **Remedy**: correct the name at your provider ([§2.5](02-prepare-the-server.md#address)) or open the ports
 ([§2.2](02-prepare-the-server.md#firewall)), then `docker compose restart caddy`.
+
+## 13.11 · Attendance messages do not arrive { #replies-missing }
+
+**You see**: **Replies in Discord** is on, and no session message arrives in the **Replies channel**.
+
+**Cause**: the bot does not have its rights on that channel (a private channel, or permissions that take them away);
+or the **Replies channel** holds the ID of a channel on another server.
+
+**Show it**:
+
+```sh
+docker compose logs app | grep "Bot Discord"
+```
+
+`échec POST message (status=403, code 50001…)`: the bot cannot see the channel. `échec POST message (status=403, code
+50013…)`: it sees it, but a right is missing.
+
+**Remedy**: give the bot its rights on the channel ([§3.7](03-discord-application.md#webhook)), and check the ID of the
+**Replies channel** ([§7.6](07-first-start.md#discord-settings)). The messages arrive at the 6:00 pass, or as soon as a
+session is edited.

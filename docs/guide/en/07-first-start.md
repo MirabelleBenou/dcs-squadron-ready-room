@@ -97,8 +97,9 @@ tile.
 
 ## 7.5 · The wing's time zone { #time-zone }
 
-The Ready Room sorts days, unrolls repeating events, writes the times of Discord messages and reports, and runs its
-daily 6:00 pass in **the wing's time zone**. Set it **now**, before creating the first event:
+The Ready Room sorts days, unrolls repeating events, writes the times of reports, and runs its daily 6:00 pass in
+**the wing's time zone**; Discord messages show each time in the reader's own time zone. Set it **now**, before
+creating the first event:
 
 1. **Command Center › Configuration**, **Server settings** table, **Time zone** group.
 2. **Wing time zone**: choose yours (for example `Europe/Paris` or `America/New_York`), **Save**.

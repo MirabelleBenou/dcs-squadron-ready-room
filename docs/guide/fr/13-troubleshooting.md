@@ -162,3 +162,24 @@ docker compose logs --tail 50 caddy
 
 **Remède** : corrigez le nom chez votre fournisseur ([§2.5](02-prepare-the-server.md#address)) ou ouvrez les ports
 ([§2.2](02-prepare-the-server.md#firewall)), puis `docker compose restart caddy`.
+
+## 13.11 · Les messages de présence n'arrivent pas { #replies-missing }
+
+**Vous voyez** : **Réponses dans Discord** est allumé, et aucun message de séance n'arrive dans le **Salon des
+réponses**.
+
+**Cause** : le bot n'a pas ses droits sur ce salon (un salon privé, ou des permissions qui les lui retirent) ; ou le
+**Salon des réponses** porte l'identifiant d'un salon d'un autre serveur.
+
+**Montrer** :
+
+```sh
+docker compose logs app | grep "Bot Discord"
+```
+
+`échec POST message (status=403, code 50001…)` : le bot ne voit pas le salon. `échec POST message (status=403, code
+50013…)` : il le voit, mais un droit lui manque.
+
+**Remède** : donnez au bot ses droits sur le salon ([§3.7](03-discord-application.md#webhook)), et vérifiez
+l'identifiant du **Salon des réponses** ([§7.6](07-first-start.md#discord-settings)). Les messages arrivent au passage
+de 6 h, ou dès qu'une séance est modifiée.

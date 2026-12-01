@@ -71,6 +71,8 @@ def test_fuseau_suivi_sans_redemarrage(monkeypatch):
 
 
 def test_pied_du_digest(monkeypatch):
+    """Le pied du digest dit « Heures à votre fuseau » (fr) / « Times in your time zone » (en),
+    quel que soit `REFERENCE_TZ` : l'heure s'affiche au fuseau de chaque lecteur."""
     occ = Occurrence(
         event_id="e1", occ_date=date(2026, 9, 20), start_at_utc=datetime(2026, 9, 20, 12, 0, tzinfo=timezone.utc),
         type="mission", game_label="DCS", map_name="Caucase", title="Mission", description="", duration_min=120,
@@ -81,11 +83,10 @@ def test_pied_du_digest(monkeypatch):
         p = discord_notify.build_webhook_payload([(occ, 0, {})], [], "https://rr.example.org", langue, "Ready Room")
         return p["embeds"][0]["footer"]["text"]
 
-    # Le défaut, sans aucun `monkeypatch` du réglage : le texte d'aujourd'hui.
     assert settings.REFERENCE_TZ == "Europe/Paris"
-    assert pied("en") == "Timezone Europe/Paris" and pied("fr") == "Fuseau Europe/Paris"
+    assert pied("en") == "Times in your time zone" and pied("fr") == "Heures à votre fuseau"
     monkeypatch.setattr(settings, "REFERENCE_TZ", "America/New_York")
-    assert pied("en") == "Timezone America/New_York" and pied("fr") == "Fuseau America/New_York"
+    assert pied("en") == "Times in your time zone" and pied("fr") == "Heures à votre fuseau"
 
 
 def test_plus_de_paris_en_dur():

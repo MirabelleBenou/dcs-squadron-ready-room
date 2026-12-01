@@ -60,7 +60,7 @@ _I18N: dict[str, dict] = {
             "campagne": "Campaign",
         },
         "attending_suffix": " · 👥 **{n}** attending",
-        "footer": "Timezone {fuseau}",
+        "footer": "Times in your time zone",
         "button_label": "Open the Ready Room",
     },
     "fr": {
@@ -74,7 +74,7 @@ _I18N: dict[str, dict] = {
             "campagne": "Campagne",
         },
         "attending_suffix": " · 👥 **{n}** présents",
-        "footer": "Fuseau {fuseau}",
+        "footer": "Heures à votre fuseau",
         "button_label": "Ouvrir la Ready Room",
     },
 }
@@ -82,10 +82,6 @@ _I18N: dict[str, dict] = {
 # Petites tables d'abréviations jour/mois — pas de `babel`, pas de
 # dépendance à la locale système (cf. brief §2). Index 0 = lundi (aligné
 # sur `date.weekday()`).
-_DAYS_ABBR: dict[str, list[str]] = {
-    "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    "fr": ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
-}
 _MONTHS_ABBR: dict[str, list[str]] = {
     "en": [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -130,9 +126,9 @@ def _format_occ_line(
     occ: Occurrence, present: int, names: dict[str, list[str]], locale: str
 ) -> str:
     tr = _t(locale)
-    local_dt = occ.start_at_utc.astimezone(fuseau_reference())
-    day_abbr = _DAYS_ABBR[locale][occ.occ_date.weekday()]
-    when = f"{day_abbr} {occ.occ_date.day:02d} · {local_dt.strftime('%H:%M')}"
+    # Lot « rr-planif-discord » : code d'heure Discord, affiché au fuseau de chaque lecteur.
+    e = int(occ.start_at_utc.timestamp())
+    when = f"<t:{e}:F> · <t:{e}:R>"
     emoji = _TYPE_EMOJI.get(occ.type, "⬜")
     type_label = tr["types"].get(occ.type, occ.type)
     # v0.24 : stanza 2 lignes — L1 = type + heure, L2 = intitulé + présents.
@@ -149,7 +145,7 @@ def _format_occ_line(
             parts.append(occ.map_name)
     context = f" — {' · '.join(parts)}" if parts else ""
     suffix = tr["attending_suffix"].format(n=present) if present > 0 else ""
-    line1 = f"{emoji} **{type_label}** · `{when}`"
+    line1 = f"{emoji} **{type_label}** · {when}"
     line2 = f"{occ.title}{context}{suffix}"
     roster_lines = []
     for state, marker in (("present", "✓"), ("maybe", "~"), ("absent", "✗")):
@@ -285,8 +281,7 @@ def build_webhook_payload(
         "author": {"name": header},
         "title": tr["title"].format(date=title_date),
         "description": description,
-        # Lot « rr-fuseau-reglage » : le pied dit le fuseau réglé (Europe/Paris par défaut, texte inchangé).
-        "footer": {"text": tr["footer"].format(fuseau=settings.REFERENCE_TZ)},
+        "footer": {"text": tr["footer"]},
     }
 
     return {

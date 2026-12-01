@@ -121,7 +121,7 @@ La Ready Room peut montrer le planning dans Discord de deux façons, **l'une ou 
 |---|---|---|
 | dans le salon | un seul message : le planning de la semaine en cours et à venir, tenu à jour | un message par séance des prochains jours (14 par défaut), tenu à jour |
 | les boutons de présence | non : on répond dans la Ready Room | oui : on répond sans quitter Discord |
-| ce qu'il faut | ce webhook | le **Salon des réponses** et l'adresse des interactions ([§3.6](#interactions-url)) |
+| ce qu'il faut | ce webhook | le **Salon des réponses**, les droits du bot sur ce salon et l'adresse des interactions ([§3.6](#interactions-url)) |
 | quand le choisir | un salon calme, des membres qui répondent dans la Ready Room | des membres qui veulent répondre sans quitter Discord |
 
 Allumer les réponses dans Discord remplace le digest. **Le webhook n'est à créer que pour le digest.** Dans Discord :
@@ -130,6 +130,23 @@ du webhook**.
 
 !!! warning "Attention"
     L'adresse d'un webhook est un secret : qui la connaît peut poster dans le salon.
+
+**Pour les réponses dans Discord, donnez au bot ses droits sur le Salon des réponses lui-même.** Les droits de
+l'invitation ([§3.5](#invite-bot)) valent pour le serveur ; un salon privé, ou un salon dont les permissions ont été
+changées, les retire au bot. Dans Discord :
+
+1. clic droit sur le salon › **Modifier le salon** › **Permissions** ;
+2. **Permissions avancées** › **+** : ajoutez le bot ;
+3. autorisez (coche verte) **Voir le salon**, **Envoyer des messages**, **Intégrer des liens** et **Voir les anciens
+   messages** ;
+4. **Enregistrer les modifications**.
+
+!!! success "Vérifier"
+    Dans les **Permissions** du salon, le bot est listé, et ses quatre droits portent la coche verte.
+
+!!! failure "Si ça ne marche pas"
+    Sans ces droits, le bot ne poste rien dans le salon, et le journal écrit `échec POST message (status=403…)` : le
+    [§13.11](13-troubleshooting.md#replies-missing).
 
 ## 3.8 · Les rôles à prévoir { #roles }
 

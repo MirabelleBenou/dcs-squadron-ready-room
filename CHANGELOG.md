@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Discord messages show each reader's own time**
+- Session messages and the weekly digest give the date and time in each reader's own time zone, followed by a countdown ("in 3 days"); the digest footer says so.
+- When Discord refuses a message, the log gives Discord's reason (no access to the channel, or a missing right), and the guide makes the bot's rights on the Replies channel a setup step.
+
 **The DCS server's log feeds the debriefing**
 - When the squadron flies on the DCS server, the Ready Room reads the log the server sends after each session: shots, hits, kills, take-offs and landings of every participant, without waiting for pilots to upload their debrief.log.
 - A session already created from pilots' files picks up the server's log, which takes precedence; the pilots' files stay listed. Logs from earlier versions of the server agent, or interrupted logs, are kept without changing the figures once a pilot has uploaded a file.

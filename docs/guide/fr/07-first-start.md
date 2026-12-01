@@ -98,9 +98,9 @@ Vous arrivez à l'accueil : les stations **Planification**, **Escadre** et **Cen
 
 ## 7.5 · Le fuseau de l'escadre { #time-zone }
 
-La Ready Room range les jours, déroule les évènements qui se répètent, écrit les heures des messages Discord et des
-rapports, et fait son passage quotidien de 6 h dans **le fuseau de l'escadre**. Réglez-le **maintenant**, avant de
-créer le premier évènement :
+La Ready Room range les jours, déroule les évènements qui se répètent, écrit les heures des rapports, et fait son
+passage quotidien de 6 h dans **le fuseau de l'escadre** ; les messages Discord, eux, montrent chaque heure au fuseau
+de celui qui les lit. Réglez-le **maintenant**, avant de créer le premier évènement :
 
 1. **Centre de Commandement › Configuration**, tableau **Paramètres du serveur**, groupe **Fuseau horaire**.
 2. **Fuseau de l'escadre** : choisissez le vôtre (par exemple `Europe/Paris` ou `America/New_York`), **Enregistrer**.

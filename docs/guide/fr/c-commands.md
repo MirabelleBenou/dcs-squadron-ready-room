@@ -26,6 +26,7 @@ curl -s https://<adresse>/api/version ; echo    # la release en service (§7.3)
 docker compose logs --since 48h app | grep -E "Appel \(|roll:|Sauvegarde automatique"   # l'appel, le passage de 6 h, les sauvegardes (§9.4)
 docker compose logs app | grep "Commande /readyroom"                                   # la déclaration de /readyroom (§13.4)
 docker compose logs app | grep "Digest Discord"                                        # le digest (§13.5)
+docker compose logs app | grep "Bot Discord"                                           # les messages de présence (§13.11)
 ```
 
 ## C.3 · Les messages Discord à la main { #discord-triggers }

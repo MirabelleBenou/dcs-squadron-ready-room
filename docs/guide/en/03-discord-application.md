@@ -119,7 +119,7 @@ Discord**. The bot is there in both cases ([§3.4](#bot)); you choose on the **C
 |---|---|---|
 | in the channel | a single message: the schedule of the current and coming week, kept up to date | one message per session over the coming days (14 by default), kept up to date |
 | attendance buttons | no: members answer in the Ready Room | yes: members answer without leaving Discord |
-| what it needs | this webhook | the **Replies channel** and the interactions address ([§3.6](#interactions-url)) |
+| what it needs | this webhook | the **Replies channel**, the bot's rights on that channel and the interactions address ([§3.6](#interactions-url)) |
 | when to choose it | a quiet channel, members who answer in the Ready Room | members who want to answer without leaving Discord |
 
 Switching replies in Discord on replaces the digest. **The webhook is only needed for the digest.** In Discord: channel
@@ -127,6 +127,22 @@ settings › **Integrations › Webhooks › New Webhook**; give it a name and a
 
 !!! warning "Warning"
     A webhook URL is a secret: anyone who knows it can post in the channel.
+
+**For replies in Discord, give the bot its rights on the Replies channel itself.** The rights granted at invitation
+([§3.5](#invite-bot)) apply to the server; a private channel, or a channel whose permissions were changed, takes them
+away from the bot. In Discord:
+
+1. right-click the channel › **Edit Channel** › **Permissions**;
+2. **Advanced permissions** › **+**: add the bot;
+3. allow (green tick) **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**;
+4. **Save Changes**.
+
+!!! success "Check"
+    In the channel's **Permissions**, the bot is listed, and its four rights carry the green tick.
+
+!!! failure "If it does not work"
+    Without these rights, the bot posts nothing in the channel, and the log writes
+    `échec POST message (status=403…)`: see [§13.11](13-troubleshooting.md#replies-missing).
 
 ## 3.8 · Roles to plan { #roles }
 

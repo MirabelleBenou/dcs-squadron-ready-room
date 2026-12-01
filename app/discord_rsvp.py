@@ -76,7 +76,6 @@ _TYPE_LABEL: dict[str, str] = {
     "jeulibre": "Jeu libre",
     "campagne": "Campagne",
 }
-_DAYS_ABBR: list[str] = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"]
 
 # Ambre — même identité visuelle que le digest webhook (Lot 7), dupliqué ici
 # à dessein (module isolé, cf. docstring).
@@ -146,9 +145,9 @@ def build_occurrence_payload(
     `app.events._presence_names`, cf. étape 5)."""
     emoji = _TYPE_EMOJI.get(occurrence.type, "⬜")
     type_label = _TYPE_LABEL.get(occurrence.type, occurrence.type)
-    local_dt = occurrence.start_at_utc.astimezone(fuseau_reference())
-    day_abbr = _DAYS_ABBR[occurrence.occ_date.weekday()]
-    when = f"{day_abbr} {occurrence.occ_date.day:02d} · {local_dt.strftime('%H:%M')}"
+    # Lot « rr-planif-discord » : code d'heure Discord, affiché au fuseau de chaque lecteur.
+    e = int(occurrence.start_at_utc.timestamp())
+    when = f"<t:{e}:F> · <t:{e}:R>"
 
     # Plateforme/map (uniquement si structuré/DCS — jeu libre = plateforme
     # seule si renseignée), même règle que le digest webhook (Lot 7).
@@ -163,7 +162,7 @@ def build_occurrence_payload(
             parts.append(occurrence.map_name)
     context = f" — {' · '.join(parts)}" if parts else ""
 
-    header_line = f"{emoji} **{type_label}** · `{when}`{context}"
+    header_line = f"{emoji} **{type_label}** · {when}{context}"
     roster_lines = [
         _format_roster_row(marker, label, names_by_state.get(state) or [])
         for state, marker, label in _ROSTER_ROWS
@@ -310,6 +309,21 @@ def _noter_reponse(cle: str, response: httpx.Response) -> Optional[float]:
     return None
 
 
+def _raison_discord(response: httpx.Response) -> str:
+    """Lot « rr-planif-discord » : la raison que Discord donne à un refus
+    (`code` et `message` du corps JSON), ou `""`. Ne lève jamais."""
+    try:
+        corps = response.json()
+        if not isinstance(corps, dict) or "code" not in corps:
+            return ""
+        message = corps.get("message")
+        if isinstance(message, str) and message:
+            return f", code {corps['code']} : {message[:100]}"
+        return f", code {corps['code']}"
+    except Exception:
+        return ""
+
+
 async def _bot_request(
     method: str, path: str, *, json_body: Optional[dict] = None
 ) -> Optional[httpx.Response]:
@@ -317,6 +331,10 @@ async def _bot_request(
     (par route et globale), réessaie un 429 jusqu'à deux fois (durée annoncée
     au-delà de 10 s : réponse rendue telle quelle), jamais d'exception
     propagée (cf. brief §7b)."""
+    # Lot « rr-planif-discord » : sans jeton, aucun appel réseau.
+    if not settings.bot_token_present:
+        logger.warning("Bot Discord : jeton absent, %s %s non envoyé", method, path)
+        return None
     headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
     cle = _cle_route(method, path)
     try:
@@ -352,7 +370,9 @@ async def post_message(channel_id: str, payload: dict) -> Optional[str]:
         except (KeyError, ValueError):
             logger.warning("Bot Discord : réponse POST message sans id exploitable")
             return None
-    logger.warning("Bot Discord : échec POST message (status=%s)", response.status_code)
+    logger.warning(
+        "Bot Discord : échec POST message (status=%s%s)", response.status_code, _raison_discord(response)
+    )
     return None
 
 
@@ -373,7 +393,8 @@ async def edit_message(channel_id: str, message_id: str, payload: dict) -> Optio
     if response.status_code == 404:
         return False
     logger.warning(
-        "Bot Discord : échec PATCH message %s (status=%s)", message_id, response.status_code
+        "Bot Discord : échec PATCH message %s (status=%s%s)",
+        message_id, response.status_code, _raison_discord(response),
     )
     return None
 
@@ -397,7 +418,8 @@ async def delete_message(channel_id: str, message_id: str) -> Optional[bool]:
     if response.status_code == 404 or 200 <= response.status_code < 300:
         return True
     logger.warning(
-        "Bot Discord : échec DELETE message %s (status=%s)", message_id, response.status_code
+        "Bot Discord : échec DELETE message %s (status=%s%s)",
+        message_id, response.status_code, _raison_discord(response),
     )
     return None
 
