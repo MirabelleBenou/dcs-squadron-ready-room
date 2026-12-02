@@ -7097,7 +7097,7 @@ function rosterGroupHeadRowHtml(g){
   // §6.5/§1.10 : un groupe est clé par indicatif, il n'est pas homogène
   // en profil) -- Données porte le badge d'identité seul, sans stamp.
   return `<tr class="rost-group-row${expanded?" is-open":""}" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(mark)}"></span>${rosterNomHtml(flights[0])}
+    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(mark)}"></span>${rosterNomHtml(rep)}
       <div class="rost-group-meta">${escapeHtml(respawnLabelText(flights.length, nKia))}</div>
     </td>
     <td class="ac">${acDisplay}</td>
@@ -7163,7 +7163,7 @@ function rosterGroupCardHtml(g){
   const expanded = rosterExpandedGroups.has(g.key);
   const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx)).join("") : "";
   return `<div class="hc" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(groupCoalition(flights))}"></span>${rosterNomHtml(flights[0])}</div>
+    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(groupCoalition(flights))}"></span>${rosterNomHtml(rep)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acDisplay}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(sumTime)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
@@ -10566,7 +10566,7 @@ function membreCompteHtml(m){
   const retenus = (Array.isArray(m.noms_dcs) ? m.noms_dcs : []).map(n => `<div class="li nom-li"><span class="t2 nom-dcs">${escapeHtml(n.nom)}</span><span class="muted petit">${escapeHtml(t("mbr_nom_retenu"))}</span><button type="button" class="btn btn-xs" data-mbr-nom-retirer="${escapeAttr(String(n.id))}" data-nom="${escapeAttr(n.nom)}">${escapeHtml(t("mbr_nom_retirer"))}</button></div>`).join("");
   const corps = retenus + lignes;
   const ajout = `<label class="nom-etiquette" for="mbr-nom-champ">${escapeHtml(t("mbr_nom_aide"))}</label>`
-    + `<div class="nom-ajout"><input type="text" id="mbr-nom-champ" class="nom-champ"><button type="button" class="btn btn-sm btn-accent" data-mbr-nom-ajouter disabled>${escapeHtml(t("mbr_nom_ajouter"))}</button></div>`
+    + `<div class="nom-ajout"><input type="text" id="mbr-nom-champ" class="nom-champ" maxlength="64"><button type="button" class="btn btn-sm btn-accent" data-mbr-nom-ajouter disabled>${escapeHtml(t("mbr_nom_ajouter"))}</button></div>`
     + `<p class="muted petit nom-pied">${escapeHtml(t("mbr_nom_pied"))}</p>`;
   return `<div class="framed"><div class="sec ink">${escapeHtml(t("mbr_noms_titre"))}</div>${corps ? `<div class="list">${corps}</div>` : `<p class="muted">${escapeHtml(t("mbr_noms_aucun"))}</p>`}${ajout}</div>`;
 }
@@ -10577,7 +10577,7 @@ document.addEventListener("input", e => {
   if(btn) btn.disabled = !e.target.value.trim();
 });
 document.addEventListener("keydown", e => {
-  if(e.key !== "Enter" || !(e.target && e.target.id === "mbr-nom-champ")) return;
+  if(e.key !== "Enter" || e.isComposing || !(e.target && e.target.id === "mbr-nom-champ")) return;
   e.preventDefault();
   const btn = e.target.parentElement && e.target.parentElement.querySelector("[data-mbr-nom-ajouter]");
   if(btn && !btn.disabled) btn.click();
