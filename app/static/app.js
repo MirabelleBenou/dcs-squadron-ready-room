@@ -540,6 +540,14 @@ const I18N = {
     mbr_missions_title:"Dernières missions",
     mbr_aucune_mission:"Aucun vol identifié.",
     mbr_error:"La fiche n'a pas pu être chargée.",
+    // Lot « Le joueur du serveur DCS lié à son pilote par son ucid » : le compte DCS lié.
+    mbr_compte_titre:"Compte DCS lié",
+    mbr_compte_aucun:"Aucun compte DCS lié.",
+    mbr_compte_delier:"Délier",
+    mbr_compte_delier_titre:"Délier ce compte DCS ?",
+    mbr_compte_delier_texte:"Ses prochains vols ne seront plus rattachés à ce pilote par son compte. Un nom retenu, s'il y en a un, reste.",
+    mbr_compte_delier_fait:"Compte DCS délié.",
+    mbr_compte_delier_echec:"Le compte n'a pas pu être délié.",
     // Lot « L'écran A » : le dossier personnel du pilote connecté (R208, R209, R212).
     cart_title_pilotes:"Dossier personnel",
     cart_sub_pilotes:"{wing} · Réservé au titulaire",
@@ -639,6 +647,7 @@ const I18N = {
     slip_detach_texte:"Le vol reste sans pilote et le moteur n'y reviendra plus.",
     slip_forget_titre:"Oublier ce nom ?",
     slip_forget_texte:"Les prochains vols sous cet indicatif ne seront plus rattachés automatiquement.",
+    slip_forget_ucid_texte:"Les prochains vols de ce compte DCS ne seront plus rattachés automatiquement.",
     recompute_titre:"Recalculer cette session ?",
     recompute_texte:"Tout se recalcule depuis les fichiers déposés. Les corrections manuelles d'identité sont conservées.",
     recompute_go:"Recalculer",
@@ -1424,6 +1433,7 @@ const I18N = {
     slip_attach_done:"Vol rattaché ✓",
     slip_attach_fail:"Échec du rattachement.",
     slip_done_alias:"Rattaché à {who} par un nom retenu, d'après l'indicatif {callsign}.",
+    slip_done_ucid:"Rattaché à {who} par son compte DCS, d'après l'indicatif {callsign}.",
     slip_done_engine:"Rattaché à {who} par le moteur, d'après l'indicatif {callsign}.",
     slip_done_manual:"Rattaché à {who} à la main.",
     slip_correct:"Corriger",
@@ -1796,6 +1806,13 @@ const I18N = {
     mbr_missions_title:"Latest missions",
     mbr_aucune_mission:"No identified flight.",
     mbr_error:"The sheet could not be loaded.",
+    mbr_compte_titre:"Linked DCS account",
+    mbr_compte_aucun:"No linked DCS account.",
+    mbr_compte_delier:"Unlink",
+    mbr_compte_delier_titre:"Unlink this DCS account?",
+    mbr_compte_delier_texte:"Its next flights will no longer be attached to this pilot by the account. A retained name, if any, stays.",
+    mbr_compte_delier_fait:"DCS account unlinked.",
+    mbr_compte_delier_echec:"The account could not be unlinked.",
     // Lot « L'écran A » : the connected pilot's personal file (R208, R209, R212).
     cart_title_pilotes:"Personnel file",
     cart_sub_pilotes:"{wing} · Holder only",
@@ -1895,6 +1912,7 @@ const I18N = {
     slip_detach_texte:"The flight stays without a pilot and the engine won't reclaim it.",
     slip_forget_titre:"Forget this name?",
     slip_forget_texte:"Future flights under this callsign will no longer be attached automatically.",
+    slip_forget_ucid_texte:"The next flights of this DCS account will no longer be attached automatically.",
     recompute_titre:"Recompute this session?",
     recompute_texte:"Everything is recomputed from the uploaded files. Manual identity overrides are preserved.",
     recompute_go:"Recompute",
@@ -2670,6 +2688,7 @@ const I18N = {
     slip_attach_done:"Flight attached ✓",
     slip_attach_fail:"Attachment failed.",
     slip_done_alias:"Attached to {who} by a retained name, from the callsign {callsign}.",
+    slip_done_ucid:"Attached to {who} by their DCS account, from the callsign {callsign}.",
     slip_done_engine:"Attached to {who} by the engine, from the callsign {callsign}.",
     slip_done_manual:"Attached to {who} by hand.",
     slip_correct:"Correct",
@@ -8296,6 +8315,8 @@ function flightViewHtml(f){
 // termes, jamais par identity_source brut.
 function slipOrigin(f){
   if(f.identity_source === "alias") return "alias";
+  // Lot « Le joueur du serveur DCS lié à son pilote par son ucid » : rattaché par le compte DCS.
+  if(f.identity_source === "ucid") return "ucid";
   if(f.identity_source === "manuel") return "manual";
   return "engine";
 }
@@ -8387,10 +8408,14 @@ function slipDoneHtml(f){
   const callsign = f.pilot_callsign || "";
   const doneText = origin === "alias"
     ? t("slip_done_alias").replace("{who}", who).replace("{callsign}", callsign)
+    : origin === "ucid"
+      ? t("slip_done_ucid").replace("{who}", who).replace("{callsign}", callsign)
     : origin === "manual"
       ? t("slip_done_manual").replace("{who}", who)
       : t("slip_done_engine").replace("{who}", who).replace("{callsign}", callsign);
-  const forgetHtml = origin === "alias"
+  // Lot « Le joueur du serveur DCS lié à son pilote par son ucid » : « Oublier » aussi pour un
+  // vol rattaché par le compte DCS (même route, il oublie le compte).
+  const forgetHtml = (origin === "alias" || origin === "ucid")
     ? `<button type="button" class="btn btn-xs" data-slip-forget>${escapeHtml(t("slip_forget"))}</button>`
     : "";
   return `<div class="slip">
@@ -8533,9 +8558,12 @@ async function slipDetachFlight(btn){
 // concerne que l'origine "alias" (seul cas où slipDoneHtml pose le
 // bouton).
 async function slipForgetAlias(btn){
+  // Lot « Le joueur du serveur DCS lié à son pilote par son ucid » : un vol rattaché par le
+  // compte DCS dit ce qu'on oublie -- le compte, pas l'indicatif.
+  const parCompte = !!(CURRENT_FLIGHT && CURRENT_FLIGHT.identity_source === "ucid");
   const ok = await rrConfirmer({
     ancre: btn.closest(".done"), geste: btn,
-    titre: t("slip_forget_titre"), texte: escapeHtml(t("slip_forget_texte")), libelle: t("slip_forget"), danger: true,
+    titre: t("slip_forget_titre"), texte: escapeHtml(t(parCompte ? "slip_forget_ucid_texte" : "slip_forget_texte")), libelle: t("slip_forget"), danger: true,
     action: async ()=>{
       showToast(t("slip_forget_running"));
       try {
@@ -10365,8 +10393,40 @@ function membreHtml(m){
   </div>`;
   // Lot « Les cartes DCS de chaque pilote » : le bloc des cartes, entre la participation et le duo.
   const cartes = `<div class="framed"><div class="sec ink">${escapeHtml(t("cd_cartes"))}</div>${cartesVueHtml(m.cartes_dcs)}</div>`;
-  return idbar + participation + cartes + `<div class="duo">${gauche}${droite}</div>`;
+  return idbar + participation + cartes + membreCompteHtml(m) + `<div class="duo">${gauche}${droite}</div>`;
 }
+
+// Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U8) : le compte DCS lié, après
+// le bloc des cartes. Le serveur ne rend `comptes_dcs` qu'au membre et aux administrateurs
+// (`null` sinon : aucun bloc), et jamais l'ucid entier -- ses six premiers caractères.
+// « Délier » : aux administrateurs seuls.
+function membreCompteHtml(m){
+  if(!Array.isArray(m.comptes_dcs)) return "";
+  const admin = !!(ME && ME.is_admin === true);
+  const lignes = m.comptes_dcs.map(c => `<div class="li"><span class="t2">${escapeHtml((c.noms || []).join(" · "))}</span><span class="muted">${escapeHtml(c.ucid_court + "…")}</span>${admin ? `<button type="button" class="btn btn-xs" data-mbr-delier="${escapeAttr(String(c.id))}">${escapeHtml(t("mbr_compte_delier"))}</button>` : ""}</div>`).join("");
+  return `<div class="framed"><div class="sec ink">${escapeHtml(t("mbr_compte_titre"))}</div>${lignes ? `<div class="list">${lignes}</div>` : `<p class="muted">${escapeHtml(t("mbr_compte_aucun"))}</p>`}</div>`;
+}
+document.addEventListener("click", async e => {
+  const btn = e.target.closest && e.target.closest("[data-mbr-delier]");
+  if(!btn) return;
+  const id = CURRENT_MEMBER_ID;
+  const ok = await rrConfirmer({
+    ancre: btn.closest(".li"), geste: btn,
+    titre: t("mbr_compte_delier_titre"), texte: escapeHtml(t("mbr_compte_delier_texte")), libelle: t("mbr_compte_delier"), danger: true,
+    action: async ()=>{
+      try {
+        await apiFetch(`/api/debrief/membres/${encodeURIComponent(id)}/comptes-dcs/${encodeURIComponent(btn.dataset.mbrDelier)}`, {method:"DELETE"});
+      } catch(err){
+        showToast(t("mbr_compte_delier_echec"), "erreur");
+        throw new Error(t("mbr_compte_delier_echec"));
+      }
+    }
+  });
+  if(!ok) return;
+  showToast(t("mbr_compte_delier_fait"));
+  membreLoadState[id] = "idle";
+  ensureMembreLoaded(id);
+});
 
 /* ===================================================================
    Lot « L'écran A » (R208, R209, R211, R212, R213) — l'onglet « Pilotes » du

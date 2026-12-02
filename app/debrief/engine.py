@@ -129,6 +129,16 @@ voit cet appareil `under control` dans son journal, à son nom, alors que le
 pilote le porte sous son indicatif. Ce siège d'équipage n'est pas une vie du
 déposant : il n'en reçoit ni l'identité ni l'indicatif, et ne compte dans
 aucune de ses statistiques ; le vol reste à son pilote (le porteur, 2 novembre).
+
+--- Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (v1.1.0+15) ---
+
+Un vol reçoit l'`ucid` du joueur dont le nom égale son indicatif, lu dans les lignes `J` de
+tous les `.rrlog` de la session (`_ucid_par_nom`, `_poser_ucid`). Un `ucid` lié à un profil
+(`profile_dcs_ucid`, origine `alias` ou `identifier`) rattache le vol avant toute source
+automatique (`_attach_profiles_by_ucid`) ; seul le geste d'un administrateur passe après.
+Le moteur ne lie de lui-même un `ucid` que par un fait déclaré -- un vol rattaché par un nom
+retenu (`_poser_liaisons_ucid`) --, jamais par une déduction, et ne touche jamais un `ucid`
+qui a déjà sa ligne (une liaison oubliée comprise).
 """
 from __future__ import annotations
 
@@ -167,6 +177,7 @@ from app.debrief_models import (
     DebriefUnitCategory,
     DebriefUpload,
     ProfileDcsAlias,
+    ProfileDcsUcid,
 )
 from app.models import AgentRrlog, Profile
 
@@ -1308,6 +1319,9 @@ class ComputedFlight:
     # `'jour'`, `'nuit'` ou `None` (horloge de la mission inconnue) --
     # posée par `_poser_periodes`, jamais par la construction du vol.
     periode: str | None = None
+    # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » : l'`ucid` du joueur
+    # du vol, posé par `_poser_ucid`, jamais par la construction du vol.
+    ucid: str | None = None
 
     def natural_key(self) -> str:
         if self.object_id:
@@ -1727,6 +1741,108 @@ async def _attach_profiles_by_name(
             attached_by_prefix,
         )
     return attached
+
+
+# --- Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (v1.1.0+15) -------
+
+# Les origines d'une ligne `profile_dcs_ucid` qui rattachent (une ligne `oublie` ne
+# rattache rien).
+_ORIGINES_LIEES = ("alias", "identifier")
+
+
+def _ucid_par_nom(rrlog_pairs: list) -> dict[str, str]:
+    """U2 : `nom du joueur -> ucid` (en minuscules), lu dans les lignes `J` de TOUS les
+    `.rrlog` de la session, qu'ils fassent foi ou non. Une ligne de siège d'équipage
+    (`siege_equipage`) ne donne ni ne bloque rien ; un nom qui porte deux `ucid` différents
+    sur les autres lignes est ambigu et n'en reçoit aucun. Pure."""
+    vus: dict[str, set[str]] = defaultdict(set)
+    for _upload, lu in rrlog_pairs:
+        for joueur in getattr(lu, "joueurs", ()):
+            if joueur.siege_equipage or not joueur.nom or not joueur.ucid:
+                continue
+            ucid = joueur.ucid.strip().lower()
+            if ucid:
+                vus[joueur.nom].add(ucid)
+    return {nom: next(iter(ucids)) for nom, ucids in vus.items() if len(ucids) == 1}
+
+
+def _poser_ucid(
+    computed_flights: list[ComputedFlight], ucid_par_nom: dict[str, str], sieges: set[str]
+) -> int:
+    """U2 : chaque vol reçoit l'`ucid` du joueur dont le nom égale son indicatif. Jamais
+    pour un siège d'équipage (`sieges` : les `object_id` qu'un journal de la session tient
+    pour l'appareil d'un autre, `_sieges_equipage`). Rend le nombre de vols qui en ont un."""
+    n = 0
+    for cf in computed_flights:
+        cf.ucid = None
+        if cf.object_id is not None and cf.object_id in sieges:
+            continue
+        if cf.pilot_callsign:
+            cf.ucid = ucid_par_nom.get(cf.pilot_callsign)
+        if cf.ucid:
+            n += 1
+    return n
+
+
+async def _attach_profiles_by_ucid(
+    db: AsyncSession, computed_flights: list[ComputedFlight]
+) -> int:
+    """U3 (D2) : tout vol dont l'`ucid` est lié à un profil (`profile_dcs_ucid`, origine
+    `alias` ou `identifier` -- jamais `oublie`) va à ce profil, MÊME DÉJÀ NOMMÉ
+    (`under_control`, réplication, déposant A3) : `nomme`, `identity_source = "ucid"`.
+    Tourne après `_attribuer_aux_deposants` et avant `_attach_profiles_by_name`, qui saute
+    les vols nommés ; `_apply_manual_overrides` reste la dernière. Rend le nombre de vols
+    rattachés."""
+    lignes = (
+        await db.execute(
+            select(ProfileDcsUcid).where(ProfileDcsUcid.origine.in_(_ORIGINES_LIEES))
+        )
+    ).scalars().all()
+    profil_par_ucid = {ligne.ucid: ligne.profile_id for ligne in lignes}
+    n = 0
+    for cf in computed_flights:
+        profil = profil_par_ucid.get(cf.ucid) if cf.ucid else None
+        if profil is None:
+            continue
+        cf.pilote_profile_id = profil
+        cf.identity_state = "nomme"
+        cf.identity_source = "ucid"
+        n += 1
+    if n:
+        logger.info("Rattachement par le compte DCS : %d vol(s), identity_source='ucid'.", n)
+    return n
+
+
+async def _poser_liaisons_ucid(
+    db: AsyncSession, computed_flights: list[ComputedFlight]
+) -> int:
+    """U4 (D1) : la liaison posée d'elle-même, à la fin du recalcul. Pour chaque vol
+    rattaché par un nom retenu (`identity_source == "alias"`) dont l'`ucid` n'a AUCUNE ligne
+    (quelle qu'en soit l'origine, `oublie` compris) : `(ucid, profil, "alias")`. Jamais pour
+    une déduction (`nom_acmi`, `nom_prefixe`, `under_control`, `replication`,
+    `acmi_type_unique`). Ne recalcule rien d'autre : les autres sessions la prennent à leur
+    prochain recalcul. `ON CONFLICT DO NOTHING` : un `ucid` lié entre-temps ne se touche pas.
+    Rend le nombre de lignes posées."""
+    deja = {
+        ucid
+        for (ucid,) in (await db.execute(select(ProfileDcsUcid.ucid))).all()
+    }
+    n = 0
+    for cf in sorted(computed_flights, key=lambda f: f.natural_key()):
+        if cf.identity_source != "alias" or not cf.ucid or cf.pilote_profile_id is None:
+            continue
+        if cf.ucid in deja:
+            continue
+        await db.execute(
+            pg_insert(ProfileDcsUcid)
+            .values(ucid=cf.ucid, profile_id=cf.pilote_profile_id, origine="alias")
+            .on_conflict_do_nothing(index_elements=["ucid"])
+        )
+        deja.add(cf.ucid)
+        n += 1
+    if n:
+        logger.info("Compte DCS : %d liaison(s) posée(s) d'après un nom retenu.", n)
+    return n
 
 
 def _norm_callsign(s: str | None) -> str | None:
@@ -3503,6 +3619,7 @@ async def _persist_flights(
                     # calcule le moteur ; `periode_corrigee` n'est jamais
                     # touchée ici (la correction à la main survit au recalcul).
                     periode=cf.periode,
+                    ucid=cf.ucid,
                 )
             )
         else:
@@ -3520,6 +3637,7 @@ async def _persist_flights(
             existing.mission_id_dcs = cf.mission_id_dcs
             existing.stats = cf.stats
             existing.periode = cf.periode
+            existing.ucid = cf.ucid
 
     # Nettoyage des clés obsolètes (ex. vol ACMI-seul absorbé par une
     # jointure ultérieure -- son contenu est fusionné dans le vol joint,
@@ -3683,7 +3801,16 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
         object_types=object_types,
         identities=identities,
     )
+    # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U2) : l'`ucid` de
+    # chaque vol, d'après les `J` de tous les `.rrlog` ; jamais pour un siège d'équipage.
+    sieges = set()
+    for _upload, journal in debrief_pairs:
+        if not isinstance(journal, rrlog_mod.RrlogData):
+            sieges |= _sieges_equipage(journal, object_types)
+    _poser_ucid(computed_flights, _ucid_par_nom(rrlog_pairs), sieges)
     _attribuer_aux_deposants(computed_flights, vies_deposants)
+    # U3 : l'`ucid` lié passe avant toute source automatique.
+    await _attach_profiles_by_ucid(db, computed_flights)
     await _attach_profiles_by_name(db, computed_flights)
     await _apply_manual_overrides(db, session_id, computed_flights)
     _compute_flight_stats(
@@ -3693,6 +3820,8 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     # les stats (elle lit les phases).
     horloge = _horloge_mission(debrief_pairs)
     _poser_periodes(computed_flights, horloge)
+    # U4 : la liaison posée d'elle-même, d'après un nom retenu, avant la persistance.
+    await _poser_liaisons_ucid(db, computed_flights)
 
     unit_types = _collect_all_unit_types(acmi_data, merged_events, merged_graveyard)
     await _persist_unit_categories(db, unit_types)

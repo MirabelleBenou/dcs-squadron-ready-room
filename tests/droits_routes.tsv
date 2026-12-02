@@ -26,6 +26,7 @@ POST	/api/debrief/sessions/{session_id}/report	401	403	403	403	403	E	403	403	403
 GET	/api/debrief/members	401	403	403	403	403	403	403	403	403	L
 GET	/api/debrief/escadre	401	L	403	403	403	L	L	403	403	L
 GET	/api/debrief/membres/{profile_id}	401	L	403	403	403	L	L	403	403	L
+DELETE	/api/debrief/membres/{profile_id}/comptes-dcs/{lien_id}	401	403	403	403	403	403	403	403	403	E
 GET	/api/debrief/dossier	401	L	403	403	403	L	L	403	403	L
 GET	/api/debrief/dossier/carnet	401	L	403	403	403	L	L	403	403	L
 PUT	/api/debrief/dossier/cartes	401	403	403	403	403	E	E	403	403	E

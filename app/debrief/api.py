@@ -66,6 +66,7 @@ from app.debrief_models import (
     DebriefUpload,
     LlmCallLog,
     ProfileDcsAlias,
+    ProfileDcsUcid,
 )
 from app.models import Profile, Squadron, SquadronMembership, Wing
 from app.realtime import publish_invalidate
@@ -2222,7 +2223,140 @@ async def get_membre(
     publique = await _fiche_publique(db, profile_id)
     if publique is None:
         raise HTTPException(status_code=404, detail="Membre introuvable")
-    return publique[0]
+    # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U7, D3) : le compte
+    # DCS lié, au membre lui-même et aux administrateurs seulement ; `null` pour les autres.
+    # Ajouté ici et non dans `_fiche_publique` : le dossier A n'en change pas.
+    fiche = dict(publique[0])
+    lecteur_autorise = str(user.get("id")) == str(profile_id) or is_admin(user)
+    fiche["comptes_dcs"] = await _comptes_dcs(db, profile_id) if lecteur_autorise else None
+    return fiche
+
+
+# --- Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (v1.1.0+15) ---------
+#
+# Le compte DCS d'un membre (`profile_dcs_ucid`). L'`ucid` entier ne sort JAMAIS de l'API :
+# la fiche n'en montre que les six premiers caractères. Une liaison oubliée ou déliée n'est
+# pas supprimée : elle passe à `origine="oublie"` (ADDENDUM 1, piste A), que la passe `ucid`
+# ne lit pas et que le moteur ne repose pas ; seul « identifier » la rouvre.
+
+_UCID_COURT = 6
+_NOMS_PAR_COMPTE = 5
+
+
+async def _comptes_dcs(db: AsyncSession, profile_id: int) -> list[dict]:
+    """U7 : les comptes DCS liés à ce profil (origine `alias` ou `identifier`, jamais
+    `oublie`) -- l'id de la ligne, l'`ucid` abrégé, et au plus cinq indicatifs distincts des
+    vols de cet `ucid`, du plus récent au plus ancien."""
+    lignes = (
+        await db.execute(
+            select(ProfileDcsUcid)
+            .where(
+                ProfileDcsUcid.profile_id == profile_id,
+                ProfileDcsUcid.origine.in_(engine._ORIGINES_LIEES),
+            )
+            .order_by(ProfileDcsUcid.id)
+        )
+    ).scalars().all()
+    comptes = []
+    for ligne in lignes:
+        vols = (
+            await db.execute(select(DebriefFlight).where(DebriefFlight.ucid == ligne.ucid))
+        ).scalars().all()
+        sessions = {}
+        for vol in vols:
+            if vol.session_id not in sessions:
+                sessions[vol.session_id] = await db.get(DebriefSession, vol.session_id)
+
+        def recence(vol):
+            session = sessions.get(vol.session_id)
+            moment = session.reference_time if session is not None else None
+            jour = session.mission_date if session is not None else None
+            return (
+                jour or date.min,
+                moment or datetime.min.replace(tzinfo=timezone.utc),
+                vol.t_start if vol.t_start is not None else float("-inf"),
+            )
+
+        noms: list[str] = []
+        for vol in sorted(vols, key=recence, reverse=True):
+            if vol.pilot_callsign and vol.pilot_callsign not in noms:
+                noms.append(vol.pilot_callsign)
+            if len(noms) == _NOMS_PAR_COMPTE:
+                break
+        comptes.append({"id": ligne.id, "ucid_court": ligne.ucid[:_UCID_COURT], "noms": noms})
+    return comptes
+
+
+async def _sessions_de_l_ucid(
+    db: AsyncSession, ucid: str, sauf: uuid.UUID | None = None
+) -> set[uuid.UUID]:
+    """Les sessions qui ont un vol de cet `ucid`, hors `sauf`."""
+    return {
+        sid
+        for (sid,) in (
+            await db.execute(select(DebriefFlight.session_id).where(DebriefFlight.ucid == ucid))
+        ).all()
+        if sid != sauf
+    }
+
+
+async def _perimer_sessions(db: AsyncSession, session_ids: set[uuid.UUID]) -> int:
+    """Marque ces sessions périmées (`stats_engine_rev = NULL`) : `recompute_stale_sessions`
+    les recalculera. Rend leur nombre."""
+    n = 0
+    for sid in sorted(session_ids, key=str):
+        session = await db.get(DebriefSession, sid)
+        if session is not None:
+            session.stats_engine_rev = None
+            n += 1
+    return n
+
+
+async def _recalculer_les_perimees() -> None:
+    """Le recalcul de fond des sessions périmées, dans sa propre session de base :
+    `engine.recompute_stale_sessions`, qui prend `_verrou_depot` session par session.
+    N'arrête jamais rien : une erreur se journalise."""
+    try:
+        async with AsyncSessionLocal() as db:
+            n, echecs = await engine.recompute_stale_sessions(db)
+        logger.info("Compte DCS : %d session(s) recalculée(s), %d en échec.", n, echecs)
+    except Exception:
+        logger.exception("Compte DCS : le recalcul de fond a échoué")
+
+
+def _lancer_le_recalcul() -> None:
+    """Le recalcul des sessions périmées, en tâche de fond, après le `commit` de la
+    requête (au patron de la lecture des `.rrlog`, `app/agent.py`)."""
+    taches.lancer(_recalculer_les_perimees())
+
+
+async def _exiger_admin(user: dict = Depends(get_current_user)) -> dict:
+    """Garde d'administrateur en dépendance : elle répond 403 avant la lecture des
+    paramètres du chemin."""
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Réservé aux admins")
+    return user
+
+
+@router.delete("/membres/{profile_id}/comptes-dcs/{lien_id}")
+async def delier_compte_dcs(
+    profile_id: int,
+    lien_id: int,
+    user: dict = Depends(_exiger_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """U7, « Délier » (ADDENDUM 1, A6) : administrateur seul. La ligne passe à `oublie`
+    (aucune suppression) ; 404 si elle n'est pas à ce profil ou déjà oubliée. Les sessions
+    qui ont un vol de cet `ucid` passent périmées et se recalculent en fond."""
+    ligne = await db.get(ProfileDcsUcid, lien_id)
+    if ligne is None or ligne.profile_id != profile_id or ligne.origine == "oublie":
+        raise HTTPException(status_code=404, detail="Compte DCS introuvable")
+    ligne.origine = "oublie"
+    perimees = await _perimer_sessions(db, await _sessions_de_l_ucid(db, ligne.ucid))
+    await db.commit()
+    if perimees:
+        _lancer_le_recalcul()
+    return {"ok": True}
 
 
 # --- Lot « Le dossier du pilote — les données » (R208, R209) ------------------
@@ -2887,6 +3021,21 @@ async def _record_alias(db: AsyncSession, profile_id: int, segment: str) -> None
     db.add(ProfileDcsAlias(profile_id=profile_id, alias_segment=seg_lower))
 
 
+async def _lier_ucid(db: AsyncSession, ucid: str, profile_id: int) -> None:
+    """U5 (ADDENDUM 1, A4) : pose la ligne de cet `ucid` vers `profile_id`, ou la remplace
+    quelle qu'en soit l'origine -- `origine="identifier"`. Le seul geste qui rouvre un compte
+    oublié."""
+    ucid = ucid.lower()
+    ligne = (
+        await db.execute(select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == ucid))
+    ).scalars().first()
+    if ligne is None:
+        db.add(ProfileDcsUcid(ucid=ucid, profile_id=profile_id, origine="identifier"))
+    else:
+        ligne.profile_id = profile_id
+        ligne.origine = "identifier"
+
+
 # --- POST /sessions/{id}/flights/{flight_id}/identify (admin only) ------------
 
 
@@ -2924,6 +3073,11 @@ async def identify_flight(
         segment = engine._extract_name_segment(flight.pilot_callsign)
         if segment:
             await _record_alias(db, body.pilote_profile_id, segment)
+        # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U5, ADDENDUM 1,
+        # A4) : le vol a un `ucid` -- sa ligne est posée, ou remplacée quelle qu'en soit
+        # l'origine (`oublie` comprise) : le dernier geste déclaré l'emporte.
+        if flight.ucid:
+            await _lier_ucid(db, flight.ucid, body.pilote_profile_id)
         flight.pilote_profile_id = body.pilote_profile_id
         flight.identity_state = "nomme"
     else:
@@ -2934,6 +3088,14 @@ async def identify_flight(
         flight.pilot_callsign = body.pilot_callsign
     flight.identity_source = "manuel"
 
+    # U5 : les AUTRES sessions qui ont un vol de cet `ucid` passent périmées et se
+    # recalculent en fond ; la session courante se règle ici, comme avant (ADDENDUM 1, C2).
+    perimees = 0
+    if body.pilote_profile_id is not None and flight.ucid:
+        perimees = await _perimer_sessions(
+            db, await _sessions_de_l_ucid(db, flight.ucid, sauf=session_id)
+        )
+
     try:
         await db.commit()
     except IntegrityError:
@@ -2942,6 +3104,8 @@ async def identify_flight(
             status_code=409,
             detail="Ce nom est déjà retenu par un autre membre.",
         )
+    if perimees:
+        _lancer_le_recalcul()
     crest = await _crest_ref(db, flight.pilote_profile_id)
     noms = await _noms_membres_bulk(db, {flight.pilote_profile_id})
     return _flight_to_dict(flight, crest=crest, nom=noms.get(flight.pilote_profile_id))
@@ -2963,7 +3127,10 @@ async def forget_flight_alias(
     tout autre vol du même segment, retombe sur la règle de segment ou
     redevienne anonyme (brief §7 P2, "le nom oublié"). N'existe que pour un
     vol `identity_source == "alias"` -- un vol nommé autrement n'a pas de
-    ligne à oublier."""
+    ligne à oublier.
+    Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U6) : aussi
+    pour un vol `identity_source == "ucid"`, dont le compte DCS est oublié
+    (`origine="oublie"`) au lieu du nom retenu, qui reste."""
     if not is_admin(user):
         raise HTTPException(status_code=403, detail="Réservé aux admins")
 
@@ -2972,21 +3139,41 @@ async def forget_flight_alias(
     if flight is None or flight.session_id != session_id:
         raise HTTPException(status_code=404, detail="Vol introuvable")
 
-    if flight.identity_source != "alias":
+    if flight.identity_source not in ("alias", "ucid"):
         raise HTTPException(
             status_code=404, detail="Ce vol n'est pas rattaché par un nom retenu"
         )
 
-    segment = engine._extract_name_segment(flight.pilot_callsign)
-    if segment:
-        await db.execute(
-            delete(ProfileDcsAlias).where(
-                ProfileDcsAlias.alias_segment == segment.lower()
+    perimees = 0
+    if flight.identity_source == "ucid":
+        # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U6, ADDENDUM 1,
+        # A5) : la ligne de son `ucid` passe à `oublie` (aucune suppression) ; l'alias
+        # éventuel reste. Les autres sessions de cet `ucid` passent périmées (fond).
+        ligne = None
+        if flight.ucid:
+            ligne = (
+                await db.execute(
+                    select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == flight.ucid)
+                )
+            ).scalars().first()
+        if ligne is not None:
+            ligne.origine = "oublie"
+            perimees = await _perimer_sessions(
+                db, await _sessions_de_l_ucid(db, flight.ucid, sauf=session_id)
             )
-        )
+    else:
+        segment = engine._extract_name_segment(flight.pilot_callsign)
+        if segment:
+            await db.execute(
+                delete(ProfileDcsAlias).where(
+                    ProfileDcsAlias.alias_segment == segment.lower()
+                )
+            )
     await db.flush()
     summary = await engine.recompute_session(db, session_id)
     await db.commit()
+    if perimees:
+        _lancer_le_recalcul()
     return summary
 
 

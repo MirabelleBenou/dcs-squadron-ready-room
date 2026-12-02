@@ -27,6 +27,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy import Enum as SAEnum
@@ -279,6 +280,11 @@ class DebriefFlight(Base):
     # correction à la main, que le moteur ne lit ni n'écrit jamais.
     periode: Mapped[str | None] = mapped_column(Text, nullable=True)
     periode_corrigee: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (migration 0049) :
+    # l'`ucid` du joueur du vol, lu dans les lignes `J` des `.rrlog` de la session
+    # (`engine._ucid_par_nom`) ; vide sans `.rrlog`, pour un siège d'équipage, ou quand un
+    # même nom porte deux `ucid`. Il ne sort jamais entier de l'API.
+    ucid: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
 
 
 class DebriefEvent(Base):
@@ -371,6 +377,41 @@ class ProfileDcsAlias(Base):
         BigInteger, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     alias_segment: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ProfileDcsUcid(Base):
+    """Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (migration 0049) :
+    le compte DCS d'un membre -- l'`ucid` d'un joueur du serveur, lié à un profil.
+
+    `ucid` UNIQUE, écrit en minuscules : une ligne par `ucid`, quelle que soit son
+    `origine` --
+    - `alias` : posée par le moteur à la fin d'un recalcul, pour un vol rattaché par un
+      nom retenu (`engine._poser_liaisons_ucid`) ;
+    - `identifier` : le geste d'un administrateur (`POST .../identify`), qui pose la ligne
+      ou la remplace, quelle qu'en soit l'origine ;
+    - `oublie` : une liaison oubliée (`DELETE .../alias`) ou déliée (`DELETE
+      /membres/{id}/comptes-dcs/{lien_id}`). Gardée, avec son `profile_id` : la passe
+      `ucid` ne la lit pas, le moteur ne la repose pas ; seul « identifier » la rouvre.
+    Consultée par `engine._attach_profiles_by_ucid`, avant la passe par le nom."""
+
+    __tablename__ = "profile_dcs_ucid"
+    __table_args__ = (
+        UniqueConstraint("ucid", name="uq_profile_dcs_ucid_ucid"),
+        CheckConstraint(
+            "origine IN ('alias','identifier','oublie')", name="ck_profile_dcs_ucid_origine"
+        ),
+        Index("ix_profile_dcs_ucid_profile_id", "profile_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    ucid: Mapped[str] = mapped_column(Text, nullable=False)
+    profile_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    origine: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
