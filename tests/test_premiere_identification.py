@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.debrief import api as dapi
+from app.models import Profile
 from app.debrief_models import (
     DebriefFlight,
     DebriefSession,
@@ -176,16 +177,25 @@ def test_nom_retenu_avant_nom_exact(banc) -> None:
     sid = _deposer(db, "debrief_v4.log.gz")
     assert _qui(_vol(db, sid, "Joueur 19")) == (A, "nomme", "replication")
     db.add(ProfileDcsAlias(profile_id=B, alias_segment="joueur 19"))
+    # Addendum 2 (§ 4) : un vol `under_control` dont l'indicatif porte un nom retenu pour un autre
+    # membre reste au déposant (A3 ne touche jamais un `under_control`).
+    db.add(ProfileDcsAlias(profile_id=B, alias_segment="joueur 21"))
     _recalculer(db, sid)
     assert _qui(_vol(db, sid, "Joueur 19")) == (B, "nomme", "alias")
+    assert _qui(_vol(db, sid, U21)) == (DEPOSANT, "nomme", "under_control")
 
 
 def test_compte_avant_nom_retenu(banc) -> None:
     db = _base_lot()
     db.add(ProfileDcsUcid(ucid=_ucid("Joueur 19"), profile_id=A, origine="identifier"))
     db.add(ProfileDcsAlias(profile_id=B, alias_segment="joueur 19"))
+    # Addendum 2 (§ 4) : un vol de réplication nommé par le nom exact (103), sans nom retenu, garde
+    # son profil -- le préfixe d'un autre profil (104, segment `joueur 1`) ne repasse pas sur lui.
+    db.add(Profile(id=103, username="joueur-14", global_name="Joueur 14"))
+    db.add(Profile(id=104, username="joueur-1", global_name="Escadre | Joueur 1"))
     sid = _rrlog(db, banc, _v4())
     assert _qui(_vol(db, sid, "Joueur 19")) == (A, "nomme", "ucid")
+    assert _qui(_vol(db, sid, "Joueur 14")) == (103, "nomme", "replication")
 
 
 def test_admin_avant_debrief(client, banc) -> None:

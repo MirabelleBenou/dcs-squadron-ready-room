@@ -2573,7 +2573,12 @@ async def ajouter_nom_dcs(
         # Deux gestes concurrents : l'unicité de `alias_segment` arbitre en base.
         await db.rollback()
         existant = await _deja()
-        if existant is not None and existant.profile_id != profile_id:
+        if existant is not None and existant.profile_id == profile_id:
+            return JSONResponse(
+                status_code=200,
+                content={"id": existant.id, "nom": existant.libelle or existant.alias_segment},
+            )
+        if existant is not None:
             return await _pris_par(existant)
         raise HTTPException(status_code=409, detail="Ce nom est déjà retenu.")
     perimees = await _perimer_sessions_du_segment(db, seg_lower)
