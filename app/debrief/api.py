@@ -25,9 +25,11 @@ import zlib
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import and_, delete, extract, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -67,6 +69,7 @@ from app.debrief_models import (
     LlmCallLog,
     ProfileDcsAlias,
     ProfileDcsUcid,
+    UcidContradictionGardee,
 )
 from app.models import Profile, Squadron, SquadronMembership, Wing
 from app.realtime import publish_invalidate
@@ -654,7 +657,7 @@ async def list_sessions(
     for item in per_session:
         s = item["s"]
         flights = item["flights"]
-        n_pilots = len(item["session_pids"])
+        n_pilots, n_a_identifier = _comptes_identification(flights)
         squadrons = _escadrilles_de_pilotes(item["session_pids"], squad_map)
         n_named, named_sample, n_anon, n_deposited, n_known = _named_pilots(
             flights, item["flights_all"], noms_map
@@ -680,6 +683,8 @@ async def list_sessions(
                 "duration_s": s.duration_s,
                 "doc_ratio": doc_ratio,
                 "n_pilots": n_pilots,
+                # Lot « La première identification d'un pilote » (B1).
+                "n_a_identifier": n_a_identifier,
                 "squadrons": squadrons,
                 "n_named": n_named,
                 "n_anon": n_anon,
@@ -707,6 +712,19 @@ def _vols_significatifs(vols, significant_ids) -> list:
 
 def _pilotes_des_vols(vols) -> set:
     return {f.pilote_profile_id for f in vols if f.pilote_profile_id}
+
+
+def _comptes_identification(flights) -> tuple[int, int]:
+    """Lot « La première identification d'un pilote » (B1) : `(n_pilots, n_a_identifier)`
+    -- les profils distincts parmi les vols, et les indicatifs distincts (`_norm_callsign`)
+    des vols `rattachable` sans profil. Pure."""
+    a_identifier = {
+        engine._norm_callsign(f.pilot_callsign)
+        for f in flights
+        if f.identity_state == "rattachable" and f.pilote_profile_id is None
+    }
+    a_identifier.discard(None)
+    return len(_pilotes_des_vols(flights)), len(a_identifier)
 
 
 def _escadrilles_de_pilotes(pids, squad_map: dict) -> list:
@@ -1030,6 +1048,9 @@ async def get_session(
     # n_named + n_anon) -- même règle que list_sessions ci-dessus.
     _denom = n_known + n_anon
     doc_ratio = round(n_deposited / _denom, 3) if _denom else None
+    # Lot « La première identification d'un pilote » (B1) : l'en-tête compte les pilotes
+    # identifiés et les indicatifs à identifier.
+    n_pilots, n_a_identifier = _comptes_identification(flights)
 
     # Lot « Le rattachement des dépôts » : le nom de qui a déplacé chaque
     # fichier, en une requête (même patron que `_noms_membres_bulk`).
@@ -1089,6 +1110,8 @@ async def get_session(
         # recalcule plus rien (cf. §7.1).
         "n_named": n_named,
         "n_anon": n_anon,
+        "n_pilots": n_pilots,
+        "n_a_identifier": n_a_identifier,
         "doc_ratio": doc_ratio,
         "uploads": [
             {
@@ -1345,7 +1368,7 @@ async def get_flight(
         ((session_id, ligne_tir) for ligne_tir in (flight.stats or {}).get("bursts") or []),
         {session_id: _destructions_du_vol(flight, vols_session)},
     )
-    return _flight_to_dict(
+    reponse = _flight_to_dict(
         flight, crest=crest, nom=noms.get(flight.pilote_profile_id)
     ) | _bilan_des_vols([flight], camps) | {
         "efficacite": efficacite,
@@ -1354,6 +1377,11 @@ async def get_flight(
             flight.pilote_profile_id, user["id"], await can_edit_session(db, user)
         ),
     }
+    # Lot « La première identification d'un pilote » (B2) : la contradiction, à un
+    # administrateur seulement (clé absente pour les autres).
+    if is_admin(user):
+        reponse["contradiction"] = await _contradiction(db, flight)
+    return reponse
 
 
 # --- PATCH /sessions/{id}/flights/{flight_id}/periode -----------------------
@@ -2235,6 +2263,10 @@ async def get_membre(
     lui_meme = not est_invite(user) and str(user.get("id")) == str(profile_id)
     lecteur_autorise = lui_meme or is_admin(user)
     fiche["comptes_dcs"] = await _comptes_dcs(db, profile_id) if lecteur_autorise else None
+    # Lot « La première identification d'un pilote » (B4) : les noms DCS retenus, à un
+    # administrateur seulement (clé absente pour les autres).
+    if is_admin(user):
+        fiche["noms_dcs"] = await _noms_dcs(db, profile_id)
     return fiche
 
 
@@ -2359,6 +2391,227 @@ async def delier_compte_dcs(
         raise HTTPException(status_code=404, detail="Compte DCS introuvable")
     ligne.origine = "oublie"
     perimees = await _perimer_sessions(db, await _sessions_de_l_ucid(db, ligne.ucid))
+    await db.commit()
+    if perimees:
+        _lancer_le_recalcul()
+    return {"ok": True}
+
+
+# --- Lot « La première identification d'un pilote » (v1.1.0+17) -----------------------
+#
+# La contradiction (B2, B3) : un `debrief.log` attribue un vol à son déposant P, alors que
+# l'`ucid` de ce vol est lié à un autre profil L. Le vol reste à P (R1034) ; la fiche du vol
+# le dit à un administrateur, qui lie le compte à P ou garde le lien à L. Les noms DCS d'un
+# membre (B4) : les noms retenus, ajoutés ou retirés par un administrateur sans attendre un
+# vol.
+
+_NOM_DCS_MAX = 64
+
+
+async def _contradiction(db: AsyncSession, flight: DebriefFlight) -> dict | None:
+    """B2 : un vol `under_control` avec un `ucid` et un profil P, dont l'`ucid` a une ligne
+    liée (origine dans `_ORIGINES_LIEES`) vers un profil L différent de P, sans ligne
+    `ucid_contradiction_gardee (ucid, P, L)` -> les deux profils et leurs noms (la source
+    de `pilote_nom`) ; sinon `None`. L'`ucid` n'en sort jamais."""
+    depose = flight.pilote_profile_id
+    if flight.identity_source != "under_control" or not flight.ucid or depose is None:
+        return None
+    ligne = (
+        await db.execute(
+            select(ProfileDcsUcid).where(
+                ProfileDcsUcid.ucid == flight.ucid,
+                ProfileDcsUcid.origine.in_(engine._ORIGINES_LIEES),
+            )
+        )
+    ).scalars().first()
+    if ligne is None or ligne.profile_id == depose:
+        return None
+    lie = ligne.profile_id
+    gardee = (
+        await db.execute(
+            select(UcidContradictionGardee).where(
+                UcidContradictionGardee.ucid == flight.ucid,
+                UcidContradictionGardee.profile_id_depose == depose,
+                UcidContradictionGardee.profile_id_lie == lie,
+            )
+        )
+    ).scalars().first()
+    if gardee is not None:
+        return None
+    noms = await _noms_membres_bulk(db, {depose, lie})
+    return {
+        "depose_id": str(depose),
+        "depose_nom": noms.get(depose),
+        "lie_id": str(lie),
+        "lie_nom": noms.get(lie),
+    }
+
+
+class ContradictionPayload(BaseModel):
+    """Corps de `POST .../flights/{flight_id}/contradiction` : le geste de l'administrateur."""
+
+    geste: Literal["lier", "garder"]
+
+
+@router.post("/sessions/{session_id}/flights/{flight_id}/contradiction")
+async def trancher_contradiction(
+    session_id: uuid.UUID,
+    flight_id: uuid.UUID,
+    body: ContradictionPayload,
+    user: dict = Depends(_exiger_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """B3 : administrateur seul. `lier` : la ligne de l'`ucid` passe au déposant
+    (`_lier_ucid`, origine `identifier`) ; les autres sessions de cet `ucid` passent
+    périmées (recalcul de fond), la session courante se recalcule ici. `garder` : une ligne
+    `ucid_contradiction_gardee`, aucun recalcul. Le vol reste au déposant dans les deux cas.
+    404 si le vol ne porte pas de contradiction."""
+    await _session_or_404(db, session_id)
+    flight = await db.get(DebriefFlight, flight_id)
+    if flight is None or flight.session_id != session_id:
+        raise HTTPException(status_code=404, detail="Vol introuvable")
+    contradiction = await _contradiction(db, flight)
+    if contradiction is None:
+        raise HTTPException(status_code=404, detail="Aucune contradiction sur ce vol")
+    depose, lie = int(contradiction["depose_id"]), int(contradiction["lie_id"])
+    if body.geste == "garder":
+        await db.execute(
+            pg_insert(UcidContradictionGardee)
+            .values(ucid=flight.ucid, profile_id_depose=depose, profile_id_lie=lie)
+            .on_conflict_do_nothing(
+                index_elements=["ucid", "profile_id_depose", "profile_id_lie"]
+            )
+        )
+        await db.commit()
+        return {"ok": True}
+    ucid = flight.ucid
+    await _lier_ucid(db, ucid, depose)
+    perimees = await _perimer_sessions(
+        db, await _sessions_de_l_ucid(db, ucid, sauf=session_id)
+    )
+    await db.flush()
+    await engine.recompute_session(db, session_id)
+    await db.commit()
+    if perimees:
+        _lancer_le_recalcul()
+    return {"ok": True}
+
+
+async def _noms_dcs(db: AsyncSession, profile_id: int) -> list[dict]:
+    """B4 : les noms retenus de ce membre, par `alias_segment` -- l'id de la ligne et le
+    nom tel que saisi ou observé (`libelle`, sinon `alias_segment`)."""
+    lignes = (
+        await db.execute(
+            select(ProfileDcsAlias)
+            .where(ProfileDcsAlias.profile_id == profile_id)
+            .order_by(ProfileDcsAlias.alias_segment)
+        )
+    ).scalars().all()
+    return [{"id": ligne.id, "nom": ligne.libelle or ligne.alias_segment} for ligne in lignes]
+
+
+async def _perimer_sessions_du_segment(db: AsyncSession, segment: str) -> int:
+    """B4 : les sessions qui ont un vol dont l'indicatif, en minuscules, contient ce
+    segment (`LIKE`, `%` et `_` échappés) passent périmées. Une session de trop se
+    recalcule pour rien : sans effet."""
+    echappe = (
+        segment.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    )
+    sessions = {
+        sid
+        for (sid,) in (
+            await db.execute(
+                select(DebriefFlight.session_id).where(
+                    func.lower(DebriefFlight.pilot_callsign).like(f"%{echappe}%", escape="\\")
+                )
+            )
+        ).all()
+    }
+    return await _perimer_sessions(db, sessions)
+
+
+class NomDcsPayload(BaseModel):
+    """Corps de `POST /membres/{profile_id}/noms-dcs` : le nom saisi."""
+
+    nom: str
+
+
+@router.post("/membres/{profile_id}/noms-dcs", status_code=201)
+async def ajouter_nom_dcs(
+    profile_id: int,
+    body: NomDcsPayload,
+    user: dict = Depends(_exiger_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """B4 : administrateur seul. Le nom, nettoyé, est réduit à son segment
+    (`_extract_name_segment`) ; vide ou plus de 64 caractères : 422. Déjà retenu pour ce
+    membre : 200 sans écriture ; pour un autre : 409 avec son nom. Sinon une ligne
+    (`alias_segment` en minuscules, `libelle` tel que saisi) : 201. Les sessions qui
+    portent ce segment passent périmées, recalcul de fond."""
+    segment = engine._extract_name_segment(body.nom.strip())
+    if not segment or len(segment) > _NOM_DCS_MAX:
+        raise HTTPException(status_code=422, detail="Nom DCS vide ou trop long")
+    if await db.get(Profile, profile_id) is None:
+        raise HTTPException(status_code=404, detail="Membre introuvable")
+    seg_lower = segment.lower()
+
+    async def _deja():
+        return (
+            await db.execute(
+                select(ProfileDcsAlias).where(ProfileDcsAlias.alias_segment == seg_lower)
+            )
+        ).scalars().first()
+
+    async def _pris_par(autre: ProfileDcsAlias):
+        noms = await _noms_membres_bulk(db, {autre.profile_id})
+        return JSONResponse(
+            status_code=409, content={"detail": {"membre": noms.get(autre.profile_id)}}
+        )
+
+    existant = await _deja()
+    if existant is not None:
+        if existant.profile_id == profile_id:
+            return JSONResponse(
+                status_code=200,
+                content={"id": existant.id, "nom": existant.libelle or existant.alias_segment},
+            )
+        return await _pris_par(existant)
+    ligne = ProfileDcsAlias(profile_id=profile_id, alias_segment=seg_lower, libelle=segment)
+    db.add(ligne)
+    try:
+        await db.flush()
+    except IntegrityError:
+        # Deux gestes concurrents : l'unicité de `alias_segment` arbitre en base.
+        await db.rollback()
+        existant = await _deja()
+        if existant is not None and existant.profile_id != profile_id:
+            return await _pris_par(existant)
+        raise HTTPException(status_code=409, detail="Ce nom est déjà retenu.")
+    perimees = await _perimer_sessions_du_segment(db, seg_lower)
+    await db.commit()
+    if perimees:
+        _lancer_le_recalcul()
+    return {"id": ligne.id, "nom": ligne.libelle}
+
+
+@router.delete("/membres/{profile_id}/noms-dcs/{nom_id}")
+async def retirer_nom_dcs(
+    profile_id: int,
+    nom_id: int,
+    user: dict = Depends(_exiger_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """B4 : administrateur seul. 404 si la ligne n'est pas à ce membre ; elle s'efface. Le
+    compte DCS que ce nom a pu lier (origine `alias`) ne bouge pas : il reste à la fiche,
+    avec « Délier ». Les sessions qui portent ce segment passent périmées, recalcul de
+    fond."""
+    ligne = await db.get(ProfileDcsAlias, nom_id)
+    if ligne is None or ligne.profile_id != profile_id:
+        raise HTTPException(status_code=404, detail="Nom DCS introuvable")
+    segment = ligne.alias_segment
+    await db.delete(ligne)
+    await db.flush()
+    perimees = await _perimer_sessions_du_segment(db, segment)
     await db.commit()
     if perimees:
         _lancer_le_recalcul()
@@ -3024,7 +3277,9 @@ async def _record_alias(db: AsyncSession, profile_id: int, segment: str) -> None
     ).scalar_one_or_none()
     if existing is not None and existing.profile_id == profile_id:
         return
-    db.add(ProfileDcsAlias(profile_id=profile_id, alias_segment=seg_lower))
+    # Lot « La première identification d'un pilote » (B4) : le segment observé, pour
+    # l'affichage.
+    db.add(ProfileDcsAlias(profile_id=profile_id, alias_segment=seg_lower, libelle=segment))
 
 
 async def _lier_ucid(db: AsyncSession, ucid: str, profile_id: int) -> None:

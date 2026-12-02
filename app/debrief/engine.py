@@ -141,6 +141,14 @@ automatique (`_attach_profiles_by_ucid`) ; seul le geste d'un administrateur pas
 Le moteur ne lie de lui-même un `ucid` que par un fait déclaré -- un vol rattaché par un nom
 retenu (`_poser_liaisons_ucid`) --, jamais par une déduction, et ne touche jamais un `ucid`
 qui a déjà sa ligne (une liaison oubliée comprise).
+
+--- Lot « La première identification d'un pilote » (v1.1.0+17) ---
+
+L'ordre des sources (R1034) : le geste d'un administrateur, puis le `debrief.log`, puis le
+compte DCS lié, puis le nom retenu, puis la comparaison des noms. La passe `ucid` ne touche
+plus un vol `under_control` ; un `debrief.log` retient le compte DCS libre de son vol
+(origine `debrief`) ; l'étape des noms retenus passe aussi sur un vol que la réplication a
+nommé par le nom exact.
 """
 from __future__ import annotations
 
@@ -1692,7 +1700,12 @@ async def _attach_profiles_by_name(
     attached_by_alias = 0
     attached_by_prefix = 0
     for cf in computed_flights:
-        if cf.pilote_profile_id is not None or not cf.pilot_callsign:
+        # Lot « La première identification d'un pilote » (A3, R1034) : le nom retenu passe
+        # avant la comparaison des noms -- l'étape des noms retenus traite aussi un vol de
+        # réplication déjà nommé par le nom exact ; les deux étapes suivantes gardent leur
+        # condition (vol sans profil). `under_control`, `ucid`, `manuel`, `detache` : jamais.
+        sans_profil = cf.pilote_profile_id is None
+        if not cf.pilot_callsign or not (sans_profil or cf.identity_source == "replication"):
             continue
         seg = _extract_name_segment(cf.pilot_callsign)
         if not seg:
@@ -1706,6 +1719,8 @@ async def _attach_profiles_by_name(
             cf.identity_source = "alias"
             attached += 1
             attached_by_alias += 1
+            continue
+        if not sans_profil:
             continue
 
         matches = segment_to_ids.get(seg_lower, [])
@@ -1750,8 +1765,9 @@ async def _attach_profiles_by_name(
 # --- Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (v1.1.0+15) -------
 
 # Les origines d'une ligne `profile_dcs_ucid` qui rattachent (une ligne `oublie` ne
-# rattache rien).
-_ORIGINES_LIEES = ("alias", "identifier")
+# rattache rien). Lot « La première identification d'un pilote » : `debrief`, le compte
+# libre retenu par un `debrief.log`.
+_ORIGINES_LIEES = ("alias", "identifier", "debrief")
 
 
 def _ucid_par_nom(rrlog_pairs: list) -> dict[str, str]:
@@ -1790,11 +1806,13 @@ async def _attach_profiles_by_ucid(
     db: AsyncSession, computed_flights: list[ComputedFlight]
 ) -> int:
     """U3 (D2) : tout vol dont l'`ucid` est lié à un profil (`profile_dcs_ucid`, origine
-    `alias` ou `identifier` -- jamais `oublie`) va à ce profil, MÊME DÉJÀ NOMMÉ
-    (`under_control`, réplication, déposant A3) : `nomme`, `identity_source = "ucid"`.
-    Tourne après `_attribuer_aux_deposants` et avant `_attach_profiles_by_name`, qui saute
-    les vols nommés ; `_apply_manual_overrides` reste la dernière. Rend le nombre de vols
-    rattachés."""
+    `alias`, `identifier` ou `debrief` -- jamais `oublie`) va à ce profil, même déjà nommé
+    par une comparaison de noms ou par un nom retenu (réplication, `alias`) : `nomme`,
+    `identity_source = "ucid"`. Lot « La première identification d'un pilote » : jamais un
+    vol `under_control` (le déposant d'un `debrief.log` ou A3) -- le `debrief.log` passe
+    avant le compte lié (R1034). Tourne après `_attribuer_aux_deposants` et avant
+    `_attach_profiles_by_name` ; `_apply_manual_overrides` reste la dernière. Rend le
+    nombre de vols rattachés."""
     lignes = (
         await db.execute(
             select(ProfileDcsUcid).where(ProfileDcsUcid.origine.in_(_ORIGINES_LIEES))
@@ -1803,6 +1821,9 @@ async def _attach_profiles_by_ucid(
     profil_par_ucid = {ligne.ucid: ligne.profile_id for ligne in lignes}
     n = 0
     for cf in computed_flights:
+        # Lot « La première identification d'un pilote » (A1) : le `debrief.log` d'abord.
+        if cf.identity_source == "under_control":
+            continue
         profil = profil_par_ucid.get(cf.ucid) if cf.ucid else None
         if profil is None:
             continue
@@ -1820,30 +1841,37 @@ async def _poser_liaisons_ucid(
 ) -> int:
     """U4 (D1) : la liaison posée d'elle-même, à la fin du recalcul. Pour chaque vol
     rattaché par un nom retenu (`identity_source == "alias"`) dont l'`ucid` n'a AUCUNE ligne
-    (quelle qu'en soit l'origine, `oublie` compris) : `(ucid, profil, "alias")`. Jamais pour
-    une déduction (`nom_acmi`, `nom_prefixe`, `under_control`, `replication`,
-    `acmi_type_unique`). Ne recalcule rien d'autre : les autres sessions la prennent à leur
-    prochain recalcul. `ON CONFLICT DO NOTHING` : un `ucid` lié entre-temps ne se touche pas.
-    Rend le nombre de lignes posées."""
+    (quelle qu'en soit l'origine, `oublie` compris) : `(ucid, profil, "alias")`. Lot « La
+    première identification d'un pilote » (A2, R1034) : de même, pour un vol qu'un
+    `debrief.log` attribue à son déposant (`identity_source == "under_control"`) :
+    `(ucid, profil, "debrief")` -- le `debrief.log` retient le compte libre ; un compte
+    oublié par l'administrateur ne revient pas par un dépôt. Jamais pour une comparaison de
+    noms (`nom_acmi`, `nom_prefixe`, `replication`, `acmi_type_unique`). Ne recalcule rien
+    d'autre : les autres sessions la prennent à leur prochain recalcul. `ON CONFLICT DO
+    NOTHING` : un `ucid` lié entre-temps ne se touche pas. Rend le nombre de lignes posées."""
     deja = {
         ucid
         for (ucid,) in (await db.execute(select(ProfileDcsUcid.ucid))).all()
     }
     n = 0
+    origine_par_source = {"alias": "alias", "under_control": "debrief"}
     for cf in sorted(computed_flights, key=lambda f: f.natural_key()):
-        if cf.identity_source != "alias" or not cf.ucid or cf.pilote_profile_id is None:
+        origine = origine_par_source.get(cf.identity_source)
+        if origine is None or not cf.ucid or cf.pilote_profile_id is None:
             continue
         if cf.ucid in deja:
             continue
         await db.execute(
             pg_insert(ProfileDcsUcid)
-            .values(ucid=cf.ucid, profile_id=cf.pilote_profile_id, origine="alias")
+            .values(ucid=cf.ucid, profile_id=cf.pilote_profile_id, origine=origine)
             .on_conflict_do_nothing(index_elements=["ucid"])
         )
         deja.add(cf.ucid)
         n += 1
     if n:
-        logger.info("Compte DCS : %d liaison(s) posée(s) d'après un nom retenu.", n)
+        logger.info(
+            "Compte DCS : %d liaison(s) posée(s) d'après un nom retenu ou un debrief.log.", n
+        )
     return n
 
 

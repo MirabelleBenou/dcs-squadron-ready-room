@@ -377,6 +377,10 @@ class ProfileDcsAlias(Base):
         BigInteger, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     alias_segment: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    # Lot « La première identification d'un pilote » (migration 0050) : le nom tel que
+    # saisi ou observé, pour l'affichage ; nul sur les lignes d'avant (l'écran montre alors
+    # `alias_segment`).
+    libelle: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -394,14 +398,18 @@ class ProfileDcsUcid(Base):
       ou la remplace, quelle qu'en soit l'origine ;
     - `oublie` : une liaison oubliée (`DELETE .../alias`) ou déliée (`DELETE
       /membres/{id}/comptes-dcs/{lien_id}`). Gardée, avec son `profile_id` : la passe
-      `ucid` ne la lit pas, le moteur ne la repose pas ; seul « identifier » la rouvre.
+      `ucid` ne la lit pas, le moteur ne la repose pas ; seul « identifier » la rouvre ;
+    - `debrief` (lot « La première identification d'un pilote », migration 0050) : posée
+      par le moteur pour un vol qu'un `debrief.log` attribue à son déposant, seulement si
+      l'`ucid` n'avait aucune ligne (`engine._poser_liaisons_ucid`).
     Consultée par `engine._attach_profiles_by_ucid`, avant la passe par le nom."""
 
     __tablename__ = "profile_dcs_ucid"
     __table_args__ = (
         UniqueConstraint("ucid", name="uq_profile_dcs_ucid_ucid"),
         CheckConstraint(
-            "origine IN ('alias','identifier','oublie')", name="ck_profile_dcs_ucid_origine"
+            "origine IN ('alias','identifier','oublie','debrief')",
+            name="ck_profile_dcs_ucid_origine",
         ),
         Index("ix_profile_dcs_ucid_profile_id", "profile_id"),
     )
@@ -412,6 +420,32 @@ class ProfileDcsUcid(Base):
         BigInteger, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     origine: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class UcidContradictionGardee(Base):
+    """Lot « La première identification d'un pilote » (migration 0050) : une contradiction
+    qu'un administrateur a gardée -- un `debrief.log` déposé par `profile_id_depose` sur un
+    vol dont l'`ucid` est lié à `profile_id_lie`. Tant que la ligne existe, la fiche du vol
+    ne montre plus la contradiction ; le lien reste à `profile_id_lie`."""
+
+    __tablename__ = "ucid_contradiction_gardee"
+    __table_args__ = (
+        UniqueConstraint(
+            "ucid", "profile_id_depose", "profile_id_lie", name="uq_ucid_contradiction_gardee"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    ucid: Mapped[str] = mapped_column(Text, nullable=False)
+    profile_id_depose: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    profile_id_lie: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
