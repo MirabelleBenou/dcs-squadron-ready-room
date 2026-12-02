@@ -10550,7 +10550,7 @@ function membreHtml(m){
 // Lot « La première identification d'un pilote » (C5) : à un administrateur, le bloc « Noms DCS »
 // -- les noms retenus (servis dans `noms_dcs`, à lui seul), les comptes, puis la saisie d'un nom,
 // sous une étiquette visible ; au membre lui-même, ses comptes seuls. La ligne d'un compte se lit
-// « Compte DCS be2120… · vu sous … », puis « Délier » pour un administrateur.
+// « Compte DCS a1b2c3… · vu sous … », puis « Délier » pour un administrateur.
 function membreCompteHtml(m){
   if(!Array.isArray(m.comptes_dcs)) return "";
   const admin = !!(ME && ME.is_admin === true);
