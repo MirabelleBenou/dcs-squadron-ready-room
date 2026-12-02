@@ -9,21 +9,24 @@ instructions SQLAlchemy que le moteur et les routes émettent (le patron de
 la main par `engine.recompute_stale_sessions`.
 
 1. `test_ucid_du_vol` -- un vol d'un `.rrlog` reçoit l'`ucid` de son joueur ; un siège `_2`
-   jamais ; un nom à deux `ucid` : aucun.
-2. `test_ucid_passe_avant_le_nom` -- `ucid` lié à A, indicatif qui correspond à B : A.
+   jamais ; un nom à deux `ucid` : aucun. L'appareil d'un pilote rejoint par un équipier
+   (le journal du siège déposé) garde l'`ucid` du pilote (addendum 2, A2).
+2. `test_ucid_passe_avant_le_nom` -- `ucid` lié à A, indicatif qui correspond à B : A ; un
+   vol détaché par un administrateur le reste (addendum 2, C1).
 3. `test_ucid_passe_avant_le_deposant` -- `.rrlog` v4 qui fait foi, `debrief.log` de B (A3) : A.
 4. `test_pose_par_nom_retenu` -- un vol rattaché par alias pose `(ucid, A, "alias")`.
 5. `test_pas_de_pose_par_deduction` -- `nom_acmi`, `nom_prefixe`, `under_control` : rien.
 6. `test_identifier_retient_ucid` -- `identify` pose la ligne ; une autre session de cet
    `ucid`, sous un autre indicatif, passe périmée puis, recalculée, va au même pilote.
 7. `test_identifier_deplace_ucid` -- `ucid` lié à A, `identify` vers B : la ligne est à B.
-8. `test_oublier_compte` -- `DELETE .../alias` sur un vol `ucid` : la ligne passe à
+8. `test_oublier_compte` -- « Oublier » un nom retenu oublie aussi le compte qu'il a fait
+   lier (addendum 2, B3) ; `DELETE .../alias` sur un vol `ucid` : la ligne passe à
    `oublie`, l'alias reste, le vol retombe au nom, aucun recalcul ne repose la liaison ;
    puis `identify` la rouvre.
 9. `test_delier_profil` -- la route neuve : administrateur, deux fois, membre, autre profil.
 10. `test_membre_comptes_dcs_visibilite` -- le membre et un administrateur voient
-    `comptes_dcs`, un autre membre `null` ; une ligne `oublie` n'y est pas ; aucune réponse
-    ne contient un `ucid` entier.
+    `comptes_dcs`, un autre membre et un invité `null` ; une ligne `oublie` n'y est pas ;
+    aucune réponse ne contient un `ucid` entier.
 """
 from __future__ import annotations
 
@@ -43,6 +46,7 @@ from types import SimpleNamespace
 import itsdangerous
 import pytest
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects.postgresql.dml import OnConflictDoUpdate
 from sqlalchemy.sql import operators
 from sqlalchemy.sql.dml import Delete, Insert
 from sqlalchemy.sql.elements import BindParameter, Null, UnaryExpression
@@ -60,9 +64,11 @@ from app.config import settings
 from app.db import Base, get_db
 from app.debrief import api as dapi
 from app.debrief import engine, rrlog
+from app.debrief.debriefer import DebriefEvent, DebriefHeader, DebriefLogData
 from app.debrief_models import (
     DebriefFlight,
     DebriefSession,
+    DebriefUpload,
     ProfileDcsAlias,
     ProfileDcsUcid,
 )
@@ -79,7 +85,7 @@ ADMIN = {"id": "900", "name": "Admin", "roles": []}
 
 def _modele_de_table(table):
     for mapper in Base.registry.mappers:
-        if mapper.local_table is table:
+        if mapper.local_table.name == table.name:
             return mapper.class_
     raise AssertionError(f"table inconnue : {table}")
 
@@ -196,11 +202,15 @@ class _Base:
         if isinstance(stmt, Insert):
             if stmt.table.name == ProfileDcsUcid.__tablename__:
                 valeurs = stmt.compile(dialect=postgresql.dialect()).params
-                if not any(o.ucid == valeurs["ucid"] for o in self.lignes[ProfileDcsUcid]):
+                deja = next((o for o in self.lignes[ProfileDcsUcid] if o.ucid == valeurs["ucid"]), None)
+                if deja is None:
                     self.add(ProfileDcsUcid(
                         ucid=valeurs["ucid"], profile_id=valeurs["profile_id"],
                         origine=valeurs["origine"],
                     ))
+                elif isinstance(stmt._post_values_clause, OnConflictDoUpdate):
+                    # `DO UPDATE` : le profil et l'origine de la ligne proposée (`excluded`).
+                    deja.profile_id, deja.origine = valeurs["profile_id"], valeurs["origine"]
             return _Resultat([])
         if isinstance(stmt, Delete):
             modele = _modele_de_table(stmt.table)
@@ -358,10 +368,69 @@ def client(banc, monkeypatch):
         app.dependency_overrides.clear()
 
 
+# Le cas du siège d'équipage (patron de `tests/test_siege_equipage.py`, noms anonymes) :
+# l'équipier (le déposant) vole d'abord son appareil, puis rejoint en siège celui du pilote.
+VOL_DE_L_EQUIPIER, VOL_DU_PILOTE = "16777986", "16777987"
+PILOTE_DU_SIEGE, EQUIPIER = "Dragoon 2-1 | Joueur 61", "Joueur 62"
+UCID_PILOTE, UCID_EQUIPIER = "d" * 32, "e" * 32
+
+
+def _ev(index, t, type_, oid, pilote, mission_id=None) -> DebriefEvent:
+    return DebriefEvent(
+        index=index, t=t, type=type_,
+        initiator_object_id=oid, initiator_pilot_name=pilote, initiator_unit_type="Mi-24P",
+        initiator_mission_id=None, initiator_coalition="2",
+        target_object_id=None, target_pilot_name=None, target_unit_type=None,
+        weapon=None, event_id=str(index), linked_event_id=None,
+        target_slot=None, target_mission_id=mission_id, raw={},
+    )
+
+
+def _session_siege(db, stockage: Path, monkeypatch) -> uuid.UUID:
+    """Une session : le `debrief.log` de l'équipier (déposé par `DEPOSANT`, lu tel que le
+    lecteur le rendrait) et un `.rrlog` v3, qui ne fait pas foi, aux seules lignes `H` et `J`.
+    Puis `recompute_session`."""
+    evenements = [
+        _ev(1, 176.574, "under control", VOL_DE_L_EQUIPIER, "PLAYER", "1"),
+        _ev(2, 1494.074, "engine startup", VOL_DE_L_EQUIPIER, "Mi-24P"),
+        _ev(3, 1497.82, "engine startup", VOL_DU_PILOTE, PILOTE_DU_SIEGE),
+        _ev(4, 2149.389, "takeoff", VOL_DU_PILOTE, PILOTE_DU_SIEGE),
+        _ev(5, 4682.514, "land", VOL_DE_L_EQUIPIER, "Mi-24P"),
+        _ev(6, 4731.395, "relinquished", VOL_DE_L_EQUIPIER, "PLAYER", "1"),
+        _ev(7, 4738.791, "under control", VOL_DU_PILOTE, EQUIPIER, "2"),
+        _ev(8, 4738.791, "under control", VOL_DU_PILOTE, EQUIPIER, "2"),
+        _ev(9, 4937.955, "takeoff", VOL_DU_PILOTE, PILOTE_DU_SIEGE),
+        _ev(10, 5596.072, "land", VOL_DU_PILOTE, PILOTE_DU_SIEGE),
+    ]
+    journal = DebriefLogData(header=DebriefHeader(), events=evenements, graveyard=[])
+    monkeypatch.setattr(engine.debriefer_mod, "parse_debrief_log", lambda chemin: journal)
+    serveur = stockage / "serveur.rrlog"
+    serveur.write_text(
+        "H\trrlog\t3\t0.1.2\tMission_Entrainement\tCaucasus\t1990-01-01\t36000\t2026-11-02T20:00:00Z\n"
+        f"J\t10.000\t2026-11-02T20:00:10Z\tconnexion\t2\t{PILOTE_DU_SIEGE}\t{UCID_PILOTE}\t0\t\n"
+        f"J\t20.000\t2026-11-02T20:00:20Z\tslot\t2\t{PILOTE_DU_SIEGE}\t{UCID_PILOTE}\t2\t7757\n"
+        f"J\t30.000\t2026-11-02T20:00:30Z\tconnexion\t3\t{EQUIPIER}\t{UCID_EQUIPIER}\t0\t\n"
+        f"J\t40.000\t2026-11-02T20:00:40Z\tslot\t3\t{EQUIPIER}\t{UCID_EQUIPIER}\t2\t7756\n"
+        f"J\t4700.000\t2026-11-02T21:18:20Z\tslot\t3\t{EQUIPIER}\t{UCID_EQUIPIER}\t2\t7757_2\n",
+        encoding="utf-8",
+    )
+    assert rrlog.fait_foi(rrlog.lire(serveur)) is False
+    session = DebriefSession(id=uuid.uuid4(), title="Siège d'équipage")
+    db.add(session)
+    maintenant = datetime.now(timezone.utc)
+    db.add(DebriefUpload(id=uuid.uuid4(), session_id=session.id, kind="debrief", filename="debrief.log",
+                         sha256="a" * 64, raw_stored_path=str(stockage / "siege.log"),
+                         depositor_profile_id=DEPOSANT, uploaded_at=maintenant))
+    db.add(DebriefUpload(id=uuid.uuid4(), session_id=session.id, kind="rrlog", filename="serveur.rrlog",
+                         sha256="b" * 64, raw_stored_path=str(serveur), uploaded_at=maintenant))
+    _recalculer(db, session.id)
+    return session.id
+
+
 # --- Les preuves ---------------------------------------------------------------------
 
 
-def test_ucid_du_vol(banc) -> None:
+def test_ucid_du_vol(banc, monkeypatch) -> None:
     # Un vol d'un `.rrlog` reçoit l'`ucid` de son joueur.
     db = _base()
     sid = _rrlog(db, banc, _v4())
@@ -384,14 +453,18 @@ def test_ucid_du_vol(banc) -> None:
     assert _vol(db2, sid2, "Joueur 14").ucid == _ucid("Joueur 14")
     table2 = engine._ucid_par_nom([(None, rrlog.lire(banc / "_agent" / f"{hashlib.sha256(_v4() + ajout).hexdigest()}.rrlog.gz"))])
     assert "Joueur 90" not in table2 and "Joueur 19" not in table2
-    # Le vol d'un siège d'équipage (l'appareil d'un autre dans un journal) : jamais.
-    cf = engine.ComputedFlight(
-        object_id="16777730", acmi_track_id=None, aircraft_type="Mi-24P", coalition="2",
-        pilote_profile_id=None, pilot_callsign="Joueur 31", identity_state="rattachable",
-        identity_source="replication", t_start=None, t_end=None, slot_mission=None, mission_id_dcs=None,
-    )
-    assert engine._poser_ucid([cf], table2, {"16777730"}) == 0 and cf.ucid is None
-    assert engine._poser_ucid([cf], table2, set()) == 1 and cf.ucid == _ucid("Joueur 31")
+
+    # Addendum 2 (A2) : le journal d'un équipier déposé (le cas Mi-24P de
+    # `tests/test_siege_equipage.py`), un `.rrlog` v3 qui ne fait pas foi dont les `J`
+    # nomment le pilote et, en siège, l'équipier. Le vol du pilote garde son `ucid` ;
+    # aucun vol ne reçoit celui de l'équipier.
+    db3 = _base()
+    sid3 = _session_siege(db3, banc, monkeypatch)
+    vols3 = {f.object_id: f for f in db3.lignes[DebriefFlight] if f.session_id == sid3}
+    assert vols3[VOL_DU_PILOTE].pilot_callsign == PILOTE_DU_SIEGE
+    assert vols3[VOL_DU_PILOTE].ucid == UCID_PILOTE
+    assert vols3[VOL_DE_L_EQUIPIER].pilote_profile_id == DEPOSANT
+    assert all(f.ucid != UCID_EQUIPIER for f in vols3.values())
 
 
 def test_ucid_passe_avant_le_nom(banc) -> None:
@@ -400,8 +473,14 @@ def test_ucid_passe_avant_le_nom(banc) -> None:
     sid = _rrlog(db, banc, _v4())
     assert _qui(_vol(db, sid, "Joueur 19"))[0] == B
     db.add(ProfileDcsUcid(ucid=_ucid("Joueur 19"), profile_id=A, origine="identifier"))
+    # Addendum 2 (C1) : un vol détaché par un administrateur, dont l'`ucid` est lié, le reste --
+    # le geste manuel passe après la passe `ucid`.
+    db.add(ProfileDcsUcid(ucid=_ucid("Joueur 14"), profile_id=A, origine="identifier"))
+    detache = _vol(db, sid, "Joueur 14")
+    detache.pilote_profile_id, detache.identity_state, detache.identity_source = None, "anonyme", "detache"
     _recalculer(db, sid)
     assert _qui(_vol(db, sid, "Joueur 19")) == (A, "nomme", "ucid")
+    assert _qui(_vol(db, sid, "Joueur 14")) == (None, "anonyme", "detache")
 
 
 def test_ucid_passe_avant_le_deposant(banc) -> None:
@@ -476,8 +555,27 @@ def test_identifier_deplace_ucid(client, banc) -> None:
 
 def test_oublier_compte(client, banc) -> None:
     db = client.db = _base()
+    # Addendum 2 (B3) : un vol rattaché par un nom retenu fait lier son compte (`alias`) ;
+    # « Oublier » ce nom oublie aussi le compte, et le vol ne revient plus à A.
+    db.add(ProfileDcsAlias(profile_id=A, alias_segment="joueur 19"))
     s1 = _rrlog(db, banc, _v4())
     s2 = _rrlog(db, banc, _v4() + b"S\t2026-11-23T21:50:16Z\t3900.000\t58.0\t31\t5.0\t1.0\t114\t1\t1\n")
+    assert _liaisons(db) == [(_ucid("Joueur 19"), A, "alias")]
+    vol = _vol(db, s1, "Joueur 19")
+    assert _qui(vol) == (A, "nomme", "alias")
+    r = client.requete("DELETE", f"/api/debrief/sessions/{s1}/flights/{vol.id}/alias")
+    assert r.status_code == 200
+    assert _liaisons(db) == [(_ucid("Joueur 19"), A, "oublie")]
+    assert db.lignes[ProfileDcsAlias] == []
+    assert next(s for s in db.lignes[DebriefSession] if s.id == s2).stats_engine_rev is None
+    assert client.recalculs == 1
+    assert asyncio.run(engine.recompute_stale_sessions(db)) == (1, 0)
+    _recalculer(db, s1)
+    assert _vol(db, s1, "Joueur 19").pilote_profile_id != A
+    assert _vol(db, s2, "Joueur 19").pilote_profile_id != A
+    assert _liaisons(db) == [(_ucid("Joueur 19"), A, "oublie")]
+    client.recalculs = 0
+
     # « Identifier » retient le nom et lie le compte ; au recalcul, le vol va au compte.
     vol = _vol(db, s1, "Joueur 19")
     assert client.requete("POST", f"/api/debrief/sessions/{s1}/flights/{vol.id}/identify",
@@ -546,8 +644,10 @@ def test_membre_comptes_dcs_visibilite(client, banc) -> None:
     lien = next(o.id for o in db.lignes[ProfileDcsUcid] if o.origine == "identifier")
     attendu = [{"id": lien, "ucid_court": _ucid("Joueur 19")[:6], "noms": ["Joueur 19"]}]
     textes = []
+    # Un invité dont l'`id` (celui de son invitation) égale celui du membre : `null` (D1).
+    invite = {"id": str(A), "name": "Invité", "roles": [], "invite": True}
     for lecteur, voit in ((ADMIN, True), ({"id": str(A), "name": "A", "roles": []}, True),
-                          ({"id": str(B), "name": "B", "roles": []}, False)):
+                          ({"id": str(B), "name": "B", "roles": []}, False), (invite, False)):
         client.user = lecteur
         r = client.requete("GET", f"/api/debrief/membres/{A}")
         assert r.status_code == 200

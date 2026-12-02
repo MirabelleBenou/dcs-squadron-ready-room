@@ -36,7 +36,7 @@ from sqlalchemy.orm import aliased
 
 from app import crests, effectif, llm, taches
 from app.auth import get_current_user
-from app.capabilities import can_edit_session, is_admin
+from app.capabilities import can_edit_session, est_invite, is_admin
 from app.command import journal
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import carte, categorize, referentiel
@@ -2226,8 +2226,10 @@ async def get_membre(
     # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U7, D3) : le compte
     # DCS lié, au membre lui-même et aux administrateurs seulement ; `null` pour les autres.
     # Ajouté ici et non dans `_fiche_publique` : le dossier A n'en change pas.
+    # Le membre lui-même : jamais une session d'invité (son `id` est celui de son invitation).
     fiche = dict(publique[0])
-    lecteur_autorise = str(user.get("id")) == str(profile_id) or is_admin(user)
+    lui_meme = not est_invite(user) and str(user.get("id")) == str(profile_id)
+    lecteur_autorise = lui_meme or is_admin(user)
     fiche["comptes_dcs"] = await _comptes_dcs(db, profile_id) if lecteur_autorise else None
     return fiche
 
@@ -3024,16 +3026,17 @@ async def _record_alias(db: AsyncSession, profile_id: int, segment: str) -> None
 async def _lier_ucid(db: AsyncSession, ucid: str, profile_id: int) -> None:
     """U5 (ADDENDUM 1, A4) : pose la ligne de cet `ucid` vers `profile_id`, ou la remplace
     quelle qu'en soit l'origine -- `origine="identifier"`. Le seul geste qui rouvre un compte
-    oublié."""
-    ucid = ucid.lower()
-    ligne = (
-        await db.execute(select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == ucid))
-    ).scalars().first()
-    if ligne is None:
-        db.add(ProfileDcsUcid(ucid=ucid, profile_id=profile_id, origine="identifier"))
-    else:
-        ligne.profile_id = profile_id
-        ligne.origine = "identifier"
+    oublié. `INSERT … ON CONFLICT (ucid) DO UPDATE` (addendum 2, D2) : deux gestes
+    concurrents ne se heurtent pas à l'unicité de l'`ucid`."""
+    stmt = pg_insert(ProfileDcsUcid).values(
+        ucid=ucid.lower(), profile_id=profile_id, origine="identifier"
+    )
+    await db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=["ucid"],
+            set_={"profile_id": stmt.excluded.profile_id, "origine": stmt.excluded.origine},
+        )
+    )
 
 
 # --- POST /sessions/{id}/flights/{flight_id}/identify (admin only) ------------
@@ -3130,7 +3133,9 @@ async def forget_flight_alias(
     ligne à oublier.
     Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U6) : aussi
     pour un vol `identity_source == "ucid"`, dont le compte DCS est oublié
-    (`origine="oublie"`) au lieu du nom retenu, qui reste."""
+    (`origine="oublie"`) au lieu du nom retenu, qui reste. Sur un vol `alias`, le
+    compte que ce nom a fait lier (`origine="alias"`, même profil) est oublié avec
+    lui (addendum 2, B2)."""
     if not is_admin(user):
         raise HTTPException(status_code=403, detail="Réservé aux admins")
 
@@ -3169,6 +3174,25 @@ async def forget_flight_alias(
                     ProfileDcsAlias.alias_segment == segment.lower()
                 )
             )
+        # Addendum 2 (B2, le porteur, 2 décembre) : le compte que ce nom retenu a fait lier
+        # (`origine="alias"`, au même profil que le vol) est oublié avec lui ; sinon la passe
+        # `ucid` rattacherait de nouveau le vol. Une ligne `identifier`, ou à un autre
+        # profil, ne se touche pas.
+        if flight.ucid:
+            ligne = (
+                await db.execute(
+                    select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == flight.ucid)
+                )
+            ).scalars().first()
+            if (
+                ligne is not None
+                and ligne.origine == "alias"
+                and ligne.profile_id == flight.pilote_profile_id
+            ):
+                ligne.origine = "oublie"
+                perimees = await _perimer_sessions(
+                    db, await _sessions_de_l_ucid(db, flight.ucid, sauf=session_id)
+                )
     await db.flush()
     summary = await engine.recompute_session(db, session_id)
     await db.commit()

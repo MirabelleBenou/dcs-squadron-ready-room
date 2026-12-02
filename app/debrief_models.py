@@ -282,8 +282,8 @@ class DebriefFlight(Base):
     periode_corrigee: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (migration 0049) :
     # l'`ucid` du joueur du vol, lu dans les lignes `J` des `.rrlog` de la session
-    # (`engine._ucid_par_nom`) ; vide sans `.rrlog`, pour un siège d'équipage, ou quand un
-    # même nom porte deux `ucid`. Il ne sort jamais entier de l'API.
+    # (`engine._ucid_par_nom`, hors lignes de siège d'équipage) ; vide sans `.rrlog`, ou
+    # quand un même nom porte deux `ucid`. Il ne sort jamais entier de l'API.
     ucid: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
 
 

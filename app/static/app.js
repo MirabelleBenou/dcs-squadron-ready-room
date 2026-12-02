@@ -10416,10 +10416,7 @@ document.addEventListener("click", async e => {
     action: async ()=>{
       try {
         await apiFetch(`/api/debrief/membres/${encodeURIComponent(id)}/comptes-dcs/${encodeURIComponent(btn.dataset.mbrDelier)}`, {method:"DELETE"});
-      } catch(err){
-        showToast(t("mbr_compte_delier_echec"), "erreur");
-        throw new Error(t("mbr_compte_delier_echec"));
-      }
+      } catch(err){ throw new Error(t("mbr_compte_delier_echec")); }
     }
   });
   if(!ok) return;

@@ -133,7 +133,9 @@ aucune de ses statistiques ; le vol reste à son pilote (le porteur, 2 novembre)
 --- Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (v1.1.0+15) ---
 
 Un vol reçoit l'`ucid` du joueur dont le nom égale son indicatif, lu dans les lignes `J` de
-tous les `.rrlog` de la session (`_ucid_par_nom`, `_poser_ucid`). Un `ucid` lié à un profil
+tous les `.rrlog` de la session (`_ucid_par_nom`, `_poser_ucid`) ; une ligne `J` de siège
+d'équipage ne donne ni ne bloque rien, si bien que l'appareil d'un pilote rejoint par un
+équipier garde l'`ucid` de son pilote. Un `ucid` lié à un profil
 (`profile_dcs_ucid`, origine `alias` ou `identifier`) rattache le vol avant toute source
 automatique (`_attach_profiles_by_ucid`) ; seul le geste d'un administrateur passe après.
 Le moteur ne lie de lui-même un `ucid` que par un fait déclaré -- un vol rattaché par un nom
@@ -1766,17 +1768,15 @@ def _ucid_par_nom(rrlog_pairs: list) -> dict[str, str]:
     return {nom: next(iter(ucids)) for nom, ucids in vus.items() if len(ucids) == 1}
 
 
-def _poser_ucid(
-    computed_flights: list[ComputedFlight], ucid_par_nom: dict[str, str], sieges: set[str]
-) -> int:
-    """U2 : chaque vol reçoit l'`ucid` du joueur dont le nom égale son indicatif. Jamais
-    pour un siège d'équipage (`sieges` : les `object_id` qu'un journal de la session tient
-    pour l'appareil d'un autre, `_sieges_equipage`). Rend le nombre de vols qui en ont un."""
+def _poser_ucid(computed_flights: list[ComputedFlight], ucid_par_nom: dict[str, str]) -> int:
+    """U2 : chaque vol reçoit l'`ucid` du joueur dont le nom égale son indicatif
+    (`_ucid_par_nom`). La règle du siège d'équipage tient par cette table seule : un
+    équipier n'y entre pas par sa ligne de siège, et l'appareil qu'il a rejoint -- celui
+    de son pilote, que `_sieges_equipage` désigne -- garde l'`ucid` de son pilote
+    (addendum 2, A1). Rend le nombre de vols qui en ont un."""
     n = 0
     for cf in computed_flights:
         cf.ucid = None
-        if cf.object_id is not None and cf.object_id in sieges:
-            continue
         if cf.pilot_callsign:
             cf.ucid = ucid_par_nom.get(cf.pilot_callsign)
         if cf.ucid:
@@ -3802,12 +3802,8 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
         identities=identities,
     )
     # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U2) : l'`ucid` de
-    # chaque vol, d'après les `J` de tous les `.rrlog` ; jamais pour un siège d'équipage.
-    sieges = set()
-    for _upload, journal in debrief_pairs:
-        if not isinstance(journal, rrlog_mod.RrlogData):
-            sieges |= _sieges_equipage(journal, object_types)
-    _poser_ucid(computed_flights, _ucid_par_nom(rrlog_pairs), sieges)
+    # chaque vol, d'après les `J` de tous les `.rrlog` (hors lignes de siège d'équipage).
+    _poser_ucid(computed_flights, _ucid_par_nom(rrlog_pairs))
     _attribuer_aux_deposants(computed_flights, vies_deposants)
     # U3 : l'`ucid` lié passe avant toute source automatique.
     await _attach_profiles_by_ucid(db, computed_flights)
