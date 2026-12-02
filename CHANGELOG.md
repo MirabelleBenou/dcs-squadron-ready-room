@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Flights from the DCS server log are complete**
+- A flight read from the DCS server's log is now complete: no "Reconstructed" or "Incomplete" mark, its precision counts in the pilot's file, and the mission's documentation gauge fills up. A new badge, "Server log", says where the flight comes from.
+- The server's log is authoritative whatever its version, as long as the agent did not stop recording; the pilots' debrief.log files stay attached and listed.
+- When the agent stopped recording during a mission and no debrief.log was uploaded, only the flights that ended before it stopped are complete.
+
 **Pilots recognised by their DCS account**
 - A player on the DCS server is now recognised by their DCS account: once a flight is attached to a member by a retained name or by an administrator, the member's next flights follow that account, even under another callsign.
 - The member's sheet shows the linked DCS account (the names seen and the start of its identifier) to the member and to administrators; an administrator can unlink it.

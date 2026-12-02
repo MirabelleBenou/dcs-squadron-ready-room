@@ -910,7 +910,10 @@ def _named_pilots(
     nom de l'annuaire`. Le nom d'un vol est son indicatif observé ; à défaut,
     le nom du membre rattaché. Ce nom remplace `pilot_callsign` dans le test,
     la normalisation et l'abrégé, dans les deux boucles. Les définitions des
-    cinq valeurs ne changent pas."""
+    cinq valeurs ne changent pas.
+
+    Lot « Un vol tiré du journal du serveur DCS est complet » (R1030) -- un nom compte dans
+    `n_deposited` si un de ses vols porte `pilot_deposited` ou `serveur_complet`."""
     noms = noms or {}
     entries: dict[str, str] = {}
     n_anon = 0
@@ -931,7 +934,8 @@ def _named_pilots(
         if not nom or f.identity_state not in ("nomme", "rattachable"):
             continue
         norm = engine._norm_callsign(nom)
-        if norm and (f.stats or {}).get("pilot_deposited"):
+        st = f.stats or {}
+        if norm and (st.get("pilot_deposited") or st.get("serveur_complet")):
             deposited_norms.add(norm)
     n_deposited = len(deposited_norms)
     n_known = len(set(entries) | deposited_norms)

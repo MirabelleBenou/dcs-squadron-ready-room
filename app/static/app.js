@@ -463,6 +463,8 @@ const I18N = {
     session_badge_reliable:"Débrief déposé",
     session_badge_partial:"Reconstitué",
     session_badge_anon:"Vol anonyme",
+    // Lot « Un vol tiré du journal du serveur DCS est complet » : le vol vient du journal du serveur.
+    session_badge_server:"Journal serveur",
     session_member_mark_title:"Membre Ready Room",
     // Correctif finitions §1 — mot court pour .mbr (badge de carte/table),
     // distinct de session_member_mark_title (conservee pour l'infobulle,
@@ -569,7 +571,7 @@ const I18N = {
     pil_ratio_cap:"destructions par appareil perdu",
     pil_sans_perte:"Sans perte",
     pil_sans_perte_cap:"aucun appareil perdu",
-    pil_doc_cap:"Vols documentés par vos dépôts : {f} sur {n}.",
+    pil_doc_cap:"Vols documentés, par votre dépôt ou le journal du serveur : {f} sur {n}.",
     pil_doc_partiel:"La précision ne porte que sur ceux-là.",
     pil_largages:"{n} largages",
     // Lot « L'efficacité par arme au Dossier » : sous une arme, combien des cibles touchées le pilote a détruites.
@@ -595,7 +597,7 @@ const I18N = {
     cd_escadre:"Escadre",
     cd_possedee:"possédée",
     pil_vide:"Votre dossier se remplira à votre premier vol enregistré.",
-    pil_prec_vide:"La précision se lit sur les vols documentés par votre propre dépôt.",
+    pil_prec_vide:"La précision se lit sur les vols documentés par votre propre dépôt ou par le journal du serveur.",
     pil_prec_aucun:"Aucun tir enregistré sur vos vols documentés.",
     pil_menaces_vide:"Aucune menace relevée sur vos vols.",
     pil_inconnu:"Inconnu",
@@ -1732,6 +1734,8 @@ const I18N = {
     session_badge_reliable:"Debrief uploaded",
     session_badge_partial:"Reconstructed",
     session_badge_anon:"Anonymous flight",
+    // Lot « Un vol tiré du journal du serveur DCS est complet » : le vol vient du journal du serveur.
+    session_badge_server:"Server log",
     session_member_mark_title:"Ready Room member",
     session_member_mark_short:"member",
     session_graveyard_title:"Destruction summary",
@@ -1834,7 +1838,7 @@ const I18N = {
     pil_ratio_cap:"kills per aircraft lost",
     pil_sans_perte:"No loss",
     pil_sans_perte_cap:"no aircraft lost",
-    pil_doc_cap:"Flights documented by your uploads: {f} of {n}.",
+    pil_doc_cap:"Flights documented, by your upload or the server log: {f} of {n}.",
     pil_doc_partiel:"Precision covers those flights only.",
     pil_largages:"{n} releases",
     // Lot « L'efficacité par arme au Dossier » : sous une arme, combien des cibles touchées le pilote a détruites.
@@ -1860,7 +1864,7 @@ const I18N = {
     cd_escadre:"Wing",
     cd_possedee:"owned",
     pil_vide:"Your file will fill up with your first recorded flight.",
-    pil_prec_vide:"Precision is read on flights documented by your own upload.",
+    pil_prec_vide:"Precision is read on flights documented by your own upload or by the server log.",
     pil_prec_aucun:"No shot recorded on your documented flights.",
     pil_menaces_vide:"No threat recorded on your flights.",
     pil_inconnu:"Unknown",
@@ -6882,15 +6886,18 @@ async function mergeSessionsGo(btn){
 // n'a pas déposé son propre débrief), porté par le drapeau moteur dédié
 // (engine.py stats.pilot_deposited) -- jamais precision_reliability, qui
 // replie un second motif (oid manquant) que le tampon ne doit pas affirmer.
+// Lot « Un vol tiré du journal du serveur DCS est complet » : un vol que le
+// journal du serveur documente jusqu'à sa fin (stats.serveur_complet) n'est
+// pas incomplet, même sans dépôt de son pilote.
 function flightIsIncomplete(f){
-  return !!(f.stats && f.stats.pilot_deposited === false);
+  return !!(f.stats && f.stats.pilot_deposited === false && f.stats.serveur_complet !== true);
 }
 function flightStampHtml(f){
   return flightIsIncomplete(f)
     ? `<span class="stamp ink worn">${escapeHtml(t("flight_stamp_incomplete"))}</span>` : "";
 }
 
-function rosterBadge(identityState, pilotDeposited){
+function rosterBadge(identityState, pilotDeposited, serveurComplet){
   // Correctif « vérités du roster » v0.9913 §2 : "nommé" peut venir de la
   // réplication + promotion par profil (décision moteur #3) SANS dépôt
   // effectif du pilote (cas réel mesuré : Kodiak, Francfort, qui cumule
@@ -6899,7 +6906,11 @@ function rosterBadge(identityState, pilotDeposited){
   // Un "nomme" sans dépôt retombe sur "partial" ("Reconstitué"), cohérent
   // avec la note de bas de roster déjà en place et "Précision reconstituée"
   // de la fiche de vol.
-  return identityState==="nomme" && pilotDeposited===true ? {cls:"reliable", label:t("session_badge_reliable")}
+  // Lot « Un vol tiré du journal du serveur DCS est complet » : un vol complet
+  // par le journal du serveur porte « Journal serveur », au style de « Débrief
+  // déposé » (reliable), avant les autres branches.
+  return serveurComplet===true ? {cls:"reliable", label:t("session_badge_server")}
+    : identityState==="nomme" && pilotDeposited===true ? {cls:"reliable", label:t("session_badge_reliable")}
     : identityState==="rattachable" || identityState==="nomme" ? {cls:"partial", label:t("session_badge_partial")}
     : {cls:"anon", label:t("session_badge_anon")};
 }
@@ -6954,7 +6965,7 @@ function rosterRowHtml(f){
   const shotsN = totalShots(f.stats);
   const shotsDisplay = shotsN>0 ? String(shotsN) : "—";
   const issue = flightIssue(f.stats);
-  const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited));
+  const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
 
   return `<tr data-open-flight="${escapeHtml(f.id)}">
     <td><span class="cm ${cmCls(f.coalition)}"></span><span class="pn">${nameHtml}</span>${memberBadgeHtml(!!f.pilote_profile_id)}</td>
@@ -7005,7 +7016,7 @@ function rosterGroupHeadRowHtml(g){
   const distinctAc = new Set(flights.map(f=> f.aircraft_type||"—"));
   const acDisplay = (distinctAc.size===1 ? libTypeHtml([...distinctAc][0]) : "—");
   const nKia = flights.filter(f=> f.stats && (f.stats.crashed || f.stats.pilot_dead)).length;
-  const badge = rosterBadge(rep.identity_state, !!(rep.stats && rep.stats.pilot_deposited));
+  const badge = rosterBadge(rep.identity_state, !!(rep.stats && rep.stats.pilot_deposited), !!(rep.stats && rep.stats.serveur_complet));
   const expanded = rosterExpandedGroups.has(g.key);
   // Pas de tampon sur une ligne d'en-tête de groupe (rappel non négociable
   // §6.5/§1.10 : un groupe est clé par indicatif, il n'est pas homogène
@@ -7036,7 +7047,7 @@ function rosterCardHtml(f){
   const nameHtml = isAnon
     ? escapeHtml(anonFlightLabel(f.aircraft_type))
     : escapeHtml(shortCallsign(flightName(f)));
-  const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited));
+  const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   return `<div class="hc" data-open-flight="${escapeHtml(f.id)}">
     <div class="hpn"><span class="cm ${cmCls(f.coalition)}"></span><span class="pn">${nameHtml}</span>${memberBadgeHtml(!!f.pilote_profile_id)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acTypeHtml(f.aircraft_type)}</div>
@@ -7075,7 +7086,7 @@ function rosterGroupCardHtml(g){
   const distinctAc = new Set(flights.map(f=> f.aircraft_type||"—"));
   const acDisplay = (distinctAc.size===1 ? libTypeHtml([...distinctAc][0]) : "—");
   const nKia = flights.filter(f=> f.stats && (f.stats.crashed || f.stats.pilot_dead)).length;
-  const badge = rosterBadge(rep.identity_state, !!(rep.stats && rep.stats.pilot_deposited));
+  const badge = rosterBadge(rep.identity_state, !!(rep.stats && rep.stats.pilot_deposited), !!(rep.stats && rep.stats.serveur_complet));
   const expanded = rosterExpandedGroups.has(g.key);
   const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx)).join("") : "";
   return `<div class="hc" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
@@ -7626,7 +7637,7 @@ function flightHeaderName(f){
    doublonnerait -- même garde-fou que l'ancien flightHeaderSuffix
    (écart VOLET C), reconduit ici à l'identique. */
 function flightMetaHtml(f){
-  const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited));
+  const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   const badgeHtml = `<span class="badge ${badge.cls}">${escapeHtml(badge.label)}</span>`;
   const typeHtml = f.identity_state === "anonyme" ? "" : `<b class="ac">${acTypeHtml(f.aircraft_type)}</b>`;
   return `${typeHtml}${badgeHtml}`;

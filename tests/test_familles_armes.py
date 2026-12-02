@@ -104,7 +104,7 @@ def test_aucune_autre_cle() -> None:
         "takeoffs", "landings", "engine_on", "engine_off", "crashed", "ejected", "pilot_dead",
         "kills", "shots_by_weapon", "cannon_bursts", "cannon_hits", "cannon_by_weapon",
         "weapon_families", "flight_time_s", "alt_max", "precision_reliability", "pilot_deposited",
-        "bursts", "threat_log", "phases",
+        "serveur_complet", "bursts", "threat_log", "phases",
     }
 
 

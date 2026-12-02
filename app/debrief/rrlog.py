@@ -76,9 +76,12 @@ Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_
 Un siège d'équipage : un joueur dont le slot `J` finit par `_2` (`_3`…) n'est jamais le
 pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie.
 
-Addendum 1 (A4) : un `.rrlog` fait foi seul (R4) s'il est de version 4 et sans ligne `Z`
-(l'agent ne s'est pas endormi) -- `fait_foi`, la seule règle, pour le calcul comme pour la
-réponse d'un dépôt.
+Addendum 1 (A4), règle neuve du lot « Un vol tiré du journal du serveur DCS est complet »
+(`rr-v1.1.0+16`, R1030) : un `.rrlog` fait foi seul (R4) s'il n'a pas de ligne `Z` (l'agent
+ne s'est pas endormi), **quelle que soit sa version** (2, 3 ou 4) -- `fait_foi`, la seule
+règle, pour le calcul comme pour la réponse d'un dépôt. `RrlogData.t_sommeil` garde le `t` de
+la première ligne `Z` : un journal endormi seul sur sa session tient pour complets les vols
+terminés avant (R1031).
 """
 from __future__ import annotations
 
@@ -172,7 +175,9 @@ class RrlogVie:
 
 @dataclass
 class RrlogData(DebriefLogData):
-    """La forme de `DebriefLogData`, plus ce que seul le `.rrlog` porte."""
+    """La forme de `DebriefLogData`, plus ce que seul le `.rrlog` porte. Lot « Un vol tiré du
+    journal du serveur DCS est complet » : une ligne `Z` au `t` illisible donne `t_sommeil`
+    `-math.inf` -- le journal est endormi (`sommeil` vrai) et aucun de ses vols n'est complet."""
 
     version: int = 0
     agent: str | None = None
@@ -186,6 +191,10 @@ class RrlogData(DebriefLogData):
     fin_de_mission: bool = False
     # Addendum 1 (A4) : une ligne `Z` (l'agent s'est endormi) -- le journal est interrompu.
     sommeil: bool = False
+    # Lot « Un vol tiré du journal du serveur DCS est complet » (R1031) : le `t` (champ 2) de
+    # la première ligne `Z`, `None` sans ligne `Z` ; `sommeil` est vrai si et seulement si
+    # `t_sommeil` n'est pas `None`.
+    t_sommeil: float | None = None
 
 
 def _champ(c: list[str], i: int) -> str | None:
@@ -255,16 +264,18 @@ def _entete(ligne: str) -> list[str]:
 
 
 def fait_foi(source: Union[str, Path, "RrlogData"]) -> bool:
-    """Addendum 1 (A4) : le `.rrlog` fait foi seul pour sa session -- version 4 et aucune
-    ligne `Z`. `source` : un journal déjà lu, ou un chemin (lu en flux jusqu'au premier
-    `Z` ; illisible -> `False`). La seule règle, pour `engine._sources_du_calcul` comme
-    pour `engine._serveur_fait_foi`."""
+    """Addendum 1 (A4) : le `.rrlog` fait foi seul pour sa session -- aucune ligne `Z`,
+    quelle que soit sa version (2, 3 ou 4 ; une autre est refusée à la lecture). Lot « Un
+    vol tiré du journal du serveur DCS est complet » (R1030) : la règle ne demande plus la
+    version 4. `source` : un journal déjà lu, ou un chemin (lu en flux jusqu'au premier
+    `Z` ; illisible ou d'une autre version -> `False`). La seule règle, pour
+    `engine._sources_du_calcul` comme pour `engine._serveur_fait_foi`."""
     if isinstance(source, RrlogData):
-        return source.version == 4 and not source.sommeil
+        return not source.sommeil
     try:
         with _ouvrir(Path(source)) as f:
             c = f.readline().rstrip("\r\n").split("\t")
-            if len(c) < 3 or c[0] != "H" or c[1] != "rrlog" or c[2] != "4":
+            if len(c) < 3 or c[0] != "H" or c[1] != "rrlog" or c[2] not in {str(v) for v in VERSIONS}:
                 return False
             return not any(ligne.startswith("Z\t") for ligne in f)
     except (OSError, EOFError, zlib.error):
@@ -301,6 +312,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
             joueurs: list[RrlogJoueur] = []
             fin_de_mission = False
             sommeil = False
+            t_sommeil: float | None = None
             for ligne in f:
                 c = ligne.rstrip("\r\n").split("\t")
                 genre = c[0]
@@ -322,6 +334,11 @@ def lire(source: Union[str, Path]) -> RrlogData:
                 elif genre == "F":
                     fin_de_mission = True
                 elif genre == "Z":
+                    # Lot « Un vol tiré du journal du serveur DCS est complet » : le `t` de la
+                    # première ligne `Z` ; illisible -> `-math.inf` (aucun vol complet).
+                    if not sommeil:
+                        t = _nombre(_champ(c, 2))
+                        t_sommeil = t if t is not None else -math.inf
                     sommeil = True
     except RrlogErreur:
         raise
@@ -348,6 +365,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
         joueurs=joueurs,
         fin_de_mission=fin_de_mission,
         sommeil=sommeil,
+        t_sommeil=t_sommeil,
     )
     if donnees.depart_reel is not None:
         donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())

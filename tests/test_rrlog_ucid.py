@@ -388,7 +388,8 @@ def _ev(index, t, type_, oid, pilote, mission_id=None) -> DebriefEvent:
 
 def _session_siege(db, stockage: Path, monkeypatch) -> uuid.UUID:
     """Une session : le `debrief.log` de l'équipier (déposé par `DEPOSANT`, lu tel que le
-    lecteur le rendrait) et un `.rrlog` v3, qui ne fait pas foi, aux seules lignes `H` et `J`.
+    lecteur le rendrait) et un `.rrlog` v3 endormi (une ligne `Z`), qui ne fait pas foi, aux
+    seules lignes `H`, `J` et `Z`.
     Puis `recompute_session`."""
     evenements = [
         _ev(1, 176.574, "under control", VOL_DE_L_EQUIPIER, "PLAYER", "1"),
@@ -411,7 +412,8 @@ def _session_siege(db, stockage: Path, monkeypatch) -> uuid.UUID:
         f"J\t20.000\t2026-11-02T20:00:20Z\tslot\t2\t{PILOTE_DU_SIEGE}\t{UCID_PILOTE}\t2\t7757\n"
         f"J\t30.000\t2026-11-02T20:00:30Z\tconnexion\t3\t{EQUIPIER}\t{UCID_EQUIPIER}\t0\t\n"
         f"J\t40.000\t2026-11-02T20:00:40Z\tslot\t3\t{EQUIPIER}\t{UCID_EQUIPIER}\t2\t7756\n"
-        f"J\t4700.000\t2026-11-02T21:18:20Z\tslot\t3\t{EQUIPIER}\t{UCID_EQUIPIER}\t2\t7757_2\n",
+        f"J\t4700.000\t2026-11-02T21:18:20Z\tslot\t3\t{EQUIPIER}\t{UCID_EQUIPIER}\t2\t7757_2\n"
+        "Z\t2026-11-02T21:20:00Z\t4800.000\tcollecteur:pont muet\n",
         encoding="utf-8",
     )
     assert rrlog.fait_foi(rrlog.lire(serveur)) is False
@@ -455,7 +457,7 @@ def test_ucid_du_vol(banc, monkeypatch) -> None:
     assert "Joueur 90" not in table2 and "Joueur 19" not in table2
 
     # Addendum 2 (A2) : le journal d'un équipier déposé (le cas Mi-24P de
-    # `tests/test_siege_equipage.py`), un `.rrlog` v3 qui ne fait pas foi dont les `J`
+    # `tests/test_siege_equipage.py`), un `.rrlog` v3 endormi, qui ne fait pas foi, dont les `J`
     # nomment le pilote et, en siège, l'équipier. Le vol du pilote garde son `ucid` ;
     # aucun vol ne reçoit celui de l'équipier.
     db3 = _base()

@@ -563,7 +563,7 @@ async def _ingest_file_sous_verrou(
         summary["campaign_applied"] = campaign_applied
         summary["campaign_conflict"] = campaign_conflict
         # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : la session a
-        # un `.rrlog` v4, qui fait foi.
+        # un `.rrlog` qui fait foi (sans ligne `Z`, quelle que soit sa version, R1030).
         summary["serveur_fait_foi"] = (
             kind == "debrief" and await _serveur_fait_foi(db, existing.session_id)
         )
@@ -676,7 +676,8 @@ async def _ingest_file_sous_verrou(
     summary["campaign_applied"] = campaign_applied
     summary["campaign_conflict"] = campaign_conflict
     # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : un `debrief.log`
-    # posé sur une session qui a un `.rrlog` v4 est gardé, sans effet ; la réponse le dit.
+    # posé sur une session qui a un `.rrlog` qui fait foi (sans ligne `Z`, quelle que soit sa
+    # version, R1030) est gardé, sans effet ; la réponse le dit.
     summary["serveur_fait_foi"] = kind == "debrief" and await _serveur_fait_foi(db, session.id)
     return summary
 
@@ -701,8 +702,9 @@ async def _rrlogs_de_la_session(db: AsyncSession, session_id: uuid.UUID) -> list
 
 
 async def _serveur_fait_foi(db: AsyncSession, session_id: uuid.UUID) -> bool:
-    """R4 : la session a un `.rrlog` qui fait foi (addendum 1, A4 : `rrlog.fait_foi`, v4
-    sans ligne `Z`)."""
+    """R4 : la session a un `.rrlog` qui fait foi (addendum 1, A4 : `rrlog.fait_foi`, sans
+    ligne `Z`, quelle que soit sa version -- lot « Un vol tiré du journal du serveur DCS est
+    complet », R1030)."""
     for u in await _rrlogs_de_la_session(db, session_id):
         if u.raw_stored_path and await asyncio.to_thread(rrlog_mod.fait_foi, u.raw_stored_path):
             return True
@@ -2317,6 +2319,7 @@ def _compute_flight_stats(
     acmi_data: acmi_mod.AcmiData | None,
     debrief_pairs: list[tuple[DebriefUpload, "debriefer_mod.DebriefLogData"]],
     deposants_en_plus: set[int] = frozenset(),
+    serveur_jusqu_a: float | None = None,
 ) -> None:
     events_by_initiator: dict[str, list[MergedEvent]] = defaultdict(list)
     events_by_target: dict[str, list[MergedEvent]] = defaultdict(list)
@@ -2608,8 +2611,14 @@ def _compute_flight_stats(
 
         alt_max = alt_max_by_track.get(fl.acmi_track_id) if fl.acmi_track_id else None
 
+        # Lot « Un vol tiré du journal du serveur DCS est complet » (R1030, R1031) : un vol
+        # que le journal du serveur documente jusqu'à sa fin est complet, déposant ou non.
+        serveur_complet = (
+            serveur_jusqu_a is not None and fl.t_end is not None and fl.t_end <= serveur_jusqu_a
+        )
         precision_reliability = (
-            "fiable" if fl.pilote_profile_id in depositor_profile_ids else "partielle"
+            "fiable" if fl.pilote_profile_id in depositor_profile_ids or serveur_complet
+            else "partielle"
         )
 
         # Lot Moteur §5 (D2②) : pour chaque rafale, les cibles touchées que
@@ -2691,6 +2700,9 @@ def _compute_flight_stats(
             # deux causes distinctes -- drapeau propre, un seul motif (le pilote
             # de CE vol a déposé son propre débrief), sans le second (oid manquant).
             "pilot_deposited": fl.pilote_profile_id in depositor_profile_ids,
+            # Lot « Un vol tiré du journal du serveur DCS est complet » : le journal du serveur
+            # documente ce vol jusqu'à sa fin (`pilot_deposited` garde son sens).
+            "serveur_complet": serveur_complet,
             # Lot UI Journal v0.9918 §5 : rafales de tirs groupées (une
             # arme, <= 5s entre deux tirs consécutifs). Additif, ne
             # remplace pas `shots_by_weapon` -- même logique que
@@ -3657,9 +3669,10 @@ async def _persist_flights(
 def _sources_du_calcul(debrief_pairs: list, rrlog_pairs: list) -> list:
     """Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4, addendum 1 A2 et
     A4) : les journaux dont la session tire ses évènements, ses vols et son cimetière. Un
-    `.rrlog` qui fait foi (`rrlog.fait_foi` : v4 sans `Z`) : lui seul, les `debrief.log`
-    restent attachés, sans effet. Sinon, s'il y a un `debrief.log` : les `debrief.log`
-    seuls (un `.rrlog` v2, v3 ou interrompu reste attaché, sans effet). Sinon, le ou les
+    `.rrlog` qui fait foi (`rrlog.fait_foi` : sans `Z`, quelle que soit sa version -- lot
+    « Un vol tiré du journal du serveur DCS est complet », R1030) : lui seul, les
+    `debrief.log` restent attachés, sans effet. Sinon, s'il y a un `debrief.log` : les
+    `debrief.log` seuls (un `.rrlog` endormi reste attaché, sans effet). Sinon, le ou les
     `.rrlog`. Pure."""
     foi = [pair for pair in rrlog_pairs if rrlog_mod.fait_foi(pair[1])]
     if foi:
@@ -3667,6 +3680,17 @@ def _sources_du_calcul(debrief_pairs: list, rrlog_pairs: list) -> list:
     if debrief_pairs:
         return debrief_pairs
     return rrlog_pairs
+
+
+def _serveur_jusqu_a(sources: list) -> float | None:
+    """Lot « Un vol tiré du journal du serveur DCS est complet » (R1030, R1031) : jusqu'à quel
+    `t` le journal du serveur documente entièrement les vols, d'après les sources que garde
+    `_sources_du_calcul`. Des `debrief.log` : `None`. Un `.rrlog` sans ligne `Z` (il fait
+    foi) : `math.inf`. Un `.rrlog` endormi, seul faute de `debrief.log` : son `t_sommeil` ;
+    plusieurs (jamais, par construction) : le plus petit. Pure."""
+    if not sources or not all(isinstance(lu, rrlog_mod.RrlogData) for _, lu in sources):
+        return None
+    return min(math.inf if lu.t_sommeil is None else lu.t_sommeil for _, lu in sources)
 
 
 def _vies_des_deposants(debrief_pairs: list) -> dict[str, int]:
@@ -3776,7 +3800,8 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
             # Lot « Le moteur du Débrief lit le journal du serveur DCS » : le `.rrlog`, lu
             # sous la forme d'un `debrief.log`.
             rrlog_pairs.append((u, await asyncio.to_thread(rrlog_mod.lire, u.raw_stored_path)))
-    # Addendum 1 (A3) : les unités des déposants, lues avant que le `.rrlog` ne fasse foi.
+    # Addendum 1 (A3) : les unités des déposants, lues avant que le `.rrlog` ne fasse foi
+    # (quelle que soit sa version, R1030).
     vies_deposants: dict[str, int] = {}
     deposants: set[int] = set()
     if any(rrlog_mod.fait_foi(lu) for _, lu in rrlog_pairs):
@@ -3785,6 +3810,9 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
             u.depositor_profile_id for u, _ in debrief_pairs if u.depositor_profile_id is not None
         }
     debrief_pairs = _sources_du_calcul(debrief_pairs, rrlog_pairs)
+    # Lot « Un vol tiré du journal du serveur DCS est complet » (R1030, R1031) : jusqu'où le
+    # journal du serveur documente les vols de la session.
+    serveur_jusqu_a = _serveur_jusqu_a(debrief_pairs)
 
     merged_events = _merge_events(debrief_pairs)
     # Lot « Le Débrief : la destruction probable » (R9) : les morts sans tueur
@@ -3810,7 +3838,8 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     await _attach_profiles_by_name(db, computed_flights)
     await _apply_manual_overrides(db, session_id, computed_flights)
     _compute_flight_stats(
-        computed_flights, merged_events, acmi_data, debrief_pairs, deposants_en_plus=deposants
+        computed_flights, merged_events, acmi_data, debrief_pairs, deposants_en_plus=deposants,
+        serveur_jusqu_a=serveur_jusqu_a,
     )
     # Lot « Les heures de jour et de nuit » : la période de chaque vol, après
     # les stats (elle lit les phases).

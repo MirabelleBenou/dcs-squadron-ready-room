@@ -11,8 +11,10 @@ quelques instructions SQLAlchemy que le moteur émet (`select` filtré, `delete`
    même session (v4 et v2).
 2. `test_v4_remplace` -- les chiffres d'une session qui a un `.rrlog` v4 égalent ceux du
    `.rrlog` seul (l'attribution au déposant mise à part, A3).
-3. `test_v2_sans_effet` -- addendum 1 (A2) : une session qui a un `debrief.log` et un
-   `.rrlog` v2 a exactement les chiffres du `debrief.log` seul.
+3. `test_v2_fait_foi` -- lot « Un vol tiré du journal du serveur DCS est complet » (R1030) :
+   une session qui a un `debrief.log` et un `.rrlog` v2 sans ligne `Z` a les chiffres du
+   `.rrlog` v2 seul (l'attribution au déposant mise à part, A3) ; le `debrief.log` reste
+   attaché et listé ; `serveur_fait_foi` vrai.
 4. `test_debrief_apres_v4_sans_effet` -- un `debrief.log` après un v4 : gardé, sans
    effet sur les chiffres, `serveur_fait_foi`.
 5. `test_ordre_arrivee_sans_effet` -- `.rrlog` puis `debrief.log`, et l'inverse : mêmes
@@ -320,21 +322,22 @@ def test_v4_remplace(banc) -> None:
     assert sorted(u.kind for u in _uploads(db, session_id)) == ["debrief", "rrlog"]
 
 
-def test_v2_sans_effet(banc) -> None:
+def test_v2_fait_foi(banc) -> None:
     seul = _base()
-    resume_seul = deposer(seul, "debrief_v2.log.gz")
-    attendu = chiffres(seul, uuid.UUID(resume_seul["session_id"]))
+    recu_seul = lire_rrlog(seul, banc, "rrlog_v2.rrlog.gz")
+    attendu = chiffres(seul, recu_seul.session_id, attribution=False)
 
     db = _base()
     resume = deposer(db, "debrief_v2.log.gz")
     session_id = uuid.UUID(resume["session_id"])
     recu = lire_rrlog(db, banc, "rrlog_v2.rrlog.gz")
-    # Le `.rrlog` v2 rejoint la session (M1), y reste listé, sans effet sur les chiffres.
+    # Le `.rrlog` v2 rejoint la session (M1) et fait foi seul (R1030) : les chiffres sont
+    # ceux du `.rrlog` v2 seul ; le `debrief.log` reste attaché et listé.
     assert recu.etat == "ingere" and recu.session_id == session_id
     assert sorted(u.kind for u in _uploads(db, session_id)) == ["debrief", "rrlog"]
-    assert chiffres(db, session_id) == attendu
+    assert chiffres(db, session_id, attribution=False) == attendu
     assert all(len(e.seen_in) == 1 for e in db.lignes[DebriefEvent] if e.session_id == session_id)
-    assert asyncio.run(engine._serveur_fait_foi(db, session_id)) is False
+    assert asyncio.run(engine._serveur_fait_foi(db, session_id)) is True
 
 
 def test_debrief_apres_v4_sans_effet(banc) -> None:
