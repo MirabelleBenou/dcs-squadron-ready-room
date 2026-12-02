@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Pilots recognised by their DCS account**
+- A player on the DCS server is now recognised by their DCS account: once a flight is attached to a member by a retained name or by an administrator, the member's next flights follow that account, even under another callsign.
+- The member's sheet shows the linked DCS account (the names seen and the start of its identifier) to the member and to administrators; an administrator can unlink it.
+- "Forget" on a flight attached by the DCS account unlinks that account.
+
 **Discord messages show each reader's own time**
 - Session messages and the weekly digest give the date and time in each reader's own time zone, followed by a countdown ("in 3 days"); the digest footer says so.
 - When Discord refuses a message, the log gives Discord's reason (no access to the channel, or a missing right), and the guide makes the bot's rights on the Replies channel a setup step.
