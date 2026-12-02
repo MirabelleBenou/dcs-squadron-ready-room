@@ -13,9 +13,11 @@ la main par `engine.recompute_stale_sessions`.
    (le journal du siège déposé) garde l'`ucid` du pilote (addendum 2, A2).
 2. `test_ucid_passe_avant_le_nom` -- `ucid` lié à A, indicatif qui correspond à B : A ; un
    vol détaché par un administrateur le reste (addendum 2, C1).
-3. `test_ucid_passe_avant_le_deposant` -- `.rrlog` v4 qui fait foi, `debrief.log` de B (A3) : A.
+3. `test_deposant_passe_avant_le_ucid` -- `.rrlog` v4 qui fait foi, `debrief.log` de B (A3),
+   `ucid` lié à A : B (lot « La première identification d'un pilote », R1034).
 4. `test_pose_par_nom_retenu` -- un vol rattaché par alias pose `(ucid, A, "alias")`.
-5. `test_pas_de_pose_par_deduction` -- `nom_acmi`, `nom_prefixe`, `under_control` : rien.
+5. `test_pas_de_pose_par_deduction` -- `nom_acmi`, `nom_prefixe` : rien ; `under_control`
+   pose une ligne `debrief` quand l'`ucid` est libre (R1034).
 6. `test_identifier_retient_ucid` -- `identify` pose la ligne ; une autre session de cet
    `ucid`, sous un autre indicatif, passe périmée puis, recalculée, va au même pilote.
 7. `test_identifier_deplace_ucid` -- `ucid` lié à A, `identify` vers B : la ligne est à B.
@@ -485,7 +487,7 @@ def test_ucid_passe_avant_le_nom(banc) -> None:
     assert _qui(_vol(db, sid, "Joueur 14")) == (None, "anonyme", "detache")
 
 
-def test_ucid_passe_avant_le_deposant(banc) -> None:
+def test_deposant_passe_avant_le_ucid(banc) -> None:
     db = _base()
     sid = _deposer(db, "debrief_v4.log.gz")
     assert _rrlog(db, banc, _v4()) == sid
@@ -493,7 +495,7 @@ def test_ucid_passe_avant_le_deposant(banc) -> None:
     assert _qui(vol) == (DEPOSANT, "nomme", "under_control")     # A3 : le déposant (B)
     db.add(ProfileDcsUcid(ucid=_ucid("Joueur 21"), profile_id=A, origine="identifier"))
     _recalculer(db, sid)
-    assert _qui(_vol(db, sid, "Joueur 21")) == (A, "nomme", "ucid")
+    assert _qui(_vol(db, sid, "Joueur 21")) == (DEPOSANT, "nomme", "under_control")
 
 
 def test_pose_par_nom_retenu(banc) -> None:
@@ -517,7 +519,9 @@ def test_pas_de_pose_par_deduction(banc) -> None:
     assert _qui(_vol(db, sid, "Joueur 31")) == (B, "nomme", "nom_prefixe")
     assert _qui(_vol(db, sid, "Joueur 21")) == (DEPOSANT, "nomme", "under_control")
     _recalculer(db, sid)
-    assert db.lignes[ProfileDcsUcid] == []
+    # Lot « La première identification d'un pilote » (R1034) : `under_control` pose une
+    # ligne `debrief` quand l'`ucid` est libre ; les comparaisons de noms, aucune.
+    assert _liaisons(db) == [(_ucid("Joueur 21"), DEPOSANT, "debrief")]
 
 
 def test_identifier_retient_ucid(client, banc) -> None:

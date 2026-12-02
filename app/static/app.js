@@ -550,6 +550,32 @@ const I18N = {
     mbr_compte_delier_texte:"Ses prochains vols ne seront plus rattachés à ce pilote par son compte. Un nom retenu, s'il y en a un, reste.",
     mbr_compte_delier_fait:"Compte DCS délié.",
     mbr_compte_delier_echec:"Le compte n'a pas pu être délié.",
+    // Lot « La première identification d'un pilote » (rr-v1.1.0+17).
+    meta_a_identifier:"à identifier",
+    badge_a_identifier:"À identifier",
+    vol_sous:"sous {nom}",
+    contra_titre:"Contradiction",
+    contra_texte:"{depose} a déposé ce vol, mais ce compte DCS est lié à {lie}.",
+    contra_lier:"Lier le compte à {depose}",
+    contra_garder:"Garder le lien à {lie}",
+    contra_pied:"Ce vol reste à {depose} dans les deux cas.",
+    contra_lier_titre:"Déplacer le compte DCS",
+    contra_lier_texte:"Le compte DCS passera de {lie} à {depose} ; ses autres missions seront recalculées.",
+    contra_lier_fait:"Compte DCS lié à {depose}.",
+    contra_garder_fait:"Lien gardé à {lie}.",
+    ident_echec:"Le serveur a refusé : rien n'a changé.",
+    mbr_noms_titre:"Noms DCS",
+    mbr_nom_retenu:"retenu par le bureau",
+    mbr_nom_retirer:"Retirer",
+    mbr_nom_aide:"Nom sous lequel il vole dans DCS",
+    mbr_nom_ajouter:"Ajouter",
+    mbr_nom_pied:"Ses vols sous ce nom lui seront rattachés, sauf si un débrief dit autre chose.",
+    mbr_noms_aucun:"Aucun nom ni compte DCS.",
+    mbr_nom_pris:"Ce nom est déjà retenu pour {membre}.",
+    mbr_nom_ajoute:"Nom retenu : {nom}.",
+    mbr_nom_retire:"Nom retiré : {nom}.",
+    mbr_compte_ligne:"Compte DCS {ucid}…",
+    mbr_compte_vu:"vu sous {noms}",
     // Lot « L'écran A » : le dossier personnel du pilote connecté (R208, R209, R212).
     cart_title_pilotes:"Dossier personnel",
     cart_sub_pilotes:"{wing} · Réservé au titulaire",
@@ -1817,6 +1843,32 @@ const I18N = {
     mbr_compte_delier_texte:"Its next flights will no longer be attached to this pilot by the account. A retained name, if any, stays.",
     mbr_compte_delier_fait:"DCS account unlinked.",
     mbr_compte_delier_echec:"The account could not be unlinked.",
+    // Lot « La première identification d'un pilote » (rr-v1.1.0+17).
+    meta_a_identifier:"to identify",
+    badge_a_identifier:"To identify",
+    vol_sous:"as {nom}",
+    contra_titre:"Contradiction",
+    contra_texte:"{depose} filed this flight, but this DCS account is linked to {lie}.",
+    contra_lier:"Link the account to {depose}",
+    contra_garder:"Keep the link to {lie}",
+    contra_pied:"This flight stays with {depose} either way.",
+    contra_lier_titre:"Move the DCS account",
+    contra_lier_texte:"The DCS account will move from {lie} to {depose}; its other missions will be recomputed.",
+    contra_lier_fait:"DCS account linked to {depose}.",
+    contra_garder_fait:"Link kept with {lie}.",
+    ident_echec:"The server refused: nothing changed.",
+    mbr_noms_titre:"DCS names",
+    mbr_nom_retenu:"retained by the desk",
+    mbr_nom_retirer:"Remove",
+    mbr_nom_aide:"The name he flies under in DCS",
+    mbr_nom_ajouter:"Add",
+    mbr_nom_pied:"His flights under this name will be attached to him, unless a debrief says otherwise.",
+    mbr_noms_aucun:"No DCS name or account.",
+    mbr_nom_pris:"This name is already retained for {membre}.",
+    mbr_nom_ajoute:"Name retained: {nom}.",
+    mbr_nom_retire:"Name removed: {nom}.",
+    mbr_compte_ligne:"DCS account {ucid}…",
+    mbr_compte_vu:"seen as {noms}",
     // Lot « L'écran A » : the connected pilot's personal file (R208, R209, R212).
     cart_title_pilotes:"Personnel file",
     cart_sub_pilotes:"{wing} · Holder only",
@@ -5945,9 +5997,12 @@ function sessionCardHtml(s){
   const sample = namedSampleHtml(s);
   const mtParts = [
     (s.n_flights!=null) ? `${s.n_flights} ${escapeHtml(t("meta_flights"))}` : null,
-    (s.n_named!=null) ? `${s.n_named} ${escapeHtml(t("meta_pilots"))}` : null,
+    // Lot « La première identification d'un pilote » (C1) : les pilotes identifiés sont
+    // `n_pilots` (profils distincts) ; « à identifier » s'insère avant les anonymes, si > 0.
+    (s.n_pilots!=null) ? `${s.n_pilots} ${escapeHtml(t("meta_pilots"))}` : null,
     (s.n_kills!=null) ? `${s.n_kills} ${escapeHtml(t("meta_kills"))}` : null,
     (s.duration_s!=null) ? escapeHtml(fmtDuree(s.duration_s)) : null,
+    (s.n_a_identifier>0) ? `${s.n_a_identifier} ${escapeHtml(t("meta_a_identifier"))}` : null,
     (s.n_anon!=null) ? `${s.n_anon} ${escapeHtml(t("meta_anon"))}` : null,
     sample || null,
   ].filter(p=> p);
@@ -6500,7 +6555,11 @@ function sessionHeaderHtml(s){
   // Lot Jauge ② v0.9928 (brief §7.2) -- `groupFlightsByPilot()` cesse de
   // servir de compteur ici (elle reste dans le fichier pour le Roster,
   // second appelant plus bas). Champs servis par l'API (§6.2).
-  const statLine = `${escapeHtml(fmtDuree(s.duration_s))} · ${flights.length} ${escapeHtml(t("session_roster_flights_word"))} · ${s.n_named||0} ${escapeHtml(t("meta_pilots"))} · ${s.n_anon||0} ${escapeHtml(t("meta_anon"))}`;
+  // Lot « La première identification d'un pilote » (C1) : les pilotes identifiés (`n_pilots`),
+  // puis les vols à identifier et les anonymes, chacun seulement s'il y en a.
+  const statLine = `${escapeHtml(fmtDuree(s.duration_s))} · ${flights.length} ${escapeHtml(t("session_roster_flights_word"))} · ${s.n_pilots||0} ${escapeHtml(t("meta_pilots"))}`
+    + (s.n_a_identifier>0 ? ` · ${s.n_a_identifier} ${escapeHtml(t("meta_a_identifier"))}` : "")
+    + (s.n_anon>0 ? ` · ${s.n_anon} ${escapeHtml(t("meta_anon"))}` : "");
   // Lot 2.1 §4.8b : affordance d'édition, seulement si can_edit (droit
   // jamais décidé côté client seul -- le serveur l'expose sur GET /sessions/{id}).
   const editBtnHtml = s.can_edit
@@ -6951,14 +7010,32 @@ function memberBadgeHtml(isMember){
   return isMember ? ` <span class="mbr" title="${escapeHtml(t("session_member_mark_title"))}">${escapeHtml(t("session_member_mark_short"))}</span>` : "";
 }
 
+// Lot « La première identification d'un pilote » (C2) : le nom d'un vol au roster. Un vol avec
+// profil se lit par le nom du membre, le badge « membre », puis, s'il diffère, son nom DCS
+// (« sous … ») ; un vol sans profil, par son nom DCS et le badge « À identifier ». Le cas
+// `identity_state === "anonyme"` reste traité devant, chez chaque appelant.
+function volSous(f){
+  const dcs = (f.pilot_callsign || "").trim();
+  const nom = (f.pilote_nom || "").trim();
+  if(!f.pilote_profile_id || !dcs || dcs.toLowerCase() === nom.toLowerCase()) return "";
+  return t("vol_sous").split("{nom}").join(dcs);
+}
+function rosterNomHtml(f){
+  if(f.pilote_profile_id){
+    const sous = volSous(f);
+    return `<span class="pn">${escapeHtml(f.pilote_nom || shortCallsign(flightName(f)))}</span>${memberBadgeHtml(true)}${sous ? `<span class="sous">${escapeHtml(sous)}</span>` : ""}`;
+  }
+  return `<span class="pn pn-dcs">${escapeHtml(shortCallsign(flightName(f)))}</span><span class="badge2 ident">${escapeHtml(t("badge_a_identifier"))}</span>`;
+}
+
 function rosterRowHtml(f){
   // Groupe à une seule vie (named solo ou anonyme -- brief chgt 1 : "un
   // groupe par vie anonyme") : ligne simple. Conserve data-open-flight
   // (drill par vie) -- interaction sans contrepartie maquette, préservée.
   const isAnon = f.identity_state === "anonyme";
-  const nameHtml = isAnon
-    ? escapeHtml(anonFlightLabel(f.aircraft_type))
-    : escapeHtml(shortCallsign(flightName(f)));
+  const nomHtml = isAnon
+    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}`
+    : rosterNomHtml(f);
   const timeS = flightDurationS(f);
   const killsN = (f.stats && f.stats.kills) ? f.stats.kills.length : 0;
   const killsDisplay = (killsN===0 && !f.object_id) ? "—" : String(killsN);
@@ -6968,7 +7045,7 @@ function rosterRowHtml(f){
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
 
   return `<tr data-open-flight="${escapeHtml(f.id)}">
-    <td><span class="cm ${cmCls(f.coalition)}"></span><span class="pn">${nameHtml}</span>${memberBadgeHtml(!!f.pilote_profile_id)}</td>
+    <td><span class="cm ${cmCls(f.coalition)}"></span>${nomHtml}</td>
     <td class="ac">${acTypeHtml(f.aircraft_type)}</td>
     <td class="num">${fmtDuree(timeS)}</td>
     <td class="num">${killsDisplay}</td>
@@ -7004,8 +7081,6 @@ function rosterDetailRowHtml(f, idx){
 function rosterGroupHeadRowHtml(g){
   const flights = g.flights;
   const rep = bestIdentityFlight(flights);
-  const nameHtml = escapeHtml(shortCallsign(flightName(rep)));
-  const isMember = flights.some(f=> f.pilote_profile_id);
   const mark = groupCoalition(flights);
   const sumTime = flights.reduce((acc,f)=> acc + (flightDurationS(f)||0), 0);
   const sumKills = flights.reduce((acc,f)=> acc + ((f.stats && f.stats.kills) ? f.stats.kills.length : 0), 0);
@@ -7022,7 +7097,7 @@ function rosterGroupHeadRowHtml(g){
   // §6.5/§1.10 : un groupe est clé par indicatif, il n'est pas homogène
   // en profil) -- Données porte le badge d'identité seul, sans stamp.
   return `<tr class="rost-group-row${expanded?" is-open":""}" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(mark)}"></span><span class="pn">${nameHtml}</span>${memberBadgeHtml(isMember)}
+    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(mark)}"></span>${rosterNomHtml(flights[0])}
       <div class="rost-group-meta">${escapeHtml(respawnLabelText(flights.length, nKia))}</div>
     </td>
     <td class="ac">${acDisplay}</td>
@@ -7044,12 +7119,12 @@ function rosterGroupRowsHtml(g){
 
 function rosterCardHtml(f){
   const isAnon = f.identity_state === "anonyme";
-  const nameHtml = isAnon
-    ? escapeHtml(anonFlightLabel(f.aircraft_type))
-    : escapeHtml(shortCallsign(flightName(f)));
+  const nomHtml = isAnon
+    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}`
+    : rosterNomHtml(f);
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   return `<div class="hc" data-open-flight="${escapeHtml(f.id)}">
-    <div class="hpn"><span class="cm ${cmCls(f.coalition)}"></span><span class="pn">${nameHtml}</span>${memberBadgeHtml(!!f.pilote_profile_id)}</div>
+    <div class="hpn"><span class="cm ${cmCls(f.coalition)}"></span>${nomHtml}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acTypeHtml(f.aircraft_type)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${(f.stats&&f.stats.kills&&f.stats.kills.length)||(!f.object_id?"—":0)}</div>
@@ -7075,8 +7150,6 @@ function rosterGroupCardHtml(g){
   if(g.flights.length === 1) return rosterCardHtml(g.flights[0]);
   const flights = g.flights;
   const rep = bestIdentityFlight(flights);
-  const nameHtml = escapeHtml(shortCallsign(flightName(rep)));
-  const isMember = flights.some(f=> f.pilote_profile_id);
   const sumTime = flights.reduce((acc,f)=> acc + (flightDurationS(f)||0), 0);
   const sumKills = flights.reduce((acc,f)=> acc + ((f.stats && f.stats.kills) ? f.stats.kills.length : 0), 0);
   const anyDocumented = flights.some(f=> f.object_id);
@@ -7090,7 +7163,7 @@ function rosterGroupCardHtml(g){
   const expanded = rosterExpandedGroups.has(g.key);
   const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx)).join("") : "";
   return `<div class="hc" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(groupCoalition(flights))}"></span><span class="pn">${nameHtml}</span>${memberBadgeHtml(isMember)}</div>
+    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(groupCoalition(flights))}"></span>${rosterNomHtml(flights[0])}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acDisplay}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(sumTime)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
@@ -7624,6 +7697,8 @@ function aggregateThreatLog(log){
 }
 
 function flightHeaderName(f){
+  // Lot « La première identification d'un pilote » (C3) : le nom du membre d'abord.
+  if(f.pilote_profile_id && f.pilote_nom) return f.pilote_nom;
   return f.identity_state==="anonyme" ? anonFlightLabel(f.aircraft_type) : shortCallsign(flightName(f));
 }
 
@@ -8277,6 +8352,7 @@ function flightViewHtml(f){
     <div>
       <div class="kick">${kickHtml}</div>
       <div class="callsign ink worn">${f.pilote_profile_id ? `<a href="#" class="vol-pilote" data-ouvre-membre="${escapeAttr(String(f.pilote_profile_id))}">${escapeHtml(flightHeaderName(f))}</a>` : escapeHtml(flightHeaderName(f))}<span class="etat ${issue.key}">${escapeHtml(issue.label)}</span>${stampHtml}${natureStampHtml(CURRENT_SESSION)}</div>
+      ${volSous(f) ? `<div class="sous-vol">${escapeHtml(volSous(f))}</div>` : ""}
     </div>
     <div class="meta">${flightMetaHtml(f)}</div>
   </div>
@@ -8413,7 +8489,62 @@ function slipEditPanelHtml(f, isAttached){
 // Situations 2/3 (rattaché, vue "faite" par défaut). "Oublier ce nom"
 // seulement pour l'origine "alias" (brief §6, tableau -- le moteur/la main
 // n'ont rien à oublier, pas de ligne `profile_dcs_alias` derrière eux).
+// Lot « La première identification d'un pilote » (C4) : un `debrief.log` qui contredit un compte
+// DCS lié à un autre membre. Le serveur ne sert `contradiction` qu'à un administrateur ; le bloc
+// remplace la vue « faite » du bordereau.
+function contraTexte(cle, c){
+  return t(cle).split("{depose}").join(c.depose_nom || "").split("{lie}").join(c.lie_nom || "");
+}
+function slipContraHtml(c){
+  return `<div class="slip">
+    <div class="hd"><span class="t">${escapeHtml(t("slip_hd_title"))}</span><span class="who">${escapeHtml(t("slip_hd_who"))}</span></div>
+    <div class="contra">
+      <div class="ct">${escapeHtml(t("contra_titre"))}</div>
+      <p>${escapeHtml(contraTexte("contra_texte", c))}</p>
+      <div class="acts">
+        <button type="button" class="btn btn-sm btn-accent" data-contra-lier>${escapeHtml(contraTexte("contra_lier", c))}</button>
+        <button type="button" class="btn btn-sm" data-contra-garder>${escapeHtml(contraTexte("contra_garder", c))}</button>
+      </div>
+      <p class="pied">${escapeHtml(contraTexte("contra_pied", c))}</p>
+    </div>
+  </div>`;
+}
+async function contraGeste(geste){
+  await apiFetch(`/api/debrief/sessions/${CURRENT_SESSION_ID}/flights/${CURRENT_FLIGHT_ID}/contradiction`, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({geste})
+  });
+}
+async function contraRecharger(message){
+  showToast(message);
+  flightDetailLoadState = "idle";
+  sessionDetailLoadState = "idle";
+  await ensureFlightLoaded(CURRENT_FLIGHT_ID);
+  await ensureSessionLoaded(CURRENT_SESSION_ID);
+}
+async function contraLier(btn){
+  const c = CURRENT_FLIGHT && CURRENT_FLIGHT.contradiction;
+  if(!c) return;
+  const ok = await rrConfirmer({
+    ancre: btn.closest(".contra"), geste: btn,
+    titre: t("contra_lier_titre"), texte: escapeHtml(contraTexte("contra_lier_texte", c)), libelle: btn.textContent,
+    action: async ()=>{
+      try { await contraGeste("lier"); }
+      catch(err){ throw new Error(t("ident_echec")); }
+    }
+  });
+  if(!ok) return;
+  await contraRecharger(contraTexte("contra_lier_fait", c));
+}
+async function contraGarder(){
+  const c = CURRENT_FLIGHT && CURRENT_FLIGHT.contradiction;
+  if(!c) return;
+  try { await contraGeste("garder"); }
+  catch(err){ showToast(t("ident_echec"), "erreur"); return; }
+  await contraRecharger(contraTexte("contra_garder_fait", c));
+}
+
 function slipDoneHtml(f){
+  if(f.contradiction) return slipContraHtml(f.contradiction);
   const origin = slipOrigin(f);
   const who = slipMemberName(f.pilote_profile_id);
   const callsign = f.pilot_callsign || "";
@@ -8476,6 +8607,11 @@ function wireFlightMount(){
     if(slipDetach){ slipDetachFlight(slipDetach); return; }
     const slipForget = e.target.closest("[data-slip-forget]");
     if(slipForget){ slipForgetAlias(slipForget); return; }
+    // Lot « La première identification d'un pilote » (C4) : les deux gestes de la contradiction.
+    const contraL = e.target.closest("[data-contra-lier]");
+    if(contraL){ contraLier(contraL); return; }
+    const contraG = e.target.closest("[data-contra-garder]");
+    if(contraG){ contraGarder(); return; }
   });
   // Même patron délégué que missionsFilters.sim (wireMissionsMount) : pas
   // de patch local, re-rendu complet -- la sélection vit dans
@@ -10411,12 +10547,76 @@ function membreHtml(m){
 // le bloc des cartes. Le serveur ne rend `comptes_dcs` qu'au membre et aux administrateurs
 // (`null` sinon : aucun bloc), et jamais l'ucid entier -- ses six premiers caractères.
 // « Délier » : aux administrateurs seuls.
+// Lot « La première identification d'un pilote » (C5) : à un administrateur, le bloc « Noms DCS »
+// -- les noms retenus (servis dans `noms_dcs`, à lui seul), les comptes, puis la saisie d'un nom,
+// sous une étiquette visible ; au membre lui-même, ses comptes seuls. La ligne d'un compte se lit
+// « Compte DCS be2120… · vu sous … », puis « Délier » pour un administrateur.
 function membreCompteHtml(m){
   if(!Array.isArray(m.comptes_dcs)) return "";
   const admin = !!(ME && ME.is_admin === true);
-  const lignes = m.comptes_dcs.map(c => `<div class="li"><span class="t2">${escapeHtml((c.noms || []).join(" · "))}</span><span class="muted">${escapeHtml(c.ucid_court + "…")}</span>${admin ? `<button type="button" class="btn btn-xs" data-mbr-delier="${escapeAttr(String(c.id))}">${escapeHtml(t("mbr_compte_delier"))}</button>` : ""}</div>`).join("");
-  return `<div class="framed"><div class="sec ink">${escapeHtml(t("mbr_compte_titre"))}</div>${lignes ? `<div class="list">${lignes}</div>` : `<p class="muted">${escapeHtml(t("mbr_compte_aucun"))}</p>`}</div>`;
+  const lignes = m.comptes_dcs.map(c => {
+    const noms = (c.noms || []).join(" · ");
+    const texte = t("mbr_compte_ligne").split("{ucid}").join(c.ucid_court)
+      + (noms ? " · " + t("mbr_compte_vu").split("{noms}").join(noms) : "");
+    return `<div class="li compte-li"><span class="t2">${escapeHtml(texte)}</span>${admin ? `<button type="button" class="btn btn-xs" data-mbr-delier="${escapeAttr(String(c.id))}">${escapeHtml(t("mbr_compte_delier"))}</button>` : ""}</div>`;
+  }).join("");
+  if(!admin){
+    return `<div class="framed"><div class="sec ink">${escapeHtml(t("mbr_compte_titre"))}</div>${lignes ? `<div class="list">${lignes}</div>` : `<p class="muted">${escapeHtml(t("mbr_compte_aucun"))}</p>`}</div>`;
+  }
+  const retenus = (Array.isArray(m.noms_dcs) ? m.noms_dcs : []).map(n => `<div class="li nom-li"><span class="t2 nom-dcs">${escapeHtml(n.nom)}</span><span class="muted petit">${escapeHtml(t("mbr_nom_retenu"))}</span><button type="button" class="btn btn-xs" data-mbr-nom-retirer="${escapeAttr(String(n.id))}" data-nom="${escapeAttr(n.nom)}">${escapeHtml(t("mbr_nom_retirer"))}</button></div>`).join("");
+  const corps = retenus + lignes;
+  const ajout = `<label class="nom-etiquette" for="mbr-nom-champ">${escapeHtml(t("mbr_nom_aide"))}</label>`
+    + `<div class="nom-ajout"><input type="text" id="mbr-nom-champ" class="nom-champ"><button type="button" class="btn btn-sm btn-accent" data-mbr-nom-ajouter disabled>${escapeHtml(t("mbr_nom_ajouter"))}</button></div>`
+    + `<p class="muted petit nom-pied">${escapeHtml(t("mbr_nom_pied"))}</p>`;
+  return `<div class="framed"><div class="sec ink">${escapeHtml(t("mbr_noms_titre"))}</div>${corps ? `<div class="list">${corps}</div>` : `<p class="muted">${escapeHtml(t("mbr_noms_aucun"))}</p>`}${ajout}</div>`;
 }
+// C5 : « Ajouter » inactif tant que le champ est vide ; Entrée vaut le bouton.
+document.addEventListener("input", e => {
+  if(!(e.target && e.target.id === "mbr-nom-champ")) return;
+  const btn = e.target.parentElement && e.target.parentElement.querySelector("[data-mbr-nom-ajouter]");
+  if(btn) btn.disabled = !e.target.value.trim();
+});
+document.addEventListener("keydown", e => {
+  if(e.key !== "Enter" || !(e.target && e.target.id === "mbr-nom-champ")) return;
+  e.preventDefault();
+  const btn = e.target.parentElement && e.target.parentElement.querySelector("[data-mbr-nom-ajouter]");
+  if(btn && !btn.disabled) btn.click();
+});
+document.addEventListener("click", async e => {
+  const ajouter = e.target.closest && e.target.closest("[data-mbr-nom-ajouter]");
+  const retirer = e.target.closest && e.target.closest("[data-mbr-nom-retirer]");
+  if(!ajouter && !retirer) return;
+  const id = CURRENT_MEMBER_ID;
+  if(ajouter){
+    const champ = document.getElementById("mbr-nom-champ");
+    const nom = champ ? champ.value.trim() : "";
+    if(!nom) return;
+    ajouter.disabled = true;
+    let rendu;
+    try {
+      rendu = await apiFetch(`/api/debrief/membres/${encodeURIComponent(id)}/noms-dcs`, {
+        method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({nom})
+      });
+    } catch(err){
+      ajouter.disabled = false;
+      if(err && err.status === 409 && err.detail && err.detail.membre){
+        showToast(t("mbr_nom_pris").split("{membre}").join(err.detail.membre), "erreur");
+      } else {
+        showToast(t("ident_echec"), "erreur");
+      }
+      return;
+    }
+    if(champ) champ.value = "";
+    showToast(t("mbr_nom_ajoute").split("{nom}").join((rendu && rendu.nom) || nom));
+  } else {
+    try {
+      await apiFetch(`/api/debrief/membres/${encodeURIComponent(id)}/noms-dcs/${encodeURIComponent(retirer.dataset.mbrNomRetirer)}`, {method:"DELETE"});
+    } catch(err){ showToast(t("ident_echec"), "erreur"); return; }
+    showToast(t("mbr_nom_retire").split("{nom}").join(retirer.dataset.nom || ""));
+  }
+  membreLoadState[id] = "idle";
+  ensureMembreLoaded(id);
+});
 document.addEventListener("click", async e => {
   const btn = e.target.closest && e.target.closest("[data-mbr-delier]");
   if(!btn) return;

@@ -25,11 +25,10 @@ import zlib
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 from sqlalchemy import and_, delete, extract, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -51,9 +50,11 @@ from app.debrief.debriefer import DebrieferParseError, parse_debrief_log
 from app.debrief.display import beautify_mission_title
 from app.debrief.schemas import (
     CartesDcsPayload,
+    ContradictionPayload,
     DeplacerPayload,
     FusionnerPayload,
     IdentifyOverride,
+    NomDcsPayload,
     PeriodeVolPayload,
     SessionEditPayload,
 )
@@ -2447,12 +2448,6 @@ async def _contradiction(db: AsyncSession, flight: DebriefFlight) -> dict | None
     }
 
 
-class ContradictionPayload(BaseModel):
-    """Corps de `POST .../flights/{flight_id}/contradiction` : le geste de l'administrateur."""
-
-    geste: Literal["lier", "garder"]
-
-
 @router.post("/sessions/{session_id}/flights/{flight_id}/contradiction")
 async def trancher_contradiction(
     session_id: uuid.UUID,
@@ -2528,12 +2523,6 @@ async def _perimer_sessions_du_segment(db: AsyncSession, segment: str) -> int:
         ).all()
     }
     return await _perimer_sessions(db, sessions)
-
-
-class NomDcsPayload(BaseModel):
-    """Corps de `POST /membres/{profile_id}/noms-dcs` : le nom saisi."""
-
-    nom: str
 
 
 @router.post("/membres/{profile_id}/noms-dcs", status_code=201)

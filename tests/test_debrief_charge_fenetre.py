@@ -170,7 +170,7 @@ def test_liste_annee_par_defaut():
     assert set(reponse) == {"annee", "sessions"}
     assert set(reponse["sessions"][0]) == {
         "id", "title", "display_title", "mission_date", "acmi_present", "sim", "n_uploads", "n_flights", "n_kills", "duration_s",
-        "doc_ratio", "n_pilots", "squadrons", "n_named", "n_anon", "named_sample", "campaign", "nature", "stats_stale", "a_verifier",
+        "doc_ratio", "n_pilots", "n_a_identifier", "squadrons", "n_named", "n_anon", "named_sample", "campaign", "nature", "stats_stale", "a_verifier",
     }
     # Sans aucune session datée : les seules sessions sans date, `annee` nulle ; sans aucune session : rien.
     seules = _lister(_FauxDb([_session("Mission C")]))

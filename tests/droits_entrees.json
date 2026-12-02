@@ -45,6 +45,16 @@
  "POST /api/debrief/sessions/{session_id}/flights/{flight_id}/identify": {
   "json": {}
  },
+ "POST /api/debrief/sessions/{session_id}/flights/{flight_id}/contradiction": {
+  "json": {
+   "geste": "garder"
+  }
+ },
+ "POST /api/debrief/membres/{profile_id}/noms-dcs": {
+  "json": {
+   "nom": "Kerberos"
+  }
+ },
  "POST /api/debrief/uploads/{upload_id}/deplacer": {
   "json": {
    "session_id": "{session_id}"

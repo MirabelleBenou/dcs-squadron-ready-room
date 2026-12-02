@@ -4017,3 +4017,25 @@ html[data-layout="compact"] .rr-liste li{min-height:44px;font-size:.76rem;paddin
 #screen-app[data-module="debrief"] .filaire.ac-su27{-webkit-mask-image:url(/static/assets/img/rr_ac_su27_filaire.png);mask-image:url(/static/assets/img/rr_ac_su27_filaire.png);}
 #screen-app[data-module="debrief"] .filaire.ac-su33{-webkit-mask-image:url(/static/assets/img/rr_ac_su33_filaire.png);mask-image:url(/static/assets/img/rr_ac_su33_filaire.png);}
 #screen-app[data-module="debrief"] .filaire.ac-yak52{-webkit-mask-image:url(/static/assets/img/rr_ac_yak52_filaire.png);mask-image:url(/static/assets/img/rr_ac_yak52_filaire.png);}
+
+/* ---- première identification (rr-v1.1.0+17) : le nom DCS au roster et au vol, la contradiction, les noms DCS du membre ---- */
+#view-session .pn.pn-dcs{font-weight:400;}
+#view-session .sous{display:block;font-family:var(--font-mono);font-weight:400;font-size:.66rem;letter-spacing:0;text-transform:none;color:var(--text-mute);margin:.12rem 0 0 calc(11px + .35rem);overflow-wrap:anywhere;}
+#view-session .badge2.ident{border-color:var(--sev-down);color:var(--sev-down);margin-left:.45rem;}
+#view-flight .sous-vol{display:block;font-family:var(--font-mono);font-size:.78rem;color:var(--text-mute);margin-top:.35rem;overflow-wrap:anywhere;}
+#view-flight .slip .contra .ct{font-family:var(--font-label);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:.68rem;color:var(--sev-down);margin-bottom:.3rem;}
+#view-flight .slip .contra p{margin:0 0 .6rem;font-size:.79rem;color:var(--text-dim);}
+#view-flight .slip .contra .acts{justify-content:flex-start;margin-bottom:.55rem;}
+#view-flight .slip .contra p.pied{margin:0;font-size:.7rem;color:var(--text-mute);}
+#screen-app[data-module="debrief"] .li .t2.nom-dcs{font-family:var(--font-mono);font-weight:400;flex:0 1 auto;}
+#screen-app[data-module="debrief"] .petit{font-size:.7rem;}
+#screen-app[data-module="debrief"] .li .petit{flex:1 1 auto;}
+#screen-app[data-module="debrief"] .nom-ajout{display:flex;gap:.5rem;align-items:center;margin-top:.3rem;flex-wrap:wrap;}
+#screen-app[data-module="debrief"] .nom-ajout .nom-champ{flex:1 1 12rem;min-width:0;background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-family:var(--font-mono);font-size:.84rem;padding:.5rem .55rem;min-height:42px;}
+#screen-app[data-module="debrief"] .nom-pied{margin:.45rem 0 0;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .li .t2.nom-dcs{flex:0 1 auto;order:0;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .li.nom-li .petit{order:1;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .li.nom-li .btn{order:2;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .nom-ajout .nom-champ{flex:1 1 100%;}
+#screen-app[data-module="debrief"] .nom-etiquette{display:block;margin-top:.7rem;font-size:.7rem;color:var(--text-mute);}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .li.compte-li .t2{flex:1 1 auto;order:0;}

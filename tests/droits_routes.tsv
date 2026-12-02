@@ -27,6 +27,8 @@ GET	/api/debrief/members	401	403	403	403	403	403	403	403	403	L
 GET	/api/debrief/escadre	401	L	403	403	403	L	L	403	403	L
 GET	/api/debrief/membres/{profile_id}	401	L	403	403	403	L	L	403	403	L
 DELETE	/api/debrief/membres/{profile_id}/comptes-dcs/{lien_id}	401	403	403	403	403	403	403	403	403	E
+POST	/api/debrief/membres/{profile_id}/noms-dcs	401	403	403	403	403	403	403	403	403	E
+DELETE	/api/debrief/membres/{profile_id}/noms-dcs/{nom_id}	401	403	403	403	403	403	403	403	403	E
 GET	/api/debrief/dossier	401	L	403	403	403	L	L	403	403	L
 GET	/api/debrief/dossier/carnet	401	L	403	403	403	L	L	403	403	L
 PUT	/api/debrief/dossier/cartes	401	403	403	403	403	E	E	403	403	E
@@ -36,6 +38,7 @@ GET	/api/debrief/campagnes/{campaign_id}	401	L	403	403	403	L	L	403	403	L
 POST	/api/debrief/sessions/{session_id}/flights/{flight_id}/identify	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/debrief/sessions/{session_id}/flights/{flight_id}/alias	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/debrief/sessions/{session_id}/flights/{flight_id}/identify	401	403	403	403	403	403	403	403	403	E
+POST	/api/debrief/sessions/{session_id}/flights/{flight_id}/contradiction	401	403	403	403	403	403	403	403	403	E
 POST	/api/debrief/sessions/{session_id}/recompute	401	403	403	403	403	403	403	403	403	E
 POST	/api/debrief/sessions/recompute-stale	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/debrief/sessions/{session_id}	401	403	403	403	403	403	403	403	403	E

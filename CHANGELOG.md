@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Identifying a pilot the first time**
+- A pilot's debrief.log now prevails over a linked DCS account, the account over a retained name, and a retained name over a mere likeness of names; an administrator's gesture still prevails over all. A debrief.log also retains its flight's DCS account when no one holds it.
+- When a debrief.log contradicts an account linked to another member, the flight goes to the uploader and its sheet shows "Contradiction" to administrators, who move the account or keep the link.
+- The session lists its pilots by member name, with the DCS name underneath, and counts the flights still to identify. Administrators add or remove a member's DCS names from the member's sheet, without waiting for a flight.
+
 **Flights from the DCS server log are complete**
 - A flight read from the DCS server's log is now complete: no "Reconstructed" or "Incomplete" mark, its precision counts in the pilot's file, and the mission's documentation gauge fills up. A new badge, "Server log", says where the flight comes from.
 - The server's log is authoritative whatever its version, as long as the agent did not stop recording; the pilots' debrief.log files stay attached and listed.

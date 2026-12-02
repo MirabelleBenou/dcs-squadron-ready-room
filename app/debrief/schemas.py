@@ -80,3 +80,17 @@ class CartesDcsPayload(BaseModel):
                 raise ValueError(f"Carte inconnue : {c!r}")
         voulues = set(v)
         return [c for c in CARTES_DCS if c in voulues]
+
+
+class ContradictionPayload(BaseModel):
+    """Lot « La première identification d'un pilote » (B3) : corps de
+    `POST .../flights/{flight_id}/contradiction`, le geste de l'administrateur."""
+
+    geste: Literal["lier", "garder"]
+
+
+class NomDcsPayload(BaseModel):
+    """Lot « La première identification d'un pilote » (B4) : corps de
+    `POST /api/debrief/membres/{profile_id}/noms-dcs`, le nom saisi."""
+
+    nom: str
