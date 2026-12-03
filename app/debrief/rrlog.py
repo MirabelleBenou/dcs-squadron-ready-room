@@ -1,6 +1,6 @@
 """Lot « Le moteur du Débrief lit le journal du serveur DCS » (`rr-v1.1.0+13`, R1) -- le
 lecteur du `.rrlog`, le journal que l'agent du serveur DCS envoie (format v4,
-`FORMAT_RRLOG_v4.md`).
+`FORMAT_RRLOG_v4.md` ; la v5, `FORMAT_RRLOG_v5.md`, depuis le lot `rr-v1.1.0+24`).
 
 Module PUR : ni base, ni réseau. Il lit un `.rrlog` (gzip ou non) EN FLUX, ligne par
 ligne -- les relevés `P` ne sont pas gardés, seul le dernier de chaque objet l'est (le
@@ -8,7 +8,7 @@ cimetière) -- et rend la forme de `debriefer.parse_debrief_log` (`DebriefLogDat
 en-tête, évènements, cimetière), plus la liste des joueurs des lignes `J` (nom, ucid,
 côté, slot) pour le lot suivant, et les vies des joueurs (R5, la durée de la session).
 
-Versions lues : 2, 3 et 4 (2ᵉ champ de `H`). Toute autre version lève `RrlogErreur`
+Versions lues : 2, 3, 4 et 5 (2ᵉ champ de `H`). Toute autre version lève `RrlogErreur`
 (`version`) ; un fichier illisible (gzip, absent, sans ligne `H`) lève `RrlogErreur`
 (`lecture`). Un fichier sans `F` (serveur arrêté sans fermer la mission) se lit.
 
@@ -82,6 +82,12 @@ ne s'est pas endormi), **quelle que soit sa version** (2, 3 ou 4) -- `fait_foi`,
 règle, pour le calcul comme pour la réponse d'un dépôt. `RrlogData.t_sommeil` garde le `t` de
 la première ligne `Z` : un journal endormi seul sur sa session tient pour complets les vols
 terminés avant (R1031).
+
+Lot « Le lecteur .rrlog lit la version 5 » (`rr-v1.1.0+24`, R1074) : la v5 (agent 1.1.0)
+n'ajoute que la catégorie `decor` au champ 4 des lignes `O` -- un objet de la carte (arbre,
+bâtiment) qu'un évènement cite, jamais suivi (ni `P`, ni `D`, ni `A`). Une `O` `decor`
+n'entre pas dans les objets : l'objet reste une cible sans `O` (A1), comme en v4 -- ni
+évènement, ni cimetière -- tant que `rr-rrlog-batiments` n'a pas tranché.
 """
 from __future__ import annotations
 
@@ -102,7 +108,7 @@ from app.debrief.debriefer import (
 )
 
 # Les versions du format que ce lecteur lit (R1).
-VERSIONS = (2, 3, 4)
+VERSIONS = (2, 3, 4, 5)
 
 # Les deux codes d'un refus (`agent_rrlog.raison`, migration 0048).
 VERSION, LECTURE = "version", "lecture"
@@ -322,7 +328,9 @@ def lire(source: Union[str, Path]) -> RrlogData:
                     if len(c) > 2:
                         dernier_p[c[2]] = c
                 elif genre == "O":
-                    if len(c) > 2 and c[2] not in objets:
+                    # Lot `rr-v1.1.0+24` (R1074) : une `O` `decor` (v5) n'entre pas -- l'objet
+                    # reste une cible sans `O` (A1), comme en v4.
+                    if len(c) > 2 and c[2] not in objets and _champ(c, 4) != "decor":
                         objets[c[2]] = c
                 elif genre == "J":
                     slot = _champ(c, 8)
