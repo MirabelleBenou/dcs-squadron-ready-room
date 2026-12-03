@@ -262,7 +262,6 @@ const I18N = {
     field_time:"Heure",
     // Lot « L'évènement privé » (F1) : la case du groupe « Quand ».
     field_prive:"Évènement privé",
-    field_prive_hint:"Caché aux rôles amis (Centre › Droits) et aux invités, pour toute la série ; annoncé au Salon des réponses privées s'il est réglé.",
     field_game:"Jeu (si Jeu libre)",
     field_platform:"Plateforme",
     field_map:"Carte",
@@ -291,8 +290,8 @@ const I18N = {
     serie_eff_et:" et ",
     serie_eff_ok:"Effacer et enregistrer",
     // Lot « L'évènement privé » (F2) : la note du retrait des réponses d'amis.
-    prive_amis_un:"Rendre l'évènement privé retire les réponses à venir d'un ami ({n}) ; il en sera prévenu par MP Discord.",
-    prive_amis_n:"Rendre l'évènement privé retire les réponses à venir de {p} amis ({n}) ; chacun en sera prévenu par MP Discord.",
+    prive_amis_un:"Rendre l'évènement privé retire les réponses à venir d'une personne aux rôles amis ({n} au total) ; un MP Discord l'en préviendra.",
+    prive_amis_n:"Rendre l'évènement privé retire les réponses à venir de {p} personnes aux rôles amis ({n} au total) ; chacune en sera prévenue par MP Discord.",
     evt_modifie:"Cet évènement a été modifié entre-temps : rouvrez-le pour voir la version à jour.",
     nav_plus:"Plus",
     error_generic:"Une erreur est survenue.",
@@ -1585,7 +1584,6 @@ const I18N = {
     field_time:"Time",
     // Lot « L'évènement privé » (F1) : the box of the « When » group.
     field_prive:"Private event",
-    field_prive_hint:"Hidden from friends roles (Command Center › Rights) and guests, for the whole series; announced in the Private replies channel if it is set.",
     field_game:"Game (if Free play)",
     field_platform:"Platform",
     field_map:"Map",
@@ -1614,8 +1612,8 @@ const I18N = {
     serie_eff_et:" and ",
     serie_eff_ok:"Erase and save",
     // Lot « L'évènement privé » (F2) : the note of the friends' replies removal.
-    prive_amis_un:"Making the event private removes a friend's upcoming replies ({n}); they will be told by Discord DM.",
-    prive_amis_n:"Making the event private removes the upcoming replies of {p} friends ({n}); each will be told by Discord DM.",
+    prive_amis_un:"Making the event private removes the upcoming replies of one person with a friends role ({n} in all); a Discord DM will tell them.",
+    prive_amis_n:"Making the event private removes the upcoming replies of {p} people with friends roles ({n} in all); each will be told by Discord DM.",
     evt_modifie:"This event was changed in the meantime: reopen it to see the current version.",
     nav_plus:"More",
     error_generic:"Something went wrong.",
@@ -5098,7 +5096,6 @@ function buildEventFormHTML(prefill, withDateRecurrence){
       </div>
       <div class="form-hint" id="f-chez-vous"></div>
       <div class="form-field field-checkbox"><label><input type="checkbox" id="f-prive"${p.prive?" checked":""}> ${t('field_prive')}</label></div>
-      <div class="form-hint">${t('field_prive_hint')}</div>
     </div>
     <div class="form-group">
       <div class="form-group-title">${t('form_group_recurrence')}</div>

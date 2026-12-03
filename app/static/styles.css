@@ -1498,6 +1498,9 @@ html[data-layout="wide"] #week-strip .agenda-day.is-today .agenda-day-head .ad-t
    générale .agenda-ev-meta). */
 html[data-layout="large"] #week-strip .ev-time,
 html[data-layout="wide"] #week-strip .ev-time{color:var(--chip-color);font-weight:600;}
+/* Lot « L'évènement privé » (addendum 2) : en vue Semaine, une carte qui porte une étiquette (« NOUVEAU », « PRIVÉ »)
+   la fait passer à la ligne sous le titre, dans la carte, au lieu de déborder ; les cartes sans étiquette ne bougent pas. */
+#week-strip .agenda-ev-title:has(> .new-tag){flex-wrap:wrap}
 
 /* ===== Weekly attendance table ===== */
 .hebdo-range{font-size:.85rem;color:var(--text-dim);margin-bottom:1rem;}
