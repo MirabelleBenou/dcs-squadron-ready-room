@@ -7,17 +7,19 @@ réel : des identifiants fictifs de 18 chiffres.
 
 1. `test_salon_de` -- sans salon, le Salon des réponses ; déclaré, lui ; retiré, le Salon
    des réponses ;
-2. `test_reproject_deplace_le_message` -- un `DELETE` à l'ancien salon, un `POST` au neuf ;
+2. `test_reproject_deplace_le_message` -- un `POST` au neuf, puis un `DELETE` à l'ancien ; le
+   `POST` en échec ne touche à rien, le `DELETE` en échec retire le nouveau message ;
 3. `test_reproject_meme_salon_edite` -- un seul `PATCH`, au salon de la ligne ;
 4. `test_ordre_par_salon` -- deux salons entrelacés : rien ; un salon hors d'ordre : son
    suffixe seul se republie ;
-5. `test_evenement_salon_non_declare` -- 422 à la création, 200 en portée série, 400 en
-   portée occurrence ;
-6. `test_put_salons` -- 200, 422, 422, 409, 403 ;
+5. `test_evenement_salon_non_declare` -- 422 à la création et en portée série, 200 en
+   portée série, 400 en portée occurrence ;
+6. `test_put_salons` -- 200, 422, 422, 409, 403 ; un déclaré devenu le Salon des réponses ne
+   bloque pas ; la réconciliation seulement sur changement ; le corps validé ; 409 sur conflit ;
 7. `test_get_salons_planif` -- triés par nom, sans le Salon des réponses, aucun appel à
    Discord ; `[]` quand le bot n'est pas prêt ;
 8. `test_get_command_salons` -- `absent` ; Discord injoignable sans cache : `disponible`
-   faux.
+   faux ; sans serveur configuré, aucun appel.
 """
 from __future__ import annotations
 
@@ -35,7 +37,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import httpx
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql.dml import Delete, Insert
 
 import app.command.api as command_api
@@ -77,6 +81,7 @@ class _Discord:
         self.appels: list[tuple[str, str, str | None]] = []
         self.suivant = 710000000000000000
         self.serveur = SERVEUR
+        self.refus: dict[tuple[str, str], int] = {}   # (méthode, salon) -> statut d'échec
         monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "jeton-factice")
         monkeypatch.setattr(settings, "DISCORD_RSVP_ENABLED", pret)
         monkeypatch.setattr(settings, "DISCORD_NOTIFY_CHANNEL_ID", REPONSES)
@@ -98,6 +103,8 @@ class _Discord:
             if self.serveur is None:
                 return httpx.Response(500, json={})
             return httpx.Response(200, json=self.serveur)
+        if (requete.method, salon) in self.refus:
+            return httpx.Response(self.refus[(requete.method, salon)], json={})
         if requete.method == "POST":
             self.suivant += 1
             return httpx.Response(200, json={"id": str(self.suivant)})
@@ -132,6 +139,7 @@ class _Base:
         self.ajouts: list = []
         self.journal: list[CommandJournal] = []
         self.horloge = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+        self.conflit = False   # le prochain `commit` lève une `IntegrityError`
 
     def _poste_le(self):
         self.horloge += timedelta(minutes=1)
@@ -181,6 +189,9 @@ class _Base:
         self.ajouts.append(objet)
 
     async def commit(self):
+        if self.conflit:
+            self.conflit = False
+            raise IntegrityError("INSERT INTO salon_planning", {}, Exception("clé primaire"))
         for objet in self.ajouts:
             if isinstance(objet, SalonPlanning):
                 self.salons[objet.channel_id] = objet
@@ -249,13 +260,36 @@ def test_reproject_deplace_le_message(monkeypatch):
     discord = _Discord(monkeypatch)
     _occurrences(monkeypatch)
     ev = _evenement(SALON_B)  # l'évènement vient de passer au salon B
-    ligne = _message(ev, REPONSES, "710000000000000100", datetime(2026, 12, 1, tzinfo=timezone.utc))
-    base = _Base(salons=[_salon(SALON_B, "annonces-escadre")], events_=[ev], messages=[ligne])
-    asyncio.run(discord_rsvp.reproject_occurrence(base, ev.id, ev.start_at.date()))
-    assert [(m, s) for m, _, s in discord.appels] == [("DELETE", REPONSES), ("POST", SALON_B)]
-    assert discord.appels[0][1].endswith("/messages/710000000000000100")
-    nouvelle = base.messages[(ev.id, ev.start_at.date())]
+    cle = (ev.id, ev.start_at.date())
+
+    def nouvelle_base():
+        ligne = _message(ev, REPONSES, "710000000000000100", datetime(2026, 12, 1, tzinfo=timezone.utc))
+        return _Base(salons=[_salon(SALON_B, "annonces-escadre")], events_=[ev], messages=[ligne])
+
+    # Poster d'abord dans le salon voulu, puis supprimer l'ancien.
+    base = nouvelle_base()
+    asyncio.run(discord_rsvp.reproject_occurrence(base, *cle))
+    assert [(m, s) for m, _, s in discord.appels] == [("POST", SALON_B), ("DELETE", REPONSES)]
+    assert discord.appels[1][1].endswith("/messages/710000000000000100")
+    nouvelle = base.messages[cle]
     assert nouvelle.channel_id == SALON_B and nouvelle.message_id == str(discord.suivant)
+
+    # Le `POST` en échec (bot sans ses droits sur B) : rien ne bouge, aucun `DELETE`.
+    discord.appels.clear()
+    discord.refus = {("POST", SALON_B): 403}
+    base = nouvelle_base()
+    asyncio.run(discord_rsvp.reproject_occurrence(base, *cle))
+    assert [(m, s) for m, _, s in discord.appels] == [("POST", SALON_B)]
+    assert (base.messages[cle].channel_id, base.messages[cle].message_id) == (REPONSES, "710000000000000100")
+
+    # Le `DELETE` de l'ancien en échec : le nouveau message est supprimé, l'ancienne ligne reste.
+    discord.appels.clear()
+    discord.refus = {("DELETE", REPONSES): 500}
+    base = nouvelle_base()
+    asyncio.run(discord_rsvp.reproject_occurrence(base, *cle))
+    assert [(m, s) for m, _, s in discord.appels] == [("POST", SALON_B), ("DELETE", REPONSES), ("DELETE", SALON_B)]
+    assert discord.appels[2][1].endswith(f"/messages/{discord.suivant}")
+    assert (base.messages[cle].channel_id, base.messages[cle].message_id) == (REPONSES, "710000000000000100")
 
 
 def test_reproject_meme_salon_edite(monkeypatch):
@@ -328,6 +362,13 @@ def test_evenement_salon_non_declare(monkeypatch):
     assert rendu["salon_id"] == SALON_A
     assert asyncio.run(events.get_event(ev.id, ADMIN, base))["salon_id"] == SALON_A
 
+    # Portée série vers un salon non déclaré : 422, rien d'écrit.
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(events.patch_event(ev.id, EventPatchBody(salon_id=SALON_C), scope="series",
+                                       occ_date=None, version=None, effacer=False, user=ADMIN, db=base))
+    assert e.value.status_code == 422 and e.value.detail == "Salon non déclaré."
+    assert ev.salon_id == SALON_A
+
     with pytest.raises(HTTPException) as e:
         asyncio.run(events.patch_event(ev.id, EventPatchBody(salon_id=None), scope="occurrence",
                                        occ_date=ev.start_at.date(), version=None, effacer=False, user=ADMIN, db=base))
@@ -384,6 +425,32 @@ def test_put_salons(monkeypatch):
     assert e.value.status_code == 403
     assert list(base.salons) == [SALON_B] and len(lances) == 1
 
+    # La même liste : rien ne change, aucune réconciliation, rien au journal.
+    discord.serveur = SERVEUR
+    _put(base, [SALON_B])
+    assert len(lances) == 1 and len(base.journal) == 1
+
+    # B déclaré, devenu depuis le Salon des réponses : il ne bloque pas l'ajout de A.
+    monkeypatch.setattr(settings, "DISCORD_NOTIFY_CHANNEL_ID", SALON_B)
+    rendu = _put(base, [SALON_B, SALON_A])
+    assert [s["id"] for s in rendu["declares"]] == [SALON_B, SALON_A] and len(lances) == 2
+    monkeypatch.setattr(settings, "DISCORD_NOTIFY_CHANNEL_ID", REPONSES)
+
+    # Le corps validé : un identifiant hors motif, ou plus de 50.
+    for ids in (["salon-1"], [str(700000000000000100 + i) for i in range(51)]):
+        with pytest.raises(ValidationError):
+            command_api.SalonsPayload(channel_ids=ids)
+    assert command_api.SalonsPayload().channel_ids == []
+
+    # Deux écritures qui ajoutent le même salon : la clé primaire refuse la seconde -> 409, jamais 500.
+    _put(base, [SALON_B])                       # A retiré
+    assert list(base.salons) == [SALON_B] and len(lances) == 3
+    base.conflit = True                         # un autre administrateur vient d'ajouter A
+    with pytest.raises(HTTPException) as e:
+        _put(base, [SALON_B, SALON_A])
+    assert e.value.status_code == 409 and e.value.detail == {"code": "modifie_entre_temps"}
+    assert list(base.salons) == [SALON_B] and base.ajouts == [] and len(lances) == 3
+
 
 def test_get_salons_planif(monkeypatch):
     discord = _Discord(monkeypatch)
@@ -419,3 +486,10 @@ def test_get_command_salons(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(command_api.lire_salons(MEMBRE, base))
     assert e.value.status_code == 403
+
+    # Sans serveur configuré : aucun appel à Discord.
+    command_api._SALONS_CACHE.update({"salons": None, "fetched_at": 0.0})
+    discord.serveur, discord.appels = SERVEUR, []
+    monkeypatch.setattr(settings, "DISCORD_GUILD_ID", "")
+    rendu = asyncio.run(command_api.lire_salons(ADMIN, base))
+    assert rendu["disponible"] is False and discord.appels == []

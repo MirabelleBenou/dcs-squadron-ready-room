@@ -21,11 +21,11 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy import and_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -3695,16 +3695,22 @@ _TYPES_SALON = (0, 5)  # texte, annonces
 
 class SalonsPayload(BaseModel):
     """Corps de `PUT /command/salons` (C3). Remplacement COMPLET de la liste des salons
-    déclarés ; les doublons sont ignorés."""
+    déclarés ; les doublons sont ignorés. Un identifiant hors motif, ou plus de 50 : 422 de
+    validation (ADDENDUM_2 §5)."""
 
-    channel_ids: list[str] = []
+    channel_ids: list[Annotated[str, Field(pattern=r"^[0-9]{17,20}$")]] = Field(
+        default_factory=list, max_length=50
+    )
 
 
 async def _salons_du_serveur() -> Optional[list[dict]]:
     """C1 -- les salons du serveur Discord où le bot peut poster (types 0, texte, et 5,
     annonces), `{"id", "nom"}` triés par nom. Au patron de `get_discord_roles` : cache en
     mémoire de processus, 5 minutes, avec la DERNIÈRE VALEUR BONNE ; `None` si rien n'a jamais
-    été lu. Ne lève jamais."""
+    été lu. Ne lève jamais. Sans `DISCORD_GUILD_ID`, aucun appel : la dernière valeur bonne, ou
+    `None` (ADDENDUM_2 §9)."""
+    if not settings.DISCORD_GUILD_ID:
+        return _SALONS_CACHE["salons"]
     now = time.monotonic()
     if (
         _SALONS_CACHE["salons"] is not None
@@ -3780,11 +3786,14 @@ async def ecrire_salons(
     db: AsyncSession = Depends(get_db),
 ):
     """C3 -- remplace la liste des salons déclarés. Administrateur seul. Avant toute écriture :
-    le Salon des réponses dans la liste -> 422 ; un salon neuf alors que la liste du serveur est
+    le Salon des réponses parmi les salons NEUFS -> 422 (un déclaré devenu le Salon des réponses
+    se garde ou se retire comme les autres) ; un salon neuf alors que la liste du serveur est
     indisponible -> 409 ; un salon neuf inconnu du serveur -> 422. Les gardés gardent leur
     ligne, les neufs prennent le nom du serveur, les retirés s'effacent ; `reglage.salons` se
-    consigne ; après le commit, la surface Discord se réconcilie (les évènements d'un salon
-    retiré repartent au Salon des réponses). Rend le corps de `GET /command/salons`."""
+    consigne ; deux écritures qui ajoutent le même salon en même temps : la seconde reçoit 409
+    `modifie_entre_temps`. Après le commit, et seulement si la liste a changé, la surface
+    Discord se réconcilie (les évènements d'un salon retiré repartent au Salon des réponses, ceux
+    d'un salon redéclaré le retrouvent). Rend le corps de `GET /command/salons`."""
     _admin_seul(user)
     apres: list[str] = []
     for cid in payload.channel_ids:
@@ -3792,13 +3801,13 @@ async def ecrire_salons(
         if cid not in apres:
             apres.append(cid)
 
-    defaut = settings.DISCORD_NOTIFY_CHANNEL_ID
-    if defaut and defaut in apres:
-        raise HTTPException(status_code=422, detail="Le Salon des réponses n'a pas à être déclaré.")
-
     lignes = await _salons_declares(db)
     avant = [s.channel_id for s in lignes]
     neufs = [cid for cid in apres if cid not in avant]
+
+    defaut = settings.DISCORD_NOTIFY_CHANNEL_ID
+    if defaut and defaut in neufs:
+        raise HTTPException(status_code=422, detail="Le Salon des réponses n'a pas à être déclaré.")
     noms: dict[str, str] = {}
     if neufs:
         serveur = await _salons_du_serveur()
@@ -3819,8 +3828,13 @@ async def ecrire_salons(
         db, user, "reglage.salons",
         lignes=journal.ecarts({"channel_ids": avant}, {"channel_ids": apres}),
     )
-    await db.commit()
-    taches.lancer(reglages._reconcilier_surface())
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail={"code": "modifie_entre_temps"})
+    if neufs or retires:
+        taches.lancer(reglages._reconcilier_surface())
     return await _etat_salons(db)
 
 

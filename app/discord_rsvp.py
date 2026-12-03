@@ -510,18 +510,29 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
     )
     payload = build_occurrence_payload(occurrence, names_by_state)
     # Lot « Les salons de planning » (S2) : le salon de l'évènement. Une ligne dans un autre
-    # salon (le salon de l'évènement, ou le Salon des réponses, a changé) : l'ancien message
-    # s'efface, puis le chemin « pas de ligne » poste dans le salon voulu.
+    # salon (le salon de l'évènement, ou le Salon des réponses, a changé) : le message se
+    # DÉPLACE -- poster d'abord dans le salon voulu, puis supprimer l'ancien ; un échec de l'un
+    # ou de l'autre laisse l'ancien message et sa ligne (jamais deux messages pour une date),
+    # et la passe suivante réessaie. Réussi, le chemin « pas de ligne » pose la ligne neuve.
     channel_id = await salon_de(db, event)
+    message_id: Optional[str] = None
+    deplace = False
 
     if row is not None and row.channel_id != channel_id:
-        await delete_message(row.channel_id, row.message_id)
+        nouveau = await post_message(channel_id, payload)
+        if nouveau is None:
+            _log_reproject("failed:move", event_id, occ_date)
+            return
+        if await delete_message(row.channel_id, row.message_id) is None:
+            await delete_message(channel_id, nouveau)
+            _log_reproject("failed:move", event_id, occ_date)
+            return
         await _delete_occurrence_message_row(db, event_id, occ_date)
-        _log_reproject("moved", event_id, occ_date)
-        row = None
+        message_id, row, deplace = nouveau, None, True
 
     if row is None:
-        message_id = await post_message(channel_id, payload)
+        if message_id is None:
+            message_id = await post_message(channel_id, payload)
         if message_id is None:
             # Échec non fatal : le statut HTTP est déjà en WARNING juste
             # au-dessus (cf. `_bot_request`/`post_message`) ; cette ligne
@@ -540,7 +551,7 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
         )
         await db.execute(stmt)
         await db.commit()
-        _log_reproject("posted", event_id, occ_date, message_id=message_id)
+        _log_reproject("moved" if deplace else "posted", event_id, occ_date, message_id=message_id)
         return
 
     result = await edit_message(row.channel_id, row.message_id, payload)

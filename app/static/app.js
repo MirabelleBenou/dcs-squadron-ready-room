@@ -1435,7 +1435,7 @@ const I18N = {
     cc_cfg_dos_absent_aide:"Le dossier {chemin} n'existe pas dans le conteneur : voir docker-compose.yml.",
     cc_cfg_dos_erreur:"Impossible de lire les dossiers du serveur.",
     cc_cfg_salons_title:"Salons de planning",
-    cc_cfg_salons_hint:"Les salons où le bot peut poster les évènements, en plus du Salon des réponses. Chaque évènement choisit le sien au formulaire de la Planification ; sans choix, il va au Salon des réponses. Donnez au bot ses quatre droits sur chaque salon (guide d'installation, chapitre 3).",
+    cc_cfg_salons_hint:"Les salons où le bot peut poster les évènements, en plus du Salon des réponses. Chaque évènement choisit le sien au formulaire de la Planification. Sans choix, il va au Salon des réponses. Donnez au bot ses quatre droits sur chaque salon (guide d'installation, chapitre 3).",
     cc_cfg_salons_eteint:"Les réponses dans Discord ne sont pas en service (groupe Discord des paramètres) : aucun salon ne reçoit d'évènement pour l'instant.",
     cc_cfg_salons_indispo:"La liste des salons du serveur n'a pas pu être lue (bot sans jeton, ou Discord injoignable) : aucun salon ne s'ajoute pour l'instant.",
     cc_cfg_salons_absent:"absent du serveur",
@@ -2737,7 +2737,7 @@ const I18N = {
     cc_cfg_dos_absent_aide:"The folder {chemin} does not exist in the container: see docker-compose.yml.",
     cc_cfg_dos_erreur:"Could not read the server folders.",
     cc_cfg_salons_title:"Planning channels",
-    cc_cfg_salons_hint:"The channels where the bot can post events, besides the Replies channel. Each event picks its own in the Planning form; without a choice, it goes to the Replies channel. Give the bot its four rights on each channel (installation guide, chapter 3).",
+    cc_cfg_salons_hint:"The channels where the bot can post events, besides the Replies channel. Each event picks its own in the Planning form. Without a choice, it goes to the Replies channel. Give the bot its four rights on each channel (installation guide, chapter 3).",
     cc_cfg_salons_eteint:"Replies in Discord are not in service (Discord group of the settings): no channel receives events for now.",
     cc_cfg_salons_indispo:"The server's channel list could not be read (bot without a token, or Discord unreachable): no channel can be added for now.",
     cc_cfg_salons_absent:"not on the server",
@@ -4986,17 +4986,45 @@ async function openDayModal(dateStr){
 }
 
 /* ---------- Modale : création / édition ---------- */
-// Lot « Les salons de planning » (F2) : les salons déclarés qu'un évènement peut choisir, lus à l'ouverture du formulaire
-// (création, et modification de la série) ; `[]` en échec, et le champ ne paraît pas.
+// Lot « Les salons de planning » (F2) : les salons déclarés qu'un évènement peut choisir ; `[]` en échec, et le champ ne
+// paraît pas. Lus au chargement de la Planification et, en tâche de fond, à chaque ouverture de la création (le
+// formulaire s'ouvre aussitôt avec la liste qu'on a) ; avant le formulaire de la série.
 let PLANIF_SALONS = [];   // [{id, nom}] -- GET /api/planif/salons
 
 async function lirePlanifSalons(){
+  const avant = JSON.stringify(PLANIF_SALONS);
   try {
     const r = await apiFetch("/api/planif/salons");
     PLANIF_SALONS = r && Array.isArray(r.salons) ? r.salons : [];
   } catch(e){
     PLANIF_SALONS = [];
   }
+  // La création encore ouverte et la liste changée : seul le champ du salon se redessine (ou paraît, ou part), le reste
+  // du formulaire et ses saisies intacts ; le choix fait est gardé s'il est encore offert.
+  if(currentModalMode === "create" && JSON.stringify(PLANIF_SALONS) !== avant && $("#f-chez-vous")){
+    const sel = $("#f-salon");
+    const champ = sel ? sel.closest(".form-field") : null;
+    const html = planifSalonChampHtml(sel ? sel.value : "", sel ? sel.dataset.initial : "");
+    if(champ){
+      if(html) champ.outerHTML = html; else champ.remove();
+    } else if(html){
+      $("#f-chez-vous").insertAdjacentHTML("afterend", html);
+    }
+  }
+}
+
+// Le champ du salon de la série, quand des salons sont déclarés : `choix` sélectionné s'il est offert, sinon le Salon des
+// réponses ; `data-initial` garde la valeur d'ouverture (un salon retiré, dormant, n'est pas écrasé : `submitEventForm`).
+function planifSalonChampHtml(choix, initial){
+  if(!PLANIF_SALONS.length) return "";
+  const choisi = PLANIF_SALONS.some(sl => String(sl.id) === String(choix)) ? String(choix) : "";
+  const init = initial === undefined ? choisi : String(initial || "");
+  return `<div class="form-field"><label for="f-salon">${t('field_salon')}</label>
+        <select id="f-salon" data-initial="${escapeAttr(init)}">
+          <option value=""${choisi === "" ? " selected" : ""}>${escapeHtml(t('salon_defaut'))}</option>
+          ${PLANIF_SALONS.map(sl => `<option value="${escapeAttr(sl.id)}"${String(sl.id) === choisi ? " selected" : ""}>#${escapeHtml(sl.nom)}</option>`).join("")}
+        </select>
+      </div>`;
 }
 
 /* `prefill` accepte, en plus des champs simples, `date`/`time` (édition
@@ -5078,17 +5106,7 @@ function buildEventFormHTML(prefill, withDateRecurrence){
     const endType = p.endType || "none";
     // Lot « Les salons de planning » (F2) : le salon de la série, quand des salons sont déclarés ; sans choix (ou un salon
     // qui n'est plus dans la liste), le Salon des réponses.
-    let salonHtml = "";
-    if(PLANIF_SALONS.length){
-      const choisi = PLANIF_SALONS.some(sl => String(sl.id) === String(p.salon_id)) ? String(p.salon_id) : "";
-      salonHtml = `
-      <div class="form-field"><label for="f-salon">${t('field_salon')}</label>
-        <select id="f-salon">
-          <option value=""${choisi === "" ? " selected" : ""}>${escapeHtml(t('salon_defaut'))}</option>
-          ${PLANIF_SALONS.map(sl => `<option value="${escapeAttr(sl.id)}"${String(sl.id) === choisi ? " selected" : ""}>#${escapeHtml(sl.nom)}</option>`).join("")}
-        </select>
-      </div>`;
-    }
+    const salonHtml = planifSalonChampHtml(p.salon_id);
     html += `
     <div class="form-group">
       <div class="form-group-title">${t('form_group_quand')}</div>
@@ -5096,7 +5114,8 @@ function buildEventFormHTML(prefill, withDateRecurrence){
         <div class="form-field"><label>${t('field_date')}</label><input type="date" id="f-date" value="${escapeAttr(p.date||"")}"></div>
         <div class="form-field"><label>${t('field_time')} <span class="fuseau-nom">(${escapeHtml(fuseauEscadre())})</span></label><input type="time" id="f-time" value="${escapeAttr(p.time||"21:00")}"></div>
       </div>
-      <div class="form-hint" id="f-chez-vous"></div>${salonHtml}
+      <div class="form-hint" id="f-chez-vous"></div>
+      ${salonHtml}
     </div>
     <div class="form-group">
       <div class="form-group-title">${t('form_group_recurrence')}</div>
@@ -5200,8 +5219,7 @@ function wireEventFormConditionals(){
   majChezVous();
 }
 
-async function openCreateModal(prefillDate){
-  await lirePlanifSalons();   // Lot « Les salons de planning » (F2)
+function openCreateModal(prefillDate){
   currentModalMode = "create";
   currentModalEventId = null; currentModalOccDate = null; currentModalOccurrence = null;
 
@@ -5227,6 +5245,7 @@ async function openCreateModal(prefillDate){
   $("#modal-delete-btn").classList.add("hidden");
   $("#modal-save-btn").classList.remove("hidden");
   showModalShell({t:"creation", date: typeof prefillDate === "string" ? prefillDate : null});
+  lirePlanifSalons();   // Lot « Les salons de planning » (F2) : en tâche de fond, le champ se redessine s'il change
 }
 
 async function openEditModal(scope){
@@ -5365,9 +5384,10 @@ async function submitEventForm(){
       // existante (scope=series uniquement, jamais envoyé en scope=occurrence).
       body.recurrence = null;
     }
-    // Lot « Les salons de planning » (F2) : le salon choisi ; vide, le Salon des réponses (`null`). Sans champ, la clé ne part pas.
+    // Lot « Les salons de planning » (F2) : le salon choisi ; vide, le Salon des réponses (`null`). Sans champ, ou sans
+    // changement depuis l'ouverture, la clé ne part pas (un salon retiré, dormant, reste à l'évènement).
     const salonSel = $("#f-salon");
-    if(salonSel) body.salon_id = salonSel.value || null;
+    if(salonSel && salonSel.value !== (salonSel.dataset.initial || "")) body.salon_id = salonSel.value || null;
   }
 
   // Lot « Les finitions de l'édition » (v1.0103, ARC-14) : le bouton attend la réponse du serveur (pas de doublon
@@ -16045,18 +16065,23 @@ function renderCommandConfigSalons(){
   if(box) box.innerHTML = commandCfgSalonsHtml();
 }
 
-// Chaque ajout ou retrait envoie la liste entière (au patron de `putRelances`), puis relit l'état et redessine le seul bloc ;
-// en erreur, le message du serveur en toast et le bloc redessiné.
+// Chaque ajout ou retrait envoie la liste entière (au patron de `putRelances`) ; la réponse (le corps de
+// `GET /api/command/salons`) redessine le seul bloc ; en erreur, le message du serveur en toast et le bloc redessiné.
+// Un seul envoi à la fois : pendant l'appel, les gestes du bloc sont ignorés et ses contrôles désactivés.
+let commandCfgSalonsEnCours = false;
 async function putCommandCfgSalons(channelIds){
+  if(commandCfgSalonsEnCours) return;
+  commandCfgSalonsEnCours = true;
+  $$("#cc-cfg-salons button, #cc-cfg-salons select").forEach(x => { x.disabled = true; });
   try {
-    await apiFetch("/api/command/salons", {
+    COMMAND_CFG_SALONS = await apiFetch("/api/command/salons", {
       method:"PUT", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({channel_ids: channelIds}),
     });
-    COMMAND_CFG_SALONS = await apiFetch("/api/command/salons");
   } catch(e){
     showToast(e.message || t("error_generic"), "erreur");
   }
+  commandCfgSalonsEnCours = false;
   renderCommandConfigSalons();
 }
 
@@ -16297,7 +16322,7 @@ function wireCommandConfigEvents(){
     // Lot « Les salons de planning » (F1) : un salon choisi s'ajoute aussitôt, la liste entière part.
     const pick = e.target.closest('[data-act="pick-salons"]');
     if(pick){
-      if(!pick.value || !COMMAND_CFG_SALONS) return;
+      if(!pick.value || !COMMAND_CFG_SALONS || commandCfgSalonsEnCours) return;
       commandRightsAddMode = null;
       putCommandCfgSalons((COMMAND_CFG_SALONS.declares || []).map(sl => sl.id).concat(pick.value));
       return;
@@ -16333,10 +16358,10 @@ function wireCommandConfigEvents(){
     const act = b.dataset.act, cle = b.dataset.cle;
     if(act === "cfg-retry"){ loadCommandConfig(); return; }
     // Lot « Les salons de planning » (F1) : les gestes des pastilles, comme à l'écran Droits ; un retrait part aussitôt.
-    if(act === "add-salons"){ commandRightsAddMode = "salons"; renderCommandConfigSalons(); return; }
-    if(act === "cancel-add-salons"){ commandRightsAddMode = null; renderCommandConfigSalons(); return; }
+    if(act === "add-salons"){ if(!commandCfgSalonsEnCours){ commandRightsAddMode = "salons"; renderCommandConfigSalons(); } return; }
+    if(act === "cancel-add-salons"){ if(!commandCfgSalonsEnCours){ commandRightsAddMode = null; renderCommandConfigSalons(); } return; }
     if(act === "rm-salons"){
-      if(!COMMAND_CFG_SALONS) return;
+      if(!COMMAND_CFG_SALONS || commandCfgSalonsEnCours) return;
       const ids = (COMMAND_CFG_SALONS.declares || []).map(sl => sl.id);
       ids.splice(+b.dataset.i, 1);
       putCommandCfgSalons(ids);
@@ -17573,6 +17598,7 @@ async function init(){
   // l'adresse gardée ; sinon les stations.
   rrInit(adresseGardee);
 
+  lirePlanifSalons();   // Lot « Les salons de planning » (F2) : avec les données de la Planification, sans bloquer son dessin
   await fetchAndRenderCalendar();
   // Une journée rouverte par un rechargement s'est dessinée avant les données du calendrier : elle se redessine avec elles.
   if(currentModalMode === "day" && currentDayDate) openDayModal(currentDayDate);
