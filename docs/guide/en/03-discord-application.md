@@ -144,9 +144,6 @@ away from the bot. In Discord:
     Without these rights, the bot posts nothing in the channel, and the log writes
     `échec POST message (status=403…)`: see [§13.11](13-troubleshooting.md#replies-missing).
 
-**Planning channels** (Configuration › *Planning channels*) receive the events that choose them: give the bot the same
-four rights on each one.
-
 ## 3.8 · Roles to plan { #roles }
 
 The Ready Room decides who gets in, who edits the schedule and who belongs to which squadron **from Discord roles**.

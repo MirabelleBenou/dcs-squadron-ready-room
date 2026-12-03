@@ -148,9 +148,6 @@ changées, les retire au bot. Dans Discord :
     Sans ces droits, le bot ne poste rien dans le salon, et le journal écrit `échec POST message (status=403…)` : le
     [§13.11](13-troubleshooting.md#replies-missing).
 
-**Les salons de planning** (Configuration › *Salons de planning*) reçoivent les évènements qui les choisissent : donnez
-au bot les mêmes quatre droits sur chacun.
-
 ## 3.8 · Les rôles à prévoir { #roles }
 
 La Ready Room décide qui entre, qui modifie le planning et qui appartient à quelle escadrille **d'après les rôles
