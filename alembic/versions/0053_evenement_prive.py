@@ -12,7 +12,8 @@ administrateur le voit toujours.
 Le modèle le déclare : `alembic check` reste propre.
 
 Réversible : la descente retire la colonne, puis recrée `events.salon_id` et `salon_planning`
-au schéma de `0052`, vides.
+au schéma de `0052`, vides. La descente retire `events.prive` : sur le code de `RR-V1.1.0+20`,
+les évènements privés redeviennent publics.
 
 Revision ID: 0053
 Revises: 0052

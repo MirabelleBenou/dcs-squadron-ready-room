@@ -118,13 +118,17 @@ class _Reponse:
         return self._corps
 
 
-def _mp(monkeypatch, refuses=()):
+def _mp(monkeypatch, refuses=(), etat=None, vus=None):
     """Les MP par `relances._bot_request` (patron de `test_relances.py`) : rend la liste des MP
-    déposés `(destinataire, texte)` ; un destinataire de `refuses` refuse ses MP (403, 50007)."""
+    déposés `(destinataire, texte)` ; un destinataire de `refuses` refuse ses MP (403, 50007).
+    Addendum 3 : `etat()`, s'il est donné, est relevé dans `vus` à l'ouverture de chaque MP --
+    l'état de la base au moment où le MP part."""
     deposes: list[tuple[str, str]] = []
 
     async def _requete(methode, chemin, json_body=None):
         if chemin == "/users/@me/channels":
+            if etat is not None:
+                vus.append(etat())
             return _Reponse(200, {"id": "9" + json_body["recipient_id"]})
         destinataire = chemin.split("/")[2][1:]
         if destinataire in refuses:
@@ -182,7 +186,9 @@ class _Base:
         self._instantane()
 
     def _instantane(self):
-        self._cases = {i: e.prive for i, e in self.events.items()}
+        # Ce qui est « en base » : un `rollback` y revient (addendum 3, les deux 409 enchaînés).
+        self._cases = {i: (e.prive, e.start_at, e.recurrence) for i, e in self.events.items()}
+        self._reponses = set(self.presences)
 
     def _poste_le(self):
         self.horloge += timedelta(minutes=1)
@@ -215,10 +221,13 @@ class _Base:
                 self.messages.pop(cle, None)
             elif stmt.table.name == "presences":
                 ev = next(v for v in valeurs if isinstance(v, uuid.UUID))
-                depuis = next(v for v in valeurs if isinstance(v, date))
-                qui = set(next(v for v in valeurs if isinstance(v, list)))
-                self.presences = {r for r in self.presences
-                                  if not (r[0] == ev and r[1] >= depuis and r[2] in qui)}
+                liste = next(v for v in valeurs if isinstance(v, list))
+                if liste and isinstance(liste[0], date):   # ARC-15 : les dates effacées
+                    self.presences = {r for r in self.presences if not (r[0] == ev and r[1] in liste)}
+                else:                                      # E7 : les réponses à venir des amis
+                    depuis = next(v for v in valeurs if isinstance(v, date))
+                    self.presences = {r for r in self.presences
+                                      if not (r[0] == ev and r[1] >= depuis and r[2] in set(liste))}
             elif stmt.table.name == "role_capabilities":
                 cap = next(v for v in valeurs if isinstance(v, str))
                 self.capacites = {c for c in self.capacites if c[1] != cap}
@@ -246,6 +255,13 @@ class _Base:
                     (pid, *self.profils[pid]) for e, d, pid in sorted(self.presences)
                     if e == ev and d >= depuis
                 )
+            if len(desc) == 2 and desc[0]["name"] == "occ_date":   # ARC-15 : réponses à venir par date
+                depuis = next(v for v in valeurs if isinstance(v, date))
+                compte: dict = {}
+                for e, d, _pid in self.presences:
+                    if e == ev and d >= depuis:
+                        compte[d] = compte.get(d, 0) + 1
+                return _Resultat(sorted(compte.items()))
             if len(desc) == 2:   # la relecture de `PUT /api/presences`
                 return _Resultat([SimpleNamespace(aircraft=None, mission_types=None)])
             return _Resultat([])
@@ -282,8 +298,9 @@ class _Base:
 
     async def rollback(self):
         self.ajouts.clear()
-        for i, case in self._cases.items():
-            self.events[i].prive = case
+        for i, (case, debut, recurrence) in self._cases.items():
+            self.events[i].prive, self.events[i].start_at, self.events[i].recurrence = case, debut, recurrence
+        self.presences = set(self._reponses)
 
 
 def _jour(n):
@@ -357,9 +374,9 @@ def _capacites_amis():
     return {(ROLE_AMI, "planif.ami")}
 
 
-def _patch(base, ev, corps, user=ADMIN, scope="series", occ_date=None, retirer_amis=False):
+def _patch(base, ev, corps, user=ADMIN, scope="series", occ_date=None, retirer_amis=False, effacer=False):
     return asyncio.run(events.patch_event(ev.id, EventPatchBody(**corps), scope=scope, occ_date=occ_date,
-                                          version=None, effacer=False, retirer_amis=retirer_amis,
+                                          version=None, effacer=effacer, retirer_amis=retirer_amis,
                                           user=user, db=base))
 
 
@@ -512,6 +529,15 @@ def test_reponse_refusee_aux_amis(monkeypatch):
     rendu = asyncio.run(events.upsert_presence(corps, MEMBRE, base))
     assert rendu["state"] == "present" and ecrites == [int(MEMBRE["id"])]
 
+    # Addendum 3 : un ami qui pourrait modifier (il l'a créé) ne modifie ni ne supprime un privé : le même 404.
+    prive.created_by = int(AMI["id"])
+    for geste in (lambda: _patch(base, prive, {"title": "Renommé", "prive": False}, user=AMI),
+                  lambda: asyncio.run(events.delete_event(prive.id, scope="series", occ_date=None, user=AMI, db=base))):
+        with pytest.raises(HTTPException) as e:
+            geste()
+        assert e.value.status_code == 404 and e.value.detail == "Événement introuvable"
+    assert prive.id in base.events and prive.title == "Soirée" and prive.prive is True
+
 
 def test_clic_discord_ami(monkeypatch):
     _Discord(monkeypatch)
@@ -553,7 +579,9 @@ def test_clic_discord_ami(monkeypatch):
 
 def test_prive_retire_les_amis(monkeypatch):
     horizons = _routes_evenements(monkeypatch)
-    deposes = _mp(monkeypatch)
+    vus: list = []
+    # Addendum 3 : chaque MP relève l'état de la base -- le journal commité, rien en attente d'écriture.
+    deposes = _mp(monkeypatch, etat=lambda: ([j.action for j in base.journal], len(base.ajouts)), vus=vus)
     ev = _evenement(jour=1)
     ami, membre, admin = int(AMI["id"]), int(MEMBRE["id"]), int(ADMIN["id"])
     passee, demain, apres = _jour(-3), _jour(1), _jour(8)
@@ -579,13 +607,16 @@ def test_prive_retire_les_amis(monkeypatch):
     assert base.presences == reponses - {(ev.id, demain, ami), (ev.id, apres, ami)}
     assert rendu["amis_retires"] == {"reponses": 2, "personnes": 1, "mp_refuses": 0, "mp_echecs": 0}
     assert deposes == [(AMI["id"], MP_FR)]
+    assert vus == [(["planif.prive"], 0)]   # le MP est parti APRÈS le commit
     assert [(j.action, j.objet, j.lignes) for j in base.journal] == [
         ("planif.prive", "Soirée", [{"champ": "profile_ids", "ajoutes": [], "retires": [AMI["id"]]}])
     ]
     assert horizons == [ev.id]
 
     # Le MP refusé : compté, et la ligne `planif.prive_mp`.
-    deposes = _mp(monkeypatch, refuses={AMI["id"]})
+    vus.clear()
+    deposes = _mp(monkeypatch, refuses={AMI["id"]}, etat=lambda: ([j.action for j in base.journal], len(base.ajouts)),
+                  vus=vus)
     base = nouvelle_base()
     rendu = _patch(base, ev, {"prive": True}, retirer_amis=True)
     assert rendu["amis_retires"]["mp_refuses"] == 1 and rendu["amis_retires"]["mp_echecs"] == 0
@@ -593,6 +624,30 @@ def test_prive_retire_les_amis(monkeypatch):
     assert [j.action for j in base.journal] == ["planif.prive", "planif.prive_mp"]
     assert base.journal[1].lignes == [{"champ": "mp_refuses", "avant": None, "apres": 1},
                                       {"champ": "mp_echecs", "avant": None, "apres": 0}]
+    assert vus == [(["planif.prive"], 0)]
+
+    # Addendum 3, les deux 409 enchaînés : une série dont la fin avancée retire une date à venir, et la case
+    # cochée. D'abord `reponses_a_effacer` ; avec `effacer`, `amis_a_retirer`, et le rollback rend ce que
+    # l'effacement avait retiré ; avec les deux, 200.
+    deposes = _mp(monkeypatch)
+    serie = _evenement(jour=1, recurrence={"freq": "weekly", "interval": 1, "weekdays": [demain.weekday()], "end": None})
+    loin = demain + timedelta(days=14)
+    reponses_serie = {(serie.id, demain, ami), (serie.id, loin, ami), (serie.id, loin, membre)}
+    base = _Base(events_=[serie], presences=reponses_serie, profils=profils, capacites=_capacites_amis())
+    fin = {"freq": "weekly", "interval": 1, "weekdays": [demain.weekday()],
+           "end": {"type": "until", "until": (demain + timedelta(days=7)).isoformat()}}
+    with pytest.raises(HTTPException) as e:
+        _patch(base, serie, {"recurrence": fin, "prive": True})
+    assert e.value.status_code == 409 and e.value.detail["code"] == "reponses_a_effacer"
+    assert e.value.detail["reponses"] == 2
+    with pytest.raises(HTTPException) as e:
+        _patch(base, serie, {"recurrence": fin, "prive": True}, effacer=True)
+    assert e.value.detail == {"code": "amis_a_retirer", "reponses": 1, "personnes": 1}
+    assert base.presences == reponses_serie and serie.prive is False and serie.recurrence["end"] is None
+    assert base.journal == [] and deposes == []
+    rendu = _patch(base, serie, {"recurrence": fin, "prive": True}, effacer=True, retirer_amis=True)
+    assert rendu["prive"] is True and rendu["amis_retires"]["reponses"] == 1
+    assert base.presences == set() and deposes == [(AMI["id"], MP_FR)]
 
 
 def test_prive_serie_seulement(monkeypatch):

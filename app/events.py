@@ -712,7 +712,8 @@ async def patch_event(
     # même version ne passent pas toutes deux le contrôle : la seconde attend, relit la version avancée et reçoit
     # le 409 `modifie_entre_temps`.
     event = await db.get(Event, event_id, with_for_update=True)
-    if event is None:
+    # Lot « L'évènement privé » (addendum 3) : un privé caché rend le même 404, avant le droit de modifier.
+    if event is None or (event.prive and await _prive_cache(db, user)):
         raise HTTPException(status_code=404, detail="Événement introuvable")
 
     if not await can_edit_event(db, user, event.created_by):
@@ -1001,7 +1002,8 @@ async def delete_event(
     db: AsyncSession = Depends(get_db),
 ):
     event = await db.get(Event, event_id)
-    if event is None:
+    # Lot « L'évènement privé » (addendum 3) : un privé caché rend le même 404, avant le droit de supprimer.
+    if event is None or (event.prive and await _prive_cache(db, user)):
         raise HTTPException(status_code=404, detail="Événement introuvable")
 
     if not await can_edit_event(db, user, event.created_by):

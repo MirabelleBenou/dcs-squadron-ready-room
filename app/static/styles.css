@@ -1498,9 +1498,14 @@ html[data-layout="wide"] #week-strip .agenda-day.is-today .agenda-day-head .ad-t
    générale .agenda-ev-meta). */
 html[data-layout="large"] #week-strip .ev-time,
 html[data-layout="wide"] #week-strip .ev-time{color:var(--chip-color);font-weight:600;}
-/* Lot « L'évènement privé » (addendum 2) : en vue Semaine, une carte qui porte une étiquette (« NOUVEAU », « PRIVÉ »)
-   la fait passer à la ligne sous le titre, dans la carte, au lieu de déborder ; les cartes sans étiquette ne bougent pas. */
-#week-strip .agenda-ev-title:has(> .new-tag){flex-wrap:wrap}
+/* Lot « L'évènement privé » (addendum 3) : en vue Semaine, une carte qui porte une étiquette (« NOUVEAU », « PRIVÉ »)
+   garde les icônes et le titre sur la première ligne ; les étiquettes (et le ↻) passent dessous, dans la carte, au lieu
+   de déborder. Une seule règle pour deux cibles : la rangée passe à la ligne (`flex-wrap`), et le titre prend toute la
+   ligne moins la place des deux icônes (3rem, plus que pastille + icône + deux écarts), si bien que ce qui le suit
+   passe dessous ; `flex` et `min-width` sont sans effet sur la rangée (son parent n'est pas flex), `flex-wrap` sur le
+   titre (il n'est pas flex). Les cartes sans étiquette ne bougent pas. */
+#week-strip .agenda-ev-title:has(> .new-tag),
+#week-strip .agenda-ev-title:has(> .new-tag) > .ico + span{flex-wrap:wrap;flex:1 0 calc(100% - 3rem);min-width:0}
 
 /* ===== Weekly attendance table ===== */
 .hebdo-range{font-size:.85rem;color:var(--text-dim);margin-bottom:1rem;}

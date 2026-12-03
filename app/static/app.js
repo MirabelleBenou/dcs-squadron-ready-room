@@ -299,7 +299,7 @@ const I18N = {
     loading:"Chargement…",
     toast_created:"Événement créé ✓",
     toast_updated:"Événement mis à jour ✓",
-    toast_prive_retraits:"Enregistré : {n} réponses d'amis retirées, {r} MP refusés, {e} en échec.",   // Lot « L'évènement privé » (F3)
+    toast_prive_retraits:"Enregistré. Réponses d'amis retirées : {n} · MP refusés : {r} · en échec : {e}.",   // Lot « L'évènement privé » (F3)
     toast_deleted:"Événement supprimé ✓",
     week_of:"Semaine du",
     to:"au",
@@ -1621,7 +1621,7 @@ const I18N = {
     loading:"Loading…",
     toast_created:"Event created ✓",
     toast_updated:"Event updated ✓",
-    toast_prive_retraits:"Saved: {n} friends' replies removed, {r} DMs refused, {e} failed.",   // Lot « L'évènement privé » (F3)
+    toast_prive_retraits:"Saved. Friends' replies removed: {n} · DMs refused: {r} · failed: {e}.",   // Lot « L'évènement privé » (F3)
     toast_deleted:"Event deleted ✓",
     week_of:"Week of",
     to:"to",
