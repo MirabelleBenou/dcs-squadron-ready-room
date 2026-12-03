@@ -1,7 +1,7 @@
 """Configuration centrale, chargée depuis les variables d'environnement (.env).
 
 Lot « rr-env-epure » : l'environnement et le `.env` ne portent plus que ce qu'exige le
-premier démarrage (`_AMORCAGE`) ; les quatorze réglages gardés en base sont lus par
+premier démarrage (`_AMORCAGE`) ; les quinze réglages gardés en base sont lus par
 `app/reglages.py` (`charger_au_demarrage`), tout le reste est une valeur fixe."""
 import logging
 from functools import lru_cache
@@ -155,6 +155,8 @@ class Settings(BaseSettings):
     DISCORD_BOT_TOKEN: str | None = None
     DISCORD_PUBLIC_KEY: str | None = None
     DISCORD_NOTIFY_CHANNEL_ID: str | None = None
+    # Lot « L'évènement privé » (v1.1.0+21) : le Salon des réponses privées (en base).
+    DISCORD_PRIVATE_CHANNEL_ID: str | None = None
     DISCORD_RSVP_HORIZON_DAYS: int = 14
 
     # v0.80 -- horizon d'application d'un RSVP `scope=series` (jours, à

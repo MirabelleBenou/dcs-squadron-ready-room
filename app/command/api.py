@@ -77,7 +77,6 @@ from app.models import (
     Profile,
     Reglage,
     RoleCapability,
-    SalonPlanning,
     SauvegardeAutoReglage,
     Squadron,
     SquadronMembership,
@@ -136,6 +135,14 @@ class DebriefAccessPayload(BaseModel):
     mais SANS ses deux garde-fous (409 sur liste vide, invalidation de
     cache) : vider cette liste ne ferme aucune porte, `debrief.access`
     n'est ni cachée ni lue à chaque requête (§4/§5 du brief)."""
+
+    role_ids: list[str] = []
+
+
+class AmisPayload(BaseModel):
+    """Lot « L'évènement privé » (C1) -- corps de `PUT /command/rights/amis`.
+    Remplacement COMPLET de la liste des rôles « amis » (capacité `planif.ami`),
+    même patron que `DebriefAccessPayload`."""
 
     role_ids: list[str] = []
 
@@ -1654,6 +1661,18 @@ async def get_rights(
         ).scalars().all()
     )
 
+    # Lot « L'évènement privé » (C3) : les rôles « amis », qui ne voient pas les
+    # évènements privés -- même forme que `debrief_access`.
+    amis_role_ids = list(
+        (
+            await db.execute(
+                select(RoleCapability.role_id)
+                .where(RoleCapability.capability == "planif.ami")
+                .order_by(RoleCapability.role_id)
+            )
+        ).scalars().all()
+    )
+
     # Lot « Les relances » (R7) : les rôles dont les porteurs reçoivent les MP
     # de relance. Lot « Les relances nominatives » (R3) : et les comptes
     # choisis par leur nom (`account_capability`), en texte -- snowflake
@@ -1783,6 +1802,9 @@ async def get_rights(
         "relances": {
             "role_ids": relances_role_ids,
             "profile_ids": relances_profile_ids,
+        },
+        "amis": {
+            "role_ids": amis_role_ids,
         },
     }
 
@@ -2185,6 +2207,42 @@ async def put_debrief_access(
 
     return {
         "debrief_access": {
+            "role_ids": role_ids,
+        }
+    }
+
+
+@router.put("/rights/amis")
+async def put_amis(
+    payload: AmisPayload,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « L'évènement privé » (C2) -- remplacement COMPLET de la liste des rôles
+    « amis » (capacité `planif.ami`) : leurs porteurs ne voient pas les évènements
+    privés de la Planification, ni ne peuvent y répondre. Copie de
+    `PUT /rights/debrief-access` : administrateur seul -> 403 sinon ; aucun 409 sur
+    liste vide. Rien d'autre : aucune réponse déjà faite n'est retirée, aucun appel à
+    Discord."""
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+
+    role_ids = [str(r) for r in payload.role_ids]
+
+    avant_roles = await _roles_de(db, "planif.ami")
+    await db.execute(
+        delete(RoleCapability).where(RoleCapability.capability == "planif.ami")
+    )
+    for rid in role_ids:
+        db.add(RoleCapability(role_id=rid, capability="planif.ami"))
+    journal.consigner(
+        db, user, "rights.amis",
+        lignes=journal.ecarts({"role_ids": avant_roles}, {"role_ids": role_ids}),
+    )
+    await db.commit()
+
+    return {
+        "amis": {
             "role_ids": role_ids,
         }
     }
@@ -3633,7 +3691,7 @@ async def lire_reglages(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Les quatorze réglages en base, dans l'ordre des définitions ; jamais un secret en
+    """Les quinze réglages en base, dans l'ordre des définitions ; jamais un secret en
     clair. Administrateur seul."""
     _admin_seul(user)
     return {
@@ -3681,161 +3739,6 @@ async def ecrire_reglage(
     except reglages.CleAbsente:
         raise HTTPException(status_code=409, detail={"code": "cle_absente"})
     return await _element_reglage(db, definition)
-
-
-# =========================================================================
-# Lot « Les salons de planning » (C) : les salons où le bot peut poster les évènements, en plus
-# du Salon des réponses, déclarés à la Configuration.
-# =========================================================================
-
-_SALONS_CACHE: dict = {"salons": None, "fetched_at": 0.0}
-_SALONS_TTL_SECONDS = 300
-_TYPES_SALON = (0, 5)  # texte, annonces
-
-
-class SalonsPayload(BaseModel):
-    """Corps de `PUT /command/salons` (C3). Remplacement COMPLET de la liste des salons
-    déclarés ; les doublons sont ignorés. Un identifiant hors motif, ou plus de 50 : 422 de
-    validation (ADDENDUM_2 §5)."""
-
-    channel_ids: list[Annotated[str, Field(pattern=r"^[0-9]{17,20}$")]] = Field(
-        default_factory=list, max_length=50
-    )
-
-
-async def _salons_du_serveur() -> Optional[list[dict]]:
-    """C1 -- les salons du serveur Discord où le bot peut poster (types 0, texte, et 5,
-    annonces), `{"id", "nom"}` triés par nom. Au patron de `get_discord_roles` : cache en
-    mémoire de processus, 5 minutes, avec la DERNIÈRE VALEUR BONNE ; `None` si rien n'a jamais
-    été lu. Ne lève jamais. Sans `DISCORD_GUILD_ID`, aucun appel : la dernière valeur bonne, ou
-    `None` (ADDENDUM_2 §9)."""
-    if not settings.DISCORD_GUILD_ID:
-        return _SALONS_CACHE["salons"]
-    now = time.monotonic()
-    if (
-        _SALONS_CACHE["salons"] is not None
-        and (now - _SALONS_CACHE["fetched_at"]) < _SALONS_TTL_SECONDS
-    ):
-        return _SALONS_CACHE["salons"]
-    try:
-        response = await _bot_request("GET", f"guilds/{settings.DISCORD_GUILD_ID}/channels")
-        if response is not None and response.status_code == 200:
-            raw = response.json()
-            if isinstance(raw, list):
-                salons = sorted(
-                    (
-                        {"id": str(c.get("id")), "nom": str(c.get("name"))}
-                        for c in raw
-                        if isinstance(c, dict) and c.get("type") in _TYPES_SALON
-                    ),
-                    key=lambda c: c["nom"],
-                )
-                _SALONS_CACHE["salons"] = salons
-                _SALONS_CACHE["fetched_at"] = now
-                return salons
-    except Exception:
-        logger.warning("Salons de planning : la liste du serveur n'a pas pu être lue", exc_info=True)
-    # Discord injoignable ou réponse invalide -- dernière valeur bonne, ou `None`.
-    return _SALONS_CACHE["salons"]
-
-
-async def _salons_declares(db: AsyncSession) -> list[SalonPlanning]:
-    return list(
-        (
-            await db.execute(
-                select(SalonPlanning).order_by(SalonPlanning.nom, SalonPlanning.channel_id)
-            )
-        ).scalars().all()
-    )
-
-
-async def _etat_salons(db: AsyncSession) -> dict:
-    """Le corps de `GET /command/salons` (C2) : `absent` n'est vrai que si la liste du serveur
-    est disponible et que l'identifiant n'y est plus ; `serveur` vide si elle est
-    indisponible."""
-    serveur = await _salons_du_serveur()
-    disponible = serveur is not None
-    ids_serveur = {c["id"] for c in serveur or []}
-    return {
-        "declares": [
-            {"id": s.channel_id, "nom": s.nom, "absent": disponible and s.channel_id not in ids_serveur}
-            for s in await _salons_declares(db)
-        ],
-        "serveur": list(serveur or []),
-        "disponible": disponible,
-        "en_service": settings.rsvp_bot_ready,
-        "defaut": settings.DISCORD_NOTIFY_CHANNEL_ID,
-    }
-
-
-@router.get("/salons")
-async def lire_salons(
-    user: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """C2 -- les salons déclarés, ceux du serveur, et l'état du bot. Administrateur seul.
-    Ne lève jamais : sans la liste du serveur, `disponible` est faux."""
-    _admin_seul(user)
-    return await _etat_salons(db)
-
-
-@router.put("/salons")
-async def ecrire_salons(
-    payload: SalonsPayload,
-    user: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """C3 -- remplace la liste des salons déclarés. Administrateur seul. Avant toute écriture :
-    le Salon des réponses parmi les salons NEUFS -> 422 (un déclaré devenu le Salon des réponses
-    se garde ou se retire comme les autres) ; un salon neuf alors que la liste du serveur est
-    indisponible -> 409 ; un salon neuf inconnu du serveur -> 422. Les gardés gardent leur
-    ligne, les neufs prennent le nom du serveur, les retirés s'effacent ; `reglage.salons` se
-    consigne ; deux écritures qui ajoutent le même salon en même temps : la seconde reçoit 409
-    `modifie_entre_temps`. Après le commit, et seulement si la liste a changé, la surface
-    Discord se réconcilie (les évènements d'un salon retiré repartent au Salon des réponses, ceux
-    d'un salon redéclaré le retrouvent). Rend le corps de `GET /command/salons`."""
-    _admin_seul(user)
-    apres: list[str] = []
-    for cid in payload.channel_ids:
-        cid = str(cid)
-        if cid not in apres:
-            apres.append(cid)
-
-    lignes = await _salons_declares(db)
-    avant = [s.channel_id for s in lignes]
-    neufs = [cid for cid in apres if cid not in avant]
-
-    defaut = settings.DISCORD_NOTIFY_CHANNEL_ID
-    if defaut and defaut in neufs:
-        raise HTTPException(status_code=422, detail="Le Salon des réponses n'a pas à être déclaré.")
-    noms: dict[str, str] = {}
-    if neufs:
-        serveur = await _salons_du_serveur()
-        if serveur is None:
-            raise HTTPException(
-                status_code=409, detail="La liste des salons du serveur est indisponible."
-            )
-        noms = {c["id"]: c["nom"] for c in serveur}
-        if any(cid not in noms for cid in neufs):
-            raise HTTPException(status_code=422, detail="Salon inconnu du serveur.")
-
-    retires = [cid for cid in avant if cid not in apres]
-    if retires:
-        await db.execute(delete(SalonPlanning).where(SalonPlanning.channel_id.in_(retires)))
-    for cid in neufs:
-        db.add(SalonPlanning(channel_id=cid, nom=noms[cid], ajoute_par=int(user["id"])))
-    journal.consigner(
-        db, user, "reglage.salons",
-        lignes=journal.ecarts({"channel_ids": avant}, {"channel_ids": apres}),
-    )
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        raise HTTPException(status_code=409, detail={"code": "modifie_entre_temps"})
-    if neufs or retires:
-        taches.lancer(reglages._reconcilier_surface())
-    return await _etat_salons(db)
 
 
 def _fondateurs() -> list[str]:

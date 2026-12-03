@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import connexion_secours, discord_notify, taches
 from app import squadron as squadron_module
 from app.auth import _app_access_role_ids
+from app.capabilities import has_capability
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.defense import jeton_valide
@@ -49,7 +50,7 @@ from app.events import (
     _presence_names,
     set_presence_state,
 )
-from app.models import Event, OccurrenceMessage, OccurrenceOverride, Profile, SalonPlanning
+from app.models import Event, OccurrenceMessage, OccurrenceOverride, Profile
 from app.recurrence import (
     fuseau_reference,
     Occurrence,
@@ -437,15 +438,13 @@ async def _delete_occurrence_message_row(db: AsyncSession, event_id: UUID, occ_d
     await db.commit()
 
 
-async def salon_de(db: AsyncSession, event) -> Optional[str]:
-    """Lot « Les salons de planning » (S1) : le salon où le bot poste `event` -- son
-    `salon_id` s'il est non nul ET déclaré (`salon_planning`) ; sinon le Salon des réponses
-    (`settings.DISCORD_NOTIFY_CHANNEL_ID`). Un salon retiré de la liste renvoie donc ses
-    évènements au Salon des réponses sans que `events.salon_id` soit réécrit : redéclaré, il
-    les retrouve."""
-    salon_id = getattr(event, "salon_id", None)
-    if salon_id and await db.get(SalonPlanning, salon_id) is not None:
-        return salon_id
+def salon_voulu(event) -> Optional[str]:
+    """Lot « L'évènement privé » (S1) : le salon où le bot poste `event` -- le Salon des
+    réponses privées (`settings.DISCORD_PRIVATE_CHANNEL_ID`) si l'évènement est privé ET que
+    ce réglage est non vide ; sinon le Salon des réponses (`settings.DISCORD_NOTIFY_CHANNEL_ID`).
+    Pure : ni base, ni réseau."""
+    if getattr(event, "prive", False) and settings.DISCORD_PRIVATE_CHANNEL_ID:
+        return settings.DISCORD_PRIVATE_CHANNEL_ID
     return settings.DISCORD_NOTIFY_CHANNEL_ID
 
 
@@ -509,12 +508,12 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
         (str(event_id), occ_date), {"present": [], "maybe": [], "absent": []}
     )
     payload = build_occurrence_payload(occurrence, names_by_state)
-    # Lot « Les salons de planning » (S2) : le salon de l'évènement. Une ligne dans un autre
-    # salon (le salon de l'évènement, ou le Salon des réponses, a changé) : le message se
-    # DÉPLACE -- poster d'abord dans le salon voulu, puis supprimer l'ancien ; un échec de l'un
+    # Lot « L'évènement privé » (S2) : le salon voulu (`salon_voulu`). Une ligne dans un autre
+    # salon (la case privée, le Salon des réponses ou le Salon des réponses privées a changé) :
+    # le message se DÉPLACE -- poster d'abord dans le salon voulu, puis supprimer l'ancien ; un échec de l'un
     # ou de l'autre laisse l'ancien message et sa ligne (jamais deux messages pour une date),
     # et la passe suivante réessaie. Réussi, le chemin « pas de ligne » pose la ligne neuve.
-    channel_id = await salon_de(db, event)
+    channel_id = salon_voulu(event)
     message_id: Optional[str] = None
     deplace = False
 
@@ -841,10 +840,10 @@ async def ensure_channel_order(db: AsyncSession) -> None:
             def _identity(row: OccurrenceMessage) -> tuple[UUID, date]:
                 return (row.event_id, row.occ_date)
 
-            # Lot « Les salons de planning » (S3) : l'ordre se tient SALON PAR SALON -- les
-            # lignes ordonnables groupées par `row.channel_id`, chaque groupe (salons triés par
-            # identifiant) avec son ordre attendu, son ordre réel, son préfixe et son suffixe
-            # divergent. Deux salons entrelacés dans le temps ne republient rien.
+            # L'ordre se tient SALON PAR SALON (le Salon des réponses, le Salon des réponses
+            # privées) -- les lignes ordonnables groupées par `row.channel_id`, chaque groupe
+            # (salons triés par identifiant) avec son ordre attendu, son ordre réel, son préfixe
+            # et son suffixe divergent. Deux salons entrelacés dans le temps ne republient rien.
             par_salon: dict[str, list[tuple[tuple[date, datetime, str], OccurrenceMessage]]] = {}
             for pair in orderable:
                 par_salon.setdefault(pair[1].channel_id, []).append(pair)
@@ -1106,6 +1105,18 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
     # « L'appel » : par `appliquer_roles` ; le gating ci-dessus ne laisse
     # passer que qui passe la porte (`peut_entrer=True`).
     await squadron_module.appliquer_roles(db, user_id, member_role_ids, True)
+
+    # Lot « L'évènement privé » (B1) : un évènement privé est fermé aux porteurs d'un rôle
+    # ami (capacité `planif.ami`) -- jamais à un administrateur (la garde ci-dessus). Rien
+    # n'est écrit.
+    evenement = await db.get(Event, event_id)
+    if (
+        evenement is not None
+        and evenement.prive
+        and str(user_id) not in settings.admin_ids_set
+        and await has_capability(db, list(member_role_ids), "planif.ami")
+    ):
+        return _ephemeral("Cet évènement est réservé à l'escadre.")
 
     # Écriture D5 -- state seul (sentinelle UNSET par défaut) : les prefs
     # aircraft/mission_types existantes ne sont jamais touchées par un

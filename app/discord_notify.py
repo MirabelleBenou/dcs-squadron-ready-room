@@ -202,6 +202,8 @@ async def build_two_weeks(
 
     from_date, to_date = week1_monday, week2_sunday
     events, overrides_by_event = await _load_events_and_overrides(db, from_date, to_date)
+    # Lot « L'évènement privé » (N1) : un évènement privé n'apparaît jamais au digest.
+    events = [e for e in events if not e.prive]
 
     all_occurrences: list[Occurrence] = []
     for event in events:

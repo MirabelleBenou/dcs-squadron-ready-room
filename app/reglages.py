@@ -1,7 +1,7 @@
 """Lot « rr-env-epure » (v1.0105) -- les réglages de l'application gardés en base.
 
 Le `.env` ne garde que ce qu'exige le premier démarrage (`app/config.py`, `_AMORCAGE`) ;
-les quatorze réglages de `DEFINITIONS` vivent dans la table `reglage`, lus au démarrage par
+les quinze réglages de `DEFINITIONS` vivent dans la table `reglage`, lus au démarrage par
 `charger_au_demarrage` (qui les pose sur l'objet `settings`, le cache des réglages : l'App
 tourne en un seul processus) et écrits par `ecrire`, que les routes de l'administrateur
 appellent (`app/command/api.py`). Les secrets y sont chiffrés (Fernet, clé `CONFIG_KEY`),
@@ -62,6 +62,8 @@ DEFINITIONS: tuple[Definition, ...] = (
     Definition("DISCORD_BOT_TOKEN", "reponses", "texte", None, True),
     Definition("DISCORD_PUBLIC_KEY", "reponses", "texte", None, False, motif=r"^[0-9a-f]{64}$"),
     Definition("DISCORD_NOTIFY_CHANNEL_ID", "reponses", "texte", None, False, motif=r"^[0-9]{17,20}$"),
+    # Lot « L'évènement privé » (v1.1.0+21) : le salon des évènements privés ; vide, le Salon des réponses.
+    Definition("DISCORD_PRIVATE_CHANNEL_ID", "reponses", "texte", None, False, motif=r"^[0-9]{17,20}$"),
     Definition("DISCORD_RSVP_HORIZON_DAYS", "reponses", "entier", 14, False, bornes=(1, 120)),
     Definition("TILES_UPSTREAM", "tuiles", "url", "https://maps.dcsolympus.com/maps", False),
     Definition("WING_ID", "suites", "texte", "", False, motif=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"),
@@ -416,6 +418,7 @@ _CLES_DISCORD_SURFACE = {
     "DISCORD_RSVP_ENABLED",
     "DISCORD_BOT_TOKEN",
     "DISCORD_NOTIFY_CHANNEL_ID",
+    "DISCORD_PRIVATE_CHANNEL_ID",
     "DISCORD_RSVP_HORIZON_DAYS",
     "DISCORD_WEBHOOK_URL",
 }

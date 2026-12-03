@@ -23,10 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import effectif
 from app.auth import get_current_user
-from app.capabilities import can_create_event, can_edit_event
+from app.capabilities import can_create_event, can_edit_event, est_invite, has_capability, is_admin
+from app.command import journal
 from app.config import settings
 from app.db import get_db
-from app.models import Event, OccurrenceMessage, OccurrenceOverride, Presence, Profile, SalonPlanning
+from app.models import Event, OccurrenceMessage, OccurrenceOverride, Presence, Profile, RoleCapability
 from app.realtime import publish_invalidate
 from app.squadron import get_name_strip_tokens
 from app.recurrence import (
@@ -54,8 +55,14 @@ UTC = timezone.utc
 # Champs qui ne peuvent JAMAIS être modifiés au niveau d'une occurrence
 # individuelle (portée série uniquement : ils affecteraient la récurrence
 # elle-même, pas une seule occurrence).
-# Lot « Les salons de planning » (E2) : le salon vaut pour toute la série.
-_SERIES_ONLY_FIELDS = {"start_at", "recurrence", "salon_id"}
+# Lot « L'évènement privé » (E2) : la case privée vaut pour toute la série.
+_SERIES_ONLY_FIELDS = {"start_at", "recurrence", "prive"}
+
+# Lot « L'évènement privé » (E7) : le MP à chaque ami dont les réponses sont retirées, mot pour mot.
+_MP_PRIVE = {
+    "fr": "**Planification** — L'évènement « {titre} » est désormais réservé à l'escadre : vos réponses aux dates à venir ont été retirées.",
+    "en": "**Planning** — The event “{titre}” is now reserved for the wing: your replies to the upcoming dates have been removed.",
+}
 
 _EMPTY_COUNTS: dict[str, int] = {"present": 0, "maybe": 0, "absent": 0}
 
@@ -273,11 +280,15 @@ def _schedule_delete_event_messages_safe(pairs: list[tuple[str, str]]) -> None:
 # --- Helpers de sérialisation -----------------------------------------------
 
 
-async def _verifier_salon(db: AsyncSession, salon_id: Optional[str]) -> None:
-    """Lot « Les salons de planning » (E3) : un `salon_id` non nul absent de
-    `salon_planning` -> 422, avant toute écriture. Nul : le Salon des réponses."""
-    if salon_id is not None and await db.get(SalonPlanning, salon_id) is None:
-        raise HTTPException(status_code=422, detail="Salon non déclaré.")
+async def _prive_cache(db: AsyncSession, user: dict) -> bool:
+    """Lot « L'évènement privé » (E5) : les évènements privés sont-ils cachés à `user` ?
+    Oui pour l'invité ; jamais pour un administrateur ; sinon, oui s'il porte un rôle de la
+    capacité `planif.ami`. Calculée une fois par requête."""
+    if est_invite(user):
+        return True
+    if is_admin(user):
+        return False
+    return await has_capability(db, user.get("roles", []), "planif.ami")
 
 
 def _event_to_dict(event: Event) -> dict:
@@ -291,14 +302,16 @@ def _event_to_dict(event: Event) -> dict:
         "start_at": event.start_at,
         "duration_min": event.duration_min,
         "recurrence": event.recurrence,
-        "salon_id": event.salon_id,  # Lot « Les salons de planning » (E4)
+        "prive": bool(event.prive),  # Lot « L'évènement privé » (E4)
         "created_by": str(event.created_by),
         "created_at": event.created_at,
         "updated_at": event.updated_at,
     }
 
 
-def _occ_to_dict(occ: Occurrence, counts: dict, created_at: datetime | None = None) -> dict:
+def _occ_to_dict(
+    occ: Occurrence, counts: dict, created_at: datetime | None = None, prive: bool = False
+) -> dict:
     c = counts.get((occ.event_id, occ.occ_date), _EMPTY_COUNTS)
     return {
         "event_id": occ.event_id,
@@ -322,6 +335,8 @@ def _occ_to_dict(occ: Occurrence, counts: dict, created_at: datetime | None = No
         # `db.get(Event, ...)`) -- volontairement PAS porté par la
         # dataclass Occurrence (cf. brief : ne pas modifier recurrence.py).
         "created_at": created_at,
+        # Lot « L'évènement privé » (E4) : la case de l'Event PARENT, au patron de `created_at`.
+        "prive": prive,
         "presence_counts": c,
     }
 
@@ -567,7 +582,8 @@ async def get_event(
     de `/api/events`), pas de restriction `can_edit_event` ici : c'est une
     lecture, pas une mutation."""
     event = await db.get(Event, event_id)
-    if event is None:
+    # Lot « L'évènement privé » (E6) : un privé caché rend le même 404.
+    if event is None or (event.prive and await _prive_cache(db, user)):
         raise HTTPException(status_code=404, detail="Événement introuvable")
     return _event_to_dict(event)
 
@@ -588,6 +604,9 @@ async def list_events(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     events, overrides_by_event = await _load_events_and_overrides(db, from_, to)
+    # Lot « L'évènement privé » (E6) : les privés retirés, jamais dans le chargeur partagé.
+    if await _prive_cache(db, user):
+        events = [e for e in events if not e.prive]
     if not events:
         return []
 
@@ -610,11 +629,14 @@ async def list_events(
     # v0.36 (tag "NOUVEAU") : map depuis les events déjà chargés ci-dessus,
     # aucune requête supplémentaire.
     created_at_by_event = {str(e.id): e.created_at for e in events}
+    prive_by_event = {str(e.id): bool(e.prive) for e in events}
 
     all_occurrences.sort(key=lambda o: o.start_at_utc)
     return [
         {
-            **_occ_to_dict(o, counts, created_at_by_event.get(o.event_id)),
+            **_occ_to_dict(
+                o, counts, created_at_by_event.get(o.event_id), prive_by_event.get(o.event_id, False)
+            ),
             "my_state": mes_reponses.get((o.event_id, o.occ_date)),
         }
         for o in all_occurrences
@@ -641,7 +663,6 @@ async def create_event(
         body.type.value, body.game_label, body.map_name
     )
     _check_recurrence_end(start_at_utc, recurrence_dict)
-    await _verifier_salon(db, body.salon_id)
 
     event = Event(
         type=body.type.value,
@@ -652,7 +673,7 @@ async def create_event(
         start_at=start_at_utc,
         duration_min=body.duration_min,
         recurrence=recurrence_dict,
-        salon_id=body.salon_id,
+        prive=bool(body.prive),
         created_by=int(user["id"]),
     )
     db.add(event)
@@ -682,6 +703,8 @@ async def patch_event(
     # l'effacement des réponses que le changement de série emporte.
     version: Optional[str] = Query(default=None),
     effacer: bool = Query(default=False),
+    # Lot « L'évènement privé » (E7) : confirmer le retrait des réponses à venir des amis.
+    retirer_amis: bool = Query(default=False),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -711,11 +734,9 @@ async def patch_event(
         # modifié depuis la lecture de l'éditeur -> 409, rien n'est écrit.
         if version is not None and not _meme_version(event.updated_at, version):
             raise HTTPException(status_code=409, detail={"code": "modifie_entre_temps"})
-        # Lot « Les salons de planning » (E3) : un salon non déclaré -> 422, avant toute écriture.
-        if "salon_id" in provided:
-            await _verifier_salon(db, body.salon_id)
         # Le couple d'avant, pris AVANT d'appliquer les champs.
         avant = (event.start_at, event.recurrence)
+        prive_avant = bool(event.prive)
         if "type" in provided:
             event.type = body.type.value
         if "game_label" in provided:
@@ -734,8 +755,8 @@ async def patch_event(
             event.recurrence = (
                 body.recurrence.model_dump(mode="json") if body.recurrence else None
             )
-        if "salon_id" in provided:
-            event.salon_id = body.salon_id  # `null` remet le Salon des réponses
+        if "prive" in provided and body.prive is not None:
+            event.prive = body.prive
 
         # Réapplique les règles game/map sur le type EFFECTIF final (pris
         # en compte même si seul `type` a changé, sans re-fournir l'autre
@@ -811,12 +832,111 @@ async def patch_event(
                         )
                     )
 
+        # Lot « L'évènement privé » (E7) : la case qui se coche retire les réponses À VENIR des
+        # porteurs d'un rôle ami (hors administrateurs), dans la même transaction, après
+        # l'effacement ci-dessus. Sans `retirer_amis`, 409 qui compte, rien d'écrit. Décocher,
+        # créer un privé ou déclarer un rôle ami plus tard ne retire rien.
+        amis: dict[str, str] = {}  # profil (texte) -> langue
+        n_amis = 0
+        if not prive_avant and event.prive:
+            await db.flush()
+            roles_amis = set(
+                (
+                    await db.execute(
+                        select(RoleCapability.role_id).where(
+                            RoleCapability.capability == "planif.ami"
+                        )
+                    )
+                ).scalars().all()
+            )
+            if roles_amis:
+                a_partir_du_amis = _premiere_date_touchee(datetime.now(UTC), avant[0])
+                lignes_amis = (
+                    await db.execute(
+                        select(Presence.profile_id, Profile.roles_snapshot, Profile.locale)
+                        .join(Profile, Profile.id == Presence.profile_id)
+                        .where(
+                            Presence.event_id == event.id,
+                            Presence.occ_date >= a_partir_du_amis,
+                        )
+                    )
+                ).all()
+                for profile_id, roles_snapshot, locale in lignes_amis:
+                    if str(profile_id) in settings.admin_ids_set:
+                        continue
+                    if not ({str(r) for r in (roles_snapshot or [])} & roles_amis):
+                        continue
+                    amis[str(profile_id)] = locale or ""
+                    n_amis += 1
+            if n_amis:
+                if not retirer_amis:
+                    await db.rollback()
+                    raise HTTPException(
+                        status_code=409,
+                        detail={
+                            "code": "amis_a_retirer",
+                            "reponses": n_amis,
+                            "personnes": len(amis),
+                        },
+                    )
+                await db.execute(
+                    delete(Presence).where(
+                        Presence.event_id == event.id,
+                        Presence.occ_date >= a_partir_du_amis,
+                        Presence.profile_id.in_([int(i) for i in amis]),
+                    )
+                )
+                journal.consigner(
+                    db,
+                    user,
+                    "planif.prive",
+                    objet=event.title,
+                    lignes=[{"champ": "profile_ids", "ajoutes": [], "retires": sorted(amis)}],
+                )
+
         await db.commit()
         await db.refresh(event)
         publish_invalidate("events", str(event.id))
         _schedule_digest_refresh_full_safe()
+        # Lot « L'évènement privé » (E8) : toute portée série, la case changée comprise, refait
+        # les messages de l'horizon (`salon_voulu` décide du salon) -- sans condition.
         _schedule_reproject_event_horizon_safe(event.id)
-        return _event_to_dict(event)
+        if not n_amis:
+            return _event_to_dict(event)
+
+        # Lot « L'évènement privé » (E7) : APRÈS le commit, un MP par ami, en séquence.
+        # Import local : `app.relances` importe ce module.
+        from app import relances
+
+        mp = {"refuse": 0, "echec": 0}
+        for profile_id in sorted(amis):
+            langue = "fr" if amis[profile_id].startswith("fr") else "en"
+            statut = await relances.envoyer_mp(
+                int(profile_id), _MP_PRIVE[langue].format(titre=event.title)
+            )
+            if statut in mp:
+                mp[statut] += 1
+        if mp["refuse"] + mp["echec"] > 0:
+            journal.consigner(
+                db,
+                user,
+                "planif.prive_mp",
+                objet=event.title,
+                lignes=[
+                    {"champ": "mp_refuses", "avant": None, "apres": mp["refuse"]},
+                    {"champ": "mp_echecs", "avant": None, "apres": mp["echec"]},
+                ],
+            )
+            await db.commit()
+        return {
+            **_event_to_dict(event),
+            "amis_retires": {
+                "reponses": n_amis,
+                "personnes": len(amis),
+                "mp_refuses": mp["refuse"],
+                "mp_echecs": mp["echec"],
+            },
+        }
 
     # scope == "occurrence"
     if occ_date is None:
@@ -866,7 +986,7 @@ async def patch_event(
     _schedule_reproject_occurrence_safe(event.id, occ_date)
 
     occ, _ = await _effective_occurrence(db, event, occ_date)
-    return _occ_to_dict(occ, counts={}, created_at=event.created_at)
+    return _occ_to_dict(occ, counts={}, created_at=event.created_at, prive=bool(event.prive))
 
 
 # --- DELETE /api/events/{id} ----------------------------------------------
@@ -976,7 +1096,8 @@ async def get_occurrence_detail(
     db: AsyncSession = Depends(get_db),
 ):
     event = await db.get(Event, event_id)
-    if event is None:
+    # Lot « L'évènement privé » (E6) : un privé caché rend le même 404.
+    if event is None or (event.prive and await _prive_cache(db, user)):
         raise HTTPException(status_code=404, detail="Événement introuvable")
 
     occ, _ = await _effective_occurrence(db, event, occ_date)
@@ -1020,7 +1141,7 @@ async def get_occurrence_detail(
             }
         )
 
-    result = _occ_to_dict(occ, counts={}, created_at=event.created_at)
+    result = _occ_to_dict(occ, counts={}, created_at=event.created_at, prive=bool(event.prive))
     # Lot « La série juste » (v1.0104, ARC-19) : la version de la série que
     # lit l'éditeur, renvoyée à l'enregistrement (`version`).
     result["event_updated_at"] = event.updated_at
@@ -1274,6 +1395,12 @@ async def upsert_presence(
     if "mission_types" in provided:
         prefs_kwargs["mission_types"] = body.mission_types
 
+    # Lot « L'évènement privé » (E6) : un privé caché rend le 404 d'un évènement introuvable,
+    # avant l'aiguillage ; rien n'est écrit.
+    evenement = await db.get(Event, body.event_id)
+    if evenement is not None and evenement.prive and await _prive_cache(db, user):
+        raise HTTPException(status_code=404, detail="Événement introuvable")
+
     # v0.80 -- scope=series : aiguillage minimal, réponse dédiée (nombre de
     # dates écrites). Le chemin scope=occurrence (défaut) est strictement
     # inchangé ci-dessous.
@@ -1346,6 +1473,9 @@ async def hebdo(
     from_date, to_date = week1_monday, week2_sunday
 
     events, overrides_by_event = await _load_events_and_overrides(db, from_date, to_date)
+    # Lot « L'évènement privé » (E6) : les privés retirés ; les lignes des membres ne changent pas.
+    if await _prive_cache(db, user):
+        events = [e for e in events if not e.prive]
 
     all_occurrences: list[Occurrence] = []
     for event in events:
@@ -1360,6 +1490,7 @@ async def hebdo(
 
     # v0.36 (tag "NOUVEAU") : map depuis les events déjà chargés ci-dessus.
     created_at_by_event = {str(e.id): e.created_at for e in events}
+    prive_by_event = {str(e.id): bool(e.prive) for e in events}
 
     # Lot « L'appel » (R184) : un profil archivé sort du hebdo.
     # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors effectif aussi.
@@ -1418,7 +1549,10 @@ async def hebdo(
             # retire explicitement plutôt que de le laisser à zéro (cf.
             # brief Lot 3a §5). `/api/events` conserve le compteur réel.
             occ_dict = _occ_to_dict(
-                o, counts={}, created_at=created_at_by_event.get(o.event_id)
+                o,
+                counts={},
+                created_at=created_at_by_event.get(o.event_id),
+                prive=prive_by_event.get(o.event_id, False),
             )
             occ_dict.pop("presence_counts", None)
             occ_dict["states"] = states.get((o.event_id, o.occ_date), {})
@@ -1430,30 +1564,4 @@ async def hebdo(
         "current_week": _week_payload(week1_monday, week1_sunday),
         "next_week": _week_payload(week2_monday, week2_sunday),
         "members": members,
-    }
-
-
-# --- GET /api/planif/salons (lot « Les salons de planning », E5) -----------
-
-
-@router.get("/planif/salons")
-async def planif_salons(
-    user: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Les salons déclarés qu'un évènement peut choisir au formulaire, triés par nom, sans le
-    Salon des réponses (le choix par défaut, que le formulaire offre toujours). Vide quand le
-    bot n'est pas prêt (`settings.rsvp_bot_ready` faux) : aucun salon ne reçoit d'évènement.
-    Lecture de la table seule, aucun appel à Discord. Le chemin `/planif/…` évite
-    `/events/{event_id}`, déclaré avant."""
-    if not settings.rsvp_bot_ready:
-        return {"salons": []}
-    lignes = (
-        await db.execute(select(SalonPlanning).order_by(SalonPlanning.nom, SalonPlanning.channel_id))
-    ).scalars().all()
-    defaut = settings.DISCORD_NOTIFY_CHANNEL_ID
-    return {
-        "salons": [
-            {"id": s.channel_id, "nom": s.nom} for s in lignes if s.channel_id != defaut
-        ]
     }
