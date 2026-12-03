@@ -928,6 +928,36 @@ const I18N = {
     cc_relances_dest:"Destinataires : {names}",
     cc_relances_dest_none:"Aucun destinataire (écran Droits) : aucun MP ne part.",
     cc_relances_refus:"MP refusé par {name} le {date}",
+    cc_fold_all:"Tout replier",
+    cc_unfold_all:"Tout déplier",
+    cc_sum_aucun:"aucun",
+    cc_sum_retard_aucun:"aucun pilote en retard",
+    cc_sum_dest:"{n} destinataire{s}",
+    cc_sum_role:"rôle : {nom}",
+    cc_sum_unset:"non renseigné",
+    cc_sum_sqn:"{n} escadrille{s}",
+    cc_sum_sans_chef:"{n} sans chef",
+    cc_sum_roles:"{n} rôle{s}",
+    cc_sum_comptes:"{n} compte{s}",
+    cc_sum_invites:"{n} invité{s}",
+    cc_sum_attrib:"{n} attribution{s}",
+    cc_sum_archives:"{n} membre{s} archivé{s}",
+    cc_sum_sav_last:"dernière le {date}",
+    cc_sum_sav_none:"aucune sauvegarde",
+    cc_sum_auto_on:"auto toutes les {h} h",
+    cc_sum_auto_off:"auto désactivée",
+    cc_sum_auto_echec:"échec le {date}",
+    cc_sum_jeton:"jeton actif",
+    cc_sum_jeton_aucun:"aucun jeton",
+    cc_sum_envoi:"dernier envoi le {date}",
+    cc_sum_jr:"dernière modification le {date} par {nom}",
+    cc_sum_fond:"{n} fondateur{s}",
+    cc_sum_nommes:"{n} nommé{s}",
+    cc_sum_reg:"{n} réglage{s}",
+    cc_sum_reg_rempli:"{n} renseigné{s}",
+    cc_sum_cle_absente:"clé de configuration absente",
+    cc_sum_dos:"{n} dossier{s}",
+    cc_sum_dos_absent:"{n} absent{s}",
     cc_rights_title:"Droits",
     cc_rights_role_title:"Rôle Discord « chef d'escadrille »",
     cc_rights_role_hint:"Un seul rôle pour toute l'escadre, choisi dans la liste des rôles du serveur Discord — aucun identifiant à saisir. Tant qu'il n'est pas renseigné, seuls les administrateurs et les adjoints entrent dans le module, et aucun chef ne peut être désigné ci-dessous.",
@@ -2244,6 +2274,36 @@ const I18N = {
     cc_relances_dest:"Recipients: {names}",
     cc_relances_dest_none:"No recipient (Rights screen): no DM is sent.",
     cc_relances_refus:"DM refused by {name} on {date}",
+    cc_fold_all:"Fold all",
+    cc_unfold_all:"Unfold all",
+    cc_sum_aucun:"none",
+    cc_sum_retard_aucun:"no pilot behind",
+    cc_sum_dest:"{n} recipient{s}",
+    cc_sum_role:"role: {nom}",
+    cc_sum_unset:"not set",
+    cc_sum_sqn:"{n} squadron{s}",
+    cc_sum_sans_chef:"{n} without a leader",
+    cc_sum_roles:"{n} role{s}",
+    cc_sum_comptes:"{n} account{s}",
+    cc_sum_invites:"{n} guest{s}",
+    cc_sum_attrib:"{n} assignment{s}",
+    cc_sum_archives:"{n} archived member{s}",
+    cc_sum_sav_last:"last on {date}",
+    cc_sum_sav_none:"no backup",
+    cc_sum_auto_on:"auto every {h} h",
+    cc_sum_auto_off:"auto off",
+    cc_sum_auto_echec:"failed on {date}",
+    cc_sum_jeton:"active token",
+    cc_sum_jeton_aucun:"no token",
+    cc_sum_envoi:"last upload on {date}",
+    cc_sum_jr:"last change on {date} by {nom}",
+    cc_sum_fond:"{n} founder{s}",
+    cc_sum_nommes:"{n} appointed",
+    cc_sum_reg:"{n} setting{s}",
+    cc_sum_reg_rempli:"{n} filled in",
+    cc_sum_cle_absente:"configuration key missing",
+    cc_sum_dos:"{n} folder{s}",
+    cc_sum_dos_absent:"{n} missing",
     cc_rights_title:"Rights",
     cc_rights_role_title:"Discord role \"squadron leader\"",
     cc_rights_role_hint:"One role for the whole wing, chosen from the Discord server's role list — no ID to type in. Until it's set, only admins and deputies can enter the module, and no leader can be appointed below.",
@@ -3438,6 +3498,226 @@ function ccStampLabels(scope){
   });
 }
 
+/* ===================================================================
+   Lot « Les boîtes repliables du Centre » -- le motif de Mission Plan, repris à l'identique : un en-tête bouton de
+   44 px (`aria-expanded`), un triangle qui tourne, une ligne de résumé quand la boîte est repliée, l'icône « Tout
+   replier / Tout déplier » à droite de chaque en-tête dès deux boîtes visibles dans l'onglet. L'état se garde dans le
+   navigateur, une seule clé pour le Centre ({ "<boîte>": true (ouverte) | false (repliée) }) ; rien ne va au serveur.
+   Seul changement avec Mission Plan : le libellé de l'icône passe par `t()` (`cc_fold_all`, `cc_unfold_all`).
+   =================================================================== */
+const RR_CC_FOLDS = "rr_cc_folds_v1";
+
+function uiFoldRead(key) {
+  try { const o = JSON.parse(localStorage.getItem(key)); return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; } catch (e) { return {}; }
+}
+function uiFoldOpen(key, id, defOpen) { const o = uiFoldRead(key); return typeof o[id] === 'boolean' ? o[id] : !!defOpen; }
+function uiFoldSave(key, id, open) {
+  const o = uiFoldRead(key);
+  o[id] = !!open;
+  try { localStorage.setItem(key, JSON.stringify(o)); } catch (e) { /* ignore */ }
+}
+function uiFoldSaveAll(key, map) {
+  const o = uiFoldRead(key);
+  Object.keys(map).forEach(k => { o[k] = !!map[k]; });
+  try { localStorage.setItem(key, JSON.stringify(o)); } catch (e) { /* ignore */ }
+}
+/* La ligne de résumé d'un en-tête replié : text vide = rien. */
+function uiSum(head, text) {
+  if (!head) return;
+  let s = head.querySelector(':scope > .ui-sum');
+  const v = (text === undefined || text === null) ? '' : String(text);
+  if (!v) { if (s) s.remove(); return; }
+  if (!s) { s = document.createElement('span'); s.className = 'ui-sum'; head.appendChild(s); }
+  if (s.textContent !== v) s.textContent = v;
+}
+/* Les parties d'un résumé se joignent par « · » ; une partie vide ne s'écrit pas. */
+function uiJoin(parts) { return parts.filter(Boolean).join(' · '); }
+/* « Tout replier » : l'icône posée à droite de l'en-tête de chaque boîte d'un onglet (deux au moins ; une boîte seule n'en porte pas).
+   heads : les en-têtes de l'onglet (un <button> enveloppé d'un .ui-fa-box) ; cfg : { any : une boîte au moins est ouverte, min : le nombre d'en-têtes à partir duquel l'icône paraît (2 par défaut),
+   label(any) : le texte de l'icône (title et aria-label), go() : le geste, qui replie ou déplie toutes les boîtes de l'onglet et rappelle uiFoldAll }.
+   Le geste est celui de l'icône seule : l'en-tête ne bascule pas. L'icône garde le focus (elle n'est jamais refaite) ; replié ou déplié, seule son image change. */
+const UIFA_SVG = {
+  fold: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 4 12 9 17 4"/><polyline points="7 20 12 15 17 20"/></svg>',
+  unfold: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 9 12 4 17 9"/><polyline points="7 15 12 20 17 15"/></svg>'
+};
+function uiFoldAllHost(h) { return (h.parentNode && h.parentNode.classList && h.parentNode.classList.contains('ui-fa-box')) ? h.parentNode : h; }
+function uiFoldAllOff(heads) {
+  Array.prototype.slice.call(heads || []).forEach(h => {
+    if (!h) return;
+    const b = uiFoldAllHost(h).querySelector(':scope > .ui-foldic');
+    if (b) b.remove();
+    h.classList.remove('ui-fa-on');
+  });
+}
+function uiFoldAll(heads, cfg) {
+  const list = Array.prototype.slice.call(heads || []).filter(Boolean);
+  if (list.length < (cfg.min || 2)) { uiFoldAllOff(list); return; }
+  const state = cfg.any ? 'fold' : 'unfold', lab = cfg.label(!!cfg.any);
+  list.forEach(h => {
+    const host = uiFoldAllHost(h);
+    let b = host.querySelector(':scope > .ui-foldic');
+    if (!b) {
+      b = document.createElement('button'); b.type = 'button'; b.className = 'ui-foldic';
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); if (b._uiGo) b._uiGo(); });
+      host.appendChild(b);
+    }
+    b._uiGo = cfg.go;
+    if (b.dataset.state !== state) { b.dataset.state = state; b.innerHTML = UIFA_SVG[state]; }
+    if (b.title !== lab) b.title = lab;
+    if (b.getAttribute('aria-label') !== lab) b.setAttribute('aria-label', lab);
+    h.classList.add('ui-fa-on');
+    const cs = getComputedStyle(host);       /* l'icône a la hauteur de l'en-tête, filets compris : un filet sous l'en-tête passe derrière elle */
+    const top = cs.borderTopWidth, bot = cs.borderBottomWidth;
+    b.style.top = top === '0px' ? '' : '-' + top;
+    b.style.bottom = bot === '0px' ? '' : '-' + bot;
+  });
+}
+
+// Un en-tête de boîte au motif, suivi de son corps (`hidden` tant que `ccFoldApply` ne l'a pas ouvert) : `id` est celui de la
+// boîte, `cle` la clé de son titre, `corps` tout le reste de la boîte. Le titre garde sa classe `cc-sub`.
+function ccFoldBox(id, cle, corps){
+  return `<h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="${id}" aria-expanded="false" aria-controls="${id}-corps"><span data-i18n="${cle}">${escapeHtml(t(cle))}</span></button></h3>`
+    + `<div class="cc-fold-corps" id="${id}-corps" hidden>${corps}</div>`;
+}
+
+// Les parties d'un résumé : `{n}` et `{s}` (« s » au-delà de 1) se remplissent chacun par split/join -- une clé peut en porter plusieurs.
+function ccSumFill(cle, vars){
+  let s = t(cle);
+  Object.keys(vars).forEach(k => { s = s.split("{" + k + "}").join(String(vars[k])); });
+  return s;
+}
+function ccSumN(cle, n){ return ccSumFill(cle, {n: n, s: n > 1 ? "s" : ""}); }
+// Une partie à 0 ne s'écrit pas (là où la table du lot ne dit rien de l'absence).
+function ccSumOmis(cle, n){ return n > 0 ? ccSumN(cle, n) : ""; }
+
+// La ligne de résumé d'une boîte repliée : des comptes et des dates que l'onglet charge déjà, jamais un appel de plus.
+// Une boîte dont la donnée n'est pas encore là (ou que l'onglet n'a pas pu lire) n'a pas de résumé.
+function ccFoldResume(id){
+  const aucun = parts => uiJoin(parts) || t("cc_sum_aucun");
+  const nbRoles = x => ((x && x.role_ids) || []).length;
+  const nbComptes = x => ((x && x.profile_ids) || []).length;
+  const d = COMMAND_RIGHTS;
+  switch(id){
+    case "cc-mbr-relances": {
+      const r = COMMAND_RELANCES;
+      if(!r) return "";
+      const n = (r.retards || []).reduce((somme, g) => somme + (g.pilotes || []).length, 0);
+      return uiJoin([n > 0 ? ccSumN("cc_relances_n", n) : t("cc_sum_retard_aucun"), ccSumN("cc_sum_dest", (r.destinataires || []).length)]);
+    }
+    case "blk-role":
+      if(!d) return "";
+      return d.chef_role_id != null ? ccSumFill("cc_sum_role", {nom: ccRoleName(d.chef_role_id)}) : t("cc_sum_unset");
+    case "blk-cmd": {
+      if(!d) return "";
+      const sq = d.squadrons || [];
+      return uiJoin([ccSumN("cc_sum_sqn", sq.length), ccSumOmis("cc_sum_sans_chef", sq.filter(s => !s.leader).length)]);
+    }
+    case "blk-plan":
+      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.event_editors)), ccSumOmis("cc_sum_comptes", nbComptes(d.event_editors))]) : "";
+    case "blk-conn":
+      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.app_access))]) : "";
+    case "blk-invites":
+      return invitesLoadState === "ready" ? aucun([ccSumOmis("cc_sum_invites", INVITES.length)]) : "";
+    case "blk-debrief":
+      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.debrief_access))]) : "";
+    case "blk-relances":
+      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.relances)), ccSumOmis("cc_sum_comptes", nbComptes(d.relances))]) : "";
+    case "blk-amis":
+      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.amis))]) : "";
+    case "blk-droits": {
+      if(!d) return "";
+      const cr = d.content_rights || {};
+      return aucun([ccSumOmis("cc_sum_attrib", nbRoles(cr.session_edit) + nbRoles(cr.event_edit_any) + nbRoles(cr.campaign_manage) + nbRoles(cr.campaign_delete))]);
+    }
+    case "blk-ref":
+      return d ? aucun([ccSumOmis("cc_sum_roles", (d.role_reference || []).length)]) : "";
+    case "cc-arch-mbr":
+      return COMMAND_ARCH ? aucun([ccSumOmis("cc_sum_archives", (COMMAND_ARCH.membres || []).length)]) : "";
+    case "cc-arch-sav": {
+      const a = COMMAND_ARCH;
+      if(!a || !a.you || !a.you.is_admin) return "";
+      const sauv = a.sauvegardes || [];
+      const derniere = sauv.reduce((m, s) => (!m || Date.parse(s.date) > Date.parse(m.date)) ? s : m, null);
+      const parts = [derniere ? ccSumFill("cc_sum_sav_last", {date: fmtLocalDate(derniere.date)}) : t("cc_sum_sav_none")];
+      const auto = a.automatique;
+      if(auto){
+        parts.push(auto.intervalle_h > 0 ? ccSumFill("cc_sum_auto_on", {h: Math.round(auto.intervalle_h)}) : t("cc_sum_auto_off"));
+        if(auto.echec) parts.push(ccSumFill("cc_sum_auto_echec", {date: fmtLocalDate(auto.echec.date)}));
+      }
+      return uiJoin(parts);
+    }
+    case "cc-arch-agent": {
+      if(commandAgentEtat === "error" || !COMMAND_AGENT) return "";
+      const j = COMMAND_AGENT.jeton;
+      if(!j) return t("cc_sum_jeton_aucun");
+      return uiJoin([t("cc_sum_jeton"), j.dernier_envoi_le ? ccSumFill("cc_sum_envoi", {date: fmtLocalDate(j.dernier_envoi_le)}) : ""]);
+    }
+    case "cc-arch-journal": {
+      if(commandJrState === "error") return "";
+      if(!COMMAND_JR.length) return commandJrState === "ready" ? t("cc_sum_aucun") : "";
+      const e = COMMAND_JR.reduce((m, x) => (!m || Date.parse(x.fait_le) > Date.parse(m.fait_le)) ? x : m, null);
+      return ccSumFill("cc_sum_jr", {date: fmtLocalDate(e.fait_le), nom: callsign(e.par.nom)});
+    }
+    case "cc-cfg-adm": {
+      const a = COMMAND_CFG_ADM;
+      return a ? aucun([ccSumOmis("cc_sum_fond", (a.fondateurs || []).length), ccSumOmis("cc_sum_nommes", (a.nommes || []).length)]) : "";
+    }
+    case "cc-cfg-reg": {
+      const c = COMMAND_CFG;
+      if(!c) return "";
+      if(!c.cle_presente) return t("cc_sum_cle_absente");
+      const reg = c.reglages || [];
+      return uiJoin([ccSumN("cc_sum_reg", reg.length), ccSumN("cc_sum_reg_rempli", reg.filter(e => e.rempli).length)]);
+    }
+    case "cc-cfg-dos": {
+      const dos = COMMAND_CFG_DOSSIERS;
+      if(!dos) return "";
+      return uiJoin([ccSumN("cc_sum_dos", dos.length), ccSumOmis("cc_sum_dos_absent", dos.filter(x => !x.present).length)]);
+    }
+  }
+  return "";   // cc-mbr-acces : aucun résumé
+}
+
+// Une boîte est visible quand ni elle ni un de ses ancêtres, jusqu'à la vue exclue, ne porte `.hidden` ou `[hidden]`.
+function ccFoldVisible(tete, vue){
+  for(let n = tete; n && n !== vue; n = n.parentElement){
+    if(n.classList.contains("hidden") || n.hasAttribute("hidden")) return false;
+  }
+  return true;
+}
+
+// L'unique fonction d'application : appelée à la fin de chaque rendu qui réécrit une boîte repliable. Pour chaque en-tête de la
+// vue : son état (`aria-expanded`, `hidden` du corps), son résumé (vide si ouverte), puis l'icône « Tout replier / Tout déplier »
+// sur les en-têtes visibles. Elle ne réécrit aucun `innerHTML` de boîte : le focus reste où il est.
+function ccFoldApply(vue){
+  if(!vue) return;
+  const tetes = Array.from(vue.querySelectorAll("[data-fold]"));
+  if(!tetes.length) return;
+  tetes.forEach(h => {
+    const id = h.dataset.fold;
+    const ouverte = uiFoldOpen(RR_CC_FOLDS, id, false);
+    h.setAttribute("aria-expanded", ouverte ? "true" : "false");
+    const corps = document.getElementById(id + "-corps");
+    if(corps) corps.hidden = !ouverte;
+    uiSum(h, ouverte ? "" : ccFoldResume(id));
+  });
+  const visibles = tetes.filter(h => ccFoldVisible(h, vue));
+  uiFoldAllOff(tetes.filter(h => !visibles.includes(h)));
+  uiFoldAll(visibles, {
+    any: visibles.some(h => h.getAttribute("aria-expanded") === "true"),
+    label: any => t(any ? "cc_fold_all" : "cc_unfold_all"),
+    go: () => {
+      // Replie tout si une boîte visible est ouverte, sinon déplie tout ; seules les boîtes visibles s'enregistrent.
+      const cour = Array.from(vue.querySelectorAll("[data-fold]")).filter(h => ccFoldVisible(h, vue));
+      const ouvrir = !cour.some(h => h.getAttribute("aria-expanded") === "true");
+      const carte = {};
+      cour.forEach(h => { carte[h.dataset.fold] = ouvrir; });
+      uiFoldSaveAll(RR_CC_FOLDS, carte);
+      ccFoldApply(vue);
+    },
+  });
+}
+
 // Lot A, geste 1 (v0.9920) : la nav défile aux paliers intermediate/large.
 // Lot M3 §A10 (v0.9936) : le palier compact défile désormais aussi (tab bar
 // basse scrollable) -- la garde qui l'excluait a été retirée, la fonction
@@ -3523,6 +3803,11 @@ function setLang(lang){
   if(commandRefLoadState === "ready" || commandRefLoadState === "error") renderCommandRef(); // lot « Les référentiels »
   if(commandArchLoadState === "ready" || commandArchLoadState === "error") renderCommandArchives(); // lot « L'écran Archives du Centre »
   if(commandCfgLoadState === "ready" || commandCfgLoadState === "error") renderCommandConfig(); // lot « La page Configuration du Centre »
+  // Lot « Les boîtes repliables du Centre » : les résumés de Droits et de Membres se retraduisent avec l'onglet ouvert
+  // (Escadrilles et Campagnes n'ont pas de résumé).
+  const ouvertCc = id => { const v = $("#view-cc-" + id); return !!v && !v.classList.contains("hidden"); };
+  if(ouvertCc("droits")) renderCommandRights();
+  if(ouvertCc("membres")) renderCommandMembers();
 }
 
 /* ---------- Temps réel (SSE) ---------- */
@@ -12720,9 +13005,6 @@ function renderCommandAppel(){
 // sans préfixe d'escadrille : jamais repassés par callsign(). Absente tant
 // que la route n'a pas répondu, et si elle échoue.
 let COMMAND_RELANCES = null;
-// Lot « Le Centre au doigt et à la charte » (R3) : la liste des retards est repliée tant qu'on ne l'a pas ouverte ;
-// jamais remis à `false`, jamais stocké.
-let commandRelancesOuvert = false;
 
 // « 2026-08-14 » (date de Paris) ou un instant ISO 8601 -> « 14/08 ».
 function relancesJourMois(iso){
@@ -12734,7 +13016,7 @@ function renderCommandRelances(){
   const zone = $("#cc-mbr-relances");
   if(!zone) return;
   const r = COMMAND_RELANCES;
-  if(!r){ zone.innerHTML = ""; return; }
+  if(!r){ zone.classList.remove("cc-block"); zone.innerHTML = ""; ccFoldApply($("#view-cc-membres")); return; }
   const ligne = html => `<span class="cc-appel-bilan">${html}</span>`;
   const retards = r.retards || [];
   // Un pilote par ligne : sur téléphone, plusieurs pilotes sur une ligne se
@@ -12751,18 +13033,13 @@ function renderCommandRelances(){
     : t("cc_relances_dest_none")));
   const refus = (r.refus || []).map(x => ligne(escapeHtml(
     t("cc_relances_refus").replace("{name}", x.destinataire.nom).replace("{date}", relancesJourMois(x.le)))));
-  // Lot « Le Centre au doigt et à la charte » (R3) : avec des pilotes en retard, la liste est repliée derrière son
-  // titre, qui dit leur nombre ; sans retard, la note d'aujourd'hui.
-  const n = retards.reduce((somme, g) => somme + (g.pilotes || []).length, 0);
-  if(n > 0){
-    const o = commandRelancesOuvert;
-    const compte = t("cc_relances_n").split("{n}").join(String(n)).split("{s}").join(n > 1 ? "s" : "");
-    zone.innerHTML = `<div class="cc-note cc-appel"><span class="cc-appel-bilan"><button type="button" class="cc-relances-titre" data-act="relances-plier" aria-controls="cc-relances-liste" aria-expanded="${o}"><span class="chev" aria-hidden="true">${o ? "▾" : "▸"}</span><b>${escapeHtml(t("cc_relances_title"))}</b><span class="cc-relances-n">${escapeHtml(compte)}</span></button></span><div class="cc-relances-liste" id="cc-relances-liste"${o ? "" : " hidden"}>${blocs}</div>${destLigne}${refus.join("")}</div>`;
-    return;
-  }
-  // Le titre a sa propre ligne (.cc-appel-bilan prend toute la largeur) : sans
-  // elle, il se lirait collé au nom de la première escadrille.
-  zone.innerHTML = `<div class="cc-note cc-appel"><span class="cc-appel-bilan"><b>${escapeHtml(t("cc_relances_title"))}</b></span>${blocs}${destLigne}${refus.join("")}</div>`;
+  // Lot « Les boîtes repliables du Centre » : la boîte des relances est une boîte comme les autres du Centre -- l'en-tête
+  // au motif, puis, dans le corps, la liste des retards (ou « aucun pilote en retard »), les destinataires et les refus.
+  // Le conteneur devient un `.cc-block` quand il a quelque chose à montrer ; `ccFoldApply` pose l'état et le résumé.
+  zone.classList.add("cc-block");
+  zone.innerHTML = ccFoldBox("cc-mbr-relances", "cc_relances_title",
+    `<div class="cc-note cc-appel">${blocs}${destLigne}${refus.join("")}</div>`);
+  ccFoldApply($("#view-cc-membres"));
 }
 
 async function loadCommandRelances(){
@@ -12999,18 +13276,19 @@ function commandAccesHtml(){
         <td class="sqn-full">${escapeHtml(commandAccesSourceText(x.source))}</td>
       </tr>`).join("")}</tbody></table></div>${commandLienHtml()}`;
   }
-  return `<div class="cc-block"><h3 class="cc-sub">${escapeHtml(t("cc_diag_title"))}</h3>
-    <p class="cc-hint">${escapeHtml(t("cc_diag_hint"))}</p>
+  // Lot « Les boîtes repliables du Centre » : le diagnostic est une boîte repliable (aucun résumé).
+  return `<div class="cc-block">${ccFoldBox("cc-mbr-acces", "cc_diag_title", `<p class="cc-hint">${escapeHtml(t("cc_diag_hint"))}</p>
     <div class="cc-row"><select class="cc-set" data-act="acces-pick" aria-label="${escapeAttr(t("cc_diag_title"))}">${options}</select></div>
-    ${corps}</div>`;
+    ${corps}`)}</div>`;
 }
 
 function renderCommandAcces(){
   const box = $("#cc-mbr-acces");
   if(!box) return;
-  if(!(ME && ME.is_admin === true) || commandMembersLoadState !== "ready"){ box.innerHTML = ""; return; }
+  if(!(ME && ME.is_admin === true) || commandMembersLoadState !== "ready"){ box.innerHTML = ""; ccFoldApply($("#view-cc-membres")); return; }
   box.innerHTML = commandAccesHtml();
   ccStampLabels(box);
+  ccFoldApply($("#view-cc-membres"));
 }
 
 async function loadCommandAcces(pid){
@@ -13589,6 +13867,9 @@ function renderCommandRights(){
   // lecture (§4⑤) ; la maquette validée ne le range pas parmi les blocs
   // réservés à l'administrateur.
   renderRoleReferenceBlock(data);
+
+  // Lot « Les boîtes repliables du Centre » : l'état, le résumé et l'icône de chaque boîte, une fois les blocs visibles posés.
+  ccFoldApply($("#view-cc-droits"));
 }
 
 // Lot « L'accès invité » (R12) -- le bloc « Invités — démonstration » de l'écran Droits (administrateur
@@ -13648,6 +13929,7 @@ function renderInvitesList(){
   ccStampLabels(zone);
   const vide = zone.querySelector(".inv-vide td");
   if(vide) vide.removeAttribute("data-label");
+  ccFoldApply($("#view-cc-droits"));   // lot « Les boîtes repliables du Centre » : la liste arrive après l'écran, le résumé des invités avec elle
 }
 
 async function loadInvites(){
@@ -15424,7 +15706,7 @@ function commandAgentRecuHtml(x){
 }
 
 function commandAgentHtml(){
-  const entete = `<h3 class="cc-sub">${escapeHtml(t("cc_agent_title"))}</h3><p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>`;
+  const entete = `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>`;
   let corps;
   if(commandAgentEtat === "error"){
     corps = `<div class="cc-state"><div>${escapeHtml(t("cc_arch_error"))}</div><div class="cc-state-act"><button type="button" class="btn btn-sm" data-act="agent-retry">${escapeHtml(t("cc_camp_retry"))}</button></div></div>`;
@@ -15461,7 +15743,7 @@ function commandAgentHtml(){
       : `<div class="cc-state">${escapeHtml(t("cc_agent_vide"))}</div>`;
     corps = `${boutons}${etat}${refus}${confirm}${emis}<h3 class="cc-sub cc-agent-recus">${escapeHtml(t("cc_agent_recus"))}</h3>${liste}`;
   }
-  return `<div class="cc-block" id="cc-arch-agent">${entete}${corps}</div>`;
+  return `<div class="cc-block" id="cc-arch-agent">${ccFoldBox("cc-arch-agent", "cc_agent_title", entete + corps)}</div>`;
 }
 
 async function loadCommandAgent(){
@@ -15590,8 +15872,7 @@ function renderCommandArchives(){
       : n.kind === "deny"
       ? `<div class="cc-note deny">${escapeHtml(n.text)}</div>`
       : `<div class="cc-note">${escapeHtml(escFill(t("cc_arch_sav_done"), {taille: fmtOctets(n.base + n.ecussons)}))}</div>`;
-    sauv = `<div class="cc-block"><h3 class="cc-sub">${escapeHtml(t("cc_arch_sav_title"))}</h3>
-      <p class="cc-hint">${escapeHtml(t("cc_arch_sav_hint"))}</p>
+    sauv = `<div class="cc-block" id="cc-arch-sav">${ccFoldBox("cc-arch-sav", "cc_arch_sav_title", `<p class="cc-hint">${escapeHtml(t("cc_arch_sav_hint"))}</p>
       <div class="cc-row"><button type="button" class="btn btn-sm cc-act" data-act="arch-save"${n && n.kind === "busy" ? " disabled" : ""}>${escapeHtml(t("cc_arch_sav_btn"))}</button></div>
       ${note}
       ${commandArchAutoHtml(d)}
@@ -15600,17 +15881,18 @@ function renderCommandArchives(){
         <th>${escapeHtml(t("cc_arch_col_revision"))}</th><th>${escapeHtml(t("cc_arch_col_taille"))}</th>
         <th>${escapeHtml(t("cc_arch_col_fichiers"))}</th></tr></thead>
         <tbody>${d.sauvegardes.map(commandArchSauvRowHtml).join("")}</tbody></table></div>`
-        : `<div class="cc-state">${escapeHtml(t("cc_arch_sav_empty"))}</div>`}</div>`;
+        : `<div class="cc-state">${escapeHtml(t("cc_arch_sav_empty"))}</div>`}`)}</div>`;
   }
   const journal = d.you.is_admin ? commandJrHtml() : "";
   const agent = d.you.is_admin ? commandAgentHtml() : "";   // Lot « La réception du .rrlog de l'agent »
-  box.innerHTML = `<h3 class="cc-sub">${escapeHtml(t("cc_arch_mbr_title"))}</h3>
-    <p class="cc-hint">${escapeHtml(t("cc_arch_mbr_hint"))}</p>
-    ${membres}
+  // Lot « Les boîtes repliables du Centre » : les membres archivés ont leur boîte, comme les sauvegardes, le serveur DCS et le journal.
+  box.innerHTML = `<div class="cc-block" id="cc-arch-mbr">${ccFoldBox("cc-arch-mbr", "cc_arch_mbr_title", `<p class="cc-hint">${escapeHtml(t("cc_arch_mbr_hint"))}</p>
+    ${membres}`)}</div>
     ${sauv}
     ${agent}
     ${journal}`;
   ccStampLabels(box);
+  ccFoldApply($("#view-cc-archives"));
 }
 
 /* Lot « Polish du Centre » : le journal des modifications, à l'écran Archives, pour un administrateur
@@ -15678,9 +15960,8 @@ function commandJrHtml(){
         <tbody>${COMMAND_JR.map(commandJrRowHtml).join("")}</tbody></table></div>`
       + (commandJrSuite ? `<div class="cc-row"><button type="button" class="btn btn-sm" data-act="jr-more"${commandJrState === "loading" ? " disabled" : ""}>${escapeHtml(t("cc_jr_more"))}</button></div>` : "");
   }
-  return `<div class="cc-block" id="cc-arch-journal"><h3 class="cc-sub">${escapeHtml(t("cc_jr_title"))}</h3>
-    <p class="cc-hint">${escapeHtml(t("cc_jr_hint"))}</p>
-    ${corps}</div>`;
+  return `<div class="cc-block" id="cc-arch-journal">${ccFoldBox("cc-arch-journal", "cc_jr_title", `<p class="cc-hint">${escapeHtml(t("cc_jr_hint"))}</p>
+    ${corps}`)}</div>`;
 }
 
 async function loadCommandJournal(plus){
@@ -16030,9 +16311,9 @@ function commandCfgRegHtml(){
     }
     corps += commandCfgLigneHtml(e);
   });
-  return `<h3 class="cc-sub">${escapeHtml(t("cc_cfg_reg_title"))}</h3>`
-    + (cfg.cle_presente ? "" : `<div class="cc-note deny">${escapeHtml(t("cc_cfg_cle_absente"))}</div>`)
-    + `<div class="cc-wrap"><table class="cc-table"><thead><tr><th>${escapeHtml(t("cc_cfg_col_reglage"))}</th><th>${escapeHtml(t("cc_cfg_col_valeur"))}</th><th>${escapeHtml(t("cc_cfg_col_action"))}</th></tr></thead><tbody>${corps}</tbody></table></div>`;
+  return ccFoldBox("cc-cfg-reg", "cc_cfg_reg_title",   // lot « Les boîtes repliables du Centre »
+    (cfg.cle_presente ? "" : `<div class="cc-note deny">${escapeHtml(t("cc_cfg_cle_absente"))}</div>`)
+    + `<div class="cc-wrap"><table class="cc-table"><thead><tr><th>${escapeHtml(t("cc_cfg_col_reglage"))}</th><th>${escapeHtml(t("cc_cfg_col_valeur"))}</th><th>${escapeHtml(t("cc_cfg_col_action"))}</th></tr></thead><tbody>${corps}</tbody></table></div>`);
 }
 
 // Les membres qui peuvent être nommés : ni fondateur ni nommé (les deux listes de /administrateurs, seules : `is_admin` de
@@ -16074,15 +16355,19 @@ function commandCfgAdmHtml(){
         texte: escapeHtml(escFill(t("cc_cfg_adm_nommer_texte"), {nom: commandCfgNom(note.id)})),
         err: note.err, danger: false, annuler: "cfg-note-annuler", ok: "cfg-nommer-ok", libelle: t("cc_cfg_adm_nommer"), occupe,
       })}</div>` : "";
-  return `<h3 class="cc-sub">${escapeHtml(t("cc_cfg_adm_title"))}</h3><p class="cc-hint">${escapeHtml(t("cc_cfg_adm_hint"))}</p>`
+  return ccFoldBox("cc-cfg-adm", "cc_cfg_adm_title",   // lot « Les boîtes repliables du Centre »
+    `<p class="cc-hint">${escapeHtml(t("cc_cfg_adm_hint"))}</p>`
     + `<div class="cc-wrap"><table class="cc-table"><thead><tr><th>${escapeHtml(t("cc_cfg_adm_col_nom"))}</th><th>${escapeHtml(t("cc_cfg_adm_col_statut"))}</th><th>${escapeHtml(t("cc_cfg_adm_col_depuis"))}</th><th>${escapeHtml(t("cc_cfg_col_action"))}</th></tr></thead><tbody>${lignes}${nommes}</tbody></table></div>`
     + `<div class="cc-row"><select class="cc-set" data-act="cfg-adm-choix" aria-label="${escapeAttr(t("cc_cfg_adm_choisir"))}"${occupe ? " disabled" : ""}><option value="">${escapeHtml(t("cc_cfg_adm_choisir"))}</option>${options}</select>`
-    + `<button type="button" class="btn btn-sm btn-accent cc-act" data-act="cfg-adm-nommer"${occupe || !commandCfgChoix ? " disabled" : ""}>${escapeHtml(t("cc_cfg_adm_nommer"))}</button></div>${nommer}`;
+    + `<button type="button" class="btn btn-sm btn-accent cc-act" data-act="cfg-adm-nommer"${occupe || !commandCfgChoix ? " disabled" : ""}>${escapeHtml(t("cc_cfg_adm_nommer"))}</button></div>${nommer}`);
 }
 
 function renderCommandConfigAdm(){
   const box = $("#cc-cfg-adm");
-  if(box && COMMAND_CFG_ADM) box.innerHTML = commandCfgAdmHtml();
+  if(box && COMMAND_CFG_ADM){
+    box.innerHTML = commandCfgAdmHtml();
+    ccFoldApply($("#view-cc-configuration"));   // lot « Les boîtes repliables du Centre »
+  }
 }
 
 function renderCommandConfig(){
@@ -16101,12 +16386,14 @@ function renderCommandConfig(){
     + `<div class="cc-block" id="cc-cfg-adm">${commandCfgAdmHtml()}</div>`
     + `<div class="cc-block" id="cc-cfg-reg">${commandCfgRegHtml()}</div>`
     + `<div class="cc-block" id="cc-cfg-dos">${commandCfgDossiersHtml()}</div>`;
+  ccFoldApply($("#view-cc-configuration"));   // lot « Les boîtes repliables du Centre » : l'état, le résumé et l'icône des trois boîtes
 }
 
 // Lot « Les dossiers du serveur » : le bloc en lecture seule des trois dossiers branchés (rien ne s'y règle).
 function commandCfgDossiersHtml(){
-  const tete = `<h3 class="cc-sub">${escapeHtml(t("cc_cfg_dos_title"))}</h3><p class="cc-hint">${escapeHtml(t("cc_cfg_dos_hint"))}</p>`;
-  if(!COMMAND_CFG_DOSSIERS) return tete + `<p class="cc-hint">${escapeHtml(t("cc_cfg_dos_erreur"))}</p>`;
+  // Lot « Les boîtes repliables du Centre » : la tête (l'aide) et le contenu vont dans le corps de la boîte repliable.
+  const tete = `<p class="cc-hint">${escapeHtml(t("cc_cfg_dos_hint"))}</p>`;
+  if(!COMMAND_CFG_DOSSIERS) return ccFoldBox("cc-cfg-dos", "cc_cfg_dos_title", tete + `<p class="cc-hint">${escapeHtml(t("cc_cfg_dos_erreur"))}</p>`);
   const loc = currentLang === "fr" ? "fr-FR" : "en-GB";
   const lignes = COMMAND_CFG_DOSSIERS.map(d => {
     const dossier = `<div>${escapeHtml(t("cc_cfg_dos_l_" + d.id))}</div><div class="cc-hint">${escapeHtml(t("cc_cfg_dos_h_" + d.id))}</div><code class="ref-cle">${escapeHtml(d.variable)}</code>`;
@@ -16122,7 +16409,7 @@ function commandCfgDossiersHtml(){
     }
     return `<tr data-dossier="${escapeAttr(d.id)}">` + commandCfgCell("cc_cfg_dos_col_dossier", dossier) + commandCfgCell("cc_cfg_dos_col_contenu", contenu) + `</tr>`;
   }).join("");
-  return tete + `<div class="cc-wrap"><table class="cc-table"><thead><tr><th>${escapeHtml(t("cc_cfg_dos_col_dossier"))}</th><th>${escapeHtml(t("cc_cfg_dos_col_contenu"))}</th></tr></thead><tbody>${lignes}</tbody></table></div>`;
+  return ccFoldBox("cc-cfg-dos", "cc_cfg_dos_title", tete + `<div class="cc-wrap"><table class="cc-table"><thead><tr><th>${escapeHtml(t("cc_cfg_dos_col_dossier"))}</th><th>${escapeHtml(t("cc_cfg_dos_col_contenu"))}</th></tr></thead><tbody>${lignes}</tbody></table></div>`);
 }
 
 // La liste des modèles : jamais un rejet. Un échec (réseau, statut, forme) vaut « Anthropic n'a pas répondu » : la page reste entière.
@@ -16502,16 +16789,18 @@ function wireCommandNav(){
   // déléguée au conteneur, posée une seule fois.
   const appelZone = $("#cc-mbr-appel");
   if(appelZone) appelZone.addEventListener("click", e=>{ if(e.target.closest("#cc-appel-btn")) lancerAppel(); });
-  // Lot « Le Centre au doigt et à la charte » (R3) : le titre des relances plie et déplie la liste (zone redessinée à
-  // chaque rendu : écoute déléguée, posée une seule fois).
-  const relancesZone = $("#cc-mbr-relances");
-  if(relancesZone) relancesZone.addEventListener("click", e=>{
-    if(!e.target.closest('[data-act="relances-plier"]')) return;
-    commandRelancesOuvert = !commandRelancesOuvert;
-    renderCommandRelances();
-    // Addendum 1 (A3) : le bouton redessiné garde le focus.
-    const titre = relancesZone.querySelector('[data-act="relances-plier"]');
-    if(titre) titre.focus({preventScroll: true});
+  // Lot « Les boîtes repliables du Centre » : un seul écouteur délégué pour toutes les boîtes des vues du Centre (les boîtes sont
+  // redessinées à chaque rendu). Un clic sur un en-tête inverse l'état, l'enregistre, puis `ccFoldApply` : aucun `innerHTML`
+  // n'est réécrit, le focus reste sur le bouton.
+  const ecranCc = $("#screen-app");
+  if(ecranCc) ecranCc.addEventListener("click", e=>{
+    const tete = e.target.closest && e.target.closest("[data-fold]");
+    if(!tete) return;
+    const vue = tete.closest('[id^="view-cc-"]');
+    if(!vue) return;
+    const id = tete.dataset.fold;
+    uiFoldSave(RR_CC_FOLDS, id, !uiFoldOpen(RR_CC_FOLDS, id, false));
+    ccFoldApply(vue);
   });
   // R2 : la recherche de membre filtre à la frappe.
   const mbrQ = $("#cc-mbr-q");

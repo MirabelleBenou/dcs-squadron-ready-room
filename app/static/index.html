@@ -861,15 +861,18 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <div id="cc-partial"></div>
 
       <div class="cc-block" id="blk-role">
-        <h3 class="cc-sub" data-i18n="cc_rights_role_title">Rôle Discord « chef d'escadrille »</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-role" aria-expanded="false" aria-controls="blk-role-corps"><span data-i18n="cc_rights_role_title">Rôle Discord « chef d'escadrille »</span></button></h3>
+        <div class="cc-fold-corps" id="blk-role-corps" hidden>
         <p class="cc-hint" data-i18n="cc_rights_role_hint">Un seul rôle pour toute l'escadre, choisi dans la liste des rôles du serveur Discord — aucun identifiant à saisir. Tant qu'il n'est pas renseigné, seuls les administrateurs et les adjoints entrent dans le module, et aucun chef ne peut être désigné ci-dessous.</p>
         <div class="cc-row" id="row-role"></div>
 
         <div id="role-notes"></div>
+        </div>
       </div>
 
       <div class="cc-block" id="blk-cmd">
-        <h3 class="cc-sub" data-i18n="cc_rights_cmd_title">Commandement des escadrilles</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-cmd" aria-expanded="false" aria-controls="blk-cmd-corps"><span data-i18n="cc_rights_cmd_title">Commandement des escadrilles</span></button></h3>
+        <div class="cc-fold-corps" id="blk-cmd-corps" hidden>
         <p class="cc-hint" id="hint-cmd"></p>
         <div class="cc-wrap">
           <table class="cc-table" id="tbl-cmd">
@@ -885,19 +888,23 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         </div>
 
         <div id="cmd-notes"></div>
+        </div>
       </div>
 
       <div class="cc-block" id="blk-plan">
-        <h3 class="cc-sub" data-i18n="cc_rights_plan_title">Édition des événements du planning</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-plan" aria-expanded="false" aria-controls="blk-plan-corps"><span data-i18n="cc_rights_plan_title">Édition des événements du planning</span></button></h3>
+        <div class="cc-fold-corps" id="blk-plan-corps" hidden>
         <p class="cc-hint" data-i18n-html="cc_rights_plan_hint">Qui peut créer des événements. Par rôle du serveur Discord, ou personne par personne. <b>Chacun modifie ensuite ce qu'il a créé</b> — modifier l'événement d'un autre est un droit distinct, plus bas.</p>
         <p class="cc-hint"><b data-i18n="cc_rights_plan_by_role">Par rôle Discord</b></p>
         <div class="cc-row" id="row-plan-roles"></div>
         <p class="cc-hint" style="margin-top:.7rem"><b data-i18n="cc_rights_plan_by_person">Nominativement</b></p>
         <div class="cc-row" id="row-plan-ids"></div>
+        </div>
       </div>
 
       <div class="cc-block" id="blk-conn">
-        <h3 class="cc-sub" data-i18n="cc_rights_conn_title">Accès à l'application</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-conn" aria-expanded="false" aria-controls="blk-conn-corps"><span data-i18n="cc_rights_conn_title">Accès à l'application</span></button></h3>
+        <div class="cc-fold-corps" id="blk-conn-corps" hidden>
         <p class="cc-hint" data-i18n="cc_rights_conn_hint">Les rôles Discord qui ouvrent la connexion. Un membre qui n'en porte aucun ne peut pas entrer. Les administrateurs entrent toujours, quels que soient leurs rôles.</p>
         <p class="cc-hint" id="conn-src"></p>
         <p class="cc-hint" data-i18n="cc_rights_conn_effect">Un retrait prend effet immédiatement : la personne retombe sur la page de garde à son geste suivant. Le remettre la fait rentrer aussitôt.</p>
@@ -905,49 +912,59 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cc-row" id="row-conn"></div>
 
         <div id="conn-notes"></div>
+        </div>
       </div>
 
       <!-- ============ BLOC NEUF · lot « L'accès invité » (R12) : entre #blk-conn et #blk-debrief ============ -->
       <div class="cc-block" id="blk-invites">
-        <h3 class="cc-sub" data-i18n="cc_inv_title">Invités — démonstration</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-invites" aria-expanded="false" aria-controls="blk-invites-corps"><span data-i18n="cc_inv_title">Invités — démonstration</span></button></h3>
+        <div class="cc-fold-corps" id="blk-invites-corps" hidden>
         <p class="cc-hint" data-i18n-html="cc_inv_hint">Une personne hors du serveur Discord de l'escadre, autorisée par son identifiant Discord, pour lui montrer la Ready Room. Elle voit tout ce qu'un chef voit, <b>strictement en lecture seule</b>, et n'apparaît dans aucun tableau. Elle entre par « Se connecter avec Discord ».</p>
         <p class="cc-hint" data-i18n="cc_inv_hint_duree">Trente jours, prolongeables. Une révocation prend effet à son geste suivant.</p>
         <div class="cc-row"><input class="cc-set" type="text" inputmode="numeric" size="24" id="inv-id" aria-label="Identifiant Discord" placeholder="Identifiant Discord"><button type="button" class="btn btn-sm cc-act" id="inv-verifier" data-i18n="cc_inv_verifier">Vérifier</button></div>
         <div id="inv-note"></div>
         <div class="cc-wrap" id="inv-liste" style="margin-top:.9rem"></div>
+        </div>
       </div>
 
       <!-- ============ BLOC NEUF · brief « Accès au module Débriefing », 22 août 2026 ============ -->
       <div class="cc-block" id="blk-debrief">
-        <h3 class="cc-sub" data-i18n="cc_rights_debrief_title">Accès au module Escadre</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-debrief" aria-expanded="false" aria-controls="blk-debrief-corps"><span data-i18n="cc_rights_debrief_title">Accès au module Escadre</span></button></h3>
+        <div class="cc-fold-corps" id="blk-debrief-corps" hidden>
         <p class="cc-hint" data-i18n="cc_rights_debrief_hint">Les porteurs de ces rôles entrent dans le module Escadre, en plus des administrateurs, qui y entrent toujours.</p>
         <p class="cc-hint" data-i18n="cc_rights_debrief_reload_hint">Un octroi ne prend effet qu'au rechargement de la page — pas immédiatement, à la différence de l'accès à l'application.</p>
 
         <div class="cc-row" id="row-debrief"></div>
+        </div>
       </div>
 
       <!-- ============ BLOC NEUF · lot « Les relances » (R7) : gabarit de #blk-debrief ============ -->
       <div class="cc-block" id="blk-relances">
-        <h3 class="cc-sub" data-i18n="cc_rights_relances_title">Relances de planning</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-relances" aria-expanded="false" aria-controls="blk-relances-corps"><span data-i18n="cc_rights_relances_title">Relances de planning</span></button></h3>
+        <div class="cc-fold-corps" id="blk-relances-corps" hidden>
         <p class="cc-hint" data-i18n="cc_rights_relances_hint">Les porteurs de ces rôles et ces comptes reçoivent un MP Discord quand un pilote d'escadrille n'a répondu à aucune occurrence du planning, ni des quatre dernières semaines ni des 90 jours à venir — une fois, quand son nom s'ajoute. Un destinataire ajouté reçoit aussitôt la liste en cours. Sans destinataire, aucun MP ne part ; la liste reste à l'écran Membres.</p>
 
         <div class="cc-row" id="row-relances"></div>
         <!-- Lot « Les relances nominatives » (R1) : la rangée des comptes, gabarit de #row-plan-ids -->
         <p class="cc-hint" style="margin-top:.7rem"><b data-i18n="cc_rights_relances_ids">Comptes</b></p>
         <div class="cc-row" id="row-relances-ids"></div>
+        </div>
       </div>
 
       <!-- ============ BLOC NEUF · lot « L'évènement privé » (C4) : gabarit de #blk-debrief ============ -->
       <div class="cc-block" id="blk-amis">
-        <h3 class="cc-sub" data-i18n="cc_rights_amis_title">Rôles amis</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-amis" aria-expanded="false" aria-controls="blk-amis-corps"><span data-i18n="cc_rights_amis_title">Rôles amis</span></button></h3>
+        <div class="cc-fold-corps" id="blk-amis-corps" hidden>
         <p class="cc-hint" data-i18n="cc_rights_amis_hint">Les porteurs de ces rôles ne voient pas les évènements privés de la Planification, ni ne peuvent y répondre ; un administrateur les voit toujours. Ajouter un rôle ne retire aucune réponse déjà faite.</p>
 
         <div class="cc-row" id="row-amis"></div>
+        </div>
       </div>
 
       <!-- ============ BLOC 5 — ÉTENDU · LOT 3.4 §6 (2 → 4 droits) ============ -->
       <div class="cc-block" id="blk-droits">
-        <h3 class="cc-sub" data-i18n="cc_rights_content_title">Droits sur le contenu</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-droits" aria-expanded="false" aria-controls="blk-droits-corps"><span data-i18n="cc_rights_content_title">Droits sur le contenu</span></button></h3>
+        <div class="cc-fold-corps" id="blk-droits-corps" hidden>
         <p class="cc-hint" data-i18n="cc_rights_content_hint">Quatre droits qui s'accordent par rôle Discord. Les administrateurs les ont toujours.</p>
 
         <p class="cc-hint"><b data-i18n="cc_rights_content_sess_title">Renommer une mission et écrire la note d'escadre</b><br>
@@ -967,11 +984,13 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
           <span data-i18n="cc_rights_content_campdel_hint">Droit distinct, volontairement. Une campagne à laquelle des missions sont rattachées ne peut pas être supprimée, quel que soit le porteur.</span></p>
         <div class="cc-row" id="row-campdel"></div>
         <p class="cc-hint" data-i18n="cc_rights_content_camp_reload_hint">Pour ces deux droits aussi, un octroi ne prend effet qu'au rechargement de la page.</p>
+        </div>
       </div>
 
       <!-- ============ BLOC 6 — NEUF · LOT 3.3 (2 offices neufs, LOT 3.4 §6) ============ -->
       <div class="cc-block" id="blk-ref">
-        <h3 class="cc-sub" data-i18n="cc_rights_ref_title">Les rôles Discord, et ce qu'ils font ici</h3>
+        <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-ref" aria-expanded="false" aria-controls="blk-ref-corps"><span data-i18n="cc_rights_ref_title">Les rôles Discord, et ce qu'ils font ici</span></button></h3>
+        <div class="cc-fold-corps" id="blk-ref-corps" hidden>
         <p class="cc-hint" data-i18n="cc_rights_ref_hint">Référence de lecture, pour tenir les rôles à jour côté Discord. Chaque membre porte un rôle qui ouvre l'accès ; les rôles d'escadrille et le rôle des chefs sont des rôles distincts, et n'ont pas à figurer dans la liste d'accès.</p>
         <div class="cc-wrap">
           <table class="cc-table">
@@ -987,6 +1006,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         </div>
         <p class="cc-hint" style="margin-top:.7rem" data-i18n-html="cc_rights_ref_limit_hint">Le décompte porte sur les membres <b>connus de la Ready Room</b>, d'après les rôles relevés à leur connexion et à chaque appel.</p>
         <div id="ref-notes"></div>
+        </div>
       </div>
 
     </div>
