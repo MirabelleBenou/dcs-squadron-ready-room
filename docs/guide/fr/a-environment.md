@@ -59,6 +59,7 @@ seulement **Renseigné**, **Vide** ou **Remplacé**.
 | `DISCORD_BOT_TOKEN` | Jeton du bot | Discord — les réponses | aucun | oui |
 | `DISCORD_PUBLIC_KEY` | Clé publique de l'application | Discord — les réponses | aucun | |
 | `DISCORD_NOTIFY_CHANNEL_ID` | Salon des réponses | Discord — les réponses | aucun | |
+| `DISCORD_PRIVATE_CHANNEL_ID` | Salon des réponses privées | Discord — les réponses | aucun | |
 | `DISCORD_RSVP_HORIZON_DAYS` | Horizon des réponses (jours) | Discord — les réponses | 14 | |
 | `REFERENCE_TZ` | Fuseau de l'escadre | Fuseau horaire | `Europe/Paris` | |
 | `TILES_UPSTREAM` | Serveur de tuiles | Les tuiles de la carte | `https://maps.dcsolympus.com/maps` | |
