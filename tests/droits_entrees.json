@@ -107,6 +107,9 @@
  "PUT /api/command/rights/relances": {
   "json": {}
  },
+ "PUT /api/command/salons": {
+  "json": {}
+ },
  "PUT /api/command/rights/content": {
   "json": {}
  },
