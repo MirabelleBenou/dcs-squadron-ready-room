@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Foldable boxes in the Command Center**
+- The boxes of the Members, Rights, Archives and Configuration screens fold behind their title, as in Mission Plan: a folded box shows a one-line summary, and an icon at the right of each title folds or unfolds all the boxes of the screen. Everything is folded on the first visit; the browser then remembers what you opened. Tables and forms do not fold.
+- The planning reminders box follows the same pattern: its recipients and refused DMs are now inside the box, and its summary counts the pilots behind and the recipients.
+
 **Private events**
 - An event (the whole series) can be made private: holders of the friends roles, declared on the Command Center's Rights screen, and guests no longer see it or answer it; administrators always do. A "Private" tag shows it to everyone else.
 - The bot announces private events in an optional Private replies channel, set in the Discord group of the Configuration; without it, they go to the Replies channel. Changing either channel moves the messages, whose order is kept channel by channel.
