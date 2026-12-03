@@ -3832,7 +3832,10 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     # (quelle que soit sa version, R1030).
     vies_deposants: dict[str, int] = {}
     deposants: set[int] = set()
-    if any(rrlog_mod.fait_foi(lu) for _, lu in rrlog_pairs):
+    # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : la règle, évaluée une
+    # seule fois, sert aussi l'indicateur de la session (`serveur_fait_foi`, posé plus bas).
+    serveur_fait_foi = any(rrlog_mod.fait_foi(lu) for _, lu in rrlog_pairs)
+    if serveur_fait_foi:
         vies_deposants = _vies_des_deposants(debrief_pairs)
         deposants = {
             u.depositor_profile_id for u, _ in debrief_pairs if u.depositor_profile_id is not None
@@ -3887,6 +3890,7 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     session.acmi_present = acmi_data is not None
     session.duration_s = _duree_session(acmi_data, debrief_pairs)
     session.horloge_mission_s = horloge
+    session.serveur_fait_foi = serveur_fait_foi
     if acmi_data is not None:
         if acmi_data.meta.title:
             session.title = acmi_data.meta.title

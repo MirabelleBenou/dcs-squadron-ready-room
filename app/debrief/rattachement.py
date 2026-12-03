@@ -138,7 +138,10 @@ def overrides_a_recopier(source, cible) -> list:
 
 def libelle_fichier(kind: str, deposant: str | None) -> str:
     """« Débrief — Viper », « ACMI — — » : le fichier tel que le journal du
-    Centre le nomme."""
+    Centre le nomme. Lot « Le bloc Sources quand le journal du serveur DCS fait
+    foi » : un `.rrlog` se nomme « Journal du serveur DCS », sans déposant."""
+    if kind == "rrlog":
+        return "Journal du serveur DCS"
     return f"{'ACMI' if kind == 'acmi' else 'Débrief'} — {deposant or '—'}"
 
 

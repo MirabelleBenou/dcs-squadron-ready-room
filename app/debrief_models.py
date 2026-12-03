@@ -171,6 +171,12 @@ class DebriefSession(Base):
     # du jour de la mission à `t = 0`, en secondes depuis minuit (`ta - t` de
     # l'évènement `mission start`) ; `NULL` tant qu'aucun journal ne la porte.
     horloge_mission_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » (v1.1.0+18,
+    # migration 0051) : la session a un `.rrlog` qui fait foi (`rrlog.fait_foi`), posé
+    # par le moteur à chaque recalcul ; la lecture d'une session ne lit que la colonne.
+    serveur_fait_foi: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
 
 class DebriefUpload(Base):

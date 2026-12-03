@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Sources block when the DCS server log is authoritative**
+- When a mission comes from an authoritative DCS server log, its Sources block shows the server log first, notes how many uploaded debriefs it replaces, and says what the ACMI is still read for; the uploaded debriefs no longer have a line or a "Move…" button, and the "Mission documentation" gauge is hidden.
+- The DCS server log can no longer be moved to another mission; it follows its mission when merged, two missions that each have one cannot be merged, and deleting its mission keeps the log file on the server.
+
 **Identifying a pilot the first time**
 - A pilot's debrief.log now prevails over a linked DCS account, the account over a retained name, and a retained name over a mere likeness of names; an administrator's gesture still prevails over all. A debrief.log also retains its flight's DCS account when no one holds it.
 - When a debrief.log contradicts an account linked to another member, the flight goes to the uploader and its sheet shows "Contradiction" to administrators, who move the account or keep the link.

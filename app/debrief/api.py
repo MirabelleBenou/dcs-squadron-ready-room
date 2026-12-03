@@ -72,7 +72,7 @@ from app.debrief_models import (
     ProfileDcsUcid,
     UcidContradictionGardee,
 )
-from app.models import Profile, Squadron, SquadronMembership, Wing
+from app.models import AgentRrlog, Profile, Squadron, SquadronMembership, Wing
 from app.realtime import publish_invalidate
 from app.recurrence import fuseau_reference
 
@@ -1106,6 +1106,9 @@ async def get_session(
         # évènements déjà lus ci-dessus (aucune requête de plus) ; `None` sans lieu reconnu.
         "theatre": carte.theatre_de([e.place for e in all_events if e.place]),
         "acmi_present": session.acmi_present,
+        # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : l'indicateur posé
+        # par le moteur, lu tel quel (jamais `rrlog.fait_foi` à la lecture d'une session).
+        "serveur_fait_foi": session.serveur_fait_foi,
         "sim": session.sim,
         # Lot Jauge ② v0.9928 (brief §6.2) : servis désormais, le client ne
         # recalcule plus rien (cf. §7.1).
@@ -3592,6 +3595,12 @@ async def _supprimer_session(db: AsyncSession, session: DebriefSession) -> Path:
     await db.execute(
         LlmCallLog.__table__.update().where(LlmCallLog.session_id == sid).values(session_id=None)
     )
+    # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : le reçu de l'agent
+    # perd sa session (`agent_rrlog.session_id` à `NULL`) ; son gzip reste sous `_agent/`,
+    # hors du dossier de la session : rien ne l'efface.
+    await db.execute(
+        AgentRrlog.__table__.update().where(AgentRrlog.session_id == sid).values(session_id=None)
+    )
     await db.delete(session)
     await db.flush()
     return engine._storage_dir() / str(sid)
@@ -3660,8 +3669,11 @@ def _deplacer_fichier(upload: DebriefUpload, cible_id: uuid.UUID, par_id: int | 
     """Le fichier brut suit sa ligne : déplacé dans `<stockage>/<cible>/`,
     sous le même nom ; `raw_stored_path` à jour. Un fichier absent sur disque
     se déplace quand même en base. Chaque déplacement réel est noté dans
-    `deplaces` (`(depuis, vers)`), pour être défait si la transaction tombe."""
-    if upload.raw_stored_path:
+    `deplaces` (`(depuis, vers)`), pour être défait si la transaction tombe.
+    Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : un `.rrlog`
+    (`kind` `rrlog`) ne bouge pas sur disque -- il reste sous `_agent/`, rangé par la
+    réception ; seule sa ligne change de session."""
+    if upload.raw_stored_path and upload.kind != "rrlog":
         depuis = Path(upload.raw_stored_path)
         dossier = engine._storage_dir() / str(cible_id)
         dossier.mkdir(parents=True, exist_ok=True)
@@ -3745,6 +3757,10 @@ async def deplacer_fichier(
     upload = await db.get(DebriefUpload, upload_id)
     if upload is None:
         raise HTTPException(status_code=404, detail="Fichier introuvable")
+    # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : le `.rrlog` ne se
+    # déplace pas -- refusé avant toute écriture.
+    if upload.kind == "rrlog":
+        raise HTTPException(status_code=409, detail="Le journal du serveur DCS ne se déplace pas.")
     source = await _session_or_404(db, upload.session_id)
     cible = None
     if body.session_id is not None:
@@ -3823,12 +3839,28 @@ async def fusionner_sessions(
     fichiers = (
         await db.execute(select(DebriefUpload).where(DebriefUpload.session_id == source.id))
     ).scalars().all()
+    # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : deux missions qui ont
+    # chacune un `.rrlog` ne se fusionnent pas -- refusé avant toute écriture.
+    if any(u.kind == "rrlog" for u in fichiers) and await db.scalar(
+        select(DebriefUpload.id).where(DebriefUpload.session_id == gardee.id, DebriefUpload.kind == "rrlog").limit(1)
+    ) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Ces deux missions ont chacune un journal du serveur DCS : elles ne se fusionnent pas.",
+        )
     deplaces: list = []
     dossier_source = None
     try:
         par_id = _id_agissant(user)
         for upload in fichiers:
             _deplacer_fichier(upload, gardee.id, par_id, deplaces)
+        # Le reçu de l'agent suit son `.rrlog` dans la mission gardée, dans la même
+        # transaction (avant `_supprimer_session`, qui détache ceux de la source).
+        await db.execute(
+            AgentRrlog.__table__.update()
+            .where(AgentRrlog.session_id == source.id)
+            .values(session_id=gardee.id)
+        )
         await db.flush()
         await _recopier_identifications(db, source.id, gardee.id)
         await engine.recompute_session(db, gardee.id)

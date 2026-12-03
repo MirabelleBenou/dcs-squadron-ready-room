@@ -447,6 +447,11 @@ const I18N = {
     session_doc_sources:"Sources",
     session_cov_kind_acmi:"ACMI TacView",
     session_cov_kind_debrief:"débrief",
+    // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : quatre clés neuves.
+    session_cov_kind_rrlog:"Journal du serveur DCS",
+    src_rrlog_remplace_1:"Remplace 1 débrief déposé",
+    src_rrlog_remplace_n:"Remplace {n} débriefs déposés",
+    src_acmi_encore:"Encore lu pour le titre, l'heure et les destructions probables",
     session_roster_title:"Roster",
     session_roster_flights_word:"vols",
     session_th_pilot:"Pilote",
@@ -1744,6 +1749,11 @@ const I18N = {
     session_doc_sources:"Sources",
     session_cov_kind_acmi:"ACMI TacView",
     session_cov_kind_debrief:"debrief",
+    // Lot « Le bloc Sources quand le journal du serveur DCS fait foi »: four new keys.
+    session_cov_kind_rrlog:"DCS server log",
+    src_rrlog_remplace_1:"Replaces 1 uploaded debrief",
+    src_rrlog_remplace_n:"Replaces {n} uploaded debriefs",
+    src_acmi_encore:"Still read for the title, the time and the probable kills",
     session_roster_title:"Roster",
     session_roster_flights_word:"flights",
     session_th_pilot:"Pilot",
@@ -6694,10 +6704,34 @@ function sessionDocPanelHtml(s){
 // au dictionnaire (ex-.subsec).
 function sessionDocSourcesPanelHtml(s){
   const normBase = Math.max(0, ...((s.uploads||[]).map(u=> (u.coverage && u.coverage.t_max) || 0)));
+  // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : quand le `.rrlog` fait foi, il vient en
+  // tête, pleine barre à l'encre, avec le nombre de débriefs déposés qu'il remplace ; chaque ACMI garde sa ligne
+  // et dit ce qu'il apporte encore ; les débriefs déposés n'ont plus de ligne. Ni « Déplacer… », ni provenance,
+  // ni panneau de déplacement.
+  if(s.serveur_fait_foi){
+    const ups = s.uploads||[];
+    const nDebriefs = ups.filter(u=> u.kind === "debrief").length;
+    const remplace = nDebriefs
+      ? `<div class="covnote">${escapeHtml(nDebriefs === 1 ? t("src_rrlog_remplace_1") : t("src_rrlog_remplace_n").replace("{n}", nDebriefs))}</div>`
+      : "";
+    const serveur = ups.filter(u=> u.kind === "rrlog").map(()=>
+      `<div class="covitem"><div class="covrow"><span class="cl">${escapeHtml(t("session_cov_kind_rrlog"))}</span><span class="ct ink"><i style="left:0;width:100%"></i></span></div>${remplace}</div>`
+    ).join("");
+    const acmis = ups.filter(u=> u.kind === "acmi").map(u=>
+      `<div class="covitem">${coverageRow(u)}<div class="covnote">${escapeHtml(t("src_acmi_encore"))}</div></div>`
+    ).join("");
+    return `<div class="framed">
+    <div class="sec ink">${escapeHtml(t("session_doc_sources"))}</div>
+    <div class="cov">${serveur}${acmis}</div>
+  </div>`;
+  }
   // Lot « Le rattachement des dépôts » (v1.0052) : chaque fichier devient un `.covitem` -- sa ligne (libellé,
   // barre, et « Déplacer… » si can_edit), sa provenance dessous, pour tous, et le panneau de déplacement sous
   // le fichier choisi. La ligne elle-même est celle d'avant (`coverageRow`).
+  // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : un `.rrlog` qui ne fait pas foi garde sa
+  // ligne, sans « Déplacer… » ni provenance.
   const items = (s.uploads||[]).map(u=>{
+    if(u.kind === "rrlog") return `<div class="covitem">${coverageRow(u)}</div>`;
     const act = s.can_edit
       ? `<button type="button" class="btn btn-ghost btn-sm covact" data-move-upload="${escapeAttr(u.id)}">${escapeHtml(t("src_move_cta"))}</button>`
       : "";
@@ -6708,7 +6742,8 @@ function sessionDocSourcesPanelHtml(s){
   function coverageRow(u){
     const kindLabel = u.kind==="acmi" ? t("session_cov_kind_acmi") : t("session_cov_kind_debrief");
     const dep = depositorLabel(u.depositor_profile_id);
-    const label = `${escapeHtml(kindLabel)} — ${escapeHtml(dep)}`;
+    // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : le `.rrlog` se nomme, sans déposant.
+    const label = u.kind === "rrlog" ? escapeHtml(t("session_cov_kind_rrlog")) : `${escapeHtml(kindLabel)} — ${escapeHtml(dep)}`;
     // Révision ④.1 chgt 2 : l'ACMI ne produit pas de `seen_in` sur les
     // events (contrairement aux debriefs) -- sa couverture ne peut donc
     // jamais se déduire de `coverage.t_min/t_max` (toujours "—" pour elle).
@@ -7316,8 +7351,9 @@ function sessionMixedBurstsPanelHtml(s){
 }
 
 function sessionViewHtml(s){
+  // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : la jauge est masquée quand le `.rrlog` fait foi.
   return sessionHeaderHtml(s)
-    + sessionDocPanelHtml(s)
+    + (s.serveur_fait_foi ? "" : sessionDocPanelHtml(s))
     + sessionRosterPanelHtml(s)
     + sessionDocSourcesPanelHtml(s)
     + sessionMixedBurstsPanelHtml(s)
