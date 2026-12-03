@@ -648,6 +648,28 @@ _ALIAS_ARME: dict[str, str] = {
     "DM53_120_AP": "DM53 (120mm APFSDS-T)",
     "3M9M Kub": "3M9M Kub (SA-6 Gainful)",
     "5V27 S-125": "5V27 S-125 Neva (SA-3 Goa)",
+    # Lot `rr-v1.1.0+19` (`rr-rrlog-noms-armes`, R1013, R1030) : le journal du
+    # serveur DCS (`.rrlog`) nomme l'arme par son `typeName` DCS, le
+    # `debrief.log` par son nom affiché. Seize équivalences mesurées sur les
+    # quatre soirées appariées (même tireur, même type d'évènement, à 1 s au
+    # plus ; aucune ambiguïté). Le nom canonique est celui du `debrief.log`,
+    # déjà canonique. Un `typeName` sans paire mesurée reste tel quel.
+    "53-UOR-281U": "UOR-281 (57mm HE-T)",
+    "AGM_45B": "AGM-45B Shrike ARM",
+    "AGM_65B": "AGM-65B",
+    "AGM_65D": "AGM-65D",
+    "AGM_65G": "AGM-65G",
+    "AGM_88": "AGM-88C",
+    "AT_6": "9M114 Shturm (AT-6 Spiral)",
+    "Ataka_9M120": "9M120 Ataka (AT-9 Spiral-2)",
+    "CBU_87": "CBU-87",
+    "CBU_97": "CBU-97",
+    "C_13": "S-13OF",
+    "KS19_100HE": "UOF412 (100mm HE)",
+    "MIM_72G": "MIM-72G Chaparrel",
+    "SA2V755": "V755 S-75",
+    "SA9M31": "9M31 Strela-1 (SA-9 Gaskin)",
+    "Super_530F": "S530F",
 }
 
 

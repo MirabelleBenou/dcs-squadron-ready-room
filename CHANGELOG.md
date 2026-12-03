@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Weapon names from the DCS server log**
+- Missions read from the DCS server log now name weapons as the pilots' debrief.log files do, for instance "9M120 Ataka (AT-9 Spiral-2)" instead of "Ataka_9M120"; sixteen weapons are matched so far, the others keep the server's name.
+
 **The Sources block when the DCS server log is authoritative**
 - When a mission comes from an authoritative DCS server log, its Sources block shows the server log first, notes how many uploaded debriefs it replaces, and says what the ACMI is still read for; the uploaded debriefs no longer have a line or a "Move…" button, and the "Mission documentation" gauge is hidden.
 - The DCS server log can no longer be moved to another mission; it follows its mission when merged, two missions that each have one cannot be merged, and deleting its mission keeps the log file on the server.
