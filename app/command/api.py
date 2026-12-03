@@ -21,11 +21,11 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, Any, Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy import and_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
-from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto, taches
+from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
     echeance_initiale,

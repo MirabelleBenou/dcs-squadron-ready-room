@@ -260,8 +260,9 @@ const I18N = {
     field_type:"Type",
     field_date:"Date",
     field_time:"Heure",
-    field_salon:"Salon Discord",
-    salon_defaut:"Salon des réponses (par défaut)",
+    // Lot « L'évènement privé » (F1) : la case du groupe « Quand ».
+    field_prive:"Évènement privé",
+    field_prive_hint:"Caché aux rôles amis (Centre › Droits) et aux invités, pour toute la série ; annoncé au Salon des réponses privées s'il est réglé.",
     field_game:"Jeu (si Jeu libre)",
     field_platform:"Plateforme",
     field_map:"Carte",
@@ -289,6 +290,9 @@ const I18N = {
     serie_eff_date_n:"<b>{n} dates</b> modifiées ou annulées",
     serie_eff_et:" et ",
     serie_eff_ok:"Effacer et enregistrer",
+    // Lot « L'évènement privé » (F2) : la note du retrait des réponses d'amis.
+    prive_amis_un:"Rendre l'évènement privé retire les réponses à venir d'un ami ({n}) ; il en sera prévenu par MP Discord.",
+    prive_amis_n:"Rendre l'évènement privé retire les réponses à venir de {p} amis ({n}) ; chacun en sera prévenu par MP Discord.",
     evt_modifie:"Cet évènement a été modifié entre-temps : rouvrez-le pour voir la version à jour.",
     nav_plus:"Plus",
     error_generic:"Une erreur est survenue.",
@@ -296,6 +300,7 @@ const I18N = {
     loading:"Chargement…",
     toast_created:"Événement créé ✓",
     toast_updated:"Événement mis à jour ✓",
+    toast_prive_retraits:"Enregistré : {n} réponses d'amis retirées, {r} MP refusés, {e} en échec.",   // Lot « L'évènement privé » (F3)
     toast_deleted:"Événement supprimé ✓",
     week_of:"Semaine du",
     to:"au",
@@ -313,6 +318,7 @@ const I18N = {
     day_no_events:"Aucun événement ce jour",
     day_create:"+ Créer ce jour",
     new_tag:"NOUVEAU",
+    prive_tag:"PRIVÉ",   // Lot « L'évènement privé » (F4)
     form_group_quoi:"Quoi",
     form_group_quand:"Quand",
     form_group_recurrence:"Récurrence",
@@ -959,6 +965,9 @@ const I18N = {
     cc_rights_relances_hint:"Les porteurs de ces rôles et ces comptes reçoivent un MP Discord quand un pilote d'escadrille n'a répondu à aucune occurrence du planning, ni des quatre dernières semaines ni des 90 jours à venir — une fois, quand son nom s'ajoute. Un destinataire ajouté reçoit aussitôt la liste en cours. Sans destinataire, aucun MP ne part ; la liste reste à l'écran Membres.",
     // Lot « Les relances nominatives » (R1) : la rangée des comptes.
     cc_rights_relances_ids:"Comptes",
+    // Lot « L'évènement privé » (C4) : les rôles amis, à l'écran Droits.
+    cc_rights_amis_title:"Rôles amis",
+    cc_rights_amis_hint:"Les porteurs de ces rôles ne voient pas les évènements privés de la Planification, ni ne peuvent y répondre ; un administrateur les voit toujours. Ajouter un rôle ne retire aucune réponse déjà faite.",
     cc_rights_conn_qual_chef:"désigne les chefs",
     cc_rights_conn_qual_squadron:"rattache à {squadron}",
     cc_rights_conn_add:"Ajouter un rôle qui ouvre la connexion",
@@ -1216,6 +1225,10 @@ const I18N = {
     cc_jr_a_rights_app_access:"Accès à l'application",
     cc_jr_a_rights_debrief_access:"Accès à l'Escadre",
     cc_jr_a_rights_relances:"Destinataires des relances",
+    // Lot « L'évènement privé » : les rôles amis, l'évènement rendu privé, les MP non remis.
+    cc_jr_a_rights_amis:"Rôles amis",
+    cc_jr_a_planif_prive:"Évènement rendu privé",
+    cc_jr_a_planif_prive_mp:"MP du retrait non remis",
     cc_jr_a_rights_content:"Droits sur le contenu",
     cc_jr_a_wing_edit:"Escadre modifiée",
     cc_jr_a_wing_emblem:"Emblème posé",
@@ -1305,6 +1318,8 @@ const I18N = {
     cc_jr_f_role_id:"Rôle",
     cc_jr_f_profile_id:"Membre",
     cc_jr_f_role_ids:"Rôles",
+    cc_jr_f_mp_refuses:"MP refusés",   // Lot « L'évènement privé »
+    cc_jr_f_mp_echecs:"MP en échec",
     cc_jr_f_profile_ids:"Comptes",
     cc_jr_f_session_edit_role_ids:"Missions — modifier",
     cc_jr_f_event_edit_any_role_ids:"Planning — modifier tout",
@@ -1387,6 +1402,8 @@ const I18N = {
     cc_cfg_h_DISCORD_PUBLIC_KEY:"64 caractères hexadécimaux, du portail développeur de Discord. Elle vérifie les boutons et la commande /readyroom.",
     cc_cfg_l_DISCORD_NOTIFY_CHANNEL_ID:"Salon des réponses",
     cc_cfg_h_DISCORD_NOTIFY_CHANNEL_ID:"L'identifiant du salon où le bot poste les évènements (17 à 20 chiffres).",
+    cc_cfg_l_DISCORD_PRIVATE_CHANNEL_ID:"Salon des réponses privées",   // Lot « L'évènement privé » (R)
+    cc_cfg_h_DISCORD_PRIVATE_CHANNEL_ID:"L'identifiant du salon où le bot poste les évènements privés (17 à 20 chiffres) ; vide, ils vont au Salon des réponses.",
     cc_cfg_l_DISCORD_RSVP_HORIZON_DAYS:"Horizon des réponses (jours)",
     cc_cfg_h_DISCORD_RSVP_HORIZON_DAYS:"Seuls les évènements des prochains jours reçoivent un message, de 1 à 120 jours.",
     cc_cfg_l_TILES_UPSTREAM:"Serveur de tuiles",
@@ -1434,11 +1451,6 @@ const I18N = {
     cc_cfg_dos_absent:"Introuvable",
     cc_cfg_dos_absent_aide:"Le dossier {chemin} n'existe pas dans le conteneur : voir docker-compose.yml.",
     cc_cfg_dos_erreur:"Impossible de lire les dossiers du serveur.",
-    cc_cfg_salons_title:"Salons de planning",
-    cc_cfg_salons_hint:"Les salons où le bot peut poster les évènements, en plus du Salon des réponses. Chaque évènement choisit le sien au formulaire de la Planification. Sans choix, il va au Salon des réponses. Donnez au bot ses quatre droits sur chaque salon (guide d'installation, chapitre 3).",
-    cc_cfg_salons_eteint:"Les réponses dans Discord ne sont pas en service (groupe Discord des paramètres) : aucun salon ne reçoit d'évènement pour l'instant.",
-    cc_cfg_salons_indispo:"La liste des salons du serveur n'a pas pu être lue (bot sans jeton, ou Discord injoignable) : aucun salon ne s'ajoute pour l'instant.",
-    cc_cfg_salons_absent:"absent du serveur",
     cc_jr_a_reglage_edit:"Réglage modifié",
     cc_jr_a_reglage_salons:"Salons de planning modifiés",
     cc_jr_a_admin_nommer:"Administrateur nommé",
@@ -1571,8 +1583,9 @@ const I18N = {
     field_type:"Type",
     field_date:"Date",
     field_time:"Time",
-    field_salon:"Discord channel",
-    salon_defaut:"Replies channel (default)",
+    // Lot « L'évènement privé » (F1) : the box of the « When » group.
+    field_prive:"Private event",
+    field_prive_hint:"Hidden from friends roles (Command Center › Rights) and guests, for the whole series; announced in the Private replies channel if it is set.",
     field_game:"Game (if Free play)",
     field_platform:"Platform",
     field_map:"Map",
@@ -1600,6 +1613,9 @@ const I18N = {
     serie_eff_date_n:"<b>{n} changed or cancelled dates</b>",
     serie_eff_et:" and ",
     serie_eff_ok:"Erase and save",
+    // Lot « L'évènement privé » (F2) : the note of the friends' replies removal.
+    prive_amis_un:"Making the event private removes a friend's upcoming replies ({n}); they will be told by Discord DM.",
+    prive_amis_n:"Making the event private removes the upcoming replies of {p} friends ({n}); each will be told by Discord DM.",
     evt_modifie:"This event was changed in the meantime: reopen it to see the current version.",
     nav_plus:"More",
     error_generic:"Something went wrong.",
@@ -1607,6 +1623,7 @@ const I18N = {
     loading:"Loading…",
     toast_created:"Event created ✓",
     toast_updated:"Event updated ✓",
+    toast_prive_retraits:"Saved: {n} friends' replies removed, {r} DMs refused, {e} failed.",   // Lot « L'évènement privé » (F3)
     toast_deleted:"Event deleted ✓",
     week_of:"Week of",
     to:"to",
@@ -1624,6 +1641,7 @@ const I18N = {
     day_no_events:"No event this day",
     day_create:"+ Create this day",
     new_tag:"NEW",
+    prive_tag:"PRIVATE",   // Lot « L'évènement privé » (F4)
     form_group_quoi:"What",
     form_group_quand:"When",
     form_group_recurrence:"Recurrence",
@@ -2263,6 +2281,9 @@ const I18N = {
     cc_rights_relances_hint:"Holders of these roles and these accounts receive a Discord DM when a squadron pilot has answered no planning occurrence, neither from the last four weeks nor from the next 90 days — once, when the name is added. A newly added recipient receives the current list at once. With no recipient, no DM is sent; the list stays on the Members screen.",
     // Lot « Les relances nominatives » (R1) : the accounts row.
     cc_rights_relances_ids:"Accounts",
+    // Lot « L'évènement privé » (C4) : the friends roles, on the Rights screen.
+    cc_rights_amis_title:"Friends roles",
+    cc_rights_amis_hint:"Holders of these roles do not see the Planning's private events, nor can they answer them; an administrator always sees them. Adding a role removes no reply already given.",
     cc_rights_conn_qual_chef:"appoints leaders",
     cc_rights_conn_qual_squadron:"attaches to {squadron}",
     cc_rights_conn_add:"Add a role that opens the connection",
@@ -2518,6 +2539,10 @@ const I18N = {
     cc_jr_a_rights_app_access:"App access",
     cc_jr_a_rights_debrief_access:"Wing access",
     cc_jr_a_rights_relances:"Reminder recipients",
+    // Lot « L'évènement privé » : friends roles, event made private, removal DMs not delivered.
+    cc_jr_a_rights_amis:"Friends roles",
+    cc_jr_a_planif_prive:"Event made private",
+    cc_jr_a_planif_prive_mp:"Removal DMs not delivered",
     cc_jr_a_rights_content:"Content rights",
     cc_jr_a_wing_edit:"Wing edited",
     cc_jr_a_wing_emblem:"Emblem set",
@@ -2607,6 +2632,8 @@ const I18N = {
     cc_jr_f_role_id:"Role",
     cc_jr_f_profile_id:"Member",
     cc_jr_f_role_ids:"Roles",
+    cc_jr_f_mp_refuses:"DMs refused",   // Lot « L'évènement privé »
+    cc_jr_f_mp_echecs:"DMs failed",
     cc_jr_f_profile_ids:"Accounts",
     cc_jr_f_session_edit_role_ids:"Missions — edit",
     cc_jr_f_event_edit_any_role_ids:"Planning — edit any",
@@ -2689,6 +2716,8 @@ const I18N = {
     cc_cfg_h_DISCORD_PUBLIC_KEY:"64 hexadecimal characters, from the Discord developer portal. It checks the buttons and the /readyroom command.",
     cc_cfg_l_DISCORD_NOTIFY_CHANNEL_ID:"Replies channel",
     cc_cfg_h_DISCORD_NOTIFY_CHANNEL_ID:"The identifier of the channel where the bot posts events (17 to 20 digits).",
+    cc_cfg_l_DISCORD_PRIVATE_CHANNEL_ID:"Private replies channel",   // Lot « L'évènement privé » (R)
+    cc_cfg_h_DISCORD_PRIVATE_CHANNEL_ID:"The identifier of the channel where the bot posts private events (17 to 20 digits); empty, they go to the Replies channel.",
     cc_cfg_l_DISCORD_RSVP_HORIZON_DAYS:"Replies horizon (days)",
     cc_cfg_h_DISCORD_RSVP_HORIZON_DAYS:"Only events in the coming days get a message, from 1 to 120 days.",
     cc_cfg_l_TILES_UPSTREAM:"Tile server",
@@ -2736,11 +2765,6 @@ const I18N = {
     cc_cfg_dos_absent:"Not found",
     cc_cfg_dos_absent_aide:"The folder {chemin} does not exist in the container: see docker-compose.yml.",
     cc_cfg_dos_erreur:"Could not read the server folders.",
-    cc_cfg_salons_title:"Planning channels",
-    cc_cfg_salons_hint:"The channels where the bot can post events, besides the Replies channel. Each event picks its own in the Planning form. Without a choice, it goes to the Replies channel. Give the bot its four rights on each channel (installation guide, chapter 3).",
-    cc_cfg_salons_eteint:"Replies in Discord are not in service (Discord group of the settings): no channel receives events for now.",
-    cc_cfg_salons_indispo:"The server's channel list could not be read (bot without a token, or Discord unreachable): no channel can be added for now.",
-    cc_cfg_salons_absent:"not on the server",
     cc_jr_a_reglage_edit:"Setting changed",
     cc_jr_a_reglage_salons:"Planning channels changed",
     cc_jr_a_admin_nommer:"Administrator appointed",
@@ -2974,6 +2998,8 @@ function applyWingIdentity(relang){
 // (payload periné avant refresh) -> jamais de tag non plus (garde-fou).
 function isNewOcc(occ){ return !!(SINCE && occ && occ.created_at && new Date(occ.created_at) > SINCE); }
 function newTag(occ){ return isNewOcc(occ) ? `<span class="new-tag">${t('new_tag')}</span>` : ""; }
+// Lot « L'évènement privé » (F4) : l'étiquette d'une occurrence d'un évènement privé, au patron de `newTag`.
+function priveTag(occ){ return occ && occ.prive ? `<span class="new-tag prive-tag">${t('prive_tag')}</span>` : ""; }
 // Lot « Ma réponse sur la Planche » (v1.0073, ARU-20) : la réponse du pilote connecté, en pastille.
 // Un invité n'a pas de réponse ; sans réponse, une occurrence à venir est « à répondre », une passée n'a rien.
 function monEtat(occ){
@@ -3878,7 +3904,7 @@ function renderDayBlock(dateStr){
       ev.style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
       ev.innerHTML = `<div class="agenda-ev-title">${maPastille(occ)}<span class="ico">${TYPE_ICON[occ.type]}</span>`
         + `<span>${escapeHtml(occ.title)}</span>${occ.recurring?' <span style="opacity:.7">↻</span>':''}`
-        + `${typeof newTag==="function"?newTag(occ):""}</div>`
+        + `${typeof newTag==="function"?newTag(occ):""}${priveTag(occ)}</div>`
         + `<div class="agenda-ev-meta"><span class="ev-time">${fmtParisTime(occ.start_at_utc)}</span> · <b>${occ.presence_counts.present} ✓</b> · <i>${occ.presence_counts.maybe} ~</i></div>`;
       ev.addEventListener("click",(e)=>{ e.stopPropagation(); openEventModal(occ.event_id, occ.occ_date); });
       evs.appendChild(ev);
@@ -4156,7 +4182,7 @@ function renderHebdoSection(container, titleKey, week){
     const th=document.createElement("th");
     th.innerHTML = `<div class="hebdo-col-head" style="--chip-color:var(${TYPE_VAR[occ.type]})">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
-        <span class="hebdo-col-name" title="${escapeAttr(occ.title)}">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}</span>
+        <span class="hebdo-col-name" title="${escapeAttr(occ.title)}">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}${priveTag(occ)}</span>
         ${sub ? `<span class="hebdo-col-sub" title="${escapeAttr(sub)}">${escapeHtml(sub)}</span>` : ""}
         <span class="d">${d}/${m} · ${fmtParisTime(occ.start_at_utc)}</span>
         ${presenceGaugeHtml(c)}
@@ -4276,7 +4302,7 @@ function renderHebdoSection(container, titleKey, week){
     cardEl.innerHTML = `
       <div class="hebdo-card-head">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
-        <span class="hebdo-card-title">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}</span>
+        <span class="hebdo-card-title">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}${priveTag(occ)}</span>
         ${presenceGaugeHtml(cCard)}
       </div>
       <div class="hebdo-card-sub">${metaStr}</div>
@@ -4405,7 +4431,7 @@ function renderModalView(occ){
   $("#modal-type-ico").style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
   $("#modal-type-label").textContent = typeLabel(occ.type) + (occ.game_label? " · "+occ.game_label : "") + (occ.map_name? " · "+occ.map_name : "");
   $("#modal-type-label").style.color = `var(${TYPE_VAR[occ.type]})`;
-  $("#modal-title").textContent = occ.title;
+  $("#modal-title").innerHTML = escapeHtml(occ.title) + priveTag(occ);   // Lot « L'évènement privé » (F4)
 
   const [y,m,d] = occ.occ_date.split("-");
   $("#modal-datetime").innerHTML = `
@@ -4892,7 +4918,7 @@ function dayEventCardFull(occ){
     <div class="day-event-card" data-event-id="${occ.event_id}" data-occ-date="${occ.occ_date}" style="--chip-color:var(${TYPE_VAR[occ.type]})">
       <div class="day-event-head">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
-        <span>${escapeHtml(occ.title)}${newTag(occ)}</span>
+        <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
         <span style="margin-left:auto;font-family:var(--font-mono);font-size:.76rem;color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
       ${sub? `<div class="day-event-sub">${escapeHtml(sub)}</div>` : ""}
@@ -4910,7 +4936,7 @@ function dayEventCardFallback(occ){
     <div class="day-event-card" data-event-id="${occ.event_id}" data-occ-date="${occ.occ_date}" style="--chip-color:var(${TYPE_VAR[occ.type]})">
       <div class="day-event-head">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
-        <span>${escapeHtml(occ.title)}${newTag(occ)}</span>
+        <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
         <span style="margin-left:auto;font-family:var(--font-mono);font-size:.76rem;color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
       ${sub? `<div class="day-event-sub">${escapeHtml(sub)}</div>` : ""}
@@ -4986,47 +5012,6 @@ async function openDayModal(dateStr){
 }
 
 /* ---------- Modale : création / édition ---------- */
-// Lot « Les salons de planning » (F2) : les salons déclarés qu'un évènement peut choisir ; `[]` en échec, et le champ ne
-// paraît pas. Lus au chargement de la Planification et, en tâche de fond, à chaque ouverture de la création (le
-// formulaire s'ouvre aussitôt avec la liste qu'on a) ; avant le formulaire de la série.
-let PLANIF_SALONS = [];   // [{id, nom}] -- GET /api/planif/salons
-
-async function lirePlanifSalons(){
-  const avant = JSON.stringify(PLANIF_SALONS);
-  try {
-    const r = await apiFetch("/api/planif/salons");
-    PLANIF_SALONS = r && Array.isArray(r.salons) ? r.salons : [];
-  } catch(e){
-    PLANIF_SALONS = [];
-  }
-  // La création encore ouverte et la liste changée : seul le champ du salon se redessine (ou paraît, ou part), le reste
-  // du formulaire et ses saisies intacts ; le choix fait est gardé s'il est encore offert.
-  if(currentModalMode === "create" && JSON.stringify(PLANIF_SALONS) !== avant && $("#f-chez-vous")){
-    const sel = $("#f-salon");
-    const champ = sel ? sel.closest(".form-field") : null;
-    const html = planifSalonChampHtml(sel ? sel.value : "", sel ? sel.dataset.initial : "");
-    if(champ){
-      if(html) champ.outerHTML = html; else champ.remove();
-    } else if(html){
-      $("#f-chez-vous").insertAdjacentHTML("afterend", html);
-    }
-  }
-}
-
-// Le champ du salon de la série, quand des salons sont déclarés : `choix` sélectionné s'il est offert, sinon le Salon des
-// réponses ; `data-initial` garde la valeur d'ouverture (un salon retiré, dormant, n'est pas écrasé : `submitEventForm`).
-function planifSalonChampHtml(choix, initial){
-  if(!PLANIF_SALONS.length) return "";
-  const choisi = PLANIF_SALONS.some(sl => String(sl.id) === String(choix)) ? String(choix) : "";
-  const init = initial === undefined ? choisi : String(initial || "");
-  return `<div class="form-field"><label for="f-salon">${t('field_salon')}</label>
-        <select id="f-salon" data-initial="${escapeAttr(init)}">
-          <option value=""${choisi === "" ? " selected" : ""}>${escapeHtml(t('salon_defaut'))}</option>
-          ${PLANIF_SALONS.map(sl => `<option value="${escapeAttr(sl.id)}"${String(sl.id) === choisi ? " selected" : ""}>#${escapeHtml(sl.nom)}</option>`).join("")}
-        </select>
-      </div>`;
-}
-
 /* `prefill` accepte, en plus des champs simples, `date`/`time` (édition
    série, Lot 4 §1), `recurring`/`weekdays`/`interval`/`endType`/`endUntil`/
    `endCount` pour pré-remplir intégralement une récurrence existante. */
@@ -5104,9 +5089,6 @@ function buildEventFormHTML(prefill, withDateRecurrence){
     const weekdays = p.weekdays || [];
     const interval = p.interval || 1;
     const endType = p.endType || "none";
-    // Lot « Les salons de planning » (F2) : le salon de la série, quand des salons sont déclarés ; sans choix (ou un salon
-    // qui n'est plus dans la liste), le Salon des réponses.
-    const salonHtml = planifSalonChampHtml(p.salon_id);
     html += `
     <div class="form-group">
       <div class="form-group-title">${t('form_group_quand')}</div>
@@ -5115,7 +5097,8 @@ function buildEventFormHTML(prefill, withDateRecurrence){
         <div class="form-field"><label>${t('field_time')} <span class="fuseau-nom">(${escapeHtml(fuseauEscadre())})</span></label><input type="time" id="f-time" value="${escapeAttr(p.time||"21:00")}"></div>
       </div>
       <div class="form-hint" id="f-chez-vous"></div>
-      ${salonHtml}
+      <div class="form-field field-checkbox"><label><input type="checkbox" id="f-prive"${p.prive?" checked":""}> ${t('field_prive')}</label></div>
+      <div class="form-hint">${t('field_prive_hint')}</div>
     </div>
     <div class="form-group">
       <div class="form-group-title">${t('form_group_recurrence')}</div>
@@ -5245,7 +5228,6 @@ function openCreateModal(prefillDate){
   $("#modal-delete-btn").classList.add("hidden");
   $("#modal-save-btn").classList.remove("hidden");
   showModalShell({t:"creation", date: typeof prefillDate === "string" ? prefillDate : null});
-  lirePlanifSalons();   // Lot « Les salons de planning » (F2) : en tâche de fond, le champ se redessine s'il change
 }
 
 async function openEditModal(scope){
@@ -5288,8 +5270,7 @@ async function openEditModal(scope){
     showModalShell({t:"edition", ev:eventId, date:currentModalOccDate, portee:scope});
     let seriesEvent;
     try {
-      // Lot « Les salons de planning » (F2) : les salons déclarés se lisent avec la série (jamais un rejet).
-      [seriesEvent] = await Promise.all([apiFetch(`/api/events/${eventId}`), lirePlanifSalons()]);
+      seriesEvent = await apiFetch(`/api/events/${eventId}`);
     } catch(e){
       showToast(t("error_generic"), "erreur");
       closeModal();
@@ -5299,7 +5280,7 @@ async function openEditModal(scope){
     const pe = partiesDansFuseau(Date.parse(seriesEvent.start_at), fuseauEscadre());
     prefill.date = `${pe.year}-${pe.month}-${pe.day}`;
     prefill.time = `${pe.hour}:${pe.minute}`;
-    prefill.salon_id = seriesEvent.salon_id;   // Lot « Les salons de planning » (F2)
+    prefill.prive = !!seriesEvent.prive;   // Lot « L'évènement privé » (F1)
     const rec = seriesEvent.recurrence;
     if(rec){
       prefill.recurring = true;
@@ -5384,10 +5365,8 @@ async function submitEventForm(){
       // existante (scope=series uniquement, jamais envoyé en scope=occurrence).
       body.recurrence = null;
     }
-    // Lot « Les salons de planning » (F2) : le salon choisi ; vide, le Salon des réponses (`null`). Sans champ, ou sans
-    // changement depuis l'ouverture, la clé ne part pas (un salon retiré, dormant, reste à l'évènement).
-    const salonSel = $("#f-salon");
-    if(salonSel && salonSel.value !== (salonSel.dataset.initial || "")) body.salon_id = salonSel.value || null;
+    // Lot « L'évènement privé » (F1) : la case, pour toute la série.
+    body.prive = $("#f-prive").checked;
   }
 
   // Lot « Les finitions de l'édition » (v1.0103, ARC-14) : le bouton attend la réponse du serveur (pas de doublon
@@ -5415,16 +5394,24 @@ async function submitEventForm(){
     const patcher = ()=> apiFetch(`/api/events/${eventId}?${qs.toString()}`, {
       method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
     });
+    // Lot « L'évènement privé » (F3) : une réponse qui porte `amis_retires` dit le décompte du retrait à la place du
+    // message habituel.
+    const toastEnregistre = (r)=>{
+      const a = r && r.amis_retires;
+      if(!a){ showToast(t("toast_updated")); return; }
+      showToast(t("toast_prive_retraits").split("{n}").join(String(a.reponses)).split("{r}").join(String(a.mp_refuses)).split("{e}").join(String(a.mp_echecs)));
+    };
     saveBtn.disabled = true;
     let aEffacer = null;   // le 409 `reponses_a_effacer` : la note s'ouvre une fois le bouton rendu
+    let amisARetirer = null;   // Lot « L'évènement privé » (F2) : le 409 `amis_a_retirer`, sa note de même
     try {
-      await patcher();
-      showToast(t("toast_updated"));
+      toastEnregistre(await patcher());
       closeModal();
       await afterMutationRefresh();
     } catch(e){
       const code = e && e.detail && typeof e.detail === "object" ? e.detail.code : null;
       if(e && e.status === 409 && code === "reponses_a_effacer" && scope === "series") aEffacer = e.detail;
+      else if(e && e.status === 409 && code === "amis_a_retirer" && scope === "series") amisARetirer = e.detail;
       else if(e && e.status === 409 && code === "modifie_entre_temps") await evenementModifieEntreTemps();
       else showToast(t("error_generic"), "erreur");
     }
@@ -5448,13 +5435,16 @@ async function submitEventForm(){
         titre: t("serie_eff_titre"), texte: t("serie_eff_texte").split("{liste}").join(parts.join(t("serie_eff_et"))),
         libelle: t("serie_eff_ok"), danger: true,
         action: async ()=>{
+          let r;
           try {
-            await patcher();
+            r = await patcher();
           } catch(e){
             if(e && e.status === 409 && e.detail && e.detail.code === "modifie_entre_temps"){ await evenementModifieEntreTemps(); return; }
+            // Lot « L'évènement privé » (F2) : les deux 409 s'enchaînent -- cette note se referme, celle des amis s'ouvre.
+            if(e && e.status === 409 && e.detail && e.detail.code === "amis_a_retirer"){ amisARetirer = e.detail; return; }
             throw e;
           }
-          showToast(t("toast_updated"));
+          toastEnregistre(r);
           closeModal();
           await afterMutationRefresh();
         }
@@ -5463,6 +5453,41 @@ async function submitEventForm(){
       formulaire.removeEventListener("change", fermerSurSaisie);
       saveBtn.disabled = false;
       if(!confirme && saveBtn.isConnected && !saveBtn.closest(".hidden")) saveBtn.focus();   // la note fermée rend le focus au geste
+    }
+    if(amisARetirer){
+      // Lot « L'évènement privé » (F2) : la même note commune sous « Enregistrer », le titre et l'action de celle d'ARC-15 ;
+      // elle dit combien de réponses à venir d'amis la case retire ; son action rejoue le PATCH avec `retirer_amis=true`
+      // (et `effacer=true` s'il était déjà posé). « Enregistrer » grisé tant qu'elle est ouverte ; une saisie la ferme.
+      const texteAmis = amisARetirer.personnes === 1
+        ? t("prive_amis_un").split("{n}").join(String(amisARetirer.reponses))
+        : t("prive_amis_n").split("{p}").join(String(amisARetirer.personnes)).split("{n}").join(String(amisARetirer.reponses));
+      qs.set("retirer_amis", "true");
+      saveBtn.disabled = true;
+      const fermerSurSaisie = ()=>{ if(rrConfirmCourante) rrConfirmCourante(false); };
+      const formulaire = $("#modal-desc");
+      formulaire.addEventListener("input", fermerSurSaisie);
+      formulaire.addEventListener("change", fermerSurSaisie);
+      const confirme = await rrConfirmer({
+        ancre: saveBtn.closest(".modal-actions"), geste: saveBtn,
+        titre: t("serie_eff_titre"), texte: escapeHtml(texteAmis),
+        libelle: t("serie_eff_ok"), danger: true,
+        action: async ()=>{
+          let r;
+          try {
+            r = await patcher();
+          } catch(e){
+            if(e && e.status === 409 && e.detail && e.detail.code === "modifie_entre_temps"){ await evenementModifieEntreTemps(); return; }
+            throw e;
+          }
+          toastEnregistre(r);
+          closeModal();
+          await afterMutationRefresh();
+        }
+      });
+      formulaire.removeEventListener("input", fermerSurSaisie);
+      formulaire.removeEventListener("change", fermerSurSaisie);
+      saveBtn.disabled = false;
+      if(!confirme && saveBtn.isConnected && !saveBtn.closest(".hidden")) saveBtn.focus();
     }
   }
 }
@@ -13316,6 +13341,20 @@ async function putDebriefAccess(nextRoleIds){
   }
 }
 
+// Lot « L'évènement privé » (C5) : les rôles amis, au patron de `putDebriefAccess`.
+async function putAmis(nextRoleIds){
+  try {
+    await apiFetch("/api/command/rights/amis", {
+      method:"PUT", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({role_ids: nextRoleIds}),
+    });
+    await loadCommandRights();
+  } catch(e){
+    showToast(e.message || t("error_generic"), "erreur");
+    renderCommandRights();
+  }
+}
+
 // Lot « Les relances » (R7) : route dédiée, listes vides permises (aucun MP ne
 // part). Lot « Les relances nominatives » (R3) : les deux listes -- rôles et
 // comptes -- partent ENSEMBLE, la route les remplace en entier, comme
@@ -13532,6 +13571,13 @@ function renderCommandRights(){
     renderRelancesBlock(data);
   }
 
+  // Lot « L'évènement privé » (C5) : #blk-amis, juste après #blk-relances. Réservé aux administrateurs -- même
+  // patron (PUT /rights/amis est admin seul) : absent pour les autres, jamais grisé.
+  $("#blk-amis").classList.toggle("hidden", !admin);
+  if(admin){
+    renderAmisBlock(data);
+  }
+
   // Lot 3.3, §3 : bloc 5, droits sur le contenu. Réservé aux
   // administrateurs -- même patron que blk-role/blk-plan/blk-conn
   // (PUT /rights/content est admin seul : rien à afficher/éditer ici
@@ -13720,6 +13766,15 @@ function renderDebriefAccessBlock(data){
   const roleDispo = ((COMMAND_DISCORD_ROLES && COMMAND_DISCORD_ROLES.roles) || []).map(r=>({id:r.id, label:r.name}));
   const items = (da.role_ids||[]).map(rid=>({id:rid, label: ccRoleName(rid)}));
   $("#row-debrief").innerHTML = ccChipsHtml(items, "debrief", roleDispo);
+}
+
+// Lot « L'évènement privé » (C5) : les rôles amis, au patron de `renderDebriefAccessBlock` (une rangée de pastilles de
+// rôles Discord, mêmes fonctions génériques, aucun mécanisme propre).
+function renderAmisBlock(data){
+  const am = data.amis || {role_ids:[]};
+  const roleDispo = ((COMMAND_DISCORD_ROLES && COMMAND_DISCORD_ROLES.roles) || []).map(r=>({id:r.id, label:r.name}));
+  const items = (am.role_ids||[]).map(rid=>({id:rid, label: ccRoleName(rid)}));
+  $("#row-amis").innerHTML = ccChipsHtml(items, "amis", roleDispo);
 }
 
 // Lot « Les relances » (R7) : le bloc des destinataires. Une rangée de
@@ -13971,6 +14026,14 @@ function wireCommandRightsEvents(){
       putDebriefAccess([...(da.role_ids||[]), value]);
       return;
     }
+    // Lot « L'évènement privé » (C5) : un rôle ami choisi.
+    if(act === "pick-amis"){
+      if(!value) return;
+      commandRightsAddMode = null;
+      const am = COMMAND_RIGHTS.amis || {role_ids:[]};
+      putAmis([...(am.role_ids||[]), value]);
+      return;
+    }
     if(act === "pick-relances"){
       if(!value) return;
       commandRightsAddMode = null;
@@ -14103,6 +14166,7 @@ function wireCommandRightsEvents(){
     if(act === "add-id"){ commandRightsAddMode = "id"; renderCommandRights(); return; }
     if(act === "add-conn"){ commandRightsAddMode = "conn"; renderCommandRights(); return; }
     if(act === "add-debrief"){ commandRightsAddMode = "debrief"; renderCommandRights(); return; }
+    if(act === "add-amis"){ commandRightsAddMode = "amis"; renderCommandRights(); return; }   // Lot « L'évènement privé » (C5)
     if(act === "add-relances"){ commandRightsAddMode = "relances"; renderCommandRights(); return; }
     if(act === "add-relances-id"){ commandRightsAddMode = "relances-id"; renderCommandRights(); return; }
     if(act === "add-sess"){ commandRightsAddMode = "sess"; renderCommandRights(); return; }
@@ -14110,7 +14174,7 @@ function wireCommandRightsEvents(){
     if(act === "add-camp"){ commandRightsAddMode = "camp"; renderCommandRights(); return; }
     if(act === "add-campdel"){ commandRightsAddMode = "campdel"; renderCommandRights(); return; }
     if(act === "cancel-add-role" || act === "cancel-add-id" || act === "cancel-add-conn"
-       || act === "cancel-add-debrief" || act === "cancel-add-relances" || act === "cancel-add-relances-id"
+       || act === "cancel-add-debrief" || act === "cancel-add-amis" || act === "cancel-add-relances" || act === "cancel-add-relances-id"
        || act === "cancel-add-sess" || act === "cancel-add-evt"
        || act === "cancel-add-camp" || act === "cancel-add-campdel"){ commandRightsAddMode = null; renderCommandRights(); return; }
 
@@ -14150,6 +14214,14 @@ function wireCommandRightsEvents(){
       const roleIds = [...(da.role_ids||[])];
       roleIds.splice(+b.dataset.i, 1);
       putDebriefAccess(roleIds);
+      return;
+    }
+    // Lot « L'évènement privé » (C5) : retrait IMMÉDIAT, comme rm-debrief -- aucune réponse n'est retirée.
+    if(act === "rm-amis"){
+      const am = COMMAND_RIGHTS.amis || {role_ids:[]};
+      const roleIds = [...(am.role_ids||[])];
+      roleIds.splice(+b.dataset.i, 1);
+      putAmis(roleIds);
       return;
     }
 
@@ -15760,7 +15832,6 @@ let commandCfgNote = null;        // la seule note armée de la page : {kind:"no
 let commandCfgChoix = "";         // le membre choisi dans le sélecteur « Nommer »
 let COMMAND_CFG_MODELES = null;   // {disponible, raison, modeles:[{id, nom, efforts}]} -- GET /api/command/reglages/modeles
 let COMMAND_CFG_DOSSIERS = null;  // [{id, variable, chemin, present, fichiers, plafond}] ou null -- GET /api/command/reglages/dossiers
-let COMMAND_CFG_SALONS = null;    // lot « Les salons de planning » : {declares:[{id, nom, absent}], serveur:[{id, nom}], disponible, en_service, defaut} -- GET /api/command/salons
 const CFG_MODELES_ERREUR = {disponible: false, raison: "erreur", modeles: []};
 
 // Le nom d'un compte (règle 7) : le membre du Centre, sinon le nom rendu par /administrateurs, sinon « Compte {id} ».
@@ -16032,57 +16103,7 @@ function renderCommandConfig(){
   box.innerHTML = `<p class="cc-hint">${escapeHtml(t("cc_cfg_hint"))}</p>`
     + `<div class="cc-block" id="cc-cfg-adm">${commandCfgAdmHtml()}</div>`
     + `<div class="cc-block" id="cc-cfg-reg">${commandCfgRegHtml()}</div>`
-    + `<div class="cc-block" id="cc-cfg-dos">${commandCfgDossiersHtml()}</div>`
-    + `<div class="cc-block" id="cc-cfg-salons">${commandCfgSalonsHtml()}</div>`;
-}
-
-// Lot « Les salons de planning » (F1) : les salons déclarés, en pastilles, au patron de l'écran Droits (`ccChipsHtml`,
-// `commandRightsAddMode`) ; « Ajouter » propose les salons du serveur, hors déclarés et hors Salon des réponses. La liste
-// du serveur indisponible : rien ne s'ajoute (le bouton n'est pas rendu), les pastilles se retirent encore.
-function commandCfgSalonsHtml(){
-  const d = COMMAND_CFG_SALONS;
-  let h = `<h3 class="cc-sub">${escapeHtml(t("cc_cfg_salons_title"))}</h3><p class="cc-hint">${escapeHtml(t("cc_cfg_salons_hint"))}</p>`;
-  if(!d) return h;
-  if(!d.en_service) h += `<p class="cc-hint">${escapeHtml(t("cc_cfg_salons_eteint"))}</p>`;
-  if(!d.disponible) h += `<p class="cc-hint">${escapeHtml(t("cc_cfg_salons_indispo"))}</p>`;
-  const declares = d.declares || [];
-  const items = declares.map(sl => ({id: sl.id, label: "#" + sl.nom, qual: sl.absent ? t("cc_cfg_salons_absent") : ""}));
-  const deja = new Set(declares.map(sl => String(sl.id)));
-  const dispo = d.disponible
-    ? (d.serveur || []).filter(sl => !deja.has(String(sl.id)) && String(sl.id) !== String(d.defaut)).map(sl => ({id: sl.id, label: "#" + sl.nom}))
-    : [];
-  if(!d.disponible && commandRightsAddMode === "salons") commandRightsAddMode = null;
-  let rangee = ccChipsHtml(items, "salons", dispo);
-  if(!d.disponible){
-    const ajouter = `<button type="button" class="btn btn-sm cc-act" data-act="add-salons">${escapeHtml(t("cc_rights_add"))}</button>`;
-    if(rangee.endsWith(ajouter)) rangee = rangee.slice(0, -ajouter.length);
-  }
-  return h + `<div class="cc-row" id="row-cfg-salons">${rangee}</div>`;
-}
-
-function renderCommandConfigSalons(){
-  const box = $("#cc-cfg-salons");
-  if(box) box.innerHTML = commandCfgSalonsHtml();
-}
-
-// Chaque ajout ou retrait envoie la liste entière (au patron de `putRelances`) ; la réponse (le corps de
-// `GET /api/command/salons`) redessine le seul bloc ; en erreur, le message du serveur en toast et le bloc redessiné.
-// Un seul envoi à la fois : pendant l'appel, les gestes du bloc sont ignorés et ses contrôles désactivés.
-let commandCfgSalonsEnCours = false;
-async function putCommandCfgSalons(channelIds){
-  if(commandCfgSalonsEnCours) return;
-  commandCfgSalonsEnCours = true;
-  $$("#cc-cfg-salons button, #cc-cfg-salons select").forEach(x => { x.disabled = true; });
-  try {
-    COMMAND_CFG_SALONS = await apiFetch("/api/command/salons", {
-      method:"PUT", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({channel_ids: channelIds}),
-    });
-  } catch(e){
-    showToast(e.message || t("error_generic"), "erreur");
-  }
-  commandCfgSalonsEnCours = false;
-  renderCommandConfigSalons();
+    + `<div class="cc-block" id="cc-cfg-dos">${commandCfgDossiersHtml()}</div>`;
 }
 
 // Lot « Les dossiers du serveur » : le bloc en lecture seule des trois dossiers branchés (rien ne s'y règle).
@@ -16154,19 +16175,17 @@ async function loadCommandConfig(){
   commandCfgLoadState = "loading";
   renderCommandConfig();
   try {
-    const [reg, adm, modeles, dossiers, salons] = await Promise.all([
+    const [reg, adm, modeles, dossiers] = await Promise.all([
       apiFetch("/api/command/reglages"),
       apiFetch("/api/command/administrateurs"),
       commandCfgLireModeles(),
       commandCfgLireDossiers(),
-      apiFetch("/api/command/salons"),   // lot « Les salons de planning » (F1)
       commandCfgMembres(),
     ]);
     COMMAND_CFG = reg;
     COMMAND_CFG_ADM = adm;
     COMMAND_CFG_MODELES = modeles;
     COMMAND_CFG_DOSSIERS = dossiers;
-    COMMAND_CFG_SALONS = salons;
     commandCfgChamps = {}; commandCfgSecret = null; commandCfgOccupe = new Set(); commandCfgNote = null; commandCfgChoix = "";
     commandCfgLoadState = "ready";
     rrChargeFaite("configuration", "configuration");   // lot « La page Configuration du Centre » : ouverte par l'adresse
@@ -16319,14 +16338,6 @@ function wireCommandConfigEvents(){
   view.addEventListener("input", saisie);
   view.addEventListener("change", e => {
     saisie(e);
-    // Lot « Les salons de planning » (F1) : un salon choisi s'ajoute aussitôt, la liste entière part.
-    const pick = e.target.closest('[data-act="pick-salons"]');
-    if(pick){
-      if(!pick.value || !COMMAND_CFG_SALONS || commandCfgSalonsEnCours) return;
-      commandRightsAddMode = null;
-      putCommandCfgSalons((COMMAND_CFG_SALONS.declares || []).map(sl => sl.id).concat(pick.value));
-      return;
-    }
     const sel = e.target.closest('[data-act="cfg-adm-choix"]');
     if(sel){
       if(commandCfgNote && commandCfgNote.occupe){ sel.value = commandCfgChoix; return; }   // un appel court : le choix ne bouge pas
@@ -16357,16 +16368,6 @@ function wireCommandConfigEvents(){
     if(!b || b.tagName === "INPUT" || b.tagName === "SELECT") return;
     const act = b.dataset.act, cle = b.dataset.cle;
     if(act === "cfg-retry"){ loadCommandConfig(); return; }
-    // Lot « Les salons de planning » (F1) : les gestes des pastilles, comme à l'écran Droits ; un retrait part aussitôt.
-    if(act === "add-salons"){ if(!commandCfgSalonsEnCours){ commandRightsAddMode = "salons"; renderCommandConfigSalons(); } return; }
-    if(act === "cancel-add-salons"){ if(!commandCfgSalonsEnCours){ commandRightsAddMode = null; renderCommandConfigSalons(); } return; }
-    if(act === "rm-salons"){
-      if(!COMMAND_CFG_SALONS || commandCfgSalonsEnCours) return;
-      const ids = (COMMAND_CFG_SALONS.declares || []).map(sl => sl.id);
-      ids.splice(+b.dataset.i, 1);
-      putCommandCfgSalons(ids);
-      return;
-    }
     if(act === "cfg-adm-nommer"){
       if(commandCfgChoix && !(commandCfgNote && commandCfgNote.occupe)) commandCfgPoserNote({kind: "nommer", id: commandCfgChoix, err: null, occupe: false});
       return;
@@ -17598,7 +17599,6 @@ async function init(){
   // l'adresse gardée ; sinon les stations.
   rrInit(adresseGardee);
 
-  lirePlanifSalons();   // Lot « Les salons de planning » (F2) : avec les données de la Planification, sans bloquer son dessin
   await fetchAndRenderCalendar();
   // Une journée rouverte par un rechargement s'est dessinée avant les données du calendrier : elle se redessine avec elles.
   if(currentModalMode === "day" && currentDayDate) openDayModal(currentDayDate);

@@ -14,9 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
-**Planning channels**
-- Administrators declare planning channels in the Command Center's Configuration, picked from the Discord server's channels; each event (the whole series) can choose one of them in the Planning form, and the bot posts its messages there. The Replies channel stays the default.
-- When an event's channel changes, a declared channel is removed, or the Replies channel itself changes, the bot moves the messages to the new channel; their order is now kept channel by channel.
+**Private events**
+- An event (the whole series) can be made private: holders of the friends roles, declared on the Command Center's Rights screen, and guests no longer see it or answer it; administrators always do. A "Private" tag shows it to everyone else.
+- The bot announces private events in an optional Private replies channel, set in the Discord group of the Configuration; without it, they go to the Replies channel. Changing either channel moves the messages, whose order is kept channel by channel.
+- Making an event private removes the friends' upcoming replies; each is told by a DM from the bot, and the editor sees the count. The two-week digest leaves private events out.
 
 **Weapon names from the DCS server log**
 - Missions read from the DCS server log now name weapons as the pilots' debrief.log files do, for instance "9M120 Ataka (AT-9 Spiral-2)" instead of "Ataka_9M120"; sixteen weapons are matched so far, the others keep the server's name.

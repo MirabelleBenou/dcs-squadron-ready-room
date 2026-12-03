@@ -10,7 +10,6 @@ DELETE	/api/events/{event_id}	401	403	403	403	E	403	403	403	403	E
 GET	/api/events/{event_id}/occurrences/{occ_date}	401	L	L	L	L	L	L	L	L	L
 PUT	/api/presences	401	403	E	E	E	E	E	E	E	E
 GET	/api/hebdo	401	L	L	L	L	L	L	L	L	L
-GET	/api/planif/salons	401	L	L	L	L	L	L	L	L	L
 GET	/api/stream	exclu	exclu	exclu	exclu	exclu	exclu	exclu	exclu	exclu	exclu
 POST	/api/debrief/upload	401	403	403	403	403	E	E	403	403	E
 GET	/api/debrief/sessions	401	L	403	403	403	L	L	403	403	L
@@ -68,6 +67,7 @@ PUT	/api/command/rights/event-editors	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/app-access	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/debrief-access	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/relances	401	403	403	403	403	403	403	403	403	E
+PUT	/api/command/rights/amis	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/content	401	403	403	403	403	403	403	403	403	E
 GET	/api/command/wing	401	L	403	403	403	403	403	L	L	L
 PATCH	/api/command/wing	401	403	403	403	403	403	403	403	403	E
@@ -95,8 +95,6 @@ GET	/api/command/reglages	401	403	403	403	403	403	403	403	403	L
 GET	/api/command/reglages/modeles	401	403	403	403	403	403	403	403	403	L
 GET	/api/command/reglages/dossiers	401	403	403	403	403	403	403	403	403	L
 PUT	/api/command/reglages/{cle}	401	403	403	403	403	403	403	403	403	E
-GET	/api/command/salons	401	403	403	403	403	403	403	403	403	L
-PUT	/api/command/salons	401	403	403	403	403	403	403	403	403	E
 GET	/api/command/administrateurs	401	403	403	403	403	403	403	403	403	L
 PUT	/api/command/administrateurs/{profile_id}	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/command/administrateurs/{profile_id}	401	403	403	403	403	403	403	403	403	E

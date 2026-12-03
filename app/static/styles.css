@@ -2134,6 +2134,8 @@ html[data-layout="compact"] .form-row:not(.form-row-inline){flex-direction:colum
   color:var(--accent-ink);background:var(--accent);
   border-radius:4px;padding:.15em .4em;margin-left:.35em;vertical-align:middle;
 }
+/* Lot « L'évènement privé » (F5) : l'étiquette « PRIVÉ », au gabarit de .new-tag, en filet. */
+.new-tag.prive-tag{color:var(--text-mute);background:transparent;box-shadow:inset 0 0 0 1px currentColor}
 
 /* ===================================================================
    Lot 1.4b — écran Missions, réécriture au vocabulaire de la maquette
