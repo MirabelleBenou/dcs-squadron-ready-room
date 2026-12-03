@@ -3506,6 +3506,8 @@ function ccStampLabels(scope){
    Seul changement avec Mission Plan : le libellé de l'icône passe par `t()` (`cc_fold_all`, `cc_unfold_all`).
    =================================================================== */
 const RR_CC_FOLDS = "rr_cc_folds_v1";
+// L'état des boîtes vit aussi en mémoire (comme `rpFoldInit` de Mission Plan) : si `localStorage` refuse l'écriture, la boîte s'ouvre et se referme quand même.
+const CC_FOLDS = {};
 
 function uiFoldRead(key) {
   try { const o = JSON.parse(localStorage.getItem(key)); return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; } catch (e) { return {}; }
@@ -3530,8 +3532,8 @@ function uiSum(head, text) {
   if (!s) { s = document.createElement('span'); s.className = 'ui-sum'; head.appendChild(s); }
   if (s.textContent !== v) s.textContent = v;
 }
-/* Les parties d'un résumé se joignent par « · » ; une partie vide ne s'écrit pas. */
-function uiJoin(parts) { return parts.filter(Boolean).join(' · '); }
+/* Les parties d'un résumé se joignent par « · » ; une partie vide ou blanche ne s'écrit pas. */
+function uiJoin(parts) { return parts.filter(p => p !== undefined && p !== null && String(p).trim() !== '').map(p => String(p).trim()).join(' · '); }
 /* « Tout replier » : l'icône posée à droite de l'en-tête de chaque boîte d'un onglet (deux au moins ; une boîte seule n'en porte pas).
    heads : les en-têtes de l'onglet (un <button> enveloppé d'un .ui-fa-box) ; cfg : { any : une boîte au moins est ouverte, min : le nombre d'en-têtes à partir duquel l'icône paraît (2 par défaut),
    label(any) : le texte de l'icône (title et aria-label), go() : le geste, qui replie ou déplie toutes les boîtes de l'onglet et rappelle uiFoldAll }.
@@ -3695,7 +3697,7 @@ function ccFoldApply(vue){
   if(!tetes.length) return;
   tetes.forEach(h => {
     const id = h.dataset.fold;
-    const ouverte = uiFoldOpen(RR_CC_FOLDS, id, false);
+    const ouverte = (id in CC_FOLDS) ? CC_FOLDS[id] : uiFoldOpen(RR_CC_FOLDS, id, false);
     h.setAttribute("aria-expanded", ouverte ? "true" : "false");
     const corps = document.getElementById(id + "-corps");
     if(corps) corps.hidden = !ouverte;
@@ -3711,7 +3713,7 @@ function ccFoldApply(vue){
       const cour = Array.from(vue.querySelectorAll("[data-fold]")).filter(h => ccFoldVisible(h, vue));
       const ouvrir = !cour.some(h => h.getAttribute("aria-expanded") === "true");
       const carte = {};
-      cour.forEach(h => { carte[h.dataset.fold] = ouvrir; });
+      cour.forEach(h => { carte[h.dataset.fold] = ouvrir; CC_FOLDS[h.dataset.fold] = ouvrir; });
       uiFoldSaveAll(RR_CC_FOLDS, carte);
       ccFoldApply(vue);
     },
@@ -13910,6 +13912,7 @@ function renderInvitesList(){
   if(!zone) return;
   if(invitesLoadState === "error"){
     zone.innerHTML = `<div class="cc-note deny">${escapeHtml(invitesError || t("error_generic"))}</div>`;
+    ccFoldApply($("#view-cc-droits"));
     return;
   }
   if(invitesLoadState !== "ready"){ zone.innerHTML = ""; return; }
@@ -16799,7 +16802,9 @@ function wireCommandNav(){
     const vue = tete.closest('[id^="view-cc-"]');
     if(!vue) return;
     const id = tete.dataset.fold;
-    uiFoldSave(RR_CC_FOLDS, id, !uiFoldOpen(RR_CC_FOLDS, id, false));
+    const ouvrir = !((id in CC_FOLDS) ? CC_FOLDS[id] : uiFoldOpen(RR_CC_FOLDS, id, false));
+    CC_FOLDS[id] = ouvrir;
+    uiFoldSave(RR_CC_FOLDS, id, ouvrir);
     ccFoldApply(vue);
   });
   // R2 : la recherche de membre filtre à la frappe.

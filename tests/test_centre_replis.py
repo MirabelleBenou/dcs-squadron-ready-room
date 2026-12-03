@@ -65,6 +65,8 @@ def test_droits_dix_entetes_replies():
         assert re.search(r'\bclass="ui-fold-head"', tete), ident
         assert 'aria-expanded="false"' in tete, ident
         assert 'aria-controls="%s-corps"' % ident in tete, ident
+        # Le bouton est dans le `<h3 class="cc-sub ui-fa-box">` : `uiFoldAllHost` et la règle `.cc-sub>.ui-fold-head` en dépendent.
+        assert re.search(r'<h3\b[^>]*\bclass="cc-sub ui-fa-box"[^>]*>\s*<button\b[^>]*\bdata-fold="%s"' % re.escape(ident), INDEX), ident
         corps = _balise(r'<div\b[^>]*\bid="%s-corps"[^>]*>' % re.escape(ident))
         assert re.search(r"\shidden(?=[\s>])", corps), ident
     # Ni plus ni moins de dix en-têtes dans la page : les autres boîtes sont posées par app.js.
@@ -132,7 +134,7 @@ def test_boites_fixes_sans_repli():
         assert "data-fold" not in corps and "ccFoldBox(" not in corps, nom
     # ... et les seules boîtes que app.js pose sont celles de la table du lot.
     posees = set(re.findall(r'ccFoldBox\("([a-z-]+)"', APP_JS))
-    assert posees and posees <= REPLIABLES
+    assert posees == REPLIABLES - set(DROITS)
     assert not (posees & set(fixes))
 
 
