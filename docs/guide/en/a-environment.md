@@ -60,7 +60,6 @@ Emptying a setting gives it back its default. A secret is never shown again: the
 | `DISCORD_BOT_TOKEN` | Bot token | Discord — replies | none | yes |
 | `DISCORD_PUBLIC_KEY` | Application public key | Discord — replies | none | |
 | `DISCORD_NOTIFY_CHANNEL_ID` | Replies channel | Discord — replies | none | |
-| `DISCORD_PRIVATE_CHANNEL_ID` | Private replies channel | Discord — replies | none | |
 | `DISCORD_RSVP_HORIZON_DAYS` | Replies horizon (days) | Discord — replies | 14 | |
 | `REFERENCE_TZ` | Wing time zone | Time zone | `Europe/Paris` | |
 | `TILES_UPSTREAM` | Tile server | Map tiles | `https://maps.dcsolympus.com/maps` | |

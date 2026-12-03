@@ -148,8 +148,8 @@ changées, les retire au bot. Dans Discord :
     Sans ces droits, le bot ne poste rien dans le salon, et le journal écrit `échec POST message (status=403…)` : le
     [§13.11](13-troubleshooting.md#replies-missing).
 
-**Le Salon des réponses privées** (Configuration › *Salon des réponses privées*, facultatif) reçoit les évènements
-privés : réservez-le à l'escadre, sans les rôles amis, et donnez au bot les mêmes quatre droits.
+**Les salons de planning** (Configuration › *Salons de planning*) reçoivent les évènements qui les choisissent : donnez
+au bot les mêmes quatre droits sur chacun.
 
 ## 3.8 · Les rôles à prévoir { #roles }
 

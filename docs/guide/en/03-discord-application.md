@@ -144,8 +144,8 @@ away from the bot. In Discord:
     Without these rights, the bot posts nothing in the channel, and the log writes
     `échec POST message (status=403…)`: see [§13.11](13-troubleshooting.md#replies-missing).
 
-**The Private replies channel** (Configuration › *Private replies channel*, optional) receives private events: keep it
-to the wing, without the friends roles, and give the bot the same four rights.
+**Planning channels** (Configuration › *Planning channels*) receive the events that choose them: give the bot the same
+four rights on each one.
 
 ## 3.8 · Roles to plan { #roles }
 
