@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Planning channels**
+- Administrators declare planning channels in the Command Center's Configuration, picked from the Discord server's channels; each event (the whole series) can choose one of them in the Planning form, and the bot posts its messages there. The Replies channel stays the default.
+- When an event's channel changes, a declared channel is removed, or the Replies channel itself changes, the bot moves the messages to the new channel; their order is now kept channel by channel.
+
 **Weapon names from the DCS server log**
 - Missions read from the DCS server log now name weapons as the pilots' debrief.log files do, for instance "9M120 Ataka (AT-9 Spiral-2)" instead of "Ataka_9M120"; sixteen weapons are matched so far, the others keep the server's name.
 

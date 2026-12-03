@@ -138,6 +138,8 @@ class EventCreate(BaseModel):
     start_at: AwareDatetime
     duration_min: Optional[int] = Field(default=None, ge=1, le=1440)
     recurrence: Optional[RecurrenceRule] = None
+    # Lot « Les salons de planning » (E1) : un salon déclaré ; nul, le Salon des réponses.
+    salon_id: Optional[str] = Field(default=None, pattern=r"^[0-9]{17,20}$")
 
     @field_validator("title")
     @classmethod
@@ -166,6 +168,8 @@ class EventPatchBody(BaseModel):
     start_at: Optional[AwareDatetime] = None
     duration_min: Optional[int] = Field(default=None, ge=1, le=1440)
     recurrence: Optional[RecurrenceRule] = None
+    # Lot « Les salons de planning » (E1) : portée série seule (`_SERIES_ONLY_FIELDS`).
+    salon_id: Optional[str] = Field(default=None, pattern=r"^[0-9]{17,20}$")
 
     @field_validator("title")
     @classmethod

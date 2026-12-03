@@ -49,7 +49,7 @@ from app.events import (
     _presence_names,
     set_presence_state,
 )
-from app.models import Event, OccurrenceMessage, OccurrenceOverride, Profile
+from app.models import Event, OccurrenceMessage, OccurrenceOverride, Profile, SalonPlanning
 from app.recurrence import (
     fuseau_reference,
     Occurrence,
@@ -437,6 +437,18 @@ async def _delete_occurrence_message_row(db: AsyncSession, event_id: UUID, occ_d
     await db.commit()
 
 
+async def salon_de(db: AsyncSession, event) -> Optional[str]:
+    """Lot « Les salons de planning » (S1) : le salon où le bot poste `event` -- son
+    `salon_id` s'il est non nul ET déclaré (`salon_planning`) ; sinon le Salon des réponses
+    (`settings.DISCORD_NOTIFY_CHANNEL_ID`). Un salon retiré de la liste renvoie donc ses
+    évènements au Salon des réponses sans que `events.salon_id` soit réécrit : redéclaré, il
+    les retrouve."""
+    salon_id = getattr(event, "salon_id", None)
+    if salon_id and await db.get(SalonPlanning, salon_id) is not None:
+        return salon_id
+    return settings.DISCORD_NOTIFY_CHANNEL_ID
+
+
 def _log_reproject(outcome: str, event_id: UUID, occ_date: date, **extra: object) -> None:
     """Une ligne INFO lisible par passage de `reproject_occurrence` (cf.
     brief Lot 2b-2 §3b) — `docker compose logs` raconte l'histoire sans
@@ -497,7 +509,16 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
         (str(event_id), occ_date), {"present": [], "maybe": [], "absent": []}
     )
     payload = build_occurrence_payload(occurrence, names_by_state)
-    channel_id = settings.DISCORD_NOTIFY_CHANNEL_ID
+    # Lot « Les salons de planning » (S2) : le salon de l'évènement. Une ligne dans un autre
+    # salon (le salon de l'évènement, ou le Salon des réponses, a changé) : l'ancien message
+    # s'efface, puis le chemin « pas de ligne » poste dans le salon voulu.
+    channel_id = await salon_de(db, event)
+
+    if row is not None and row.channel_id != channel_id:
+        await delete_message(row.channel_id, row.message_id)
+        await _delete_occurrence_message_row(db, event_id, occ_date)
+        _log_reproject("moved", event_id, occ_date)
+        row = None
 
     if row is None:
         message_id = await post_message(channel_id, payload)
@@ -806,33 +827,45 @@ async def ensure_channel_order(db: AsyncSession) -> None:
                 chrono_key = (row.occ_date, local_start, str(row.event_id))
                 orderable.append((chrono_key, row))
 
-            expected_rows = [pair[1] for pair in sorted(orderable, key=lambda p: p[0])]
-            actual_rows = [
-                pair[1]
-                for pair in sorted(
-                    orderable,
-                    key=lambda p: (p[1].posted_at, int(p[1].message_id)),
-                )
-            ]
-
             def _identity(row: OccurrenceMessage) -> tuple[UUID, date]:
                 return (row.event_id, row.occ_date)
 
-            prefix_len = 0
-            max_prefix = min(len(expected_rows), len(actual_rows))
-            while prefix_len < max_prefix and _identity(
-                expected_rows[prefix_len]
-            ) == _identity(actual_rows[prefix_len]):
-                prefix_len += 1
+            # Lot « Les salons de planning » (S3) : l'ordre se tient SALON PAR SALON -- les
+            # lignes ordonnables groupées par `row.channel_id`, chaque groupe (salons triés par
+            # identifiant) avec son ordre attendu, son ordre réel, son préfixe et son suffixe
+            # divergent. Deux salons entrelacés dans le temps ne republient rien.
+            par_salon: dict[str, list[tuple[tuple[date, datetime, str], OccurrenceMessage]]] = {}
+            for pair in orderable:
+                par_salon.setdefault(pair[1].channel_id, []).append(pair)
 
-            divergent = expected_rows[prefix_len:]
+            divergent: list[OccurrenceMessage] = []
+            for salon in sorted(par_salon):
+                groupe = par_salon[salon]
+                expected_rows = [pair[1] for pair in sorted(groupe, key=lambda p: p[0])]
+                actual_rows = [
+                    pair[1]
+                    for pair in sorted(
+                        groupe,
+                        key=lambda p: (p[1].posted_at, int(p[1].message_id)),
+                    )
+                ]
+
+                prefix_len = 0
+                max_prefix = min(len(expected_rows), len(actual_rows))
+                while prefix_len < max_prefix and _identity(
+                    expected_rows[prefix_len]
+                ) == _identity(actual_rows[prefix_len]):
+                    prefix_len += 1
+
+                divergent.extend(expected_rows[prefix_len:])
+
             if not divergent:
                 logger.info("order: ok")
                 return
 
             # Suffixe divergent uniquement, republié SÉQUENTIELLEMENT (jamais
             # en parallèle, cf. brief §4 B4 -- risque de 429) dans l'ordre
-            # chronologique attendu.
+            # chronologique attendu, salon après salon.
             for row in divergent:
                 await delete_message(row.channel_id, row.message_id)
                 await _delete_occurrence_message_row(db, row.event_id, row.occ_date)

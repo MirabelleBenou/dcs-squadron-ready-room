@@ -124,6 +124,9 @@ class Event(Base):
         onupdate=func.now(),
         nullable=False,
     )
+    # Lot « Les salons de planning » (migration 0052) : le salon déclaré où le bot poste
+    # l'évènement, pour toute la série ; nul, le Salon des réponses.
+    salon_id: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     creator: Mapped["Profile"] = relationship(back_populates="events_created")
 
@@ -675,4 +678,23 @@ class Reglage(Base):
     )
     maj_par: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("profiles.id"), nullable=True
+    )
+
+
+class SalonPlanning(Base):
+    """Lot « Les salons de planning » (migration 0052) -- un salon Discord où le bot peut poster
+    les évènements, en plus du Salon des réponses (`DISCORD_NOTIFY_CHANNEL_ID`, un réglage, qui
+    n'y figure jamais). Déclaré à la Configuration du Centre (`PUT /api/command/salons`) : `nom`
+    est celui que le serveur Discord donnait à la déclaration, `ajoute_par` l'administrateur,
+    `ajoute_le` l'heure de PostgreSQL. Un évènement le choisit par `events.salon_id`."""
+
+    __tablename__ = "salon_planning"
+
+    channel_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    nom: Mapped[str] = mapped_column(Text, nullable=False)
+    ajoute_par: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("profiles.id"), nullable=True
+    )
+    ajoute_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

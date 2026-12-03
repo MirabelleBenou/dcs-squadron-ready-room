@@ -26,7 +26,7 @@ from app.auth import get_current_user
 from app.capabilities import can_create_event, can_edit_event
 from app.config import settings
 from app.db import get_db
-from app.models import Event, OccurrenceMessage, OccurrenceOverride, Presence, Profile
+from app.models import Event, OccurrenceMessage, OccurrenceOverride, Presence, Profile, SalonPlanning
 from app.realtime import publish_invalidate
 from app.squadron import get_name_strip_tokens
 from app.recurrence import (
@@ -54,7 +54,8 @@ UTC = timezone.utc
 # Champs qui ne peuvent JAMAIS être modifiés au niveau d'une occurrence
 # individuelle (portée série uniquement : ils affecteraient la récurrence
 # elle-même, pas une seule occurrence).
-_SERIES_ONLY_FIELDS = {"start_at", "recurrence"}
+# Lot « Les salons de planning » (E2) : le salon vaut pour toute la série.
+_SERIES_ONLY_FIELDS = {"start_at", "recurrence", "salon_id"}
 
 _EMPTY_COUNTS: dict[str, int] = {"present": 0, "maybe": 0, "absent": 0}
 
@@ -272,6 +273,13 @@ def _schedule_delete_event_messages_safe(pairs: list[tuple[str, str]]) -> None:
 # --- Helpers de sérialisation -----------------------------------------------
 
 
+async def _verifier_salon(db: AsyncSession, salon_id: Optional[str]) -> None:
+    """Lot « Les salons de planning » (E3) : un `salon_id` non nul absent de
+    `salon_planning` -> 422, avant toute écriture. Nul : le Salon des réponses."""
+    if salon_id is not None and await db.get(SalonPlanning, salon_id) is None:
+        raise HTTPException(status_code=422, detail="Salon non déclaré.")
+
+
 def _event_to_dict(event: Event) -> dict:
     return {
         "id": str(event.id),
@@ -283,6 +291,7 @@ def _event_to_dict(event: Event) -> dict:
         "start_at": event.start_at,
         "duration_min": event.duration_min,
         "recurrence": event.recurrence,
+        "salon_id": event.salon_id,  # Lot « Les salons de planning » (E4)
         "created_by": str(event.created_by),
         "created_at": event.created_at,
         "updated_at": event.updated_at,
@@ -632,6 +641,7 @@ async def create_event(
         body.type.value, body.game_label, body.map_name
     )
     _check_recurrence_end(start_at_utc, recurrence_dict)
+    await _verifier_salon(db, body.salon_id)
 
     event = Event(
         type=body.type.value,
@@ -642,6 +652,7 @@ async def create_event(
         start_at=start_at_utc,
         duration_min=body.duration_min,
         recurrence=recurrence_dict,
+        salon_id=body.salon_id,
         created_by=int(user["id"]),
     )
     db.add(event)
@@ -700,6 +711,9 @@ async def patch_event(
         # modifié depuis la lecture de l'éditeur -> 409, rien n'est écrit.
         if version is not None and not _meme_version(event.updated_at, version):
             raise HTTPException(status_code=409, detail={"code": "modifie_entre_temps"})
+        # Lot « Les salons de planning » (E3) : un salon non déclaré -> 422, avant toute écriture.
+        if "salon_id" in provided:
+            await _verifier_salon(db, body.salon_id)
         # Le couple d'avant, pris AVANT d'appliquer les champs.
         avant = (event.start_at, event.recurrence)
         if "type" in provided:
@@ -720,6 +734,8 @@ async def patch_event(
             event.recurrence = (
                 body.recurrence.model_dump(mode="json") if body.recurrence else None
             )
+        if "salon_id" in provided:
+            event.salon_id = body.salon_id  # `null` remet le Salon des réponses
 
         # Réapplique les règles game/map sur le type EFFECTIF final (pris
         # en compte même si seul `type` a changé, sans re-fournir l'autre
@@ -1414,4 +1430,30 @@ async def hebdo(
         "current_week": _week_payload(week1_monday, week1_sunday),
         "next_week": _week_payload(week2_monday, week2_sunday),
         "members": members,
+    }
+
+
+# --- GET /api/planif/salons (lot « Les salons de planning », E5) -----------
+
+
+@router.get("/planif/salons")
+async def planif_salons(
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Les salons déclarés qu'un évènement peut choisir au formulaire, triés par nom, sans le
+    Salon des réponses (le choix par défaut, que le formulaire offre toujours). Vide quand le
+    bot n'est pas prêt (`settings.rsvp_bot_ready` faux) : aucun salon ne reçoit d'évènement.
+    Lecture de la table seule, aucun appel à Discord. Le chemin `/planif/…` évite
+    `/events/{event_id}`, déclaré avant."""
+    if not settings.rsvp_bot_ready:
+        return {"salons": []}
+    lignes = (
+        await db.execute(select(SalonPlanning).order_by(SalonPlanning.nom, SalonPlanning.channel_id))
+    ).scalars().all()
+    defaut = settings.DISCORD_NOTIFY_CHANNEL_ID
+    return {
+        "salons": [
+            {"id": s.channel_id, "nom": s.nom} for s in lignes if s.channel_id != defaut
+        ]
     }
