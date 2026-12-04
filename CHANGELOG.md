@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Up to eight aircraft per squadron**
+- A squadron can declare up to eight aircraft in the Command Center (four until now). In the Wing screens, its aircraft silhouettes wrap onto a second line when they no longer fit on one.
+
 **Friends sign up through the bot**
 - A member whose only role is a friend role can now answer events with the Discord bot's buttons, and appears as a Free Agent; that role still does not open the portal, and private events stay closed to it.
 - The Command Center's Rights screen lists friend roles in its table of Discord roles, even when no known member holds them, and shows "no known member" instead of 0.

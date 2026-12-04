@@ -273,7 +273,7 @@ class CampaignUpsertPayload(BaseModel):
     description: Optional[str] = None
 
 
-AIRCRAFT_MAX = 4
+AIRCRAFT_MAX = 8
 AIRCRAFT_NAME_MAX = 40
 
 
@@ -282,7 +282,7 @@ def _normalize_aircraft(values: list[str] | None) -> list[str] | None:
     Centre, telle qu'elle s'enregistre : chaque nom débarrassé de ses espaces
     de bord, les vides retirés, les doublons retirés sans tenir compte de la
     casse, l'ordre de saisie gardé. Une liste vide s'enregistre `NULL` --
-    rien de déclaré. Quatre appareils au plus (arbitrage du porteur), 40
+    rien de déclaré. Huit appareils au plus (arbitrage du porteur, R1086), 40
     caractères par nom : au-delà, refus 422, rien n'est écrit."""
     noms: list[str] = []
     for valeur in values or []:

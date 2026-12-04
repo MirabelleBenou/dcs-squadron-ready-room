@@ -6,7 +6,7 @@ app/command/api.py), hors ligne -- pas de base, pas de réseau.
    retirés sans tenir compte de la casse, ordre de saisie gardé.
 2. `test_rien_de_declare` -- une liste vide, absente ou faite de vides
    s'enregistre NULL.
-3. `test_limites` -- quatre appareils passent ; cinq, ou un nom de 41
+3. `test_limites` -- huit appareils passent ; neuf, ou un nom de 41
    caractères, sont refusés en 422.
 """
 from __future__ import annotations
@@ -33,9 +33,9 @@ def test_rien_de_declare() -> None:
 
 
 def test_limites() -> None:
-    assert _normalize_aircraft(["A", "B", "C", "D"]) == ["A", "B", "C", "D"]
+    assert _normalize_aircraft(list("ABCDEFGH")) == list("ABCDEFGH")
     with pytest.raises(HTTPException) as refus:
-        _normalize_aircraft(["A", "B", "C", "D", "E"])
+        _normalize_aircraft(list("ABCDEFGHI"))
     assert refus.value.status_code == 422
     with pytest.raises(HTTPException) as refus:
         _normalize_aircraft(["x" * 41])

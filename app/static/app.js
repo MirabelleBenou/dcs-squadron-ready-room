@@ -11758,7 +11758,7 @@ function escadreHtml(d){
   </div>`;
 
   const ligne = sq => {
-    const corps = `${escadreCrestHtml(sq, "es-crest")}<span class="es-tag">${escapeHtml(sq.designation)}</span>${escadreSilhouettesHtml(sq)}<span class="es-ac">${escapeHtml((sq.aircraft || []).join(" · "))}</span><span class="es-n">${sq.status === "actif" ? escapeHtml(pilotesN((sq.members || []).length)) : "—"}</span>`;
+    const corps = `${escadreCrestHtml(sq, "es-crest")}<span class="es-tag">${escapeHtml(sq.designation)}</span><span class="es-sils">${escadreSilhouettesHtml(sq)}</span><span class="es-ac">${escapeHtml((sq.aircraft || []).join(" · "))}</span><span class="es-n">${sq.status === "actif" ? escapeHtml(pilotesN((sq.members || []).length)) : "—"}</span>`;
     return sq.status === "actif"
       ? `<a class="li es-ob" href="#" data-ouvre-escadrille="${sq.id}">${corps}</a>`
       : `<div class="li es-ob dort">${corps}</div>`;
@@ -12009,12 +12009,12 @@ function commandSquadronCrestHtml(sq){
 }
 
 // Lot « L'appareil de l'escadrille » -- les appareils qu'une escadrille déclare
-// au Centre : quatre au plus (le serveur tient la même limite), choisis dans
+// au Centre : huit au plus (R1086 ; le serveur tient la même limite), choisis dans
 // AIRCRAFT_CODES -- la liste officielle de l'application, celle des préférences
 // de participation -- ou saisis en « Autre… ». En lecture, reliés par un point
 // médian sous la désignation ; en édition, des pastilles (.chip-picker-chip,
 // le mobilier des préférences) et un menu natif pour en ajouter.
-const COMMAND_SQUADRON_AIRCRAFT_MAX = 4;
+const COMMAND_SQUADRON_AIRCRAFT_MAX = 8;
 
 function commandSquadronAircraftText(sq){
   return (sq.aircraft || []).join(" · ");
