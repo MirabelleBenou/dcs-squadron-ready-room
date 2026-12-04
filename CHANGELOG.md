@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Weekly attendance table title centered**
+- On the widest screens, the title of the weekly attendance table is centered, like the titles of the other screens.
+
 **Up to eight aircraft per squadron**
 - A squadron can declare up to eight aircraft in the Command Center (four until now). In the Wing screens, its aircraft silhouettes wrap onto a second line when they no longer fit on one.
 

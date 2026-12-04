@@ -3624,8 +3624,8 @@ html[data-layout="wide"] .pl-aside{anchor-name:--pl-aside;grid-area:aside;displa
 }
 html[data-layout="wide"] #view-hebdo.view{max-width:none;padding:.8rem 1.5rem 2rem;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] > #view-hebdo{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding-bottom:.8rem;}
-html[data-layout="wide"] #view-hebdo .section-head{height:52px;margin-bottom:.7rem;justify-content:flex-start;}
-html[data-layout="wide"] #view-hebdo .section-head h2{font-size:1.15rem;padding-left:calc(4% + .7rem);text-align:left;}
+html[data-layout="wide"] #view-hebdo .section-head{height:52px;margin-bottom:.7rem;}
+html[data-layout="wide"] #view-hebdo .section-head h2{font-size:1.15rem;}
 html[data-layout="wide"] #hebdo-sections{display:grid;grid-template-columns:repeat(2, minmax(0,1fr));gap:1.5rem;align-items:start;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #hebdo-sections{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch;}
 html[data-layout="wide"] #hebdo-sections .hebdo-section{margin-bottom:0;min-width:0;}
