@@ -1101,10 +1101,15 @@ async def get_session(
         # Lot « Les heures de jour et de nuit » : l'heure du jour de la mission
         # à t = 0 (secondes), `None` sans `mission start` ; les journaux la lisent.
         "horloge_mission_s": session.horloge_mission_s,
+        # Lot « La météo et le théâtre de la mission tirés du journal du serveur DCS » : la
+        # mission en jeu (théâtre, date, météo) d'un `.rrlog`, `None` sans lui.
+        "jeu": session.jeu,
         "duration_s": session.duration_s,
         # Lot « La carte des destructions » : le théâtre, reconnu par les lieux des
         # évènements déjà lus ci-dessus (aucune requête de plus) ; `None` sans lieu reconnu.
-        "theatre": carte.theatre_de([e.place for e in all_events if e.place]),
+        # Lot « La météo et le théâtre… » : le théâtre du `.rrlog` prime sur cette devinette.
+        "theatre": carte.theatre_connu((session.jeu or {}).get("theatre"))
+        or carte.theatre_de([e.place for e in all_events if e.place]),
         "acmi_present": session.acmi_present,
         # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : l'indicateur posé
         # par le moteur, lu tel quel (jamais `rrlog.fait_foi` à la lecture d'une session).
@@ -1196,6 +1201,7 @@ async def get_session_carte(
             "display_title": session.display_name or beautify_mission_title(session.title),
             "mission_date": session.mission_date.isoformat() if session.mission_date else None,
             "duration_s": session.duration_s,
+            "theatre_jeu": (session.jeu or {}).get("theatre"),
         },
         flights_all,
         evenements,

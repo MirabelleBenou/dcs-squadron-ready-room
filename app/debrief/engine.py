@@ -3902,6 +3902,15 @@ def _acmi_qui_fait_foi(uploads) -> DebriefUpload | None:
     return min(acmis, key=lambda u: (u.uploaded_at, str(u.id)))
 
 
+def _jeu_rrlog(lu: rrlog_mod.RrlogData) -> dict | None:
+    """Lot `rr-v1.1.0+33` : la mission en jeu d'un `.rrlog` -- le théâtre (ligne `H`), la date
+    de la mission (`AAAA-MM-JJ` exactement, sinon `None`) et la météo (ligne `M`, `rrlog.meteo_m`).
+    `None` si les trois valent `None`. L'heure en jeu reste `horloge_mission_s`. Pure."""
+    date = lu.date_mission if lu.date_mission and re.fullmatch(r"\d{4}-\d{2}-\d{2}", lu.date_mission) else None
+    jeu = {"theatre": lu.theatre or None, "date": date, "meteo": lu.meteo}
+    return None if jeu["theatre"] is None and jeu["date"] is None and jeu["meteo"] is None else jeu
+
+
 async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     uploads = (
         await db.execute(select(DebriefUpload).where(DebriefUpload.session_id == session_id))
@@ -4011,12 +4020,19 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
         if lu.depart_reel is not None:
             session.reference_time = lu.depart_reel
             session.mission_date = lu.depart_reel.date()
+        # Lot `rr-v1.1.0+33` : la mission en jeu (théâtre, date, météo) des lignes `H` et `M`.
+        session.jeu = _jeu_rrlog(lu)
     elif acmi_data is not None:
         if acmi_data.meta.title:
             session.title = acmi_data.meta.title
         if acmi_data.meta.recording_time:
             session.reference_time = acmi_data.meta.recording_time
             session.mission_date = acmi_data.meta.recording_time.date()
+        # Lot `rr-v1.1.0+33` : une séance sans `.rrlog` n'a pas de mission en jeu.
+        session.jeu = None
+    else:
+        # Lot `rr-v1.1.0+33` : une séance qui perd son `.rrlog` perd sa ligne.
+        session.jeu = None
     # Lot Fraîcheur v0.9939 (brief §4) : empreinte courante du moteur posée
     # avec les autres écritures sur la session -- après ce recalcul, cette
     # session porte l'empreinte qui l'a produite et n'est donc plus périmée

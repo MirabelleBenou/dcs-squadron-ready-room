@@ -98,6 +98,16 @@ def aerodromes_par_theatre() -> dict[str, dict[str, tuple[float, float]]]:
     return {t: {nom: (xy[0], xy[1]) for nom, xy in noms.items()} for t, noms in brut.items()}
 
 
+def theatre_connu(nom: str | None) -> str | None:
+    """Lot `rr-v1.1.0+33` : le théâtre que nomme le journal du serveur DCS (ligne `H`), s'il a
+    une projection ici -- `nom` en minuscules si c'est une clé de `_PROJECTION`, sinon `None`
+    (`None` ou vide compris). Pure."""
+    if not nom:
+        return None
+    cle = nom.lower()
+    return cle if cle in _PROJECTION else None
+
+
 def theatre_de(lieux) -> str | None:
     """Le théâtre d'une session : celui dont la table nomme le plus des `lieux` (un par
     évènement, compte d'évènements). Aucun lieu reconnu, ou une égalité au premier rang :
@@ -149,7 +159,8 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
     """La réponse de `GET /sessions/{id}/carte`, à partir d'objets déjà lus :
 
     - `entete` : `id`, `display_title`, `mission_date`, `duration_s` (tels que
-      `GET /sessions/{id}` les rend) ;
+      `GET /sessions/{id}` les rend) et `theatre_jeu`, le théâtre de la ligne `H` du `.rrlog`
+      (`session.jeu`), qui prime sur celui que devinent les noms d'aérodromes ;
     - `vols` : TOUS les vols de la session (`DebriefFlight`), sans le filtre des vols vides ;
     - `evenements` : les évènements de la session des types `kill`, `hit`, `takeoff`, `land`,
       `eject`, `pilot dead`, et ceux qui portent un `place` ;
@@ -157,7 +168,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
     - `noms` : `profile_id` → nom du membre (`_noms_membres_bulk`).
     Pure : aucune lecture, aucune écriture."""
     evenements = list(evenements)
-    theatre = theatre_de([e.place for e in evenements if e.place])
+    theatre = theatre_connu(entete.get("theatre_jeu")) or theatre_de([e.place for e in evenements if e.place])
     rep = {
         "id": entete["id"],
         "display_title": entete["display_title"],

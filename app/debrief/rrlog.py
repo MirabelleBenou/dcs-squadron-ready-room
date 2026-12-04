@@ -72,10 +72,11 @@ ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
                                          |   ni évènement, ni cimetière ; statics comptés
 Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
 `MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,
-`M`, `Z`, `D` (les `P` ne servent qu'au cimetière, et, lot `rr-v1.1.0+25`, à deux
+`Z`, `D` (les `P` ne servent qu'au cimetière, et, lot `rr-v1.1.0+25`, à deux
 maxima par objet : l'altitude et la vitesse sol, sur tous ses `P`, `RrlogData.maxima` ; les
 `A`, lot `rr-v1.1.0+32`, donnent le temps de vol, le carburant et l'emport :
-`RrlogData.lignes_a`, `bilan_a`).
+`RrlogData.lignes_a`, `bilan_a` ; la `M`, lot `rr-v1.1.0+33`, donne la météo de la mission :
+`RrlogData.meteo`, `meteo_m`).
 
 Un siège d'équipage : un joueur dont le slot `J` finit par `_2` (`_3`…) n'est jamais le
 pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie.
@@ -214,6 +215,9 @@ class RrlogData(DebriefLogData):
     # `(t, évènement, carburant, emport brut)` ; le carburant est une fraction du plein interne
     # (`None` s'il est illisible), l'emport le champ 5 tel quel (`""` s'il manque).
     lignes_a: dict[str, list[tuple[float, str, float | None, str]]] = field(default_factory=dict)
+    # Lot `rr-v1.1.0+33` : la météo de la première ligne `M` (`meteo_m`), `None` sans `M` ou si
+    # tous ses champs sont vides.
+    meteo: dict | None = None
 
 
 def _champ(c: list[str], i: int) -> str | None:
@@ -334,6 +338,8 @@ def lire(source: Union[str, Path]) -> RrlogData:
             fin_de_mission = False
             sommeil = False
             t_sommeil: float | None = None
+            meteo: dict | None = None
+            meteo_lue = False
             for ligne in f:
                 c = ligne.rstrip("\r\n").split("\t")
                 genre = c[0]
@@ -371,6 +377,12 @@ def lire(source: Union[str, Path]) -> RrlogData:
                         ucid=_champ(c, 6), cote=_champ(c, 7), slot=slot,
                         siege_equipage=bool(slot and _SIEGE.search(slot)),
                     ))
+                elif genre == "M":
+                    # Lot `rr-v1.1.0+33` : la première ligne `M` seule donne la météo ; les
+                    # suivantes sont ignorées.
+                    if not meteo_lue:
+                        meteo = meteo_m(c)
+                        meteo_lue = True
                 elif genre == "F":
                     fin_de_mission = True
                 elif genre == "Z":
@@ -408,6 +420,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
         t_sommeil=t_sommeil,
         maxima=maxima,
         lignes_a=lignes_a,
+        meteo=meteo,
     )
     if donnees.depart_reel is not None:
         donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())
@@ -503,6 +516,36 @@ def bilan_a(lignes: list[tuple[float, str, float | None, str]]) -> dict | None:
             {"emportes": canon_emportes, "tires": canon_tires, "ramenes": precedente[1]}
             if canon_emportes or precedente[1] else None
         ),
+    }
+
+
+def meteo_m(champs: list[str]) -> dict | None:
+    """Lot `rr-v1.1.0+33` : la météo de la mission d'après une ligne `M` coupée aux tabulations
+    (`champs[0] == "M"`), complétée de `""` jusqu'à 20 éléments. Les valeurs restent celles de
+    DCS (vent en m/s, QNH en mmHg, distances en m) ; seule la direction du vent est retournée :
+    DCS donne celle vers laquelle il souffle, on rend celle d'où il vient. Les vents en altitude
+    (champs 3 à 6) et l'épaisseur des nuages (10) ne sont pas lus. Tous les champs 1 à 19 vides :
+    `None`. Un champ illisible donne `None` ; la direction et la vitesse du vent tombent ensemble."""
+    c = list(champs) + [""] * (20 - len(champs))
+    if all(x == "" for x in c[1:20]):
+        return None
+    direction, vitesse = _nombre(c[1]), _nombre(c[2])
+    densite = _nombre(c[11])
+    vent = direction is not None and vitesse is not None
+    return {
+        "vent_dir": int(round(direction + 180)) % 360 if vent else None,
+        "vent_ms": vitesse if vent else None,
+        "temp_c": _nombre(c[7]),
+        "qnh_mmhg": _nombre(c[8]),
+        "nuages_preset": c[12] or None,
+        "nuages_base_m": _nombre(c[9]),
+        "nuages_densite": int(densite) if densite is not None else None,
+        "visibilite_m": _nombre(c[13]),
+        "brouillard": (
+            {"visibilite_m": _nombre(c[15]), "epaisseur_m": _nombre(c[16])} if c[14] == "1" else None
+        ),
+        "poussiere": {"densite": _nombre(c[18])} if c[17] == "1" else None,
+        "turbulence_ms": _nombre(c[19]),
     }
 
 

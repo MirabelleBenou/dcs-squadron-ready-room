@@ -171,6 +171,10 @@ class DebriefSession(Base):
     # du jour de la mission à `t = 0`, en secondes depuis minuit (`ta - t` de
     # l'évènement `mission start`) ; `NULL` tant qu'aucun journal ne la porte.
     horloge_mission_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Lot « La météo et le théâtre de la mission tirés du journal du serveur DCS »
+    # (v1.1.0+33, migration 0055) : la mission en jeu d'un `.rrlog` -- `{"theatre", "date",
+    # "meteo"}` (`engine._jeu_rrlog`) ; `NULL` sans `.rrlog` ou sans rien à dire.
+    jeu: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » (v1.1.0+18,
     # migration 0051) : la session a un `.rrlog` qui fait foi (`rrlog.fait_foi`), posé
     # par le moteur à chaque recalcul ; la lecture d'une session ne lit que la colonne.
