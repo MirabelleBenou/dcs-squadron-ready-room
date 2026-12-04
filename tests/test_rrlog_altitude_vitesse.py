@@ -1,6 +1,6 @@
 """Lot « L'altitude et la vitesse max tirées du journal du serveur DCS » (`rr-v1.1.0+25`) --
 le lecteur du `.rrlog` garde, par objet, le max de l'altitude et de la vitesse ; le moteur
-les prend là, ainsi que le titre, l'heure et la durée de la session, avant l'ACMI.
+les prend là, ainsi que le titre, l'heure et la durée de la session, avant l'ACMI ; l'ACMI n'est pas lu.
 
 1. `test_lecteur_maxima` -- un `.rrlog` v4 écrit par le test : `maxima` sur tous les `P` d'un
    objet ; `dernier_p` (le cimetière) inchangé.
@@ -122,7 +122,7 @@ def test_rrlog_passe_avant_l_acmi(banc) -> None:
     _poser_acmi(db, banc, sid)
 
     session = _session(db, sid)
-    assert session.acmi_present is True
+    assert session.acmi_present is False
     assert session.title == "Mission_Raid"
     assert session.reference_time == datetime(2026, 11, 23, 19, 32, 13, tzinfo=timezone.utc)
     assert session.mission_date.isoformat() == "2026-11-23"
@@ -132,9 +132,9 @@ def test_rrlog_passe_avant_l_acmi(banc) -> None:
     for oid, (alt, vit) in MAXIMA_V4.items():
         assert vols[oid].stats["alt_max"] == alt
         assert vols[oid].stats["vitesse_max"] == vit
-    # L'ACMI a bien rejoint des vols (sinon la preuve ne prouverait rien) ; aucun ne porte
-    # son altitude.
-    assert any(f.acmi_track_id for f in vols.values())
+    # Lot « Le journal du serveur DCS remplace l'ACMI » : l'ACMI n'est plus lu -- aucun vol ne
+    # le rejoint, et aucun ne porte son altitude.
+    assert not any(f.acmi_track_id for f in vols.values())
     assert all(f.stats["alt_max"] not in (ACMI_ALT_F1, ACMI_ALT_F16) for f in vols.values())
 
 

@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The DCS server log replaces the ACMI**
+- When a mission's DCS server log is authoritative, an uploaded ACMI is kept but no longer read. A unit destroyed without a named author is credited to the unit that hit it last, according to the server log, and the ACMI no longer has a line in the Sources block.
+- On a flight attached by its DCS account, the button that unlinks the account now reads "Forget this account".
+
 **Friendly squadrons**
 - On the Command Center's Squadrons screen, an administrator can mark a squadron as friendly: it stays out of the wing's order of battle, roster and statistics, and can neither be put to sleep nor deleted while marked. If it has members, a note counts them; they then leave the wing and become its pilots, unless they keep portal access or another squadron's role, and its leader and deputy lose their rank.
 - Friendly pilots answer events with the Discord bot's buttons, without portal access, and appear under their squadron's name on the event sheet, in the weekly table and on debrief slips; a pilot who also holds a wing squadron's role belongs to the wing.
@@ -32,7 +36,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 **Maximum altitude and speed from the DCS server log**
 - When a mission comes from the DCS server log, each flight shows its maximum altitude and, new, its maximum ground speed (in km/h and knots), taken from the positions the server recorded every two seconds; a Tacview ACMI is no longer needed for them.
-- The mission's title, time and duration also come from the server log; an uploaded ACMI no longer overrides them, and the Sources block says it is still read for the probable kills only.
+- The mission's title, time and duration also come from the server log; an uploaded ACMI no longer overrides them.
 
 **The DCS server log, version 5**
 - The Ready Room reads the DCS server log written by agent 1.1.0 (format version 5), which until now was received and then refused. The map objects this version describes (buildings, trees) still count for nothing in the debrief, as before.

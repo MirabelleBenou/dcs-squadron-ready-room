@@ -573,7 +573,7 @@ async def _ingest_file_sous_verrou(
         # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : la session a
         # un `.rrlog` qui fait foi (sans ligne `Z`, quelle que soit sa version, R1030).
         summary["serveur_fait_foi"] = (
-            kind == "debrief" and await _serveur_fait_foi(db, existing.session_id)
+            kind in ("debrief", "acmi") and await _serveur_fait_foi(db, existing.session_id)
         )
         return summary
 
@@ -685,8 +685,11 @@ async def _ingest_file_sous_verrou(
     summary["campaign_conflict"] = campaign_conflict
     # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : un `debrief.log`
     # posé sur une session qui a un `.rrlog` qui fait foi (sans ligne `Z`, quelle que soit sa
-    # version, R1030) est gardé, sans effet ; la réponse le dit.
-    summary["serveur_fait_foi"] = kind == "debrief" and await _serveur_fait_foi(db, session.id)
+    # version, R1030) est gardé, sans effet ; la réponse le dit. Lot « Le journal du serveur
+    # DCS remplace l'ACMI » (R3) : un ACMI de même.
+    summary["serveur_fait_foi"] = (
+        kind in ("debrief", "acmi") and await _serveur_fait_foi(db, session.id)
+    )
     return summary
 
 
@@ -1241,6 +1244,63 @@ def _kills_probables(
             target_coalition=obj.coalition,
             initiator_coalition=ref.initiator_coalition,   # Lot « La carte des destructions » : le camp du tireur, lu sur l'évènement de référence
             weapon_family=ref.weapon_family,
+            ammo=None,
+            seen_in=[],
+            event_id_by_upload={},
+            linked_event_id_by_upload={},
+        ))
+    kills.sort(key=lambda k: (k.t, k.target_object_id))
+    return kills
+
+
+def _kills_par_dernier_hit(merged_events: list[MergedEvent]) -> list[MergedEvent]:
+    """Lot « Le journal du serveur DCS remplace l'ACMI » (R2) : les kills que le dernier
+    `hit` désigne pour les morts sans tueur, sur une session dont le `.rrlog` fait foi.
+    Pure : ne modifie pas ses entrées, rend des `MergedEvent` neufs, triés par
+    `(t, target_object_id)`. Les victimes sont celles de `_kills_probables` (R4) : le
+    premier `dead`/`crash` de chaque initiateur réel, hors des cibles d'un `kill`. Le tireur
+    est l'initiateur du dernier `hit` reçu par la victime (initiateur réel, autre qu'elle),
+    au plus 0,05 s après sa mort ; à égalité de `t`, le dernier dans l'ordre des évènements
+    fusionnés. Aucune fenêtre de temps en amont : le dernier `hit` compte, si ancien soit-il.
+    Sans `hit`, pas de kill."""
+    deja_tues = {e.target_object_id for e in merged_events if e.type == "kill"}
+    morts: dict[str, MergedEvent] = {}
+    for e in sorted(merged_events, key=lambda e: e.t):
+        if e.type not in ("dead", "crash") or not _is_real_oid(e.initiator_object_id):
+            continue
+        if e.initiator_object_id not in morts:
+            morts[e.initiator_object_id] = e
+
+    kills: list[MergedEvent] = []
+    for victime, mort in morts.items():
+        if victime in deja_tues:
+            continue
+        dernier: MergedEvent | None = None
+        for h in merged_events:
+            if (
+                h.type != "hit"
+                or h.target_object_id != victime
+                or not _is_real_oid(h.initiator_object_id)
+                or h.initiator_object_id == victime
+                or h.t > mort.t + _KP_TOLERANCE_FIN_S
+            ):
+                continue
+            # `>=` : à égalité de `t`, le dernier dans l'ordre des évènements fusionnés.
+            if dernier is None or h.t >= dernier.t:
+                dernier = h
+        if dernier is None:
+            continue
+        kills.append(MergedEvent(
+            type="kill",
+            t=mort.t,
+            initiator_object_id=dernier.initiator_object_id,
+            target_object_id=victime,
+            initiator_unit_type=dernier.initiator_unit_type,
+            target_unit_type=mort.initiator_unit_type,
+            weapon=dernier.weapon,
+            target_coalition=dernier.target_coalition or mort.initiator_coalition,
+            initiator_coalition=dernier.initiator_coalition,
+            weapon_family=dernier.weapon_family,
             ammo=None,
             seen_in=[],
             event_id_by_upload={},
@@ -3835,17 +3895,6 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
         await db.execute(select(DebriefUpload).where(DebriefUpload.session_id == session_id))
     ).scalars().all()
 
-    acmi_upload = _acmi_qui_fait_foi(uploads)
-    acmi_data: acmi_mod.AcmiData | None = None
-    if acmi_upload is not None and acmi_upload.raw_stored_path:
-        # Lot Fraîcheur v0.9939, correctif de gel (brief §5) : lecture/parse
-        # synchrone déportée sur un thread -- une coroutine qui calcule en
-        # synchrone bloque toute la boucle d'évènements pendant sa durée.
-        # Aucun calcul, aucun résultat ne change : seul l'endroit où le
-        # travail s'exécute change. Lecteur sûr en fil (aucun état mutable
-        # de module, aucun cache, vérifié).
-        acmi_data = await asyncio.to_thread(acmi_mod.parse_acmi, acmi_upload.raw_stored_path)
-
     debrief_pairs: list[tuple[DebriefUpload, debriefer_mod.DebriefLogData]] = []
     rrlog_pairs: list[tuple[DebriefUpload, rrlog_mod.RrlogData]] = []
     for u in uploads:
@@ -3864,6 +3913,20 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : la règle, évaluée une
     # seule fois, sert aussi l'indicateur de la session (`serveur_fait_foi`, posé plus bas).
     serveur_fait_foi = any(rrlog_mod.fait_foi(lu) for _, lu in rrlog_pairs)
+    # Lot « Le journal du serveur DCS remplace l'ACMI » (R1) : un `.rrlog` qui fait foi écarte
+    # l'ACMI du calcul -- il n'est pas lu, `acmi_data` reste `None` (vols, statistiques,
+    # types, durée) et `session.acmi_present` devient faux. Sans `.rrlog` qui fait foi
+    # (aucun, ou endormi), l'ACMI est lu comme avant. Lu après les `.rrlog`, par la même règle.
+    acmi_data: acmi_mod.AcmiData | None = None
+    acmi_upload = None if serveur_fait_foi else _acmi_qui_fait_foi(uploads)
+    if acmi_upload is not None and acmi_upload.raw_stored_path:
+        # Lot Fraîcheur v0.9939, correctif de gel (brief §5) : lecture/parse
+        # synchrone déportée sur un thread -- une coroutine qui calcule en
+        # synchrone bloque toute la boucle d'évènements pendant sa durée.
+        # Aucun calcul, aucun résultat ne change : seul l'endroit où le
+        # travail s'exécute change. Lecteur sûr en fil (aucun état mutable
+        # de module, aucun cache, vérifié).
+        acmi_data = await asyncio.to_thread(acmi_mod.parse_acmi, acmi_upload.raw_stored_path)
     if serveur_fait_foi:
         vies_deposants = _vies_des_deposants(debrief_pairs)
         deposants = {
@@ -3877,8 +3940,13 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     merged_events = _merge_events(debrief_pairs)
     # Lot « Le Débrief : la destruction probable » (R9) : les morts sans tueur
     # reçoivent celui que l'ACMI désigne ; ces kills suivent ensuite le chemin
-    # de tous les kills.
-    merged_events = merged_events + _kills_probables(merged_events, acmi_data)
+    # de tous les kills. Lot « Le journal du serveur DCS remplace l'ACMI » (R2) : quand le
+    # `.rrlog` fait foi, ils reçoivent celui du dernier `hit` reçu par l'unité, et l'ACMI
+    # n'est pas lu.
+    if serveur_fait_foi:
+        merged_events = merged_events + _kills_par_dernier_hit(merged_events)
+    else:
+        merged_events = merged_events + _kills_probables(merged_events, acmi_data)
     merged_graveyard = _merge_graveyard(debrief_pairs)
     object_types = _collect_object_types(debrief_pairs)
 

@@ -467,7 +467,6 @@ const I18N = {
     session_cov_kind_rrlog:"Journal du serveur DCS",
     src_rrlog_remplace_1:"Remplace 1 débrief déposé",
     src_rrlog_remplace_n:"Remplace {n} débriefs déposés",
-    src_acmi_encore:"Encore lu pour les destructions probables",
     session_roster_title:"Roster",
     session_roster_flights_word:"vols",
     session_th_pilot:"Pilote",
@@ -695,6 +694,7 @@ const I18N = {
     slip_detach_titre:"Détacher ce vol ?",
     slip_detach_texte:"Le vol reste sans pilote et le moteur n'y reviendra plus.",
     slip_forget_titre:"Oublier ce nom ?",
+    slip_forget_ucid_titre:"Oublier ce compte DCS ?",
     slip_forget_texte:"Les prochains vols sous cet indicatif ne seront plus rattachés automatiquement.",
     slip_forget_ucid_texte:"Les prochains vols de ce compte DCS ne seront plus rattachés automatiquement.",
     recompute_titre:"Recalculer cette session ?",
@@ -1537,8 +1537,10 @@ const I18N = {
     slip_detach_done:"Vol détaché ✓",
     slip_detach_fail:"Échec du détachement.",
     slip_forget:"Oublier ce nom",
+    slip_forget_ucid:"Oublier ce compte",
     slip_forget_running:"Oubli en cours…",
     slip_forget_done:"Nom oublié ✓",
+    slip_forget_ucid_done:"Compte oublié ✓",
     slip_forget_fail:"Échec de l'oubli.",
   },
   en:{
@@ -1831,7 +1833,6 @@ const I18N = {
     session_cov_kind_rrlog:"DCS server log",
     src_rrlog_remplace_1:"Replaces 1 uploaded debrief",
     src_rrlog_remplace_n:"Replaces {n} uploaded debriefs",
-    src_acmi_encore:"Still read for the probable kills",
     session_roster_title:"Roster",
     session_roster_flights_word:"flights",
     session_th_pilot:"Pilot",
@@ -2055,6 +2056,7 @@ const I18N = {
     slip_detach_titre:"Detach this flight?",
     slip_detach_texte:"The flight stays without a pilot and the engine won't reclaim it.",
     slip_forget_titre:"Forget this name?",
+    slip_forget_ucid_titre:"Forget this DCS account?",
     slip_forget_texte:"Future flights under this callsign will no longer be attached automatically.",
     slip_forget_ucid_texte:"The next flights of this DCS account will no longer be attached automatically.",
     recompute_titre:"Recompute this session?",
@@ -2887,8 +2889,10 @@ const I18N = {
     slip_detach_done:"Flight detached ✓",
     slip_detach_fail:"Detachment failed.",
     slip_forget:"Forget this name",
+    slip_forget_ucid:"Forget this account",
     slip_forget_running:"Forgetting…",
     slip_forget_done:"Name forgotten ✓",
+    slip_forget_ucid_done:"Account forgotten ✓",
     slip_forget_fail:"Failed to forget the name.",
   }
 };
@@ -7141,9 +7145,9 @@ function sessionDocPanelHtml(s){
 function sessionDocSourcesPanelHtml(s){
   const normBase = Math.max(0, ...((s.uploads||[]).map(u=> (u.coverage && u.coverage.t_max) || 0)));
   // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : quand le `.rrlog` fait foi, il vient en
-  // tête, pleine barre à l'encre, avec le nombre de débriefs déposés qu'il remplace ; chaque ACMI garde sa ligne
-  // et dit ce qu'il apporte encore ; les débriefs déposés n'ont plus de ligne. Ni « Déplacer… », ni provenance,
-  // ni panneau de déplacement.
+  // tête, pleine barre à l'encre, avec le nombre de débriefs déposés qu'il remplace ; les débriefs déposés n'ont
+  // plus de ligne. Lot « Le journal du serveur DCS remplace l'ACMI » (R4) : les ACMI déposés non plus -- ils sont
+  // gardés, sans effet. Ni « Déplacer… », ni provenance, ni panneau de déplacement.
   if(s.serveur_fait_foi){
     const ups = s.uploads||[];
     const nDebriefs = ups.filter(u=> u.kind === "debrief").length;
@@ -7153,12 +7157,9 @@ function sessionDocSourcesPanelHtml(s){
     const serveur = ups.filter(u=> u.kind === "rrlog").map(()=>
       `<div class="covitem"><div class="covrow"><span class="cl">${escapeHtml(t("session_cov_kind_rrlog"))}</span><span class="ct ink"><i style="left:0;width:100%"></i></span></div>${remplace}</div>`
     ).join("");
-    const acmis = ups.filter(u=> u.kind === "acmi").map(u=>
-      `<div class="covitem">${coverageRow(u)}<div class="covnote">${escapeHtml(t("src_acmi_encore"))}</div></div>`
-    ).join("");
     return `<div class="framed">
     <div class="sec ink">${escapeHtml(t("session_doc_sources"))}</div>
-    <div class="cov">${serveur}${acmis}</div>
+    <div class="cov">${serveur}</div>
   </div>`;
   }
   // Lot « Le rattachement des dépôts » (v1.0052) : chaque fichier devient un `.covitem` -- sa ligne (libellé,
@@ -9041,7 +9042,7 @@ function slipDoneHtml(f){
   // Lot « Le joueur du serveur DCS lié à son pilote par son ucid » : « Oublier » aussi pour un
   // vol rattaché par le compte DCS (même route, il oublie le compte).
   const forgetHtml = (origin === "alias" || origin === "ucid")
-    ? `<button type="button" class="btn btn-xs" data-slip-forget>${escapeHtml(t("slip_forget"))}</button>`
+    ? `<button type="button" class="btn btn-xs" data-slip-forget>${escapeHtml(t(origin === "ucid" ? "slip_forget_ucid" : "slip_forget"))}</button>`
     : "";
   return `<div class="slip">
     <div class="hd"><span class="t">${escapeHtml(t("slip_hd_title"))}</span><span class="who">${escapeHtml(t("slip_hd_who"))}</span></div>
@@ -9193,7 +9194,7 @@ async function slipForgetAlias(btn){
   const parCompte = !!(CURRENT_FLIGHT && CURRENT_FLIGHT.identity_source === "ucid");
   const ok = await rrConfirmer({
     ancre: btn.closest(".done"), geste: btn,
-    titre: t("slip_forget_titre"), texte: escapeHtml(t(parCompte ? "slip_forget_ucid_texte" : "slip_forget_texte")), libelle: t("slip_forget"), danger: true,
+    titre: t(parCompte ? "slip_forget_ucid_titre" : "slip_forget_titre"), texte: escapeHtml(t(parCompte ? "slip_forget_ucid_texte" : "slip_forget_texte")), libelle: t(parCompte ? "slip_forget_ucid" : "slip_forget"), danger: true,
     action: async ()=>{
       showToast(t("slip_forget_running"));
       try {
@@ -9207,7 +9208,7 @@ async function slipForgetAlias(btn){
   try {
     identifyFlightOpen = false;
     slipSelectedProfileId = null;
-    showToast(t("slip_forget_done"));
+    showToast(t(parCompte ? "slip_forget_ucid_done" : "slip_forget_done"));
     flightDetailLoadState = "idle";
     sessionDetailLoadState = "idle";
     await ensureFlightLoaded(CURRENT_FLIGHT_ID);
@@ -9893,7 +9894,8 @@ function appendConfirmationCard(summary, sentName, sentNote){
   const wrap = document.createElement("div");
   wrap.className = "upload-result" + (noop ? " noop" : "");
   // Lot « Le moteur du Débrief lit le journal du serveur DCS » (R4) : la session a un journal du serveur
-  // qui fait foi ; le fichier déposé est gardé, sans effet sur les chiffres.
+  // qui fait foi ; le fichier déposé est gardé, sans effet sur les chiffres. Lot « Le journal du serveur DCS
+  // remplace l'ACMI » (R3) : la ligne ACMI n'est alors pas écrite, la ligne du journal du serveur la remplace.
   const foiLine = summary.serveur_fait_foi ? `<li>${escapeHtml(t("deposer_serveur_fait_foi"))}</li>` : "";
   if(noop){
     wrap.innerHTML = `<div class="h">${escapeHtml(t("deposer_noop"))}</div>
@@ -9908,7 +9910,7 @@ function appendConfirmationCard(summary, sentName, sentNote){
         <li>${escapeHtml(t("deposer_n_uploads"))} : <b>${summary.n_uploads}</b></li>
         <li>${escapeHtml(t("deposer_n_flights"))} : <b>${summary.n_flights}</b></li>
         <li>${escapeHtml(t("deposer_n_kills"))} : <b>${summary.n_kills}</b></li>
-        <li>${summary.acmi_present ? escapeHtml(t("acmi_on")) : escapeHtml(t("acmi_off"))}</li>
+        ${summary.serveur_fait_foi ? "" : `<li>${summary.acmi_present ? escapeHtml(t("acmi_on")) : escapeHtml(t("acmi_off"))}</li>`}
         ${nameLine ? `<li>${escapeHtml(nameLine)}</li>` : ""}
         ${noteLine ? `<li>${escapeHtml(noteLine)}</li>` : ""}
         ${foiLine}
