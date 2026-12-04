@@ -943,6 +943,10 @@ const I18N = {
     cc_appel_in_n:"{names} arrivent au {sq}",
     cc_appel_in_fa_one:"{names} arrive en Free Agent",
     cc_appel_in_fa_n:"{names} arrivent en Free Agents",
+    cc_appel_amie_one:"{names} passe à l'escadrille amie {sq}",
+    cc_appel_amie_n:"{names} passent à l'escadrille amie {sq}",
+    cc_appel_amie_out_one:"{names} quitte l'escadrille amie {sq}",
+    cc_appel_amie_out_n:"{names} quittent l'escadrille amie {sq}",
     cc_appel_list_ko:"serveur non listé ({reason}) : personne n'a pu entrer",
     cc_appel_error:"Appel interrompu — {reason}. Rien n'a été écrit.",
     // Lot « Le Centre au doigt et à la charte » (v1.0081).
@@ -2335,6 +2339,10 @@ const I18N = {
     cc_appel_in_n:"{names} join {sq}",
     cc_appel_in_fa_one:"{names} joins as a Free Agent",
     cc_appel_in_fa_n:"{names} join as Free Agents",
+    cc_appel_amie_one:"{names} moves to friendly squadron {sq}",
+    cc_appel_amie_n:"{names} move to friendly squadron {sq}",
+    cc_appel_amie_out_one:"{names} leaves friendly squadron {sq}",
+    cc_appel_amie_out_n:"{names} leave friendly squadron {sq}",
     cc_appel_list_ko:"server not listed ({reason}): nobody could join",
     cc_appel_error:"Roll call stopped — {reason}. Nothing was written.",
     cc_mbr_search_ph:"Search a member",
@@ -13226,17 +13234,26 @@ function appelPhrase(cle, list, sq){
   return t(cle + (list.length === 1 ? "_one" : "_n")).replace("{names}", appelNoms(list)).replace("{sq}", sq || "");
 }
 
+// Lot « rr-v1.1.0+34 » : la phrase d'un groupe -- vers une amie, une escadrille ou Free Agent.
+function appelLigne(g, cle, cleFa){
+  if(g.amie) return appelPhrase("cc_appel_amie", g.noms, g.vers);
+  return g.vers ? appelPhrase(cle, g.noms, g.vers) : appelPhrase(cleFa, g.noms);
+}
+
 // Le compte rendu en une ligne : qui sort, qui change de case, qui revient,
 // qui arrive -- des verbes conjugués, jamais un participe accordé (texte neutre).
 function appelBilan(a){
   if(a.erreur) return t("cc_appel_error").replace("{reason}", a.erreur);
   const l = [];
   if((a.sortent || []).length) l.push(appelPhrase("cc_appel_out", a.sortent));
-  (a.bougent || []).forEach(g => l.push(g.vers ? appelPhrase("cc_appel_move", g.noms, g.vers) : appelPhrase("cc_appel_fa", g.noms)));
+  // Lot « rr-v1.1.0+34 » (R1120) : un pilote d'escadrille amie se nomme avec elle -- il la quitte
+  // (`quittent`) ou y passe (`amie`), jamais « sort de l'effectif » ni Free Agent.
+  (a.quittent || []).forEach(g => l.push(appelPhrase("cc_appel_amie_out", g.noms, g.de)));
+  (a.bougent || []).forEach(g => l.push(appelLigne(g, "cc_appel_move", "cc_appel_fa")));
   if((a.reviennent || []).length) l.push(appelPhrase("cc_appel_back", a.reviennent));
   // Lot « L'effectif complet » (R195) : les arrivées, groupées comme les
   // changements de case ; puis, si la liste du serveur a manqué, pourquoi.
-  (a.arrivent || []).forEach(g => l.push(g.vers ? appelPhrase("cc_appel_in", g.noms, g.vers) : appelPhrase("cc_appel_in_fa", g.noms)));
+  (a.arrivent || []).forEach(g => l.push(appelLigne(g, "cc_appel_in", "cc_appel_in_fa")));
   const bilan = l.length ? l.join(" · ") : t("cc_appel_none");
   return a.liste ? bilan + " · " + t("cc_appel_list_ko").replace("{reason}", a.liste) : bilan;
 }
@@ -13962,7 +13979,9 @@ function renderCommandRights(){
   const data = COMMAND_RIGHTS;
   if(!data) return;
 
-  const squadrons = data.squadrons || [];
+  // Lot « rr-v1.1.0+34 » : les escadrilles amies n'ont ni chef ni adjoint -- hors du tableau
+  // du commandement et de ses notes (la qualification des rôles, plus bas, les garde).
+  const squadrons = (data.squadrons || []).filter(s => !s.amie);
   contentEl.classList.remove("hidden");
 
   const admin = !!data.you.is_admin;

@@ -70,6 +70,7 @@ PAGES_MAX = 50
 
 HORS = "hors"
 FA = "FA"
+AMIE = "amie:"  # lot « rr-v1.1.0+34 » : le préfixe de la case d'une escadrille amie
 
 _verrou = asyncio.Lock()
 _dernier: Optional[dict] = None
@@ -127,6 +128,24 @@ async def collecter(
     return lus
 
 
+def est_amie(case) -> bool:
+    """Lot « rr-v1.1.0+34 » : vrai pour la case d'une escadrille amie (`AMIE` + désignation). Pure."""
+    return isinstance(case, str) and case.startswith(AMIE)
+
+
+def case_de(dehors: bool, escadrille: Optional[str], amie: Optional[str]) -> str:
+    """Lot « rr-v1.1.0+34 » : la case d'un profil. Pure. `HORS` s'il est archivé ou hors effectif ;
+    sinon la désignation de son escadrille active ; sinon `AMIE` + la désignation de son escadrille
+    amie ; sinon `FA`."""
+    if dehors:
+        return HORS
+    if escadrille:
+        return escadrille
+    if amie:
+        return AMIE + amie
+    return FA
+
+
 def compte_rendu(avant: dict, apres: dict, noms: dict) -> dict:
     """Ce qui a changé, d'une case à l'autre. Pure. Une case vaut
     l'identifiant de l'escadrille active, `FA` ou `HORS`. Les destinations
@@ -135,17 +154,28 @@ def compte_rendu(avant: dict, apres: dict, noms: dict) -> dict:
     ordre alphabétique, sans tenir compte de la casse.
 
     Lot « L'effectif complet » (R195) : un profil absent d'`avant` est une
-    arrivée -- groupée par destination comme un changement de case."""
+    arrivée -- groupée par destination comme un changement de case.
+
+    Lot « rr-v1.1.0+34 » (R1120) : une case vaut aussi `AMIE` + la désignation d'une escadrille
+    amie. Un groupe vers une amie porte `"amie": True` et se range après l'escadre, avant les
+    Free Agents ; une amie qui part (vers `HORS`) va à `quittent`, groupée par amie (`de`), jamais à
+    `sortent` ; un retour de `HORS` vers une amie est un passage (`bougent`), jamais `reviennent`."""
     def tri(ids):
         return sorted((noms[i] for i in ids), key=str.casefold)
 
+    def groupe(v, ids):
+        if est_amie(v):
+            return {"vers": v[len(AMIE):], "amie": True, "noms": tri(ids)}
+        return {"vers": None if v == FA else v, "noms": tri(ids)}
+
     def groupes(par_case):
         return [
-            {"vers": None if v == FA else v, "noms": tri(ids)}
-            for v, ids in sorted(par_case.items(), key=lambda kv: (kv[0] == FA, kv[0]))
+            groupe(v, ids)
+            for v, ids in sorted(par_case.items(), key=lambda kv: (kv[0] == FA, est_amie(kv[0]), kv[0]))
         ]
-    sortent = [i for i in apres if apres[i] == HORS and avant.get(i) not in (HORS, None)]
-    reviennent = [i for i in apres if avant.get(i) == HORS and apres[i] != HORS]
+    sortent = [i for i in apres if apres[i] == HORS and avant.get(i) not in (HORS, None) and not est_amie(avant[i])]
+    reviennent = [i for i in apres if avant.get(i) == HORS and apres[i] != HORS and not est_amie(apres[i])]
+    quittent: dict = {}
     vers: dict = {}
     arrivent: dict = {}
     for i, b in apres.items():
@@ -153,10 +183,13 @@ def compte_rendu(avant: dict, apres: dict, noms: dict) -> dict:
         if a is None:
             if b != HORS:
                 arrivent.setdefault(b, []).append(i)
-        elif a != b and HORS not in (a, b):
+        elif b == HORS and est_amie(a):
+            quittent.setdefault(a[len(AMIE):], []).append(i)
+        elif a != b and (HORS not in (a, b) or (a == HORS and est_amie(b))):
             vers.setdefault(b, []).append(i)
     return {
         "sortent": tri(sortent),
+        "quittent": [{"de": d, "noms": tri(ids)} for d, ids in sorted(quittent.items())],
         "bougent": groupes(vers),
         "reviennent": tri(reviennent),
         "arrivent": groupes(arrivent),
@@ -172,18 +205,26 @@ def liste_incomplete(listes: set, avant: dict, lus: dict) -> bool:
 
 async def _cases(db) -> tuple[dict, dict]:
     """La case de chaque profil, et son nom : l'identifiant de son escadrille
-    active, `FA`, ou `HORS` s'il est archivé -- la lecture de l'organigramme."""
+    active, `FA`, ou `HORS` s'il est archivé -- la lecture de l'organigramme.
+    Lot « rr-v1.1.0+34 » : ou `AMIE` + la désignation de son escadrille amie (`case_de`)."""
     ouvertes = dict((await db.execute(
         select(SquadronMembership.profile_id, Squadron.designation)
         .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
         .where(SquadronMembership.ended_at.is_(None), Squadron.status == "actif")
     )).all())
     dehors = await effectif.hors_effectif(db)
+    # Lot « rr-v1.1.0+34 » (R1120) : la désignation de chaque escadrille amie, pour la case
+    # de ses pilotes (`Profile.escadrille_amie_id`).
+    amies = dict((await db.execute(
+        select(Squadron.id, Squadron.designation).where(Squadron.amie.is_(True))
+    )).all())
     cases, noms = {}, {}
     for p in (await db.execute(select(Profile))).scalars().all():
         # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors
         # effectif se range en HORS, comme un archivé -- sans être archivé.
-        cases[p.id] = HORS if p.archived_at is not None or p.id in dehors else ouvertes.get(p.id, FA)
+        cases[p.id] = case_de(
+            p.archived_at is not None or p.id in dehors, ouvertes.get(p.id), amies.get(p.escadrille_amie_id)
+        )
         noms[p.id] = p.global_name or p.username
     return cases, noms
 

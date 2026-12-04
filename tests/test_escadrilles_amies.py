@@ -796,6 +796,13 @@ def test_amie_hors_escadre(monkeypatch):
     # L'annuaire du Centre : le pilote de l'escadre y est, celui d'une amie non.
     membres = asyncio.run(command_api.list_command_members(base))
     assert [m["name"] for m in membres["members"]] == ["Pilote ALPHA"]
+
+    # Lot « rr-v1.1.0+34 » : l'écran Droits reçoit la marque de chaque escadrille (les amies
+    # restent servies pour la qualification des rôles ; l'écran des chefs les écarte).
+    droits = asyncio.run(command_api.get_rights(ADMIN, base))
+    assert [(s["designation"], s["amie"]) for s in droits["squadrons"]] == [
+        ("ALPHA", False), ("AMIE-A", True), ("AMIE-B", True)
+    ]
     assert membres["hors_effectif"] == []
 
 

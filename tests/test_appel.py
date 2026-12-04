@@ -80,12 +80,14 @@ def test_compte_rendu():
     apres = {1: HORS, 2: "ALPHA-11", 3: "ALPHA-11", 4: FA, 5: "ALPHA-11"}
     assert compte_rendu(avant, apres, noms) == {
         "sortent": ["Kerberos"],
+        "quittent": [],
         "bougent": [{"vers": "ALPHA-11", "noms": ["Fog-fr", "Hunter-fr"]}],
         "reviennent": [],
         "arrivent": [],
     }
     assert compte_rendu({1: HORS, 5: "ALPHA-11"}, {1: FA, 5: FA}, noms) == {
         "sortent": [],
+        "quittent": [],
         "bougent": [{"vers": None, "noms": ["Golem"]}],
         "reviennent": ["Kerberos"],
         "arrivent": [],
@@ -97,7 +99,7 @@ def test_arrivees():
     avant = {1: "CHARLIE-33", 2: "ALPHA-11"}
     apres = {1: "CHARLIE-33", 2: "ALPHA-11", 9: "CHARLIE-33"}
     assert compte_rendu(avant, apres, noms) == {
-        "sortent": [], "bougent": [], "reviennent": [],
+        "sortent": [], "quittent": [], "bougent": [], "reviennent": [],
         "arrivent": [{"vers": "CHARLIE-33", "noms": ["CHARLIE-33 | BANSHEE"]}],
     }
     assert compte_rendu(avant, {**apres, 10: FA}, noms)["arrivent"] == [
@@ -163,3 +165,29 @@ def test_entrants_n_admet_pas_l_ami(monkeypatch):
     monkeypatch.setattr(appel, "_resolve_squadron_id", escadrille)
     entrants, motif = asyncio.run(appel._entrants(None, {}, {}, {"PORTE"}))
     assert motif is None and [int(m["user"]["id"]) for m, _roles in entrants] == [12, 13]
+
+
+def test_case_de():
+    from app.appel import AMIE, case_de
+    assert case_de(True, "ALPHA-11", "VFA-31") == HORS
+    assert case_de(False, "ALPHA-11", "VFA-31") == "ALPHA-11"
+    assert case_de(False, None, "VFA-31") == AMIE + "VFA-31"
+    assert case_de(False, None, None) == FA
+
+
+def test_compte_rendu_amies():
+    from app.appel import AMIE
+    noms = {1: "Kerberos", 2: "Hunter-fr", 3: "Fog-fr", 4: "Scorpio", 5: "Golem", 6: "Nomad"}
+    avant = {1: FA, 2: AMIE + "VFA-31", 3: AMIE + "VFA-31", 4: HORS, 5: AMIE + "VFA-31", 6: "ALPHA-11"}
+    apres = {1: AMIE + "VFA-31", 2: HORS, 3: HORS, 4: AMIE + "VFA-31", 5: "ALPHA-11", 6: AMIE + "SPAD-3"}
+    assert compte_rendu(avant, apres, noms) == {
+        "sortent": [],
+        "quittent": [{"de": "VFA-31", "noms": ["Fog-fr", "Hunter-fr"]}],
+        "bougent": [
+            {"vers": "ALPHA-11", "noms": ["Golem"]},
+            {"vers": "SPAD-3", "amie": True, "noms": ["Nomad"]},
+            {"vers": "VFA-31", "amie": True, "noms": ["Kerberos", "Scorpio"]},
+        ],
+        "reviennent": [],
+        "arrivent": [],
+    }

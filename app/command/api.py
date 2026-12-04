@@ -1727,6 +1727,9 @@ async def get_rights(
             # d'accès de son rattachement d'escadrille (décision 3, écran
             # Droits). Aucune requête supplémentaire -- déjà chargé sur `sq`.
             "discord_role_id": sq.discord_role_id,
+            # Lot « rr-v1.1.0+34 » : la marque « amie » -- l'écran des chefs et adjoints ne
+            # liste pas les amies, qui n'en ont pas ; la qualification des rôles les garde.
+            "amie": _est_amie(sq),
         })
 
     role_ids = list(

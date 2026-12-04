@@ -101,6 +101,8 @@ class FauxDb:
             return _Res(self.profils)
         if "FROM profiles" in texte:
             return _Res(self._profils_complets())
+        if "squadron.amie" in texte:   # lot « rr-v1.1.0+34 » : les escadrilles amies de `_cases`
+            return _Res([])
         raise AssertionError(f"requête inattendue : {texte}")
 
     def _profils_complets(self):
