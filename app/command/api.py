@@ -74,6 +74,7 @@ from app.events import (
     _schedule_reproject_event_horizon_safe,
 )
 from app.realtime import publish_invalidate
+from app.squadron import sync_squadron_membership
 from app.models import (
     AccountCapability,
     AgentJeton,
@@ -790,6 +791,8 @@ async def update_squadron(
     payload: SquadronUpdatePayload,
     # Lot « Les escadrilles amies » (R1094 ④) : confirmer le retrait des réponses à venir.
     retirer_amis: bool = Query(default=False),
+    # Lot « Une escadrille avec membres devient amie » : confirmer le départ de ses membres.
+    confirmer_membres: bool = Query(default=False),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -895,13 +898,15 @@ async def update_squadron(
                     detail=f"Ce rôle Discord rattache déjà {holder.designation}.",
                 )
 
-    # Lot « Les escadrilles amies » : marquer exige une escadrille sans membre ; ôter la marque
+    # Lot « Les escadrilles amies » : marquer compte les membres (sans `confirmer_membres`, 409 qui
+    # compte, rien d'écrit ; confirmé, leurs fiches repassent par la synchro) ; ôter la marque
     # compte les réponses à venir de ses pilotes aux privés qui l'admettent -- sans
     # `retirer_amis`, 409 qui compte, rien d'écrit.
     amie_voulue = bool(payload.amie) if "amie" in fields else _est_amie(squadron)
     marquer = amie_voulue and not _est_amie(squadron)
     oter = _est_amie(squadron) and not amie_voulue
     a_retirer: list[tuple] = []
+    membres_ouverts: list[int] = []
     if marquer:
         # Une escadrille en sommeil ne devient pas amie (cas exclu, R546) : rien n'est écrit.
         if squadron.status != "actif":
@@ -914,11 +919,18 @@ async def update_squadron(
                 SquadronMembership.ended_at.is_(None),
             )
         ) or 0
-        if membres:
+        if membres and not confirmer_membres:
             raise HTTPException(
                 status_code=409,
                 detail={"code": "escadrille_avec_membres", "membres": membres},
             )
+        if membres:
+            membres_ouverts = list((await db.execute(
+                select(SquadronMembership.profile_id).where(
+                    SquadronMembership.squadron_id == squadron_id,
+                    SquadronMembership.ended_at.is_(None),
+                )
+            )).scalars().all())
     if oter:
         a_retirer = await _reponses_a_venir_amie(db, squadron_id)
         if a_retirer and not retirer_amis:
@@ -993,6 +1005,14 @@ async def update_squadron(
             .where(Profile.escadrille_amie_id == squadron_id)
             .values(escadrille_amie_id=None)
         )
+    if membres_ouverts:
+        # Lot « Une escadrille avec membres devient amie » (R1095) : les membres ouverts quittent
+        # l'escadre ; la synchro (après le commit) ferme leur appartenance.
+        lignes.append({
+            "champ": "profile_ids",
+            "ajoutes": [],
+            "retires": sorted(str(pid) for pid in membres_ouverts),
+        })
     journal.consigner(db, user, "squadron.edit", objet=squadron.designation, lignes=lignes)
     try:
         await db.commit()
@@ -1003,6 +1023,11 @@ async def update_squadron(
             detail="Ce rôle Discord rattache déjà une escadrille active.",
         )
     await db.refresh(squadron)
+    for pid in membres_ouverts:
+        # La règle existante ferme l'appartenance et pose `escadrille_amie_id` (R1094 ⑤).
+        fiche = await db.get(Profile, pid)
+        if fiche is not None:
+            await sync_squadron_membership(db, pid, {str(r) for r in (fiche.roles_snapshot or [])})
     for event_id in evenements_touches:
         publish_invalidate("events", str(event_id))
         _schedule_reproject_event_horizon_safe(event_id)

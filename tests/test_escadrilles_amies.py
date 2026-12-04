@@ -14,8 +14,8 @@ identifiant Discord réel : des identifiants fictifs de 18 chiffres.
 4. `test_clic_amie_prive_non_admise` -- un privé qui ne l'admet pas : refus, ni fiche ni réponse ;
 5. `test_patch_retire_amie_409` -- retirer une amie d'un privé : 409 qui compte, puis le retrait ;
 6. `test_amies_inconnue_422` -- un identifiant qui n'est pas celui d'une amie active : 422 ;
-7. `test_marquer_amie_avec_membres_409` -- marquer exige une escadrille sans membre ; ni sommeil ni
-   suppression d'une amie ;
+7. `test_marquer_amie_avec_membres_409` -- marquer compte les membres (409 sans confirmation, puis la
+   synchro de chacun avec confirmation) ; ni sommeil ni suppression d'une amie ;
 8. `test_oter_marque_retire_reponses` -- ôter la marque : 409 qui compte, puis les réponses, les
    admissions et la marque des fiches ;
 9. `test_amie_hors_escadre` -- hors de l'ORBAT, de la config d'escadre et de l'annuaire du Centre ;
@@ -284,6 +284,9 @@ class _Mem:
         if entite is SquadronMembership:
             if noms == ["SquadronMembership"] and "ended_at IS NULL" in sql and "profile_id" in sql:
                 return _Res(self._ouvertes(params["profile_id_1"])[:1])
+            if noms == ["profile_id"]:   # les membres ouverts d'une escadrille qui devient amie
+                sid = params["squadron_id_1"]
+                return _Res(m.profile_id for m in self.memberships if m.squadron_id == sid and m.ended_at is None)
             if noms == ["role"] and "ended_at IS NOT NULL" in sql:
                 return _Res([])
             if noms == ["SquadronMembership"]:
@@ -628,18 +631,28 @@ def _centre(monkeypatch):
     return appels, horizons
 
 
-def _modifier(base, id_, user=ADMIN, retirer_amis=False, **corps):
+def _modifier(base, id_, user=ADMIN, retirer_amis=False, confirmer_membres=False, **corps):
     return asyncio.run(command_api.update_squadron(
-        id_, command_api.SquadronUpdatePayload(**corps), retirer_amis=retirer_amis, user=user, db=base))
+        id_, command_api.SquadronUpdatePayload(**corps), retirer_amis=retirer_amis,
+        confirmer_membres=confirmer_membres, user=user, db=base))
 
 
 def test_marquer_amie_avec_membres_409(monkeypatch):
     appels, _ = _centre(monkeypatch)
     base = _base()
     base.escadrille(4, "T-VIDE", "700000000000000604")
+    base.profil(901, "Membre 901", escadrille="T-VIDE", roles={"700000000000000604", "700000000000000999"})
+    base.profil(902, "Membre 902", escadrille="T-VIDE", roles={"700000000000000604"})
     base.membre(901, 4)
     base.membre(902, 4)
     base.instantane()
+    synchros = []
+
+    async def espion(db, profile_id, roles):
+        synchros.append((profile_id, set(roles)))
+        return "Free Agent"
+
+    monkeypatch.setattr(command_api, "sync_squadron_membership", espion)
 
     # Une escadrille en sommeil ne devient pas amie : 409, rien d'écrit.
     base.escadrille(5, "T-DORT", None, status="sommeil")
@@ -655,12 +668,24 @@ def test_marquer_amie_avec_membres_409(monkeypatch):
     assert e.value.status_code == 409 and e.value.detail == {"code": "escadrille_avec_membres", "membres": 2}
     assert base.squadrons[4].amie is False and appels == [] and base.journal == []
 
-    # Sans membre : marquée ; le journal et l'appel suivent.
-    base.memberships = [m for m in base.memberships if m.squadron_id != 4]
-    rendu = _modifier(base, 4, amie=True)
+    assert synchros == []
+
+    # Une escadrille en sommeil : le sommeil passe avant le compte, même confirmé.
+    with pytest.raises(HTTPException) as e:
+        _modifier(base, 5, confirmer_membres=True, amie=True)
+    assert e.value.detail == {"code": "escadrille_en_sommeil"}
+
+    # Confirmé : marquée ; le journal liste les membres, la synchro de chacun passe après le commit, puis l'appel.
+    rendu = _modifier(base, 4, confirmer_membres=True, amie=True)
     assert rendu["amie"] is True and base.squadrons[4].amie is True and appels == ["escadrilles"]
     assert [(j.action, j.objet, j.lignes) for j in base.journal] == [
-        ("squadron.edit", "T-VIDE", [{"champ": "amie", "avant": False, "apres": True}])
+        ("squadron.edit", "T-VIDE", [
+            {"champ": "amie", "avant": False, "apres": True},
+            {"champ": "profile_ids", "ajoutes": [], "retires": ["901", "902"]},
+        ])
+    ]
+    assert sorted(synchros, key=lambda s: s[0]) == [
+        (901, {"700000000000000604", "700000000000000999"}), (902, {"700000000000000604"}),
     ]
 
     # Réservée à l'administrateur.

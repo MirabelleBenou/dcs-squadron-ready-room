@@ -15,7 +15,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 ## Unreleased
 
 **Friendly squadrons**
-- On the Command Center's Squadrons screen, an administrator can mark a squadron without members as friendly: it stays out of the wing's order of battle, roster and statistics, and can neither be put to sleep nor deleted while marked.
+- On the Command Center's Squadrons screen, an administrator can mark a squadron as friendly: it stays out of the wing's order of battle, roster and statistics, and can neither be put to sleep nor deleted while marked. If it has members, a note counts them; they then leave the wing and become its pilots, unless they keep portal access or another squadron's role, and its leader and deputy lose their rank.
 - Friendly pilots answer events with the Discord bot's buttons, without portal access, and appear under their squadron's name on the event sheet, in the weekly table and on debrief slips; a pilot who also holds a wing squadron's role belongs to the wing.
 - A private event can admit friendly squadrons, none by default; removing one, or removing a squadron's friendly mark, removes its pilots' upcoming answers after a note that counts them.
 

@@ -384,7 +384,7 @@ const I18N = {
     // Lot « Les escadrilles amies » : la marque « amie » de l'écran Escadrilles
     cc_sqn_amie:"Escadrille amie",
     cc_sqn_status_amie:"Amie",
-    cc_sqn_amie_membres:"Cette escadrille a encore des membres, elle ne peut pas devenir amie.",
+    cc_sqn_amie_membres:"Ses membres ({n}) quittent l'escadre et deviennent pilotes de l'escadrille amie, sauf ceux qui gardent l'accès au portail ou une autre escadrille. Ses chef et adjoint perdent leur rang.",
     cc_sqn_amie_retirer_un:"Ôter la marque retire 1 réponse à venir aux évènements privés qui l'admettent.",
     cc_sqn_amie_retirer_n:"Ôter la marque retire {n} réponses à venir de {p} pilotes aux évènements privés qui l'admettent.",
     cc_sqn_empty:"Aucune escadrille enregistrée.",
@@ -1748,7 +1748,7 @@ const I18N = {
     // Lot « Les escadrilles amies »: the « friendly » mark of the Squadrons screen
     cc_sqn_amie:"Friendly squadron",
     cc_sqn_status_amie:"Friendly",
-    cc_sqn_amie_membres:"This squadron still has members, it cannot become friendly.",
+    cc_sqn_amie_membres:"Its members ({n}) leave the wing and become friendly pilots, except those who keep portal access or another squadron. Its leader and deputy lose their rank.",
     cc_sqn_amie_retirer_un:"Removing the mark removes 1 upcoming answer from the private events that admit it.",
     cc_sqn_amie_retirer_n:"Removing the mark removes {n} upcoming answers of {p} pilots from the private events that admit it.",
     cc_sqn_empty:"No squadron registered.",
@@ -12338,15 +12338,13 @@ function renderCommandSquadronsNote(){
 
   if(commandSquadronsArmed.gesture === "amie"){
     // Lot « Les escadrilles amies » : les deux 409 de la marque, dans la note de la ligne comme celle du sommeil.
+    // Lot « Une escadrille avec membres devient amie » : celui des membres se confirme.
     const a = commandSquadronsArmed, d = a.detail || {};
-    if(d.code === "escadrille_avec_membres"){
-      zone.innerHTML = `<div class="cc-note deny">${escapeHtml(t("cc_sqn_amie_membres"))}
-        <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel-arm">${escapeHtml(t("cc_camp_note_close"))}</button></div>`;
-      return;
-    }
-    const texte = d.reponses === 1
-      ? t("cc_sqn_amie_retirer_un")
-      : t("cc_sqn_amie_retirer_n").split("{n}").join(String(d.reponses)).split("{p}").join(String(d.personnes));
+    const texte = d.code === "escadrille_avec_membres"
+      ? t("cc_sqn_amie_membres").split("{n}").join(String(d.membres))
+      : d.reponses === 1
+        ? t("cc_sqn_amie_retirer_un")
+        : t("cc_sqn_amie_retirer_n").split("{n}").join(String(d.reponses)).split("{p}").join(String(d.personnes));
     zone.innerHTML = ccConfirmHtml({
       titre: t("cc_sqn_amie"), texte: escapeHtml(texte), danger: true, err: a.erreur || null, occupe: !!a.enCours,
       annuler: "sqn-cancel-arm", ok: "sqn-amie-ok", libelle: t("cc_rights_confirm_apply"),
@@ -12497,9 +12495,11 @@ function wireCommandSquadronCrestFallback(tbody){
 
 // --- Appels réseau (§Volet C) ---------------------------------------
 
-async function patchSquadron(squadronId, body, retirerAmis){
+async function patchSquadron(squadronId, body, retirerAmis, confirmerMembres){
   // Lot « Les escadrilles amies » : `retirer_amis=true` rejoue le PATCH après la note qui compte les réponses.
-  return apiFetch(`/api/command/squadrons/${squadronId}${retirerAmis ? "?retirer_amis=true" : ""}`, {
+  // Lot « Une escadrille avec membres devient amie » : `confirmer_membres=true`, après la note qui compte les membres.
+  const requete = [retirerAmis ? "retirer_amis=true" : "", confirmerMembres ? "confirmer_membres=true" : ""].filter(Boolean).join("&");
+  return apiFetch(`/api/command/squadrons/${squadronId}${requete ? "?" + requete : ""}`, {
     method: "PATCH", headers: {"Content-Type": "application/json"},
     body: JSON.stringify(body),
   });
@@ -12769,7 +12769,7 @@ function wireCommandSquadronsEvents(){
       ccConfirmOccupe(b);
       (async ()=>{
         try {
-          await patchSquadron(armed.id, armed.body, true);
+          await patchSquadron(armed.id, armed.body, true, !!(armed.detail && armed.detail.code === "escadrille_avec_membres"));
           armed.enCours = false;
           commandSquadronsArmed = null;
           await loadCommandSquadrons();
