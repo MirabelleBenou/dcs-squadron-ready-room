@@ -6,6 +6,7 @@ Ce module lit la base, il n'y écrit rien, et il est HORS de l'empreinte du mote
 - `dcs_vers_lonlat` : la projection des coordonnées de DCS (x = nord, y = est, en
   mètres) vers la longitude et la latitude WGS84 -- Mercator transverse inverse,
   série de Krüger à l'ordre 6 (Karney 2011), en Python pur ;
+- `theatre_connu` : le théâtre que nomme le journal du serveur DCS, s'il a une projection ici ;
 - `theatre_de` : le théâtre d'une session, reconnu par les noms d'aérodrome de ses
   décollages et atterrissages (table `app/data/aerodromes_dcs.json`) ;
 - `camp` : le camp lisible d'une coalition de DCS ;

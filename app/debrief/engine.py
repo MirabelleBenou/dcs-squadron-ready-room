@@ -3904,9 +3904,15 @@ def _acmi_qui_fait_foi(uploads) -> DebriefUpload | None:
 
 def _jeu_rrlog(lu: rrlog_mod.RrlogData) -> dict | None:
     """Lot `rr-v1.1.0+33` : la mission en jeu d'un `.rrlog` -- le théâtre (ligne `H`), la date
-    de la mission (`AAAA-MM-JJ` exactement, sinon `None`) et la météo (ligne `M`, `rrlog.meteo_m`).
-    `None` si les trois valent `None`. L'heure en jeu reste `horloge_mission_s`. Pure."""
-    date = lu.date_mission if lu.date_mission and re.fullmatch(r"\d{4}-\d{2}-\d{2}", lu.date_mission) else None
+    de la mission (`AAAA-MM-JJ` en chiffres ASCII et une vraie date du calendrier, sinon `None`) et
+    la météo (ligne `M`, `rrlog.meteo_m`). `None` si les trois valent `None`. L'heure en jeu reste
+    `horloge_mission_s`. Pure."""
+    date = lu.date_mission if lu.date_mission and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", lu.date_mission) else None
+    if date is not None:
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            date = None
     jeu = {"theatre": lu.theatre or None, "date": date, "meteo": lu.meteo}
     return None if jeu["theatre"] is None and jeu["date"] is None and jeu["meteo"] is None else jeu
 

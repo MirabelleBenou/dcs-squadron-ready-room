@@ -1103,8 +1103,7 @@ async def get_session(
         # Lot « Les heures de jour et de nuit » : l'heure du jour de la mission
         # à t = 0 (secondes), `None` sans `mission start` ; les journaux la lisent.
         "horloge_mission_s": session.horloge_mission_s,
-        # Lot « La météo et le théâtre de la mission tirés du journal du serveur DCS » : la
-        # mission en jeu (théâtre, date, météo) d'un `.rrlog`, `None` sans lui.
+        # Lot `rr-v1.1.0+33` : la mission en jeu (théâtre, date, météo) d'un `.rrlog`, `None` sans lui.
         "jeu": session.jeu,
         "duration_s": session.duration_s,
         # Lot « La carte des destructions » : le théâtre, reconnu par les lieux des

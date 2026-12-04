@@ -8,7 +8,7 @@ chaque recalcul ; NULL pour une séance sans `.rrlog` ou sans rien à dire. L'he
 
 Le modèle le déclare : `alembic check` reste propre.
 
-Réversible : la descente retire la colonne ; le recalcul de la montée la repose.
+Réversible : la descente retire la colonne ; le prochain recalcul de chaque séance la repose.
 
 Revision ID: 0055
 Revises: 0054

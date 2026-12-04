@@ -13,6 +13,7 @@ import asyncio
 import sys
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,6 +36,7 @@ METEO_LATTAQUIE = {
 def test_meteo_m_regles() -> None:
     d = rrlog.meteo_m(LATTAQUIE.split("\t"))
     assert d == METEO_LATTAQUIE
+    assert type(d["vent_dir"]) is int and type(d["nuages_densite"]) is int
     assert list(d) == [
         "vent_dir", "vent_ms", "temp_c", "qnh_mmhg", "nuages_preset", "nuages_base_m",
         "nuages_densite", "visibilite_m", "brouillard", "poussiere", "turbulence_ms",
@@ -78,12 +80,21 @@ def test_seance_jeu_rrlog(banc) -> None:
     assert carte.theatre_connu("Nevada") is None
     assert carte.theatre_connu(None) is None
     assert carte.theatre_connu("") is None
+    # Une date impossible ou en chiffres non ASCII ne passe pas : l'écran la découpe telle quelle.
+    for faux in ("1989-13-12", "1989-00-12", "1989-02-30", "0000-00-00", "\u0661\u0669\u0668\u0669-06-12"):
+        assert engine._jeu_rrlog(SimpleNamespace(theatre=None, date_mission=faux, meteo=None)) is None
+    assert engine._jeu_rrlog(SimpleNamespace(theatre="Syria", date_mission="1989-13-12", meteo=None)) == {
+        "theatre": "Syria", "date": None, "meteo": None,
+    }
 
 
 def test_debrief_log_sans_jeu() -> None:
     db = _base()
     resume = deposer(db, "debrief_v4.log.gz")
     session_id = uuid.UUID(resume["session_id"])
+    session = next(s for s in db.lignes[DebriefSession] if s.id == session_id)
+    # Une séance qui avait une mission en jeu la perd quand aucun `.rrlog` ne fait foi.
+    session.jeu = {"theatre": "Syria", "date": None, "meteo": None}
     asyncio.run(engine.recompute_session(db, session_id))
     session = next(s for s in db.lignes[DebriefSession] if s.id == session_id)
     assert session.jeu is None
