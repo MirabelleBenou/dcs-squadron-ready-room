@@ -2378,8 +2378,12 @@ def _compute_flight_stats(
     # foi comptent comme si leur journal était la source.
     depositor_profile_ids |= set(deposants_en_plus)
 
+    # Lot `rr-v1.1.0+25` : quand la source est un `.rrlog`, l'altitude et la vitesse max d'un vol
+    # viennent des `maxima` de ses `RrlogData` (le premier qui connaît l'objet) ; l'ACMI n'y
+    # sert plus. Sinon : l'ACMI pour l'altitude, aucune vitesse.
+    source_rrlog = _source_est_rrlog(debrief_pairs)
     alt_max_by_track: dict[str, float] = {}
-    if acmi_data is not None:
+    if acmi_data is not None and not source_rrlog:
         for obj in acmi_data.objects.values():
             if obj.alt_max is not None:
                 alt_max_by_track[obj.track_id] = obj.alt_max
@@ -2638,6 +2642,18 @@ def _compute_flight_stats(
             flight_time_s = round(fl.t_end - fl.t_start, 1)
 
         alt_max = alt_max_by_track.get(fl.acmi_track_id) if fl.acmi_track_id else None
+        vitesse_max = None
+        if source_rrlog:
+            alt_max = None
+            maxima_vol = None
+            if fl.object_id:
+                for _upload, lu in debrief_pairs:
+                    if isinstance(lu, rrlog_mod.RrlogData) and fl.object_id in lu.maxima:
+                        maxima_vol = lu.maxima[fl.object_id]
+                        break
+            if maxima_vol is not None:
+                alt_max = maxima_vol[0]
+                vitesse_max = round(maxima_vol[1], 1) if maxima_vol[1] is not None else None
 
         # Lot « Un vol tiré du journal du serveur DCS est complet » (R1030, R1031) : un vol
         # que le journal du serveur documente jusqu'à sa fin est complet, déposant ou non.
@@ -2723,6 +2739,9 @@ def _compute_flight_stats(
             "weapon_families": familles_armes,
             "flight_time_s": flight_time_s,
             "alt_max": alt_max,
+            # Lot `rr-v1.1.0+25` : la vitesse sol max, en m/s à une décimale, tirée du `.rrlog` ;
+            # `None` sans `.rrlog` ou sans `P` lisible.
+            "vitesse_max": vitesse_max,
             "precision_reliability": precision_reliability if oid else "partielle",
             # Lot 1.5 §4 (brief) / §4.4 (cadrage) : precision_reliability replie
             # deux causes distinctes -- drapeau propre, un seul motif (le pilote
@@ -3758,6 +3777,12 @@ def _attribuer_aux_deposants(computed_flights: list, vies: dict[str, int]) -> in
     return n
 
 
+def _source_est_rrlog(debrief_pairs: list) -> bool:
+    """Lot `rr-v1.1.0+25` : la source du calcul est un `.rrlog` quand `debrief_pairs` (après
+    `_sources_du_calcul`) porte au moins un `RrlogData`. Pure."""
+    return any(isinstance(lu, rrlog_mod.RrlogData) for _, lu in debrief_pairs)
+
+
 def _duree_session(acmi_data, debrief_pairs) -> int | None:
     """Lot « Les dettes du moteur » : la durée de la session, de la première
     arrivée à la dernière sortie, en temps de mission. Chaque journal y entre
@@ -3785,7 +3810,11 @@ def _duree_session(acmi_data, debrief_pairs) -> int | None:
     candidates: list[int] = []
     if debuts:
         candidates.append(int(round(max(fins) - min(debuts))))
-    if acmi_data is not None and acmi_data.meta.duration_s is not None:
+    # Lot `rr-v1.1.0+25` : la durée de l'ACMI n'entre pas quand la source est un `.rrlog`.
+    if (
+        acmi_data is not None and acmi_data.meta.duration_s is not None
+        and not _source_est_rrlog(debrief_pairs)
+    ):
         candidates.append(acmi_data.meta.duration_s)
     return max(candidates) if candidates else None
 
@@ -3891,7 +3920,18 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     session.duration_s = _duree_session(acmi_data, debrief_pairs)
     session.horloge_mission_s = horloge
     session.serveur_fait_foi = serveur_fait_foi
-    if acmi_data is not None:
+    if _source_est_rrlog(debrief_pairs):
+        # Lot `rr-v1.1.0+25` : le titre, l'heure et la date viennent du premier `.rrlog`,
+        # comme à la création ; le bloc de l'ACMI ne s'applique pas. `display_name` n'est
+        # jamais touché.
+        lu = next(lu for _, lu in debrief_pairs if isinstance(lu, rrlog_mod.RrlogData))
+        titre_rrlog = _display_mission_name(lu.mission)
+        if titre_rrlog:
+            session.title = titre_rrlog
+        if lu.depart_reel is not None:
+            session.reference_time = lu.depart_reel
+            session.mission_date = lu.depart_reel.date()
+    elif acmi_data is not None:
         if acmi_data.meta.title:
             session.title = acmi_data.meta.title
         if acmi_data.meta.recording_time:

@@ -603,6 +603,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-og.deux .esq
 #screen-app[data-module="debrief"] .stat:first-child{border-left:none;padding-left:0;}
 #screen-app[data-module="debrief"] .stat .v{font-family:var(--font-display);font-weight:700;font-size:1.7rem;color:var(--ink);line-height:1;}
 #screen-app[data-module="debrief"] .stat .l{font-family:var(--font-label);font-size:.6rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);margin-top:.16rem;}
+#screen-app[data-module="debrief"] .stat .v.v-vit{font-size:1.15rem;margin-top:.5rem;}
 #screen-app[data-module="debrief"] .note{margin-top:.7rem;font-family:var(--font-typed);font-size:.7rem;font-style:italic;color:var(--text-mute);}
 #screen-app[data-module="debrief"] .list{display:flex;flex-direction:column;}
 #screen-app[data-module="debrief"] .li{display:flex;align-items:center;gap:.55rem;padding:.38rem 0;border-bottom:1px dotted color-mix(in srgb,var(--ink) 36%,transparent);}
@@ -800,6 +801,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .callsign{font-si
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stat{border-left:none;padding:.1rem 0;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stat .v{font-size:1.5rem;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stat .l{font-size:.72rem;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .stat .v.v-vit{font-size:1.1rem;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .li{flex-wrap:wrap;gap:.35rem;padding:.44rem 0;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .li .d{font-size:.74rem;flex:0 0 6.5rem;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .li .t2{font-size:.9rem;flex:0 0 100%;order:2;}

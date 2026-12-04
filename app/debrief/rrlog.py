@@ -71,7 +71,8 @@ ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
                                          |   ni évènement, ni cimetière ; statics comptés
 Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
 `MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,
-`M`, `A`, `Z`, `D` (les `P` ne servent qu'au cimetière).
+`M`, `A`, `Z`, `D` (les `P` ne servent qu'au cimetière, et, lot `rr-v1.1.0+25`, à deux
+maxima par objet : l'altitude et la vitesse sol, sur tous ses `P`, `RrlogData.maxima`).
 
 Un siège d'équipage : un joueur dont le slot `J` finit par `_2` (`_3`…) n'est jamais le
 pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie.
@@ -201,6 +202,10 @@ class RrlogData(DebriefLogData):
     # la première ligne `Z`, `None` sans ligne `Z` ; `sommeil` est vrai si et seulement si
     # `t_sommeil` n'est pas `None`.
     t_sommeil: float | None = None
+    # Lot `rr-v1.1.0+25` : par id d'objet qui a au moins un `P`, `(altitude max en m, vitesse
+    # max en m/s)` sur tous ses `P` ; un champ illisible n'entre pas dans son max (`None` si
+    # tous le sont).
+    maxima: dict[str, tuple[float | None, float | None]] = field(default_factory=dict)
 
 
 def _champ(c: list[str], i: int) -> str | None:
@@ -314,6 +319,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
             h = _entete(premiere)
             objets: dict[str, list[str]] = {}
             dernier_p: dict[str, list[str]] = {}
+            maxima: dict[str, tuple[float | None, float | None]] = {}
             evenements: list[list[str]] = []
             joueurs: list[RrlogJoueur] = []
             fin_de_mission = False
@@ -327,6 +333,14 @@ def lire(source: Union[str, Path]) -> RrlogData:
                 elif genre == "P":
                     if len(c) > 2:
                         dernier_p[c[2]] = c
+                        # Lot `rr-v1.1.0+25` : le max de l'altitude (champ 5) et de la vitesse
+                        # (champ 7), en flux ; un champ illisible n'y entre pas.
+                        alt, vit = _nombre(_champ(c, 5)), _nombre(_champ(c, 7))
+                        a0, v0 = maxima.get(c[2], (None, None))
+                        maxima[c[2]] = (
+                            alt if a0 is None or (alt is not None and alt > a0) else a0,
+                            vit if v0 is None or (vit is not None and vit > v0) else v0,
+                        )
                 elif genre == "O":
                     # Lot `rr-v1.1.0+24` (R1074) : une `O` `decor` (v5) n'entre pas -- l'objet
                     # reste une cible sans `O` (A1), comme en v4.
@@ -374,6 +388,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
         fin_de_mission=fin_de_mission,
         sommeil=sommeil,
         t_sommeil=t_sommeil,
+        maxima=maxima,
     )
     if donnees.depart_reel is not None:
         donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())

@@ -458,7 +458,7 @@ const I18N = {
     session_cov_kind_rrlog:"Journal du serveur DCS",
     src_rrlog_remplace_1:"Remplace 1 débrief déposé",
     src_rrlog_remplace_n:"Remplace {n} débriefs déposés",
-    src_acmi_encore:"Encore lu pour le titre, l'heure et les destructions probables",
+    src_acmi_encore:"Encore lu pour les destructions probables",
     session_roster_title:"Roster",
     session_roster_flights_word:"vols",
     session_th_pilot:"Pilote",
@@ -728,6 +728,7 @@ const I18N = {
     flight_periode_corriger:"Corriger : {p}",
     flight_periode_fail:"La correction n'a pas abouti.",
     flight_stat_altmax:"Alt. max",
+    flight_stat_vmax:"Vit. max",
     flight_stat_bilan:"Bilan (K−D)",
     flight_summary_title:"Synthèse du vol",
     flight_timeline_title:"Journal du vol",
@@ -1810,7 +1811,7 @@ const I18N = {
     session_cov_kind_rrlog:"DCS server log",
     src_rrlog_remplace_1:"Replaces 1 uploaded debrief",
     src_rrlog_remplace_n:"Replaces {n} uploaded debriefs",
-    src_acmi_encore:"Still read for the title, the time and the probable kills",
+    src_acmi_encore:"Still read for the probable kills",
     session_roster_title:"Roster",
     session_roster_flights_word:"flights",
     session_th_pilot:"Pilot",
@@ -2076,6 +2077,7 @@ const I18N = {
     flight_periode_corriger:"Correct to: {p}",
     flight_periode_fail:"The correction failed.",
     flight_stat_altmax:"Max alt.",
+    flight_stat_vmax:"Max speed",
     flight_stat_bilan:"Score (K−D)",
     flight_summary_title:"Flight summary",
     flight_timeline_title:"Flight log",
@@ -7906,7 +7908,7 @@ function flightSkeletonHtml(){
     <div class="stats">
       <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_kills"))}</div></div>
       <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_time"))}</div></div>
-      <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_altmax"))}</div></div>
+      <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
       <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
     </div>
   </div>
@@ -8060,6 +8062,13 @@ function fmtFileSize(bytes){
 function fmtAltM(v){
   if(v==null) return null;
   return Math.round(v).toLocaleString(currentLang==="fr" ? "fr-FR" : "en-US");
+}
+
+// Lot rr-v1.1.0+25 : la vitesse max (m/s) en km/h puis en nœuds ; inconnue -> « — ».
+function fmtVitesseMax(v){
+  if(v==null) return "—";
+  const loc = currentLang==="fr" ? "fr-FR" : "en-US";
+  return `${Math.round(v * 3.6).toLocaleString(loc)}&nbsp;<small>km/h</small> · ${Math.round(v * 1.943844).toLocaleString(loc)}&nbsp;<small>kt</small>`;
 }
 
 function phaseLabel(type){
@@ -8738,7 +8747,7 @@ function flightViewHtml(f){
   const bilanText = bilan>0 ? `+${bilan}` : String(bilan);
   const issue = flightIssue(stats);
   const altFmt = fmtAltM(stats.alt_max);
-  const altHtml = altFmt!=null ? `${altFmt} <small>m</small>` : "—";
+  const altHtml = altFmt!=null ? `${altFmt}&nbsp;<small>m</small>` : "—";
 
   // .kick = titre de mission · date (brief §4). Session déjà chargée par
   // ④ (renderFlight() la résout de même) ; pas de repli inventé -- pas de
@@ -8779,7 +8788,7 @@ function flightViewHtml(f){
     <div class="stats${f.periode ? " jn-large" : ""}">
       <div class="stat"><div class="v">${killsN}</div><div class="l">${escapeHtml(t("flight_stat_kills"))}</div></div>
       <div class="stat${f.periode ? " jn-vol" : ""}"><div class="v">${escapeHtml(fmtDuree(stats.flight_time_s))}${periodeEtiquetteHtml(f)}</div><div class="l">${escapeHtml(t("flight_stat_time"))}</div></div>
-      <div class="stat"><div class="v">${altHtml}</div><div class="l">${escapeHtml(t("flight_stat_altmax"))}</div></div>
+      <div class="stat"><div class="v">${altHtml}</div><div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit">${fmtVitesseMax(stats.vitesse_max)}</div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
       <div class="stat"><div class="v">${escapeHtml(bilanText)}</div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
     </div>
     ${decorumPhotoHtml(f, "flight", "rr-photo")}
