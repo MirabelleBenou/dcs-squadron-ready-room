@@ -262,6 +262,7 @@ const I18N = {
     field_time:"Heure",
     // Lot « L'évènement privé » (F1) : la case du groupe « Quand ».
     field_prive:"Évènement privé",
+    field_amies:"Escadrilles amies admises",   // Lot « Les escadrilles amies » : le groupe sous la case privée
     field_game:"Jeu (si Jeu libre)",
     field_platform:"Plateforme",
     field_map:"Carte",
@@ -380,6 +381,12 @@ const I18N = {
     cc_sqn_col_actions:"Actions",
     cc_sqn_status_actif:"Actif",
     cc_sqn_status_sommeil:"Sommeil",
+    // Lot « Les escadrilles amies » : la marque « amie » de l'écran Escadrilles
+    cc_sqn_amie:"Escadrille amie",
+    cc_sqn_status_amie:"Amie",
+    cc_sqn_amie_membres:"Cette escadrille a encore des membres, elle ne peut pas devenir amie.",
+    cc_sqn_amie_retirer_un:"Ôter la marque retire 1 réponse à venir aux évènements privés qui l'admettent.",
+    cc_sqn_amie_retirer_n:"Ôter la marque retire {n} réponses à venir de {p} pilotes aux évènements privés qui l'admettent.",
     cc_sqn_empty:"Aucune escadrille enregistrée.",
     cc_sqn_error:"Impossible de charger les escadrilles.",
     cc_sqn_retry:"Réessayer",
@@ -1619,6 +1626,7 @@ const I18N = {
     field_time:"Time",
     // Lot « L'évènement privé » (F1) : the box of the « When » group.
     field_prive:"Private event",
+    field_amies:"Friendly squadrons admitted",   // Lot « Les escadrilles amies »: the group under the private box
     field_game:"Game (if Free play)",
     field_platform:"Platform",
     field_map:"Map",
@@ -1737,6 +1745,12 @@ const I18N = {
     cc_sqn_col_actions:"Actions",
     cc_sqn_status_actif:"Active",
     cc_sqn_status_sommeil:"Dormant",
+    // Lot « Les escadrilles amies »: the « friendly » mark of the Squadrons screen
+    cc_sqn_amie:"Friendly squadron",
+    cc_sqn_status_amie:"Friendly",
+    cc_sqn_amie_membres:"This squadron still has members, it cannot become friendly.",
+    cc_sqn_amie_retirer_un:"Removing the mark removes 1 upcoming answer from the private events that admit it.",
+    cc_sqn_amie_retirer_n:"Removing the mark removes {n} upcoming answers of {p} pilots from the private events that admit it.",
     cc_sqn_empty:"No squadron registered.",
     cc_sqn_error:"Couldn't load squadrons.",
     cc_sqn_retry:"Retry",
@@ -4489,17 +4503,20 @@ function renderHebdoSection(container, titleKey, week){
   // Lot v0.21 : groupement par escadrille -- ordre alphabetique, "Free
   // Agent" toujours en dernier quel que soit l'alphabet (le backend renvoie
   // deja "Free Agent" par defaut, cf. hebdo() / events.py).
+  // Lot « Les escadrilles amies » : les groupes d'amies (`m.amie`) viennent après les escadrilles de
+  // l'escadre, par ordre alphabétique, avant Free Agent.
   const groupsMap = new Map();
+  const groupesAmies = new Set();
   shownMembers.forEach(m=>{
     const sq = m.squadron || "Free Agent";
     if(!groupsMap.has(sq)) groupsMap.set(sq, []);
     groupsMap.get(sq).push(m);
+    if(m.amie) groupesAmies.add(sq);
   });
+  const rangGroupe = sq => sq==="Free Agent" ? 2 : (groupesAmies.has(sq) ? 1 : 0);
   const groupKeys = Array.from(groupsMap.keys()).sort((a,b)=>{
-    if(a==="Free Agent" && b==="Free Agent") return 0;
-    if(a==="Free Agent") return 1;
-    if(b==="Free Agent") return -1;
-    return a.localeCompare(b);
+    const d = rangGroupe(a) - rangGroupe(b);
+    return d !== 0 ? d : a.localeCompare(b);
   });
   groupKeys.forEach(sq=> groupsMap.get(sq).sort((a,b)=> a.name.localeCompare(b.name)));
 
@@ -5310,6 +5327,18 @@ async function openDayModal(dateStr){
 /* `prefill` accepte, en plus des champs simples, `date`/`time` (édition
    série, Lot 4 §1), `recurring`/`weekdays`/`interval`/`endType`/`endUntil`/
    `endCount` pour pré-remplir intégralement une récurrence existante. */
+// Lot « Les escadrilles amies » : sous la case privée, une case par escadrille amie (`ME.escadrilles_amies`),
+// visible seulement si la case privée est cochée et la liste non vide ; pré-cochée depuis `event.amies`.
+function amiesFormHtml(p){
+  const liste = (ME && ME.escadrilles_amies) || [];
+  if(!liste.length) return "";
+  const admises = (p.amies || []).map(Number);
+  const cases = liste.map(a =>
+    `<div class="form-field field-checkbox"><label><input type="checkbox" class="f-amie" value="${a.id}"${admises.includes(a.id) ? " checked" : ""}> ${escapeHtml(a.designation)}</label></div>`
+  ).join("");
+  return `<div class="form-field${p.prive ? "" : " hidden"}" id="f-amies"><label>${t('field_amies')}</label>${cases}</div>`;
+}
+
 function buildEventFormHTML(prefill, withDateRecurrence){
   const p = prefill || {};
   const type = p.type || "mission";
@@ -5393,6 +5422,7 @@ function buildEventFormHTML(prefill, withDateRecurrence){
       </div>
       <div class="form-hint" id="f-chez-vous"></div>
       <div class="form-field field-checkbox"><label><input type="checkbox" id="f-prive"${p.prive?" checked":""}> ${t('field_prive')}</label></div>
+      ${amiesFormHtml(p)}
     </div>
     <div class="form-group">
       <div class="form-group-title">${t('form_group_recurrence')}</div>
@@ -5482,6 +5512,11 @@ function wireEventFormConditionals(){
     renderMapChips();
     renderMapOptions();
   }
+  // Lot « Les escadrilles amies » : le groupe des amies suit la case privée.
+  const priveCk = $("#f-prive"), amiesGroupe = $("#f-amies");
+  if(priveCk && amiesGroupe) priveCk.addEventListener("change", ()=>{
+    amiesGroupe.classList.toggle("hidden", !priveCk.checked);
+  });
   const recurCk = $("#f-recurring");
   if(recurCk) recurCk.addEventListener("change", ()=>{
     $("#f-recurrence-panel").classList.toggle("hidden", !recurCk.checked);
@@ -5578,6 +5613,7 @@ async function openEditModal(scope){
     prefill.date = `${pe.year}-${pe.month}-${pe.day}`;
     prefill.time = `${pe.hour}:${pe.minute}`;
     prefill.prive = !!seriesEvent.prive;   // Lot « L'évènement privé » (F1)
+    prefill.amies = seriesEvent.amies || [];   // Lot « Les escadrilles amies »
     const rec = seriesEvent.recurrence;
     if(rec){
       prefill.recurring = true;
@@ -5664,6 +5700,8 @@ async function submitEventForm(){
     }
     // Lot « L'évènement privé » (F1) : la case, pour toute la série.
     body.prive = $("#f-prive").checked;
+    // Lot « Les escadrilles amies » : les amies admises, `[]` quand la case privée est décochée.
+    body.amies = body.prive ? $$(".f-amie:checked").map(c => parseInt(c.value, 10)) : [];
   }
 
   // Lot « Les finitions de l'édition » (v1.0103, ARC-14) : le bouton attend la réponse du serveur (pas de doublon
@@ -8874,7 +8912,11 @@ function slipMemberSelectHtml(members, selectedId){
     if(!bySquadron.has(key)) bySquadron.set(key, []);
     bySquadron.get(key).push(m);
   });
-  const squadronNames = Array.from(bySquadron.keys()).filter(k=> k!=="").sort((a,b)=> a.localeCompare(b));
+  // Lot « Les escadrilles amies » : les groupes d'amies (`m.amie`) après les escadrilles de l'escadre,
+  // par ordre alphabétique, avant « Sans escadrille ».
+  const groupesAmies = new Set(members.filter(m=> m.amie).map(m=> m.squadron || ""));
+  const squadronNames = Array.from(bySquadron.keys()).filter(k=> k!=="").sort((a,b)=>
+    (groupesAmies.has(a) ? 1 : 0) - (groupesAmies.has(b) ? 1 : 0) || a.localeCompare(b));
   const optionHtml = m => `<option value="${escapeAttr(m.id)}"${selectedId===m.id ? " selected" : ""}>${escapeHtml(m.name)}</option>`;
   let groupsHtml = squadronNames.map(sq =>
     `<optgroup label="${escapeAttr(sq)}">${bySquadron.get(sq).map(optionHtml).join("")}</optgroup>`
@@ -11863,6 +11905,7 @@ let commandSquadronsEditDefaults = {};         // {appareil: nom}
 let commandSquadronsLivErr = null;
 let COMMAND_DCS_TABLE = null;                  // {types, livrees} ; {echec:true} si le fichier n'a pas pu être lu
 let commandSquadronsEditRole = null;
+let commandSquadronsEditAmie = false;  // lot « Les escadrilles amies » : la case « Escadrille amie » de la ligne en modification
 let commandSquadronsArmed = null;     // {id, gesture:"sleep"|"wake"|"crest", ...} ou null -- cf. Lot
                                        // 3.2e volet ② pour la forme du geste "crest"
 let commandSquadronsNewRole = null;   // rôle choisi dans le bloc de création, avant soumission
@@ -12179,6 +12222,8 @@ function commandSquadronRowHtml(sq){
     cFull  = `<span class="sqn-full-edit"><input class="cc-set" data-act="ed-full" type="text" maxlength="100" size="22" value="${escapeAttr(commandSquadronsEditFull)}" aria-label="${escapeAttr(t("cc_sqn_col_fullname"))}">` +
       `<input class="cc-set" data-act="ed-nickname" type="text" size="22" maxlength="60" value="${escapeAttr(commandSquadronsEditNickname)}" placeholder="${escapeAttr(t("cc_sqn_nickname"))}" aria-label="${escapeAttr(t("cc_sqn_nickname"))}"></span>`;
     cRole  = you.is_admin ? ccRoleSelectHtml(commandSquadronsEditRole, "ed-role") : commandSquadronRoleReadHtml(sq);
+    // Lot « Les escadrilles amies » : la marque « amie », administrateur seul.
+    if(you.is_admin) cRole += `<label class="cc-champ"><input type="checkbox" data-act="ed-amie"${commandSquadronsEditAmie ? " checked" : ""}> ${escapeHtml(t("cc_sqn_amie"))}</label>`;
     cAct   = `<div class="cc-row">
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-save" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_save"))}</button>
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel" data-id="${sq.id}">${escapeHtml(t("cc_rights_cancel"))}</button>
@@ -12204,7 +12249,8 @@ function commandSquadronRowHtml(sq){
       // incontrôlable d'un navigateur à l'autre. Coût : zéro règle.
       b.push(`<label class="btn btn-sm cc-act">${escapeHtml(t("cc_sqn_act_crest"))}<input type="file" class="hidden" accept="image/png,image/webp" data-act="crest-pick" data-id="${sq.id}"></label>`);
     }
-    if(you.is_admin){
+    // Lot « Les escadrilles amies » : ni sommeil ni suppression sur une ligne amie -- on ôte d'abord la marque.
+    if(you.is_admin && !sq.amie){
       if(sq.status === "actif"){
         b.push(`<button type="button" class="btn btn-sm cc-act${armed && armed.gesture==="sleep" ? " arm" : ""}" data-act="sqn-sleep" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_sleep"))}</button>`);
       } else {
@@ -12220,7 +12266,7 @@ function commandSquadronRowHtml(sq){
     <td>${cDesig}</td>
     <td class="sqn-tag">${cCall}</td>
     <td class="sqn-full">${cFull}</td>
-    <td><span class="sqn-status ${escapeHtml(sq.status)}">${escapeHtml(t(statusKey))}</span></td>
+    <td><span class="sqn-status ${escapeHtml(sq.status)}">${escapeHtml(t(sq.amie ? "cc_sqn_status_amie" : statusKey))}</span></td>
     <td class="sqn-role">${cRole}</td>
     <td>${cAct}</td>
   </tr>` + (editing ? `<tr class="sqn-liv-suite"><td colspan="6">${commandSquadronLivBlocHtml()}</td></tr>` : "");
@@ -12282,6 +12328,24 @@ function renderCommandSquadronsNote(){
   if(!commandSquadronsArmed) return;
   const sq = (COMMAND_SQUADRONS||[]).find(s=>s.id===commandSquadronsArmed.id);
   if(!sq) return;
+
+  if(commandSquadronsArmed.gesture === "amie"){
+    // Lot « Les escadrilles amies » : les deux 409 de la marque, dans la note de la ligne comme celle du sommeil.
+    const a = commandSquadronsArmed, d = a.detail || {};
+    if(d.code === "escadrille_avec_membres"){
+      zone.innerHTML = `<div class="cc-note deny">${escapeHtml(t("cc_sqn_amie_membres"))}
+        <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel-arm">${escapeHtml(t("cc_camp_note_close"))}</button></div>`;
+      return;
+    }
+    const texte = d.reponses === 1
+      ? t("cc_sqn_amie_retirer_un")
+      : t("cc_sqn_amie_retirer_n").split("{n}").join(String(d.reponses)).split("{p}").join(String(d.personnes));
+    zone.innerHTML = ccConfirmHtml({
+      titre: t("cc_sqn_amie"), texte: escapeHtml(texte), danger: true, err: a.erreur || null, occupe: !!a.enCours,
+      annuler: "sqn-cancel-arm", ok: "sqn-amie-ok", libelle: t("cc_rights_confirm_apply"),
+    });
+    return;
+  }
 
   if(commandSquadronsArmed.gesture === "sleep"){
     const m = sq.member_count || 0;
@@ -12426,8 +12490,9 @@ function wireCommandSquadronCrestFallback(tbody){
 
 // --- Appels réseau (§Volet C) ---------------------------------------
 
-async function patchSquadron(squadronId, body){
-  return apiFetch(`/api/command/squadrons/${squadronId}`, {
+async function patchSquadron(squadronId, body, retirerAmis){
+  // Lot « Les escadrilles amies » : `retirer_amis=true` rejoue le PATCH après la note qui compte les réponses.
+  return apiFetch(`/api/command/squadrons/${squadronId}${retirerAmis ? "?retirer_amis=true" : ""}`, {
     method: "PATCH", headers: {"Content-Type": "application/json"},
     body: JSON.stringify(body),
   });
@@ -12467,6 +12532,7 @@ function commandSquadronsResetEdit(){
   commandSquadronsEditDefaults = {};
   commandSquadronsLivErr = null;
   commandSquadronsEditRole = null;
+  commandSquadronsEditAmie = false;
 }
 
 // --- Geste écusson (Lot 3.2e, volet ②, §8.3) -------------------------
@@ -12614,6 +12680,7 @@ function wireCommandSquadronsEvents(){
       commandSquadronsEditDefaults = Object.assign({}, sq.default_liveries || {});
       commandSquadronsLivErr = null;
       commandSquadronsEditRole = sq.discord_role_id;
+      commandSquadronsEditAmie = !!sq.amie;
       renderCommandSquadrons();
       return;
     }
@@ -12665,6 +12732,7 @@ function wireCommandSquadronsEvents(){
       if(you.is_admin && commandSquadronsEditRole !== sq.discord_role_id){
         body.discord_role_id = commandSquadronsEditRole || null;
       }
+      if(you.is_admin && commandSquadronsEditAmie !== !!sq.amie) body.amie = commandSquadronsEditAmie;   // lot « Les escadrilles amies »
       const savedId = sq.id;
       (async ()=>{
         try {
@@ -12672,7 +12740,37 @@ function wireCommandSquadronsEvents(){
           commandSquadronsResetEdit();
           await loadCommandSquadrons();
         } catch(err){
+          // Lot « Les escadrilles amies » : les deux 409 de la marque s'écrivent dans la note de la ligne.
+          const d = err && err.status === 409 && err.detail;
+          if(d && (d.code === "escadrille_avec_membres" || d.code === "amis_a_retirer")){
+            commandSquadronsResetEdit();
+            commandSquadronsArmed = {id: savedId, gesture: "amie", detail: d, body};
+            renderCommandSquadrons();
+            return;
+          }
           showToast(err.message || t("error_generic"), "erreur");
+        }
+      })();
+      return;
+    }
+    if(act === "sqn-amie-ok"){
+      // Lot « Les escadrilles amies » : la note a compté les réponses ; le PATCH se rejoue avec `retirer_amis=true`.
+      const armed = commandSquadronsArmed;
+      if(!armed || armed.gesture !== "amie" || armed.enCours) return;
+      armed.erreur = null;
+      armed.enCours = true;
+      ccConfirmOccupe(b);
+      (async ()=>{
+        try {
+          await patchSquadron(armed.id, armed.body, true);
+          armed.enCours = false;
+          commandSquadronsArmed = null;
+          await loadCommandSquadrons();
+        } catch(err){
+          armed.enCours = false;
+          const d = err && err.status === 409 && err.detail;
+          if(d && d.code){ armed.detail = d; } else { armed.erreur = err.message || t("error_generic"); }
+          if(commandSquadronsArmed === armed) renderCommandSquadrons();
         }
       })();
       return;
@@ -12796,11 +12894,13 @@ function wireCommandSquadronsEvents(){
       }
       (async ()=>{
         try {
-          const created = await postSquadron({designation: desig, callsign: callsign || null, full_name: fullName || null, discord_role_id: roleId || null});
+          const amieEl = $("#cc-sqn-new-amie");
+          const created = await postSquadron({designation: desig, callsign: callsign || null, full_name: fullName || null, discord_role_id: roleId || null, amie: !!(amieEl && amieEl.checked)});
           if(noteEl) noteEl.innerHTML = `<div class="cc-note">${escapeHtml(t("cc_sqn_created").replace("{squadron}", created.designation))}</div>`;
           const dEl = $("#cc-sqn-new-desig"); if(dEl) dEl.value = "";
           const cEl = $("#cc-sqn-new-callsign"); if(cEl) cEl.value = "";
           const fEl = $("#cc-sqn-new-fullname"); if(fEl) fEl.value = "";
+          if(amieEl) amieEl.checked = false;
           commandSquadronsNewRole = null;
           await loadCommandSquadrons();
         } catch(err){
@@ -12868,6 +12968,9 @@ function wireCommandSquadronsEvents(){
       handleCommandSquadronCrestPick(filePick);
       return;
     }
+    // Lot « Les escadrilles amies » : la case « Escadrille amie » de la ligne en modification.
+    const caseAmie = e.target.closest('input[data-act="ed-amie"]');
+    if(caseAmie){ commandSquadronsEditAmie = caseAmie.checked; return; }
     const sel = e.target.closest("select.cc-set");
     if(!sel) return;
     const act = sel.dataset.act;
@@ -15935,6 +16038,8 @@ function commandJrValeur(champ, v, objet){
     const k = {"rempli": "cc_cfg_s_rempli", "vide": "cc_cfg_s_vide", "remplacé": "cc_cfg_s_remplace"}[v];
     if(k) return t(k);
   }
+  // Lot « Les escadrilles amies » : la marque se lit « Amie », comme la colonne Statut.
+  if(champ === "amie") return v ? t("cc_sqn_status_amie") : "—";
   if(/role_ids?$/.test(champ)) return ccRoleName(v);
   // Lot « La plume » §6 : la catégorie forcée d'un type, dans la langue de l'écran.
   if(champ === "categorie") return catLabel(String(v));
@@ -15943,7 +16048,7 @@ function commandJrValeur(champ, v, objet){
 
 function commandJrLigneHtml(l, objet){
   // Lot « L'accès invité » : le champ `jusqua` des invitations réemploie la colonne « Jusqu'au ».
-  const lib = escapeHtml(t(l.champ === "jusqua" ? "cc_inv_col_jusqua" : "cc_jr_f_" + l.champ));
+  const lib = escapeHtml(t(l.champ === "jusqua" ? "cc_inv_col_jusqua" : (l.champ === "amie" ? "cc_sqn_amie" : "cc_jr_f_" + l.champ)));   // lot « Les escadrilles amies » : la marque réemploie « Escadrille amie »
   if(l.ajoutes || l.retires){
     const plus = (l.ajoutes || []).map(v => "+ " + escapeHtml(commandJrValeur(l.champ, v, objet)));
     const moins = (l.retires || []).map(v => "− " + escapeHtml(commandJrValeur(l.champ, v, objet)));

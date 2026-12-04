@@ -150,6 +150,19 @@ async def read_me(
         )
     ).all()
 
+    # Lot « Les escadrilles amies » : la liste que lit le formulaire d'évènement (`#f-amies`) --
+    # les escadrilles actives et amies, par désignation ; vide pour l'invité.
+    amies = [] if invite else [
+        {"id": sid, "designation": designation}
+        for sid, designation in (
+            await db.execute(
+                select(Squadron.id, Squadron.designation)
+                .where(Squadron.status == "actif", Squadron.amie.is_(True))
+                .order_by(Squadron.designation.asc(), Squadron.id.asc())
+            )
+        ).all()
+    ]
+
     return {
         "id": user["id"],
         "name": user.get("name"),
@@ -178,6 +191,8 @@ async def read_me(
         "invite": {"jusqua": user["invite_jusqua"]} if invite else None,
         # Lot « rr-fuseau-reglage » (v1.0120) : le fuseau réglé de l'escadre, que le front lit.
         "fuseau": settings.REFERENCE_TZ,
+        # Lot « Les escadrilles amies » : `[{id, designation}]`, vide pour l'invité.
+        "escadrilles_amies": amies,
     }
 
 

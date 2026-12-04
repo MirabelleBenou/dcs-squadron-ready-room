@@ -27,7 +27,16 @@ from app.capabilities import can_create_event, can_edit_event, est_invite, has_c
 from app.command import journal
 from app.config import settings
 from app.db import get_db
-from app.models import Event, OccurrenceMessage, OccurrenceOverride, Presence, Profile, RoleCapability
+from app.models import (
+    Event,
+    EventEscadrilleAmie,
+    OccurrenceMessage,
+    OccurrenceOverride,
+    Presence,
+    Profile,
+    RoleCapability,
+    Squadron,
+)
 from app.realtime import publish_invalidate
 from app.squadron import get_name_strip_tokens
 from app.recurrence import (
@@ -56,7 +65,8 @@ UTC = timezone.utc
 # individuelle (portée série uniquement : ils affecteraient la récurrence
 # elle-même, pas une seule occurrence).
 # Lot « L'évènement privé » (E2) : la case privée vaut pour toute la série.
-_SERIES_ONLY_FIELDS = {"start_at", "recurrence", "prive"}
+# Lot « Les escadrilles amies » (R1091 ②) : les amies admises valent pour toute la série.
+_SERIES_ONLY_FIELDS = {"start_at", "recurrence", "prive", "amies"}
 
 # Lot « L'évènement privé » (E7) : le MP à chaque ami dont les réponses sont retirées, mot pour mot.
 _MP_PRIVE = {
@@ -291,7 +301,43 @@ async def _prive_cache(db: AsyncSession, user: dict) -> bool:
     return await has_capability(db, user.get("roles", []), "planif.ami")
 
 
-def _event_to_dict(event: Event) -> dict:
+async def _amies_de(db: AsyncSession, event_id: UUID) -> list[int]:
+    """Lot « Les escadrilles amies » (R1091 ②) : les ids des escadrilles amies que l'évènement
+    admet, triés. Vide : aucune (R1094 ③)."""
+    return sorted(
+        (
+            await db.execute(
+                select(EventEscadrilleAmie.squadron_id).where(
+                    EventEscadrilleAmie.event_id == event_id
+                )
+            )
+        ).scalars().all()
+    )
+
+
+async def _verifier_amies(db: AsyncSession, ids: list[int]) -> list[int]:
+    """Lot « Les escadrilles amies » : les ids reçus, sans doublon et triés, tous ceux d'une
+    escadrille ACTIVE et AMIE ; sinon 422 `amie_inconnue`."""
+    uniques = sorted(set(ids))
+    if not uniques:
+        return []
+    trouvees = set(
+        (
+            await db.execute(
+                select(Squadron.id).where(
+                    Squadron.id.in_(uniques),
+                    Squadron.status == "actif",
+                    Squadron.amie.is_(True),
+                )
+            )
+        ).scalars().all()
+    )
+    if trouvees != set(uniques):
+        raise HTTPException(status_code=422, detail={"code": "amie_inconnue"})
+    return uniques
+
+
+def _event_to_dict(event: Event, amies: list[int] | None = None) -> dict:
     return {
         "id": str(event.id),
         "type": event.type,
@@ -303,6 +349,7 @@ def _event_to_dict(event: Event) -> dict:
         "duration_min": event.duration_min,
         "recurrence": event.recurrence,
         "prive": bool(event.prive),  # Lot « L'évènement privé » (E4)
+        "amies": sorted(amies or []),  # Lot « Les escadrilles amies » : les ids admis
         "created_by": str(event.created_by),
         "created_at": event.created_at,
         "updated_at": event.updated_at,
@@ -585,7 +632,7 @@ async def get_event(
     # Lot « L'évènement privé » (E6) : un privé caché rend le même 404.
     if event is None or (event.prive and await _prive_cache(db, user)):
         raise HTTPException(status_code=404, detail="Événement introuvable")
-    return _event_to_dict(event)
+    return _event_to_dict(event, await _amies_de(db, event.id))
 
 
 # --- GET /api/events ---------------------------------------------------
@@ -663,6 +710,7 @@ async def create_event(
         body.type.value, body.game_label, body.map_name
     )
     _check_recurrence_end(start_at_utc, recurrence_dict)
+    amies = await _verifier_amies(db, body.amies)  # lot « Les escadrilles amies » : 422 avant toute écriture
 
     event = Event(
         type=body.type.value,
@@ -677,6 +725,9 @@ async def create_event(
         created_by=int(user["id"]),
     )
     db.add(event)
+    await db.flush()
+    for amie_id in amies:
+        db.add(EventEscadrilleAmie(event_id=event.id, squadron_id=amie_id))
     await db.commit()
     await db.refresh(event)
 
@@ -686,7 +737,7 @@ async def create_event(
     _schedule_digest_refresh_full_safe()
     _schedule_reproject_event_horizon_safe(event.id)
 
-    return _event_to_dict(event)
+    return _event_to_dict(event, amies)
 
 
 # --- PATCH /api/events/{id} ----------------------------------------------
@@ -738,6 +789,14 @@ async def patch_event(
         # Le couple d'avant, pris AVANT d'appliquer les champs.
         avant = (event.start_at, event.recurrence)
         prive_avant = bool(event.prive)
+        # Lot « Les escadrilles amies » : les ids reçus se vérifient avant toute modification
+        # (422 `amie_inconnue`) ; `amies_avant` se lit avant l'écriture de la liste.
+        amies_voulues = (
+            await _verifier_amies(db, body.amies)
+            if "amies" in provided and body.amies is not None
+            else None
+        )
+        amies_avant = set(await _amies_de(db, event.id))
         if "type" in provided:
             event.type = body.type.value
         if "game_label" in provided:
@@ -758,6 +817,12 @@ async def patch_event(
             )
         if "prive" in provided and body.prive is not None:
             event.prive = body.prive
+        amies_apres = set(amies_avant) if amies_voulues is None else set(amies_voulues)
+        if amies_voulues is not None:
+            for retiree in amies_avant - amies_apres:
+                await db.delete(await db.get(EventEscadrilleAmie, (event.id, retiree)))
+            for ajoutee in amies_apres - amies_avant:
+                db.add(EventEscadrilleAmie(event_id=event.id, squadron_id=ajoutee))
 
         # Réapplique les règles game/map sur le type EFFECTIF final (pris
         # en compte même si seul `type` a changé, sans re-fournir l'autre
@@ -837,9 +902,13 @@ async def patch_event(
         # porteurs d'un rôle ami (hors administrateurs), dans la même transaction, après
         # l'effacement ci-dessus. Sans `retirer_amis`, 409 qui compte, rien d'écrit. Décocher,
         # créer un privé ou déclarer un rôle ami plus tard ne retire rien.
+        # Lot « Les escadrilles amies » (R1094 ④) : généralisé -- l'évènement est privé après le
+        # patch ET (il ne l'était pas avant OU la liste admise a perdu un id) ; les non-admis sont
+        # les fiches à réponses à venir qui portent un rôle ami OU ont une escadrille amie, moins
+        # celles dont l'escadrille amie est admise.
         amis: dict[str, str] = {}  # profil (texte) -> langue
         n_amis = 0
-        if not prive_avant and event.prive:
+        if event.prive and (not prive_avant or (amies_avant - amies_apres)):
             await db.flush()
             roles_amis = set(
                 (
@@ -850,25 +919,38 @@ async def patch_event(
                     )
                 ).scalars().all()
             )
-            if roles_amis:
-                a_partir_du_amis = _premiere_date_touchee(datetime.now(UTC), avant[0])
-                lignes_amis = (
+            a_partir_du_amis = _premiere_date_touchee(datetime.now(UTC), avant[0])
+            lignes_amis = (
+                await db.execute(
+                    select(Presence.profile_id, Profile.roles_snapshot, Profile.locale)
+                    .join(Profile, Profile.id == Presence.profile_id)
+                    .where(
+                        Presence.event_id == event.id,
+                        Presence.occ_date >= a_partir_du_amis,
+                    )
+                )
+            ).all()
+            # Lot « Les escadrilles amies » : l'escadrille amie de ces fiches, s'il y en a.
+            amie_de = dict(
+                (
                     await db.execute(
-                        select(Presence.profile_id, Profile.roles_snapshot, Profile.locale)
-                        .join(Profile, Profile.id == Presence.profile_id)
-                        .where(
-                            Presence.event_id == event.id,
-                            Presence.occ_date >= a_partir_du_amis,
+                        select(Profile.id, Profile.escadrille_amie_id).where(
+                            Profile.id.in_([pid for pid, _r, _l in lignes_amis]),
+                            Profile.escadrille_amie_id.is_not(None),
                         )
                     )
                 ).all()
-                for profile_id, roles_snapshot, locale in lignes_amis:
-                    if str(profile_id) in settings.admin_ids_set:
-                        continue
-                    if not ({str(r) for r in (roles_snapshot or [])} & roles_amis):
-                        continue
-                    amis[str(profile_id)] = locale or ""
-                    n_amis += 1
+            ) if lignes_amis else {}
+            for profile_id, roles_snapshot, locale in lignes_amis:
+                if str(profile_id) in settings.admin_ids_set:
+                    continue
+                amie_id = amie_de.get(profile_id)
+                if amie_id is None and not ({str(r) for r in (roles_snapshot or [])} & roles_amis):
+                    continue
+                if amie_id is not None and amie_id in amies_apres:
+                    continue
+                amis[str(profile_id)] = locale or ""
+                n_amis += 1
             if n_amis:
                 if not retirer_amis:
                     await db.rollback()
@@ -903,7 +985,7 @@ async def patch_event(
         # les messages de l'horizon (`salon_voulu` décide du salon) -- sans condition.
         _schedule_reproject_event_horizon_safe(event.id)
         if not n_amis:
-            return _event_to_dict(event)
+            return _event_to_dict(event, sorted(amies_apres))
 
         # Lot « L'évènement privé » (E7) : APRÈS le commit, un MP par ami, en séquence.
         # Import local : `app.relances` importe ce module.
@@ -930,7 +1012,7 @@ async def patch_event(
             )
             await db.commit()
         return {
-            **_event_to_dict(event),
+            **_event_to_dict(event, sorted(amies_apres)),
             "amis_retires": {
                 "reponses": n_amis,
                 "personnes": len(amis),
@@ -1116,8 +1198,11 @@ async def get_occurrence_detail(
             Profile.squadron,
             Presence.aircraft,
             Presence.mission_types,
+            Squadron.designation,
         )
         .join(Profile, Profile.id == Presence.profile_id)
+        # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie paraît sous son nom.
+        .outerjoin(Squadron, Squadron.id == Profile.escadrille_amie_id)
         .where(Presence.event_id == event_id, Presence.occ_date == occ_date)
     )
     roster: dict[str, list[dict]] = {"present": [], "maybe": [], "absent": []}
@@ -1130,6 +1215,7 @@ async def get_occurrence_detail(
         squadron,
         aircraft,
         mission_types,
+        amie,
     ) in roster_result.all():
         roster[state].append(
             {
@@ -1137,7 +1223,9 @@ async def get_occurrence_detail(
                 "name": global_name or username,
                 "avatar_hash": avatar_hash,
                 # Lot 6 : escadrille + preferences RSVP (SPEC A.4 / B.4).
-                "squadron": squadron or "Free Agent",
+                # Lot « Les escadrilles amies » : la désignation de l'amie, `amie: true`.
+                "squadron": amie or squadron or "Free Agent",
+                "amie": amie is not None,
                 "aircraft": aircraft,
                 "mission_types": mission_types,
             }
@@ -1498,7 +1586,9 @@ async def hebdo(
     # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors effectif aussi.
     dehors = await effectif.hors_effectif(db)
     members_result = await db.execute(
-        select(Profile)
+        select(Profile, Squadron.designation)
+        # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie paraît sous son nom.
+        .outerjoin(Squadron, Squadron.id == Profile.escadrille_amie_id)
         .where(Profile.archived_at.is_(None))
         .order_by(Profile.global_name, Profile.username)
     )
@@ -1508,9 +1598,10 @@ async def hebdo(
             "name": p.global_name or p.username,
             "avatar_hash": p.avatar_hash,
             # Lot 6 (SPEC A.4) : escadrille exposee dans le hebdo aussi.
-            "squadron": p.squadron or "Free Agent",
+            "squadron": amie or p.squadron or "Free Agent",
+            "amie": amie is not None,
         }
-        for p in members_result.scalars().all()
+        for p, amie in members_result.all()
         if p.id not in dehors
     ]
 

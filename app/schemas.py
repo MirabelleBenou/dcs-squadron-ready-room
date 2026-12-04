@@ -140,6 +140,9 @@ class EventCreate(BaseModel):
     recurrence: Optional[RecurrenceRule] = None
     # Lot « L'évènement privé » (E1) : la case privée, pour toute la série ; `None` vaut `False`.
     prive: Optional[bool] = None
+    # Lot « Les escadrilles amies » (R1091 ②) : les escadrilles amies admises au privé, pour toute
+    # la série -- des ids d'escadrilles actives et amies (422 `amie_inconnue` sinon) ; aucune par défaut.
+    amies: list[int] = []
 
     @field_validator("title")
     @classmethod
@@ -170,6 +173,8 @@ class EventPatchBody(BaseModel):
     recurrence: Optional[RecurrenceRule] = None
     # Lot « L'évènement privé » (E1) : portée série seule (`_SERIES_ONLY_FIELDS`).
     prive: Optional[bool] = None
+    # Lot « Les escadrilles amies » : portée série seule ; absent ou `None` : la liste ne change pas.
+    amies: Optional[list[int]] = None
 
     @field_validator("title")
     @classmethod

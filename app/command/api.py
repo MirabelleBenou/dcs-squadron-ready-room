@@ -67,13 +67,22 @@ from app.debrief_models import (
     ReferentielArme,
 )
 from app.discord_rsvp import _bot_request
-from app.events import _build_name_strip_regex, _callsign
+from app.events import (
+    _build_name_strip_regex,
+    _callsign,
+    _premiere_date_touchee,
+    _schedule_reproject_event_horizon_safe,
+)
+from app.realtime import publish_invalidate
 from app.models import (
     AccountCapability,
     AgentJeton,
     AgentRrlog,
     CommandJournal,
+    Event,
+    EventEscadrilleAmie,
     Invitation,
+    Presence,
     Profile,
     Reglage,
     RoleCapability,
@@ -211,6 +220,8 @@ class SquadronCreatePayload(BaseModel):
     callsign: Optional[str] = None
     full_name: Optional[str] = None
     discord_role_id: Optional[str] = None
+    # Lot « Les escadrilles amies » (R1091) : marquer l'escadrille « amie » dès la création.
+    amie: Optional[bool] = None
 
 
 class LiveryPayload(BaseModel):
@@ -244,6 +255,9 @@ class SquadronUpdatePayload(BaseModel):
     nickname: Optional[str] = None
     liveries: Optional[list[LiveryPayload]] = None
     default_liveries: Optional[dict[str, str]] = None
+    # Lot « Les escadrilles amies » (R1091) : la marque « amie », réservée à l'administrateur
+    # comme `discord_role_id`.
+    amie: Optional[bool] = None
 
 
 class SquadronWakePayload(BaseModel):
@@ -442,6 +456,13 @@ async def _comptes_de(db: AsyncSession, capacite: str) -> list[str]:
     ]
 
 
+def _est_amie(sq) -> bool:
+    """Lot « Les escadrilles amies » : la marque « amie » d'une escadrille. Lecture tolérante --
+    les doublures hors ligne des tests d'avant le lot (`SimpleNamespace`) n'ont pas la colonne :
+    une escadrille sans marque n'est pas amie."""
+    return bool(getattr(sq, "amie", False))
+
+
 def _etat_escadrille(sq: Squadron) -> dict:
     """Lot « Polish du Centre » -- les champs que `squadron.edit` compare. Lot « La
     config d'escadre de Mission Plan fabriquée par le Centre » : deux listes de
@@ -454,6 +475,7 @@ def _etat_escadrille(sq: Squadron) -> dict:
         "nickname": sq.nickname,
         "discord_role_id": sq.discord_role_id,
         "aircraft": list(sq.aircraft or []),
+        "amie": _est_amie(sq),  # lot « Les escadrilles amies »
         "liveries": [
             f"{l.get('name')} ({', '.join(l.get('aircraft') or [])})"
             for l in (sq.liveries or [])
@@ -496,6 +518,7 @@ def _squadron_to_dict(sq: Squadron) -> dict:
         "aircraft": sq.aircraft or [],
         "liveries": sq.liveries or [],
         "default_liveries": sq.default_liveries or {},
+        "amie": _est_amie(sq),  # lot « Les escadrilles amies » (R1091)
     }
 
 
@@ -653,6 +676,35 @@ async def _toutes_escadrilles(db: AsyncSession) -> list:
     ]
 
 
+async def _reponses_a_venir_amie(db: AsyncSession, squadron_id: int) -> list[tuple]:
+    """Lot « Les escadrilles amies » (R1094 ④) : les réponses À VENIR -- `Presence` à partir de
+    maintenant, par évènement (`_premiere_date_touchee`) -- des fiches de cette escadrille amie
+    (`Profile.escadrille_amie_id`), hors administrateurs, aux évènements privés qui l'admettent.
+    Rend des `(presence.id, event_id, profile_id)`."""
+    maintenant = datetime.now(timezone.utc)
+    lignes = (
+        await db.execute(
+            select(Presence.id, Presence.event_id, Presence.profile_id, Presence.occ_date, Event.start_at)
+            .join(Event, Event.id == Presence.event_id)
+            .join(
+                EventEscadrilleAmie,
+                and_(
+                    EventEscadrilleAmie.event_id == Event.id,
+                    EventEscadrilleAmie.squadron_id == squadron_id,
+                ),
+            )
+            .join(Profile, Profile.id == Presence.profile_id)
+            .where(Event.prive.is_(True), Profile.escadrille_amie_id == squadron_id)
+        )
+    ).all()
+    return [
+        (pid, event_id, profile_id)
+        for pid, event_id, profile_id, occ_date, start_at in lignes
+        if str(profile_id) not in settings.admin_ids_set
+        and occ_date >= _premiere_date_touchee(maintenant, start_at)
+    ]
+
+
 @router.post("/squadrons")
 async def create_squadron(
     payload: SquadronCreatePayload,
@@ -706,6 +758,7 @@ async def create_squadron(
         status="actif",
         discord_role_id=role_id,
         wing_id=wing_id,
+        amie=bool(payload.amie),
     )
     db.add(squadron)
     # Lot « Polish du Centre » : le journal, dans la transaction de la route.
@@ -714,6 +767,7 @@ async def create_squadron(
         lignes=journal.ecarts({}, {
             "designation": designation, "callsign": callsign,
             "full_name": full_name, "discord_role_id": role_id,
+            **({"amie": True} if payload.amie else {}),
         }),
     )
     try:
@@ -734,6 +788,8 @@ async def create_squadron(
 async def update_squadron(
     squadron_id: int,
     payload: SquadronUpdatePayload,
+    # Lot « Les escadrilles amies » (R1094 ④) : confirmer le retrait des réponses à venir.
+    retirer_amis: bool = Query(default=False),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -761,6 +817,13 @@ async def update_squadron(
         raise HTTPException(
             status_code=403,
             detail="Le rôle Discord de rattachement est réservé à l'administrateur.",
+        )
+    # Lot « Les escadrilles amies » (R1091) : la marque « amie » est réservée à l'administrateur,
+    # même refus global.
+    if "amie" in fields and not is_admin(user):
+        raise HTTPException(
+            status_code=403,
+            detail="La marque « amie » est réservée à l'administrateur.",
         )
 
     new_designation = squadron.designation
@@ -832,6 +895,39 @@ async def update_squadron(
                     detail=f"Ce rôle Discord rattache déjà {holder.designation}.",
                 )
 
+    # Lot « Les escadrilles amies » : marquer exige une escadrille sans membre ; ôter la marque
+    # compte les réponses à venir de ses pilotes aux privés qui l'admettent -- sans
+    # `retirer_amis`, 409 qui compte, rien d'écrit.
+    amie_voulue = bool(payload.amie) if "amie" in fields else _est_amie(squadron)
+    marquer = amie_voulue and not _est_amie(squadron)
+    oter = _est_amie(squadron) and not amie_voulue
+    a_retirer: list[tuple] = []
+    if marquer:
+        membres = await db.scalar(
+            select(func.count())
+            .select_from(SquadronMembership)
+            .where(
+                SquadronMembership.squadron_id == squadron_id,
+                SquadronMembership.ended_at.is_(None),
+            )
+        ) or 0
+        if membres:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "escadrille_avec_membres", "membres": membres},
+            )
+    if oter:
+        a_retirer = await _reponses_a_venir_amie(db, squadron_id)
+        if a_retirer and not retirer_amis:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "amis_a_retirer",
+                    "reponses": len(a_retirer),
+                    "personnes": len({profile_id for _p, _e, profile_id in a_retirer}),
+                },
+            )
+
     renamed = "designation" in fields and new_designation != squadron.designation
 
     avant_journal = _etat_escadrille(squadron)   # lot « Polish du Centre »
@@ -846,6 +942,8 @@ async def update_squadron(
         squadron.nickname = new_nickname
     if "discord_role_id" in fields:
         squadron.discord_role_id = new_role_id
+    if "amie" in fields:
+        squadron.amie = amie_voulue
     if "aircraft" in fields:
         squadron.aircraft = new_aircraft
     if "aircraft" in fields or "liveries" in fields or "default_liveries" in fields:
@@ -871,10 +969,28 @@ async def update_squadron(
             .values(squadron=new_designation)
         )
 
-    journal.consigner(
-        db, user, "squadron.edit", objet=squadron.designation,
-        lignes=journal.ecarts(avant_journal, _etat_escadrille(squadron)),
-    )
+    lignes = journal.ecarts(avant_journal, _etat_escadrille(squadron))
+    evenements_touches: set = set()
+    if oter:
+        # Lot « Les escadrilles amies » (R1094 ④) : les réponses à venir de ses pilotes, ses
+        # lignes d'admission, puis la marque de ses fiches -- dans la transaction, avec le journal.
+        if a_retirer:
+            await db.execute(delete(Presence).where(Presence.id.in_([p for p, _e, _pr in a_retirer])))
+            lignes.append({
+                "champ": "profile_ids",
+                "ajoutes": [],
+                "retires": sorted({str(profile_id) for _p, _e, profile_id in a_retirer}),
+            })
+            evenements_touches = {event_id for _p, event_id, _pr in a_retirer}
+        await db.execute(
+            delete(EventEscadrilleAmie).where(EventEscadrilleAmie.squadron_id == squadron_id)
+        )
+        await db.execute(
+            update(Profile)
+            .where(Profile.escadrille_amie_id == squadron_id)
+            .values(escadrille_amie_id=None)
+        )
+    journal.consigner(db, user, "squadron.edit", objet=squadron.designation, lignes=lignes)
     try:
         await db.commit()
     except IntegrityError:
@@ -884,8 +1000,12 @@ async def update_squadron(
             detail="Ce rôle Discord rattache déjà une escadrille active.",
         )
     await db.refresh(squadron)
-    if role_change:
-        # Lot « rr-appel-apres-config » : le rôle Discord a changé -- après le commit.
+    for event_id in evenements_touches:
+        publish_invalidate("events", str(event_id))
+        _schedule_reproject_event_horizon_safe(event_id)
+    if role_change or marquer or oter:
+        # Lot « rr-appel-apres-config » : le rôle Discord a changé -- après le commit. Lot
+        # « Les escadrilles amies » : la marque aussi (ses porteurs changent de fiche).
         appel.demander_appel("escadrilles")
     return _squadron_to_dict(squadron)
 
@@ -987,6 +1107,9 @@ async def sleep_squadron(
     squadron = await db.get(Squadron, squadron_id)
     if squadron is None:
         raise HTTPException(status_code=404, detail="Escadrille introuvable.")
+    # Lot « Les escadrilles amies » : une amie ne s'endort pas -- on ôte d'abord la marque.
+    if _est_amie(squadron):
+        raise HTTPException(status_code=409, detail={"code": "escadrille_amie"})
 
     squadron.status = "sommeil"
     squadron.discord_role_id = None
@@ -1074,6 +1197,9 @@ async def delete_squadron(
     squadron = await db.get(Squadron, squadron_id, with_for_update=True)
     if squadron is None:
         raise HTTPException(status_code=404, detail="Escadrille introuvable.")
+    # Lot « Les escadrilles amies » : une amie ne se supprime pas -- on ôte d'abord la marque.
+    if _est_amie(squadron):
+        raise HTTPException(status_code=409, detail={"code": "escadrille_amie"})
 
     if squadron.status != "sommeil":
         raise HTTPException(
@@ -1328,7 +1454,9 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
     # Lot « rr-admin-hors-effectif » (R1004) : un administrateur hors effectif
     # ne figure dans aucune liste.
     dehors = await effectif.hors_effectif(db)
-    toutes = result.all()
+    # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie n'est pas à l'annuaire.
+    amies = await effectif.fiches_amies(db)
+    toutes = [r for r in result.all() if r[0].id not in amies]
 
     def _entree(p, role, designation) -> dict:
         return {

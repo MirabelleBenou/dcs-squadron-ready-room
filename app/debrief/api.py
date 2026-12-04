@@ -1849,8 +1849,9 @@ async def list_debrief_members(
     if not is_admin(user):
         raise HTTPException(status_code=403, detail="Réservé aux admins")
 
+    amie_sq = aliased(Squadron)  # lot « Les escadrilles amies »
     result = await db.execute(
-        select(Profile, Squadron.designation)
+        select(Profile, Squadron.designation, amie_sq.designation)
         .select_from(Profile)
         .outerjoin(
             SquadronMembership,
@@ -1860,6 +1861,8 @@ async def list_debrief_members(
             ),
         )
         .outerjoin(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie paraît sous son nom.
+        .outerjoin(amie_sq, amie_sq.id == Profile.escadrille_amie_id)
         .order_by(Profile.global_name, Profile.username)
     )
     rows = result.all()
@@ -1871,9 +1874,10 @@ async def list_debrief_members(
                 # `command/api.py::list_command_members`.
                 "id": str(p.id),
                 "name": p.global_name or p.username,
-                "squadron": designation,
+                "squadron": designation or amie,
+                "amie": amie is not None,
             }
-            for p, designation in rows
+            for p, designation, amie in rows
         ]
     }
 
@@ -2066,7 +2070,8 @@ async def get_escadre(
     `hours` compte, mission par mission, le temps où au moins un pilote est
     en l'air (`_heures_de_mission`)."""
     wing = (await db.execute(select(Wing).order_by(Wing.id).limit(1))).scalar_one_or_none()
-    squadrons = (await db.execute(select(Squadron))).scalars().all()
+    # Lot « Les escadrilles amies » (R1091) : l'ORBAT ne lit que les escadrilles de l'escadre.
+    squadrons = (await db.execute(select(Squadron).where(Squadron.amie.is_(False)))).scalars().all()
     rows = (
         await db.execute(
             select(Profile, SquadronMembership.squadron_id, SquadronMembership.role)
@@ -2084,6 +2089,8 @@ async def get_escadre(
     # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors effectif
     # n'est ni dans une escadrille ni Free Agent.
     dehors = await effectif.hors_effectif(db)
+    # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie n'est pas à l'effectif.
+    dehors |= await effectif.fiches_amies(db)
     rows = [r for r in rows if r[0].id not in dehors]
     missions = (await db.execute(select(func.count()).select_from(DebriefSession))).scalar() or 0
     campagnes = (await db.execute(select(func.count()).select_from(Campaign))).scalar() or 0

@@ -65,6 +65,20 @@ async def _amis_role_ids(db: AsyncSession) -> set[str]:
     return {str(r) for r in result.scalars().all()}
 
 
+async def _roles_amies(db: AsyncSession) -> set[str]:
+    """Lot « Les escadrilles amies » : les rôles Discord des escadrilles amies ACTIVES. Lu à
+    chaque appel, sans cache. Un rôle d'amie garde une fiche existante comme un rôle ami (l'appel),
+    sans en créer."""
+    result = await db.execute(
+        select(Squadron.discord_role_id).where(
+            Squadron.status == "actif",
+            Squadron.amie.is_(True),
+            Squadron.discord_role_id.is_not(None),
+        )
+    )
+    return {str(r) for r in result.scalars().all()}
+
+
 async def has_account_capability(
     db: AsyncSession, profile_id: int, capability: str
 ) -> bool:

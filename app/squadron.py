@@ -58,13 +58,50 @@ async def _resolve_squadron_id(
     mais on le documente explicitement -- elles ne sont JAMAIS résolues."""
     result = await db.execute(
         select(Squadron.id, Squadron.discord_role_id)
-        .where(Squadron.status == "actif", Squadron.discord_role_id.is_not(None))
+        .where(
+            Squadron.status == "actif",
+            Squadron.discord_role_id.is_not(None),
+            # Lot « Les escadrilles amies » (R1091) : une escadrille amie est hors de
+            # l'escadre, elle ne place jamais un profil dans l'organigramme.
+            Squadron.amie.is_(False),
+        )
         .order_by(Squadron.id.asc())
     )
     for squadron_id, discord_role_id in result.all():
         if discord_role_id in member_role_ids:
             return squadron_id
     return None
+
+
+async def _resolve_escadrille_amie_id(
+    db: AsyncSession, member_role_ids: set[str]
+) -> int | None:
+    """Lot « Les escadrilles amies » (R1094) : l'id de la PREMIÈRE escadrille ACTIVE ET AMIE
+    (`Squadron.id` croissant) dont le rôle Discord figure dans `member_role_ids`. Sœur de
+    `_resolve_squadron_id`, qui ignore les amies. Seule : l'escadre prime (R1094 ⑤), c'est
+    l'appelant qui décide."""
+    result = await db.execute(
+        select(Squadron.id, Squadron.discord_role_id)
+        .where(
+            Squadron.status == "actif",
+            Squadron.discord_role_id.is_not(None),
+            Squadron.amie.is_(True),
+        )
+        .order_by(Squadron.id.asc())
+    )
+    for squadron_id, discord_role_id in result.all():
+        if discord_role_id in member_role_ids:
+            return squadron_id
+    return None
+
+
+async def amie_du_membre(db: AsyncSession, member_role_ids: set[str]) -> int | None:
+    """Lot « Les escadrilles amies » (R1094 ⑤) : l'escadrille amie d'un membre, ou None --
+    NULL s'il se résout à une escadrille de l'escadre (l'escadre prime). Une seule règle pour
+    la synchro de la fiche (`sync_squadron_membership`) et pour le clic du bot."""
+    if await _resolve_squadron_id(db, member_role_ids) is not None:
+        return None
+    return await _resolve_escadrille_amie_id(db, member_role_ids)
 
 
 async def sync_squadron_membership(
@@ -146,6 +183,11 @@ async def sync_squadron_membership(
 
     profile = await db.get(Profile, profile_id)
     profile.squadron = squadron_name  # seul point d'écriture (cf. brief §6)
+    # Lot « Les escadrilles amies » (R1094 ⑤) : l'amie n'est posée que si aucune escadrille de
+    # l'escadre ne se résout ; jamais d'appartenance, `squadron` reste « Free Agent ».
+    profile.escadrille_amie_id = (
+        await _resolve_escadrille_amie_id(db, member_role_ids) if resolved_id is None else None
+    )
     await db.commit()
     return squadron_name
 

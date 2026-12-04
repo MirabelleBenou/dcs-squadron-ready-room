@@ -39,6 +39,16 @@ def est_hors_effectif(
     return not (roles & porte)
 
 
+async def fiches_amies(db: AsyncSession) -> set[int]:
+    """Lot « Les escadrilles amies » (R1094 ②) : les identifiants des fiches d'un pilote
+    d'escadrille amie (`Profile.escadrille_amie_id`). Elles ne sont ni à l'effectif de l'Escadre
+    ni à l'annuaire du Centre ; elles paraissent à la Planche, au Tableau hebdo et au choix du
+    pilote d'un bordereau, sous le nom de leur amie. Une requête."""
+    return set((await db.execute(
+        select(Profile.id).where(Profile.escadrille_amie_id.is_not(None))
+    )).scalars().all())
+
+
 async def hors_effectif(db: AsyncSession) -> set[int]:
     """Les identifiants des profils non archivés hors effectif. Deux requêtes
     (les profils non archivés avec leur photo de rôles ; les appartenances

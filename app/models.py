@@ -91,6 +91,12 @@ class Profile(Base):
     cartes_dcs_le: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Lot « Les escadrilles amies » (migration 0054) : l'escadrille amie d'un pilote qui
+    # s'inscrit par le bot ; NULL pour tout autre profil. Un pilote d'amie n'a jamais
+    # d'appartenance (`SquadronMembership`) ; `squadron` reste « Free Agent ».
+    escadrille_amie_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("squadron.id", ondelete="SET NULL"), nullable=True
+    )
 
     events_created: Mapped[list["Event"]] = relationship(back_populates="creator")
 
@@ -133,6 +139,20 @@ class Event(Base):
     )
 
     creator: Mapped["Profile"] = relationship(back_populates="events_created")
+
+
+class EventEscadrilleAmie(Base):
+    """Lot « Les escadrilles amies » (migration 0054) : une escadrille amie qu'un évènement
+    privé admet. Aucune ligne : le privé n'admet aucune amie (R1094 ③)."""
+
+    __tablename__ = "event_escadrille_amie"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    squadron_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("squadron.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class OccurrenceOverride(Base):
@@ -329,6 +349,12 @@ class Squadron(Base):
     liveries: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     default_liveries: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     nickname: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Lot « Les escadrilles amies » (migration 0054, R1091) : une escadrille amie est hors de
+    # l'escadre (ORBAT, effectif, bilans) ; ses pilotes s'inscrivent par le bot, sans portail et
+    # sans appartenance (`Profile.escadrille_amie_id`).
+    amie: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class SquadronMembership(Base):

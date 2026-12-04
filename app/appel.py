@@ -21,7 +21,9 @@ prédicat de la porte (`auth.callback`) : présent sur le serveur, et
 administrateur ou porteur d'un rôle de l'écran Droits. Le rôle Free Agent
 n'est pas lu -- le repli le couvre. Lot « rr-planif-amis-bot » : un rôle ami (`planif.ami`)
 garde en Free Agent une fiche existante, sans l'archiver, mais n'en crée pas : la fiche
-d'un ami naît au clic RSVP.
+d'un ami naît au clic RSVP. Lot « Les escadrilles amies » : le rôle d'une escadrille amie garde
+une fiche de même (`peut_entrer(..., porte | amis | roles_amies)`), sans en créer
+(`_entrants` reste à la porte seule).
 
 Lot « L'effectif complet » (R195) : avant d'écrire, l'appel lit aussi la
 liste du serveur (`lister_serveur`, `GET /guilds/{guild}/members`) -- sa
@@ -49,7 +51,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import effectif, relances, taches
 from app.auth import _app_access_role_ids
-from app.capabilities import _amis_role_ids
+from app.capabilities import _amis_role_ids, _roles_amies
 from app.config import settings
 from app.db import AsyncSessionLocal
 from app.discord_rsvp import _bot_request
@@ -290,9 +292,10 @@ async def _appel(source: str) -> dict:
             return cr
         porte = await _app_access_role_ids(db)
         amis = await _amis_role_ids(db)
+        roles_amies = await _roles_amies(db)  # lot « Les escadrilles amies »
         entrants, cr["liste"] = await _entrants(db, avant, lus, porte)
         for pid, roles in lus.items():
-            await appliquer_roles(db, pid, roles or set(), peut_entrer(pid, roles, porte | amis))
+            await appliquer_roles(db, pid, roles or set(), peut_entrer(pid, roles, porte | amis | roles_amies))
         for membre, roles in entrants:
             uid = await _creer_profil(db, membre, roles)
             await appliquer_roles(db, uid, roles, peut_entrer(uid, roles, porte))

@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Friendly squadrons**
+- On the Command Center's Squadrons screen, an administrator can mark a squadron without members as friendly: it stays out of the wing's order of battle, roster and statistics, and can neither be put to sleep nor deleted while marked.
+- Friendly pilots answer events with the Discord bot's buttons, without portal access, and appear under their squadron's name on the event sheet, in the weekly table and on debrief slips; a pilot who also holds a wing squadron's role belongs to the wing.
+- A private event can admit friendly squadrons, none by default; removing one, or removing a squadron's friendly mark, removes its pilots' upcoming answers after a note that counts them.
+
 **Weekly attendance table title centered**
 - On the widest screens, the title of the weekly attendance table is centered, like the titles of the other screens.
 

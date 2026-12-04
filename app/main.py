@@ -528,7 +528,11 @@ async def wing_config_suite(
             await db.execute(select(Wing).order_by(Wing.id.asc()).limit(1))
         ).scalar_one_or_none()
         escadrilles = (
-            await db.execute(select(Squadron).order_by(Squadron.id.asc()))
+            # Lot « Les escadrilles amies » : une amie est hors de l'escadre, elle n'entre pas dans
+            # la config de Mission Plan.
+            await db.execute(
+                select(Squadron).where(Squadron.amie.is_(False)).order_by(Squadron.id.asc())
+            )
         ).scalars().all()
     # Pillow et les lectures de fichiers ne bloquent pas la boucle d'événements.
     contenu = await asyncio.to_thread(

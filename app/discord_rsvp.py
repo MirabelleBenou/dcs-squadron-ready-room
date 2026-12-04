@@ -50,7 +50,7 @@ from app.events import (
     _presence_names,
     set_presence_state,
 )
-from app.models import Event, OccurrenceMessage, OccurrenceOverride, Profile
+from app.models import Event, EventEscadrilleAmie, OccurrenceMessage, OccurrenceOverride, Profile
 from app.recurrence import (
     fuseau_reference,
     Occurrence,
@@ -1074,8 +1074,11 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
     # Lot « rr-planif-amis-bot » : un rôle ami (`planif.ami`) ouvre le clic, pas le portail
     # (la connexion OAuth lit toujours la seule porte `app.access`).
     est_ami = await has_capability(db, list(member_role_ids), "planif.ami")
+    # Lot « Les escadrilles amies » (R1094) : l'escadrille amie du membre -- l'escadre prime, NULL
+    # s'il se résout à une escadrille de l'escadre. Un pilote d'amie passe la porte comme un ami.
+    amie_id = await squadron_module.amie_du_membre(db, member_role_ids)
     if str(user_id) not in settings.admin_ids_set:
-        if not (member_role_ids & allowed_role_ids) and not est_ami:
+        if not (member_role_ids & allowed_role_ids) and not est_ami and amie_id is None:
             return _ephemeral(
                 "Accès non autorisé — connecte-toi au portail pour rejoindre l'escadrille."
             )
@@ -1089,7 +1092,13 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
         evenement is not None
         and evenement.prive
         and str(user_id) not in settings.admin_ids_set
-        and est_ami
+        and (est_ami or amie_id is not None)
+        and not (
+            # Lot « Les escadrilles amies » (R1094 ③) : un privé n'admet que les amies qu'il
+            # nomme ; aucune par défaut.
+            amie_id is not None
+            and await db.get(EventEscadrilleAmie, (event_id, amie_id)) is not None
+        )
     ):
         return _ephemeral("Cet évènement est réservé à l'escadre.")
 
