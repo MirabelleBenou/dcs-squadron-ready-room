@@ -72,8 +72,10 @@ ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
                                          |   ni évènement, ni cimetière ; statics comptés
 Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
 `MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,
-`M`, `A`, `Z`, `D` (les `P` ne servent qu'au cimetière, et, lot `rr-v1.1.0+25`, à deux
-maxima par objet : l'altitude et la vitesse sol, sur tous ses `P`, `RrlogData.maxima`).
+`M`, `Z`, `D` (les `P` ne servent qu'au cimetière, et, lot `rr-v1.1.0+25`, à deux
+maxima par objet : l'altitude et la vitesse sol, sur tous ses `P`, `RrlogData.maxima` ; les
+`A`, lot `rr-v1.1.0+32`, donnent le temps de vol, le carburant et l'emport :
+`RrlogData.lignes_a`, `bilan_a`).
 
 Un siège d'équipage : un joueur dont le slot `J` finit par `_2` (`_3`…) n'est jamais le
 pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie.
@@ -102,6 +104,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Union
 
+from app.debrief import lexique
 from app.debrief.debriefer import (
     DebriefEvent,
     DebriefGraveyardEntry,
@@ -207,6 +210,10 @@ class RrlogData(DebriefLogData):
     # max en m/s)` sur tous ses `P` ; un champ illisible n'entre pas dans son max (`None` si
     # tous le sont).
     maxima: dict[str, tuple[float | None, float | None]] = field(default_factory=dict)
+    # Lot `rr-v1.1.0+32` : par id d'objet, ses lignes `A` dans l'ordre du fichier, chacune
+    # `(t, évènement, carburant, emport brut)` ; le carburant est une fraction du plein interne
+    # (`None` s'il est illisible), l'emport le champ 5 tel quel (`""` s'il manque).
+    lignes_a: dict[str, list[tuple[float, str, float | None, str]]] = field(default_factory=dict)
 
 
 def _champ(c: list[str], i: int) -> str | None:
@@ -321,6 +328,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
             objets: dict[str, list[str]] = {}
             dernier_p: dict[str, list[str]] = {}
             maxima: dict[str, tuple[float | None, float | None]] = {}
+            lignes_a: dict[str, list[tuple[float, str, float | None, str]]] = {}
             evenements: list[list[str]] = []
             joueurs: list[RrlogJoueur] = []
             fin_de_mission = False
@@ -342,6 +350,15 @@ def lire(source: Union[str, Path]) -> RrlogData:
                             alt if a0 is None or (alt is not None and alt > a0) else a0,
                             vit if v0 is None or (vit is not None and vit > v0) else v0,
                         )
+                elif genre == "A":
+                    # Lot `rr-v1.1.0+32` : une ligne `A` (`A t id évènement carburant emport`) ;
+                    # moins de 4 champs ou un `t` illisible, elle n'entre pas.
+                    if len(c) >= 4:
+                        t_a = _nombre(_champ(c, 1))
+                        if t_a is not None:
+                            lignes_a.setdefault(c[2], []).append(
+                                (t_a, c[3], _nombre(_champ(c, 4)), c[5] if len(c) > 5 else "")
+                            )
                 elif genre == "O":
                     # Lot `rr-v1.1.0+24` (R1074) : une `O` `decor` (v5) n'entre pas -- l'objet
                     # reste une cible sans `O` (A1), comme en v4.
@@ -390,11 +407,103 @@ def lire(source: Union[str, Path]) -> RrlogData:
         sommeil=sommeil,
         t_sommeil=t_sommeil,
         maxima=maxima,
+        lignes_a=lignes_a,
     )
     if donnees.depart_reel is not None:
         donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())
     _construire(donnees, evenements, objets, dernier_p, joueurs)
     return donnees
+
+
+def _emport_ligne(emport: str) -> tuple[dict[str, int], int, list[str]]:
+    """Lot `rr-v1.1.0+32` : l'emport brut d'une ligne `A` (`clé=nombre;…`) en `(armes, canon,
+    ordre)` -- les nombres par nom d'arme canonique, le total du canon, les noms dans l'ordre
+    de leur première apparition. Un élément sans `=` ou au nombre non entier est ignoré ; une
+    clé `weapons.shells.` ou `supply.shells.` est le canon ; sinon on garde ce qui suit le
+    deuxième point d'une clé `weapons.…`, puis `lexique.canon_arme`."""
+    armes: dict[str, int] = {}
+    ordre: list[str] = []
+    canon = 0
+    for element in (emport or "").split(";"):
+        if not element or "=" not in element:
+            continue
+        cle, _, nombre = element.rpartition("=")
+        try:
+            n = int(nombre)
+        except ValueError:
+            continue
+        if cle.startswith(("weapons.shells.", "supply.shells.")):
+            canon += n
+            continue
+        if cle.startswith("weapons.") and cle.count(".") >= 2:
+            cle = cle.split(".", 2)[2]
+        nom = lexique.canon_arme(cle)
+        if nom not in armes:
+            ordre.append(nom)
+        armes[nom] = armes.get(nom, 0) + n
+    return armes, canon, ordre
+
+
+def bilan_a(lignes: list[tuple[float, str, float | None, str]]) -> dict | None:
+    """Lot `rr-v1.1.0+32` : le bilan d'un objet d'après ses lignes `A` (`RrlogData.lignes_a`).
+    Un `decollage` ouvre une sortie (un second avant toute fin remplace l'ouverture) ; le
+    premier `atterrissage` ou `fin` qui suit la ferme ; une sortie sans fin n'est pas comptée.
+    Aucune sortie fermée -> `None`. Sinon `{"temps_vol_s", "sorties", "carburant", "emport",
+    "canon"}` : le temps en l'air, le nombre de sorties, le carburant consommé (fraction du
+    plein interne, qui peut passer 1), puis par arme `emportees` (le décollage de la première
+    sortie, plus le réarmement entre deux sorties), `tirees` (décollage moins fin, par sortie)
+    et `ramenees` (la fin de la dernière sortie) ; `canon` de même, `None` sans obus."""
+    sorties: list[tuple[tuple, tuple]] = []
+    ouverte = None
+    for ligne in lignes:
+        evenement = ligne[1]
+        if evenement == "decollage":
+            ouverte = ligne
+        elif evenement in ("atterrissage", "fin") and ouverte is not None:
+            sorties.append((ouverte, ligne))
+            ouverte = None
+    if not sorties:
+        return None
+    temps = round(sum(fin[0] - dec[0] for dec, fin in sorties), 1)
+    carburant = round(sum(
+        max(0.0, dec[2] - fin[2]) for dec, fin in sorties
+        if dec[2] is not None and fin[2] is not None
+    ), 3)
+    ordre: list[str] = []
+    emportees: dict[str, int] = {}
+    tirees: dict[str, int] = {}
+    precedente: tuple[dict[str, int], int] | None = None
+    canon_emportes = canon_tires = 0
+    for dec, fin in sorties:
+        armes_d, canon_d, ordre_d = _emport_ligne(dec[3])
+        armes_f, canon_f, ordre_f = _emport_ligne(fin[3])
+        for nom in ordre_d + ordre_f:
+            if nom not in ordre:
+                ordre.append(nom)
+        for nom in set(armes_d) | set(armes_f):
+            tirees[nom] = tirees.get(nom, 0) + max(0, armes_d.get(nom, 0) - armes_f.get(nom, 0))
+            emportees[nom] = emportees.get(nom, 0) + (
+                armes_d.get(nom, 0) if precedente is None
+                else max(0, armes_d.get(nom, 0) - precedente[0].get(nom, 0))
+            )
+        canon_tires += max(0, canon_d - canon_f)
+        canon_emportes += canon_d if precedente is None else max(0, canon_d - precedente[1])
+        precedente = (armes_f, canon_f)
+    ramenees = precedente[0]
+    return {
+        "temps_vol_s": temps,
+        "sorties": len(sorties),
+        "carburant": carburant,
+        "emport": [
+            {"arme": nom, "emportees": emportees.get(nom, 0), "tirees": tirees.get(nom, 0),
+             "ramenees": ramenees.get(nom, 0)}
+            for nom in ordre
+        ],
+        "canon": (
+            {"emportes": canon_emportes, "tires": canon_tires, "ramenes": precedente[1]}
+            if canon_emportes or precedente[1] else None
+        ),
+    }
 
 
 def _sieges(joueurs: list[RrlogJoueur]) -> dict[str, list[tuple[float, bool]]]:

@@ -2715,6 +2715,15 @@ def _compute_flight_stats(
                 alt_max = maxima_vol[0]
                 vitesse_max = round(maxima_vol[1], 1) if maxima_vol[1] is not None else None
 
+        # Lot `rr-v1.1.0+32` : le bilan du vol d'après les lignes `A` du `.rrlog` (temps en l'air,
+        # carburant, emport) -- même parcours que les maxima ; `None` sans `.rrlog`.
+        rrlog_vol = None
+        if source_rrlog and fl.object_id:
+            for _upload, lu in debrief_pairs:
+                if isinstance(lu, rrlog_mod.RrlogData) and fl.object_id in lu.lignes_a:
+                    rrlog_vol = rrlog_mod.bilan_a(lu.lignes_a[fl.object_id])
+                    break
+
         # Lot « Un vol tiré du journal du serveur DCS est complet » (R1030, R1031) : un vol
         # que le journal du serveur documente jusqu'à sa fin est complet, déposant ou non.
         serveur_complet = (
@@ -2802,6 +2811,9 @@ def _compute_flight_stats(
             # Lot `rr-v1.1.0+25` : la vitesse sol max, en m/s à une décimale, tirée du `.rrlog` ;
             # `None` sans `.rrlog` ou sans `P` lisible.
             "vitesse_max": vitesse_max,
+            # Lot `rr-v1.1.0+32` : le bilan `A` du `.rrlog` (`rrlog.bilan_a`) : temps en l'air,
+            # sorties, carburant, emport ; `None` sans `.rrlog` ou sans sortie fermée.
+            "rrlog_vol": rrlog_vol,
             "precision_reliability": precision_reliability if oid else "partielle",
             # Lot 1.5 §4 (brief) / §4.4 (cadrage) : precision_reliability replie
             # deux causes distinctes -- drapeau propre, un seul motif (le pilote

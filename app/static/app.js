@@ -738,6 +738,16 @@ const I18N = {
     flight_periode_fail:"La correction n'a pas abouti.",
     flight_stat_altmax:"Alt. max",
     flight_stat_vmax:"Vit. max",
+    flight_stat_airtime:"Temps de vol",
+    flight_sorties_n:"{n} sorties",
+    flight_emport_title:"Emport",
+    flight_carb:"Carburant",
+    flight_carb_note:"Consommé, en part du plein interne",
+    flight_emp_arme:"Arme",
+    flight_emp_charge:"Emportées",
+    flight_emp_tire:"Tirées",
+    flight_emp_ramene:"Ramenées",
+    flight_emp_canon:"Obus (canon)",
     flight_stat_bilan:"Bilan (K−D)",
     flight_summary_title:"Synthèse du vol",
     flight_timeline_title:"Journal du vol",
@@ -2100,6 +2110,16 @@ const I18N = {
     flight_periode_fail:"The correction failed.",
     flight_stat_altmax:"Max alt.",
     flight_stat_vmax:"Max speed",
+    flight_stat_airtime:"Flight time",
+    flight_sorties_n:"{n} sorties",
+    flight_emport_title:"Loadout",
+    flight_carb:"Fuel",
+    flight_carb_note:"Used, as a share of internal fuel",
+    flight_emp_arme:"Weapon",
+    flight_emp_charge:"Loaded",
+    flight_emp_tire:"Fired",
+    flight_emp_ramene:"Returned",
+    flight_emp_canon:"Rounds (gun)",
     flight_stat_bilan:"Score (K−D)",
     flight_summary_title:"Flight summary",
     flight_timeline_title:"Flight log",
@@ -8635,6 +8655,27 @@ function precSansTypes(lignes){
   return lignes.every(l => l.cle === "prec_cat_autres");
 }
 
+// Lot « Le carburant, l'emport et le temps de vol exact » (rr-v1.1.0+32) : la section Emport de la fiche de vol, tirée de `stats.rrlog_vol`.
+function emportPanelHtml(f){
+  const r = f.stats && f.stats.rrlog_vol;
+  if(!r) return "";
+  const pct = Math.round(r.carburant * 100);
+  const nb = n => Number(n).toLocaleString(currentLang==="fr" ? "fr-FR" : "en-US");
+  const ligne = (nom, a, b, c) => `<div class="emp">
+      <span class="wn">${escapeHtml(nom)}</span>
+      <span class="wv">${nb(a)}</span><span class="wv">${nb(b)}</span><span class="wv">${nb(c)}</span>
+    </div>`;
+  const lignes = (r.emport || []).map(e => ligne(e.arme, e.emportees, e.tirees, e.ramenees)).join("")
+    + (r.canon ? ligne(t("flight_emp_canon"), r.canon.emportes, r.canon.tires, r.canon.ramenes) : "");
+  return `<div class="framed" data-decor="emport">
+    <div class="sec ink">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_emport_title"))}</div>
+    <div class="wpn carb"><span class="wn">${escapeHtml(t("flight_carb"))}</span><span class="tk"><i style="width:${Math.min(pct,100)}%"></i></span><span class="wp">${pct}&nbsp;%</span></div>
+    <div class="carb-note">${escapeHtml(t("flight_carb_note"))}</div>
+    <div class="emp emp-tete"><span>${escapeHtml(t("flight_emp_arme"))}</span><span>${escapeHtml(t("flight_emp_charge"))}</span><span>${escapeHtml(t("flight_emp_tire"))}</span><span>${escapeHtml(t("flight_emp_ramene"))}</span></div>
+    ${lignes}
+  </div>`;
+}
+
 function precisionPanelHtml(f){
   // Clé réelle du dict stats = `shots_by_weapon` (cf. engine.py
   // _compute_flight_stats + checkpoint §3.2/invariant, déjà consommée par
@@ -8843,7 +8884,7 @@ function flightViewHtml(f){
     <div class="sec ink">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_summary_title"))}</div>
     <div class="stats${f.periode ? " jn-large" : ""}">
       <div class="stat"><div class="v">${killsN}</div><div class="l">${escapeHtml(t("flight_stat_kills"))}</div></div>
-      <div class="stat${f.periode ? " jn-vol" : ""}"><div class="v">${escapeHtml(fmtDuree(stats.flight_time_s))}${periodeEtiquetteHtml(f)}</div><div class="l">${escapeHtml(t("flight_stat_time"))}</div></div>
+      <div class="stat${f.periode ? " jn-vol" : ""}"><div class="v">${escapeHtml(fmtDuree(stats.rrlog_vol ? stats.rrlog_vol.temps_vol_s : stats.flight_time_s))}${periodeEtiquetteHtml(f)}</div><div class="l">${escapeHtml(t(stats.rrlog_vol ? "flight_stat_airtime" : "flight_stat_time"))}</div>${stats.rrlog_vol && stats.rrlog_vol.sorties > 1 ? `<div class="v v-vit">${escapeHtml(t("flight_sorties_n").replace("{n}", stats.rrlog_vol.sorties))}</div>` : ""}</div>
       <div class="stat"><div class="v">${altHtml}</div><div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit">${fmtVitesseMax(stats.vitesse_max)}</div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
       <div class="stat"><div class="v">${escapeHtml(bilanText)}</div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
     </div>
@@ -8858,7 +8899,7 @@ function flightViewHtml(f){
   </div>
 
   <div class="duo">
-    <div>${precisionPanelHtml(f)}${flightKillsPanelHtml(f)}</div>
+    <div>${emportPanelHtml(f)}${precisionPanelHtml(f)}${flightKillsPanelHtml(f)}</div>
     ${threatPanelHtml(f)}
   </div>`;
 }
