@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.debrief import engine, rrlog
 from app.debrief_models import DebriefFlight, DebriefSession, DebriefUpload
-from test_rrlog_ingestion import FIXTURES, _base, banc, chiffres, deposer, lire_rrlog  # noqa: F401
+from test_rrlog_ingestion import FIXTURES, _base, banc, deposer, lire_rrlog  # noqa: F401 -- `banc` est une fixture pytest
 
 ACMI_TITRE = "Titre_ACMI"
 ACMI_HEURE = datetime(2026, 11, 24, 8, 15, 0, tzinfo=timezone.utc)

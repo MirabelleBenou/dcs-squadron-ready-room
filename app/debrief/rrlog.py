@@ -3,8 +3,9 @@ lecteur du `.rrlog`, le journal que l'agent du serveur DCS envoie (format v4,
 `FORMAT_RRLOG_v4.md` ; la v5, `FORMAT_RRLOG_v5.md`, depuis le lot `rr-v1.1.0+24`).
 
 Module PUR : ni base, ni réseau. Il lit un `.rrlog` (gzip ou non) EN FLUX, ligne par
-ligne -- les relevés `P` ne sont pas gardés, seul le dernier de chaque objet l'est (le
-cimetière) -- et rend la forme de `debriefer.parse_debrief_log` (`DebriefLogData` :
+ligne -- les relevés `P` ne sont pas gardés : seuls le dernier de chaque objet (le
+cimetière) et, lot `rr-v1.1.0+25`, le max de son altitude et de sa vitesse le sont --
+et rend la forme de `debriefer.parse_debrief_log` (`DebriefLogData` :
 en-tête, évènements, cimetière), plus la liste des joueurs des lignes `J` (nom, ucid,
 côté, slot) pour le lot suivant, et les vies des joueurs (R5, la durée de la session).
 
