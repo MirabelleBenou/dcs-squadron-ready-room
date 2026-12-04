@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Maximum altitude and speed from the DCS server log**
+- When a mission comes from the DCS server log, each flight shows its maximum altitude and, new, its maximum ground speed (in km/h and knots), taken from the positions the server recorded every two seconds; a Tacview ACMI is no longer needed for them.
+- The mission's title, time and duration also come from the server log; an uploaded ACMI no longer overrides them, and the Sources block says it is still read for the probable kills only.
+
 **The DCS server log, version 5**
 - The Ready Room reads the DCS server log written by agent 1.1.0 (format version 5), which until now was received and then refused. The map objects this version describes (buildings, trees) still count for nothing in the debrief, as before.
 
