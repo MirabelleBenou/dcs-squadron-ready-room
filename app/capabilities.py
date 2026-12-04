@@ -56,6 +56,15 @@ async def has_capability(db: AsyncSession, roles: list[str], capability: str) ->
     return result.first() is not None
 
 
+async def _amis_role_ids(db: AsyncSession) -> set[str]:
+    """Lot « rr-planif-amis-bot » : les rôles Discord réglés « ami » (capacité `planif.ami`).
+    Lu à chaque appel, sans cache."""
+    result = await db.execute(
+        select(RoleCapability.role_id).where(RoleCapability.capability == "planif.ami")
+    )
+    return {str(r) for r in result.scalars().all()}
+
+
 async def has_account_capability(
     db: AsyncSession, profile_id: int, capability: str
 ) -> bool:

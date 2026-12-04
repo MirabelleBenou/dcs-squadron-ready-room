@@ -574,6 +574,79 @@ def test_clic_discord_ami(monkeypatch):
     assert rendu["type"] == 7 and ecrites == [int(ADMIN["id"])]
 
 
+def _clic_ami(monkeypatch, prive, porte=(ROLE_PILOTE,)):
+    """Un clic de bouton sans rôle d'accès pour l'ami : la porte ne rend que `porte`. Rend
+    `(clic, base, ecrites, roles, profils)` : ce que le clic a écrit."""
+    _Discord(monkeypatch)
+    _occurrences(monkeypatch)
+    _admins(monkeypatch)
+    ecrites, roles, profils = [], [], []
+
+    async def portes(db):
+        return set(porte)
+
+    async def appliquer(db, user_id, role_ids, peut_entrer):
+        roles.append((user_id, set(role_ids), peut_entrer))
+
+    async def ecrire(db, **kw):
+        ecrites.append(kw["profile_id"])
+
+    monkeypatch.setattr(discord_rsvp, "_app_access_role_ids", portes)
+    monkeypatch.setattr(discord_rsvp.squadron_module, "appliquer_roles", appliquer)
+    monkeypatch.setattr(discord_rsvp, "set_presence_state", ecrire)
+    evenement = _evenement(prive=prive)
+    base = _Base(events_=[evenement], capacites=_capacites_amis())
+    execute = base.execute
+
+    async def note(stmt):
+        if isinstance(stmt, Insert) and stmt.table.name == "profiles":
+            profils.append(_params(stmt)["id"])
+        return await execute(stmt)
+
+    base.execute = note
+
+    def clic(user):
+        return asyncio.run(discord_rsvp._handle_rsvp_click(base, {
+            "data": {"custom_id": f"rsvp:v1:{evenement.id}:{evenement.start_at.date().isoformat()}:present"},
+            "member": {"user": {"id": user["id"], "username": "pilote"}, "roles": user["roles"]},
+        }))
+
+    return clic, ecrites, roles, profils
+
+
+def test_clic_discord_ami_entre_sans_porte(monkeypatch):
+    clic, ecrites, roles, profils = _clic_ami(monkeypatch, prive=False)
+    rendu = clic(AMI)
+    assert rendu["type"] == 7
+    assert roles == [(int(AMI["id"]), {ROLE_AMI}, True)]
+    assert profils == [int(AMI["id"])] and ecrites == [int(AMI["id"])]
+
+    sans_role = {"id": "700000000000000903", "roles": []}
+    rendu = clic(sans_role)
+    assert rendu["type"] == 4 and rendu["data"]["flags"] == 64
+    assert rendu["data"]["content"].startswith("Accès non autorisé")
+    assert ecrites == [int(AMI["id"])] and len(roles) == 1 and len(profils) == 1
+
+
+def test_clic_discord_ami_prive_sans_fiche(monkeypatch):
+    clic, ecrites, roles, profils = _clic_ami(monkeypatch, prive=True)
+    rendu = clic(AMI)
+    assert rendu == {"type": 4, "data": {"flags": 64, "content": "Cet évènement est réservé à l'escadre."}}
+    assert profils == [] and roles == [] and ecrites == []
+
+
+def test_reference_porte_les_amis(monkeypatch):
+    _admins(monkeypatch)
+
+    async def portes(db):
+        return set()
+
+    monkeypatch.setattr(command_api, "_app_access_role_ids", portes)
+    base = _Base(capacites=_capacites_amis())   # aucun profil ne porte ROLE_AMI
+    droits = asyncio.run(command_api.get_rights(ADMIN, base))
+    assert {"role_id": ROLE_AMI, "count": 0} in droits["role_reference"]
+
+
 # --- 8 et 9 : la case ----------------------------------------------------------------------------
 
 

@@ -1754,6 +1754,8 @@ async def get_rights(
         _add_ref_role(rid)
     for rid in debrief_access_role_ids:
         _add_ref_role(rid)
+    for rid in amis_role_ids:
+        _add_ref_role(rid)
 
     # Compte simple par rôle référencé -- TOUS les profils (aucune
     # exclusion d'administrateur ici, à la différence de l'impact

@@ -1071,11 +1071,27 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
     # soient ses rôles Discord. Sans cela, l'écran Droits pourrait fermer la
     # porte à tout le monde, administrateur compris. TOUJOURS avant le test
     # de rôles.
+    # Lot « rr-planif-amis-bot » : un rôle ami (`planif.ami`) ouvre le clic, pas le portail
+    # (la connexion OAuth lit toujours la seule porte `app.access`).
+    est_ami = await has_capability(db, list(member_role_ids), "planif.ami")
     if str(user_id) not in settings.admin_ids_set:
-        if not (member_role_ids & allowed_role_ids):
+        if not (member_role_ids & allowed_role_ids) and not est_ami:
             return _ephemeral(
                 "Accès non autorisé — connecte-toi au portail pour rejoindre l'escadrille."
             )
+
+    # Lot « L'évènement privé » (B1) : un évènement privé est fermé aux porteurs d'un rôle
+    # ami (capacité `planif.ami`) -- jamais à un administrateur (la garde ci-dessus). Lot
+    # « rr-planif-amis-bot » : le refus passe avant l'écriture de la fiche, un clic refusé
+    # n'écrit rien.
+    evenement = await db.get(Event, event_id)
+    if (
+        evenement is not None
+        and evenement.prive
+        and str(user_id) not in settings.admin_ids_set
+        and est_ami
+    ):
+        return _ephemeral("Cet évènement est réservé à l'escadre.")
 
     # Auto-provision D3 (resync ①) -- MÊME session `db`, AVANT l'écriture
     # de présence pour respecter la FK `presences.profile_id ->
@@ -1105,18 +1121,6 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
     # « L'appel » : par `appliquer_roles` ; le gating ci-dessus ne laisse
     # passer que qui passe la porte (`peut_entrer=True`).
     await squadron_module.appliquer_roles(db, user_id, member_role_ids, True)
-
-    # Lot « L'évènement privé » (B1) : un évènement privé est fermé aux porteurs d'un rôle
-    # ami (capacité `planif.ami`) -- jamais à un administrateur (la garde ci-dessus). Rien
-    # n'est écrit.
-    evenement = await db.get(Event, event_id)
-    if (
-        evenement is not None
-        and evenement.prive
-        and str(user_id) not in settings.admin_ids_set
-        and await has_capability(db, list(member_role_ids), "planif.ami")
-    ):
-        return _ephemeral("Cet évènement est réservé à l'escadre.")
 
     # Écriture D5 -- state seul (sentinelle UNSET par défaut) : les prefs
     # aircraft/mission_types existantes ne sont jamais touchées par un

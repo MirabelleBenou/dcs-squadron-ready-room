@@ -145,3 +145,21 @@ def test_lister_serveur(monkeypatch):
             return reponse
         monkeypatch.setattr(appel, "_bot_request", un)
         assert asyncio.run(lister_serveur()) == (None, attendu)
+
+
+def test_entrants_n_admet_pas_l_ami(monkeypatch):
+    """Lot « rr-planif-amis-bot » : un rôle ami garde une fiche existante, il n'en crée pas."""
+    serveur = [{"user": {"id": "11", "username": "ami"}, "roles": ["AMI"]},
+               {"user": {"id": "12", "username": "porte"}, "roles": ["PORTE"]},
+               {"user": {"id": "13", "username": "escadrille"}, "roles": ["ESC"]}]
+
+    async def liste():
+        return serveur, None
+
+    async def escadrille(db, roles):
+        return 1 if "ESC" in roles else None
+
+    monkeypatch.setattr(appel, "lister_serveur", liste)
+    monkeypatch.setattr(appel, "_resolve_squadron_id", escadrille)
+    entrants, motif = asyncio.run(appel._entrants(None, {}, {}, {"PORTE"}))
+    assert motif is None and [int(m["user"]["id"]) for m, _roles in entrants] == [12, 13]

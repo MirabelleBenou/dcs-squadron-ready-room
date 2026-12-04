@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Friends sign up through the bot**
+- A member whose only role is a friend role can now answer events with the Discord bot's buttons, and appears as a Free Agent; that role still does not open the portal, and private events stay closed to it.
+- The Command Center's Rights screen lists friend roles in its table of Discord roles, even when no known member holds them, and shows "no known member" instead of 0.
+- When you edit a single date of a recurring event, the form says whether the series is private, which only changes for the whole series.
+
 **Maximum altitude and speed from the DCS server log**
 - When a mission comes from the DCS server log, each flight shows its maximum altitude and, new, its maximum ground speed (in km/h and knots), taken from the positions the server recorded every two seconds; a Tacview ACMI is no longer needed for them.
 - The mission's title, time and duration also come from the server log; an uploaded ACMI no longer overrides them, and the Sources block says it is still read for the probable kills only.

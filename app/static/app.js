@@ -290,6 +290,8 @@ const I18N = {
     serie_eff_et:" et ",
     serie_eff_ok:"Effacer et enregistrer",
     // Lot « L'évènement privé » (F2) : la note du retrait des réponses d'amis.
+    prive_note_occurrence_oui:"Évènement privé : oui — se change pour toute la série",
+    prive_note_occurrence_non:"Évènement privé : non — se change pour toute la série",
     prive_amis_un:"Rendre l'évènement privé retire les réponses à venir d'une personne aux rôles amis ({n} au total) ; un MP Discord l'en préviendra.",
     prive_amis_n:"Rendre l'évènement privé retire les réponses à venir de {p} personnes aux rôles amis ({n} au total) ; chacune en sera prévenue par MP Discord.",
     evt_modifie:"Cet évènement a été modifié entre-temps : rouvrez-le pour voir la version à jour.",
@@ -997,7 +999,7 @@ const I18N = {
     cc_rights_relances_ids:"Comptes",
     // Lot « L'évènement privé » (C4) : les rôles amis, à l'écran Droits.
     cc_rights_amis_title:"Rôles amis",
-    cc_rights_amis_hint:"Les porteurs de ces rôles ne voient pas les évènements privés de la Planification, ni ne peuvent y répondre ; un administrateur les voit toujours. Ajouter un rôle ne retire aucune réponse déjà faite.",
+    cc_rights_amis_hint:"Les porteurs de ces rôles ne voient pas les évènements privés de la Planification, ni ne peuvent y répondre ; un administrateur les voit toujours. Ajouter un rôle ne retire aucune réponse déjà faite. Un rôle ami seul n'ouvre pas le portail : ses porteurs s'inscrivent par le bouton du bot et sont rangés en Free Agent.",
     cc_rights_conn_qual_chef:"désigne les chefs",
     cc_rights_conn_qual_squadron:"rattache à {squadron}",
     cc_rights_conn_add:"Ajouter un rôle qui ouvre la connexion",
@@ -1021,7 +1023,7 @@ const I18N = {
     cc_rights_content_campdel_hint:"Droit distinct, volontairement. Une campagne à laquelle des missions sont rattachées ne peut pas être supprimée, quel que soit le porteur.",
     cc_rights_content_camp_reload_hint:"Pour ces deux droits aussi, un octroi ne prend effet qu'au rechargement de la page.",
     cc_rights_ref_title:"Les rôles Discord, et ce qu'ils font ici",
-    cc_rights_ref_hint:"Référence de lecture, pour tenir les rôles à jour côté Discord. Chaque membre porte un rôle qui ouvre l'accès ; les rôles d'escadrille et le rôle des chefs sont des rôles distincts, et n'ont pas à figurer dans la liste d'accès.",
+    cc_rights_ref_hint:"Référence de lecture, pour tenir les rôles à jour côté Discord. Chaque membre porte un rôle qui ouvre l'accès, sauf un ami, qui s'inscrit par le bot ; les rôles d'escadrille et le rôle des chefs sont des rôles distincts, et n'ont pas à figurer dans la liste d'accès.",
     cc_rights_ref_col_role:"Rôle Discord",
     cc_rights_ref_col_office:"Ce qu'il fait ici",
     cc_rights_ref_col_count:"Membres connus",
@@ -1034,6 +1036,8 @@ const I18N = {
     cc_rights_ref_office_campaign:"Crée et modifie les campagnes",
     cc_rights_ref_office_campaign_delete:"Supprime les campagnes",
     cc_rights_ref_office_debrief:"Entre dans l'Escadre",
+    cc_rights_ref_office_ami:"Ami : inscription par le bot, sans portail, hors privés",
+    cc_rights_ref_count_none:"aucun membre connu",
     cc_rights_ref_absent_note:"Rôle(s) référencé(s) ici mais absent(s) du serveur Discord : {roles}.",
     cc_rights_partial:"Sans chef désigné : {squadrons}. Les membres de ces escadrilles n'ont personne pour les administrer.",
     cc_rights_chef_sans_role_opt:"{name} · sans le rôle des chefs",
@@ -1643,6 +1647,8 @@ const I18N = {
     serie_eff_et:" and ",
     serie_eff_ok:"Erase and save",
     // Lot « L'évènement privé » (F2) : the note of the friends' replies removal.
+    prive_note_occurrence_oui:"Private event: yes — changed for the whole series",
+    prive_note_occurrence_non:"Private event: no — changed for the whole series",
     prive_amis_un:"Making the event private removes the upcoming replies of one person with a friends role ({n} in all); a Discord DM will tell them.",
     prive_amis_n:"Making the event private removes the upcoming replies of {p} people with friends roles ({n} in all); each will be told by Discord DM.",
     evt_modifie:"This event was changed in the meantime: reopen it to see the current version.",
@@ -2343,7 +2349,7 @@ const I18N = {
     cc_rights_relances_ids:"Accounts",
     // Lot « L'évènement privé » (C4) : the friends roles, on the Rights screen.
     cc_rights_amis_title:"Friends roles",
-    cc_rights_amis_hint:"Holders of these roles do not see the Planning's private events, nor can they answer them; an administrator always sees them. Adding a role removes no reply already given.",
+    cc_rights_amis_hint:"Holders of these roles do not see the Planning's private events, nor can they answer them; an administrator always sees them. Adding a role removes no reply already given. A friend role alone doesn't open the portal: its holders sign up with the bot's button and are filed as Free Agents.",
     cc_rights_conn_qual_chef:"appoints leaders",
     cc_rights_conn_qual_squadron:"attaches to {squadron}",
     cc_rights_conn_add:"Add a role that opens the connection",
@@ -2367,7 +2373,7 @@ const I18N = {
     cc_rights_content_campdel_hint:"A separate right, deliberately. A campaign with missions attached cannot be deleted, no matter who holds it.",
     cc_rights_content_camp_reload_hint:"For these two rights too, a grant only takes effect when the page is reloaded.",
     cc_rights_ref_title:"Discord roles, and what they do here",
-    cc_rights_ref_hint:"A reading reference, to keep roles up to date on Discord. Every member carries a role that opens access; squadron roles and the leader role are separate roles, and have no place in the access list.",
+    cc_rights_ref_hint:"A reading reference, to keep roles up to date on Discord. Every member carries a role that opens access, except a friend, who signs up through the bot; squadron roles and the leader role are separate roles, and have no place in the access list.",
     cc_rights_ref_col_role:"Discord role",
     cc_rights_ref_col_office:"What it does here",
     cc_rights_ref_col_count:"Known members",
@@ -2380,6 +2386,8 @@ const I18N = {
     cc_rights_ref_office_campaign:"Creates and edits campaigns",
     cc_rights_ref_office_campaign_delete:"Deletes campaigns",
     cc_rights_ref_office_debrief:"Enters the Wing",
+    cc_rights_ref_office_ami:"Friend: signs up through the bot, no portal, no private events",
+    cc_rights_ref_count_none:"no known member",
     cc_rights_ref_absent_note:"Role(s) referenced here but absent from the Discord server: {roles}.",
     cc_rights_partial:"No leader appointed: {squadrons}. Members of these squadrons have no one to administer them.",
     cc_rights_chef_sans_role_opt:"{name} · without the leader role",
@@ -5411,6 +5419,8 @@ function buildEventFormHTML(prefill, withDateRecurrence){
         </div>
       </div>
     </div>`;
+  } else if(typeof p.prive === "boolean"){
+    html += `<div class="form-group"><div class="form-group-title">${t('form_group_quand')}</div><div class="form-hint" id="f-prive-note">${t(p.prive ? 'prive_note_occurrence_oui' : 'prive_note_occurrence_non')}</div></div>`;
   }
 
   return html;
@@ -5545,6 +5555,7 @@ async function openEditModal(scope){
     type: occ.type, game_label: occ.game_label, map_name: occ.map_name, title: occ.title,
     description: occ.description, duration_min: occ.duration_min
   };
+  if(!withDateRecurrence) prefill.prive = !!occ.prive;
 
   if(withDateRecurrence){
     // Édition en portée SÉRIE (Lot 4 §1) : date/heure/récurrence viennent
@@ -14111,6 +14122,7 @@ function renderRoleReferenceBlock(data){
   const campSet = new Set(((cr.campaign_manage && cr.campaign_manage.role_ids) || []).map(String));
   const campDelSet = new Set(((cr.campaign_delete && cr.campaign_delete.role_ids) || []).map(String));
   const debriefSet = new Set((data.debrief_access && data.debrief_access.role_ids || []).map(String));
+  const amisSet = new Set((data.amis && data.amis.role_ids || []).map(String));
   const squadronByRole = {};
   (data.squadrons||[]).forEach(sq=>{
     if(sq.discord_role_id) squadronByRole[String(sq.discord_role_id)] = sq.designation;
@@ -14148,10 +14160,11 @@ function renderRoleReferenceBlock(data){
     if(campSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_campaign"))}</span>`);
     if(campDelSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_campaign_delete"))}</span>`);
     if(debriefSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_debrief"))}</span>`);
+    if(amisSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_ami"))}</span>`);
     const officeCell = `<td>${parts.length ? parts.join(" &middot; ") : `<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_none"))}</span>`}</td>`;
 
     // Colonne 3 : le compte exact, td.cc-num (R21).
-    return `<tr>${nameCell}${officeCell}<td class="cc-num">${r.count}</td></tr>`;
+    return `<tr>${nameCell}${officeCell}<td class="cc-num">${r.count ? r.count : escapeHtml(t("cc_rights_ref_count_none"))}</td></tr>`;
   }).join("");
   ccStampLabels();
 
