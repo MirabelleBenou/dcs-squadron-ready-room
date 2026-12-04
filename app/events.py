@@ -711,6 +711,8 @@ async def create_event(
     )
     _check_recurrence_end(start_at_utc, recurrence_dict)
     amies = await _verifier_amies(db, body.amies)  # lot « Les escadrilles amies » : 422 avant toute écriture
+    if not body.prive:
+        amies = []  # les admissions n'existent que sur un privé (R1094 ③)
 
     event = Event(
         type=body.type.value,
@@ -818,6 +820,10 @@ async def patch_event(
         if "prive" in provided and body.prive is not None:
             event.prive = body.prive
         amies_apres = set(amies_avant) if amies_voulues is None else set(amies_voulues)
+        if not event.prive:
+            # Les admissions n'existent que sur un privé (R1094 ③) : un évènement public n'en garde
+            # aucune -- les lignes d'admission s'effacent toutes, dans la transaction.
+            amies_apres, amies_voulues = set(), []
         if amies_voulues is not None:
             for retiree in amies_avant - amies_apres:
                 await db.delete(await db.get(EventEscadrilleAmie, (event.id, retiree)))
@@ -945,7 +951,11 @@ async def patch_event(
                 if str(profile_id) in settings.admin_ids_set:
                     continue
                 amie_id = amie_de.get(profile_id)
-                if amie_id is None and not ({str(r) for r in (roles_snapshot or [])} & roles_amis):
+                # Un rôle ami (`planif.ami`) sans amie ne compte qu'au passage en privé : sur un privé
+                # déjà privé, seules les fiches d'amies retirées comptent.
+                if amie_id is None and (
+                    prive_avant or not ({str(r) for r in (roles_snapshot or [])} & roles_amis)
+                ):
                     continue
                 if amie_id is not None and amie_id in amies_apres:
                     continue

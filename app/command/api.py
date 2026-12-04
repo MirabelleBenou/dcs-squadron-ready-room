@@ -903,6 +903,9 @@ async def update_squadron(
     oter = _est_amie(squadron) and not amie_voulue
     a_retirer: list[tuple] = []
     if marquer:
+        # Une escadrille en sommeil ne devient pas amie (cas exclu, R546) : rien n'est écrit.
+        if squadron.status != "actif":
+            raise HTTPException(status_code=409, detail={"code": "escadrille_en_sommeil"})
         membres = await db.scalar(
             select(func.count())
             .select_from(SquadronMembership)

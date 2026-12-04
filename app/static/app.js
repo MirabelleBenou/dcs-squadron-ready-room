@@ -5329,6 +5329,7 @@ async function openDayModal(dateStr){
    `endCount` pour pré-remplir intégralement une récurrence existante. */
 // Lot « Les escadrilles amies » : sous la case privée, une case par escadrille amie (`ME.escadrilles_amies`),
 // visible seulement si la case privée est cochée et la liste non vide ; pré-cochée depuis `event.amies`.
+let editPrefillAmies = [];   // les admissions de la série ouverte en modification : celles que le formulaire ne connaît pas sont gardées
 function amiesFormHtml(p){
   const liste = (ME && ME.escadrilles_amies) || [];
   if(!liste.length) return "";
@@ -5548,6 +5549,7 @@ function openCreateModal(prefillDate){
   ficheSoireeNeuve();   // Lot « Les liens de la soirée » (v1.0107)
   // Lot 4 §3 : date pré-remplie quand la modale est ouverte depuis un clic
   // sur une case-date du calendrier (sinon champ vide, comportement inchangé).
+  editPrefillAmies = [];   // lot « Les escadrilles amies » : une création n'a aucune admission à garder
   $("#modal-desc").innerHTML = buildEventFormHTML(prefillDate ? {date: prefillDate} : null, true);
   wireEventFormConditionals();
   $("#modal-creator").textContent = "";
@@ -5614,6 +5616,7 @@ async function openEditModal(scope){
     prefill.time = `${pe.hour}:${pe.minute}`;
     prefill.prive = !!seriesEvent.prive;   // Lot « L'évènement privé » (F1)
     prefill.amies = seriesEvent.amies || [];   // Lot « Les escadrilles amies »
+    editPrefillAmies = prefill.amies;
     const rec = seriesEvent.recurrence;
     if(rec){
       prefill.recurring = true;
@@ -5701,7 +5704,10 @@ async function submitEventForm(){
     // Lot « L'évènement privé » (F1) : la case, pour toute la série.
     body.prive = $("#f-prive").checked;
     // Lot « Les escadrilles amies » : les amies admises, `[]` quand la case privée est décochée.
-    body.amies = body.prive ? $$(".f-amie:checked").map(c => parseInt(c.value, 10)) : [];
+    // Les admissions que le formulaire ne connaît pas (une amie marquée pendant la session) sont gardées.
+    const connues = ((ME && ME.escadrilles_amies) || []).map(a => a.id);
+    const inconnues = (editPrefillAmies || []).map(Number).filter(i => !connues.includes(i));
+    body.amies = body.prive ? $$(".f-amie:checked").map(c => parseInt(c.value, 10)).concat(inconnues) : [];
   }
 
   // Lot « Les finitions de l'édition » (v1.0103, ARC-14) : le bouton attend la réponse du serveur (pas de doublon
@@ -12223,7 +12229,8 @@ function commandSquadronRowHtml(sq){
       `<input class="cc-set" data-act="ed-nickname" type="text" size="22" maxlength="60" value="${escapeAttr(commandSquadronsEditNickname)}" placeholder="${escapeAttr(t("cc_sqn_nickname"))}" aria-label="${escapeAttr(t("cc_sqn_nickname"))}"></span>`;
     cRole  = you.is_admin ? ccRoleSelectHtml(commandSquadronsEditRole, "ed-role") : commandSquadronRoleReadHtml(sq);
     // Lot « Les escadrilles amies » : la marque « amie », administrateur seul.
-    if(you.is_admin) cRole += `<label class="cc-champ"><input type="checkbox" data-act="ed-amie"${commandSquadronsEditAmie ? " checked" : ""}> ${escapeHtml(t("cc_sqn_amie"))}</label>`;
+    // Elle ne paraît que sur une escadrille active, ou déjà amie (une dormante ne devient pas amie).
+    if(you.is_admin && (sq.status === "actif" || sq.amie)) cRole += `<label class="cc-champ"><input type="checkbox" data-act="ed-amie"${commandSquadronsEditAmie ? " checked" : ""}> ${escapeHtml(t("cc_sqn_amie"))}</label>`;
     cAct   = `<div class="cc-row">
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-save" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_save"))}</button>
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel" data-id="${sq.id}">${escapeHtml(t("cc_rights_cancel"))}</button>

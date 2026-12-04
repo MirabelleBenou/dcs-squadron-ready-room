@@ -38,6 +38,7 @@ from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.sql.dml import Delete, Insert, Update
 
+import app.auth as auth_mod
 import app.command.api as command_api
 import app.debrief.api as debrief_api
 import app.discord_rsvp as discord_rsvp
@@ -57,6 +58,7 @@ from app.models import (
 from app.schemas import EventCreate, EventPatchBody
 from test_planif_prive import (
     ADMIN,
+    ROLE_AMI,
     _admins,
     _evenement,
     _jour,
@@ -70,9 +72,11 @@ from test_planif_prive import (
 R_ALPHA = "700000000000000601"    # le rôle d'une escadrille de l'escadre
 R_AMIE_A = "700000000000000602"   # le rôle de l'escadrille amie A
 R_AMIE_B = "700000000000000603"   # le rôle de l'escadrille amie B
+R_PORTE = "700000000000000605"    # le rôle qui ouvre le portail
 PILOTE_A = 700000000000000911     # un pilote de l'amie A
 PILOTE_B = 700000000000000912     # un pilote de l'amie B
 MEMBRE = 700000000000000913       # un pilote de l'escadre
+AMI_ID = 700000000000000914       # le porteur d'un rôle ami (`planif.ami`), sans amie
 MP_FR = ("**Planification** — L'évènement « Soirée » est désormais réservé à l'escadre : vos réponses "
          "aux dates à venir ont été retirées.")
 
@@ -378,7 +382,9 @@ def _base():
 # --- 1 : la résolution -------------------------------------------------------------------------
 
 
-def test_resolution_escadre_prime():
+def test_resolution_escadre_prime(monkeypatch):
+    _admins(monkeypatch)
+    monkeypatch.setattr(auth_mod, "_app_access_cache", {R_PORTE})   # la porte du portail
     base = _base()
     base.profil(901, "Les deux rôles")
     base.profil(902, "Une amie seule")
@@ -401,6 +407,20 @@ def test_resolution_escadre_prime():
     asyncio.run(squadron.sync_squadron_membership(base, 902, set()))
     assert base.profiles[902].escadrille_amie_id is None
 
+    # L'escadre prime aussi par la porte : qui passe la porte du portail n'est jamais pilote d'amie
+    # (la fiche et le bot disent la même chose) ; ni un administrateur.
+    base.profil(903, "Porte et amie")
+    base.instantane()
+    asyncio.run(squadron.sync_squadron_membership(base, 903, {R_PORTE, R_AMIE_A}))
+    assert base.profiles[903].escadrille_amie_id is None and base._ouvertes(903) == []
+    assert asyncio.run(squadron.amie_du_membre(base, {R_PORTE, R_AMIE_A})) is None
+    admin = int(ADMIN["id"])
+    base.profil(admin, "Administrateur")
+    asyncio.run(squadron.sync_squadron_membership(base, admin, {R_AMIE_A}))
+    assert base.profiles[admin].escadrille_amie_id is None
+    assert asyncio.run(squadron.amie_du_membre(base, {R_AMIE_A}, admin)) is None
+    assert asyncio.run(squadron.amie_du_membre(base, {R_AMIE_A}, 902)) == 2
+
     # Une amie en sommeil ne se résout pas.
     base.squadrons[2].status = "sommeil"
     assert asyncio.run(squadron.amie_du_membre(base, {R_AMIE_A})) is None
@@ -416,6 +436,7 @@ def _clics(monkeypatch, prive, admises=()):
     base sont ceux de l'application. Rend `(clic, base, ecrites)`."""
     _occurrences(monkeypatch)
     _admins(monkeypatch)
+    monkeypatch.setattr(auth_mod, "_app_access_cache", {R_ALPHA})   # la porte, lue par la synchro de la fiche
     ecrites = []
 
     async def portes(db):
@@ -501,6 +522,12 @@ def _base_prive(monkeypatch):
 
 def test_patch_retire_amie_409(monkeypatch):
     horizons, ev, base, (passee, demain, apres) = _base_prive(monkeypatch)
+    # Un porteur d'un rôle ami, sans amie, a une réponse à venir : sur un privé qui l'était déjà,
+    # il ne compte pas (déclarer un rôle ami plus tard ne retire rien).
+    base.profil(AMI_ID, "Ami", roles=[ROLE_AMI])
+    base.capacites = {(ROLE_AMI, "planif.ami")}
+    base.reponse(ev, demain, AMI_ID)
+    base.instantane()
     avant = base.reponses()
     deposes = _mp(monkeypatch)
 
@@ -529,17 +556,28 @@ def test_patch_retire_amie_409(monkeypatch):
     ]
     assert horizons[-1] == ev.id
 
-    # Rendre privé un évènement public : une amie non admise y perd aussi ses réponses.
+    # Rendre privé un évènement public : le porteur d'un rôle ami et l'amie non admise y perdent
+    # leurs réponses -- le rôle ami ne compte qu'à ce passage.
     ev.prive = False
     base.admissions = set()
     base.reponse(ev, demain, PILOTE_B)
     base.instantane()
     with pytest.raises(HTTPException) as e:
         _patch(base, ev, {"prive": True, "amies": []})
-    assert e.value.detail == {"code": "amis_a_retirer", "reponses": 1, "personnes": 1}
+    assert e.value.detail == {"code": "amis_a_retirer", "reponses": 2, "personnes": 2}
     # Admise au même geste : sa réponse reste.
-    rendu = _patch(base, ev, {"prive": True, "amies": [3]})
+    rendu = _patch(base, ev, {"prive": True, "amies": [3]}, retirer_amis=True)
     assert rendu["amies"] == [3] and (ev.id, demain, PILOTE_B) in base.reponses()
+    assert (ev.id, demain, AMI_ID) not in base.reponses()
+
+    # Les admissions n'existent que sur un privé : un évènement public créé avec des amies n'en
+    # garde aucune, et un privé rendu public efface les siennes.
+    corps = EventCreate(type="jeulibre", title="Soirée", start_at="2026-12-20T20:30:00+01:00", amies=[2])
+    cree = asyncio.run(events.create_event(corps, ADMIN, base))
+    assert cree["amies"] == [] and not any(a[0] == uuid.UUID(cree["id"]) for a in base.admissions)
+    assert base.admissions == {(ev.id, 3)}
+    rendu = _patch(base, ev, {"prive": False})
+    assert rendu["amies"] == [] and base.admissions == set()
 
 
 def test_amies_inconnue_422(monkeypatch):
@@ -602,6 +640,14 @@ def test_marquer_amie_avec_membres_409(monkeypatch):
     base.membre(901, 4)
     base.membre(902, 4)
     base.instantane()
+
+    # Une escadrille en sommeil ne devient pas amie : 409, rien d'écrit.
+    base.escadrille(5, "T-DORT", None, status="sommeil")
+    base.instantane()
+    with pytest.raises(HTTPException) as e:
+        _modifier(base, 5, amie=True)
+    assert e.value.status_code == 409 and e.value.detail == {"code": "escadrille_en_sommeil"}
+    assert base.squadrons[5].amie is False and appels == [] and base.journal == []
 
     # Des appartenances ouvertes : 409 avec leur compte, rien d'écrit.
     with pytest.raises(HTTPException) as e:

@@ -1076,7 +1076,7 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
     est_ami = await has_capability(db, list(member_role_ids), "planif.ami")
     # Lot « Les escadrilles amies » (R1094) : l'escadrille amie du membre -- l'escadre prime, NULL
     # s'il se résout à une escadrille de l'escadre. Un pilote d'amie passe la porte comme un ami.
-    amie_id = await squadron_module.amie_du_membre(db, member_role_ids)
+    amie_id = await squadron_module.amie_du_membre(db, member_role_ids, user_id, allowed_role_ids)
     if str(user_id) not in settings.admin_ids_set:
         if not (member_role_ids & allowed_role_ids) and not est_ami and amie_id is None:
             return _ephemeral(

@@ -95,13 +95,42 @@ async def _resolve_escadrille_amie_id(
     return None
 
 
-async def amie_du_membre(db: AsyncSession, member_role_ids: set[str]) -> int | None:
-    """Lot « Les escadrilles amies » (R1094 ⑤) : l'escadrille amie d'un membre, ou None --
-    NULL s'il se résout à une escadrille de l'escadre (l'escadre prime). Une seule règle pour
-    la synchro de la fiche (`sync_squadron_membership`) et pour le clic du bot."""
-    if await _resolve_squadron_id(db, member_role_ids) is not None:
+async def _amie_hors_escadre(
+    db: AsyncSession,
+    member_role_ids: set[str],
+    profile_id: int | None,
+    porte: set[str] | None = None,
+) -> int | None:
+    """Lot « Les escadrilles amies » (R1094 ⑤) : l'escadrille amie d'un membre que
+    l'escadre ne réclame pas. None -- l'escadre prime aussi par la porte -- si le profil est
+    administrateur, ou si ses rôles croisent la porte (`_app_access_role_ids` ; `porte`, quand
+    l'appelant l'a déjà lue) : un porteur de l'accès au portail n'est jamais pilote d'amie, le
+    portail et le bot disent la même chose."""
+    if profile_id is not None and str(profile_id) in settings.admin_ids_set:
+        return None
+    if porte is None:
+        # Import local : `app.auth` importe ce module.
+        from app.auth import _app_access_role_ids
+
+        porte = await _app_access_role_ids(db)
+    if member_role_ids & porte:
         return None
     return await _resolve_escadrille_amie_id(db, member_role_ids)
+
+
+async def amie_du_membre(
+    db: AsyncSession,
+    member_role_ids: set[str],
+    profile_id: int | None = None,
+    porte: set[str] | None = None,
+) -> int | None:
+    """Lot « Les escadrilles amies » (R1094 ⑤) : l'escadrille amie d'un membre, ou None --
+    None s'il se résout à une escadrille de l'escadre, s'il passe la porte du portail ou s'il
+    est administrateur (l'escadre prime). Une seule règle pour la synchro de la fiche
+    (`sync_squadron_membership`) et pour le clic du bot."""
+    if await _resolve_squadron_id(db, member_role_ids) is not None:
+        return None
+    return await _amie_hors_escadre(db, member_role_ids, profile_id, porte)
 
 
 async def sync_squadron_membership(
@@ -186,7 +215,7 @@ async def sync_squadron_membership(
     # Lot « Les escadrilles amies » (R1094 ⑤) : l'amie n'est posée que si aucune escadrille de
     # l'escadre ne se résout ; jamais d'appartenance, `squadron` reste « Free Agent ».
     profile.escadrille_amie_id = (
-        await _resolve_escadrille_amie_id(db, member_role_ids) if resolved_id is None else None
+        await _amie_hors_escadre(db, member_role_ids, profile_id) if resolved_id is None else None
     )
     await db.commit()
     return squadron_name
