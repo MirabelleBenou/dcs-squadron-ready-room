@@ -4075,3 +4075,11 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .li.compte-li .t2
 html[data-layout="compact"] #view-flight .emp{grid-template-columns:repeat(3,minmax(0,1fr));}
 html[data-layout="compact"] #view-flight .emp .wn{grid-column:1 / -1;font-size:.78rem;}
 html[data-layout="compact"] #view-flight .emp-tete span:first-child{display:none;}
+
+/* Lot rr-rrlog-meteo-theatre (R1108) : la mission en jeu sous le titre de la séance. */
+#screen-app[data-module="debrief"] .idbar .jeu{margin-top:.35rem;font-family:var(--font-label);font-size:.74rem;letter-spacing:.04em;color:var(--text-dim);line-height:1.5;}
+#screen-app[data-module="debrief"] .idbar .jeu span{white-space:nowrap;}
+#screen-app[data-module="debrief"] .idbar .jeu b{font-weight:600;color:var(--ink);text-transform:uppercase;letter-spacing:.06em;}
+#screen-app[data-module="debrief"] .idbar .jeu small{font-size:.86em;}
+#screen-app[data-module="debrief"] .idbar .jeu i{font-style:normal;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-size:.7rem;}

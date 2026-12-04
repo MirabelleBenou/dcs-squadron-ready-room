@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Mission weather and theatre from the DCS server log**
+- When a mission comes from the DCS server log, a line under the session title gives the theatre, the in-game date and time, then the weather: surface wind (the direction it blows from), temperature, QNH, clouds and visibility, plus fog, dust and turbulence when active, in metric and imperial units.
+- The Map button now relies on the theatre named in the log rather than guessing it from airfield names.
+
 **Fuel, loadout and exact flight time from the DCS server log**
 - When a mission comes from the DCS server log, each flight sheet gains a Loadout section: the fuel used, as a share of internal fuel (it can exceed 100% with external tanks), then, weapon by weapon, what was loaded, fired and brought back, rearming between sorties included.
 - The flight summary then shows the time actually spent in the air, take-off to landing, with the number of sorties when there are several.

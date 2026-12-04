@@ -404,6 +404,26 @@ const I18N = {
     cart_sub_session:"{wing} · Compte rendu de mission",
     // Lot « La carte des destructions » : l'écran carte de l'Escadre.
     carte_cta:"Carte",
+    jeu_vent:"Vent",
+    jeu_vent_calme:"Vent calme",
+    jeu_qnh:"QNH",
+    jeu_ciel_clair:"Ciel clair",
+    jeu_nuages_base:"base",
+    jeu_nuages_densite:"Nuages {n}/10",
+    jeu_visibilite:"Visibilité",
+    jeu_brouillard:"Brouillard",
+    jeu_poussiere:"Poussière",
+    jeu_turbulence:"Turbulence",
+    jeu_theatre_Syria:"Syrie",
+    jeu_theatre_Caucasus:"Caucase",
+    jeu_theatre_GermanyCW:"Allemagne (Guerre froide)",
+    jeu_theatre_PersianGulf:"Golfe Persique",
+    jeu_theatre_MarianaIslands:"Îles Mariannes",
+    jeu_theatre_Normandy:"Normandie",
+    jeu_theatre_TheChannel:"La Manche",
+    jeu_theatre_SinaiMap:"Sinaï",
+    jeu_theatre_Falklands:"Atlantique Sud",
+    jeu_theatre_Iraq:"Irak",
     cart_title_carte:"CARTE",
     cart_sub_carte:"Carte des destructions",
     carte_epaves:"épaves",
@@ -1780,6 +1800,26 @@ const I18N = {
     cart_sub_session:"{wing} · Mission report",
     // Lot « La carte des destructions » : the Wing's session map screen.
     carte_cta:"Map",
+    jeu_vent:"Wind",
+    jeu_vent_calme:"Calm wind",
+    jeu_qnh:"QNH",
+    jeu_ciel_clair:"Clear sky",
+    jeu_nuages_base:"base",
+    jeu_nuages_densite:"Clouds {n}/10",
+    jeu_visibilite:"Visibility",
+    jeu_brouillard:"Fog",
+    jeu_poussiere:"Dust",
+    jeu_turbulence:"Turbulence",
+    jeu_theatre_Syria:"Syria",
+    jeu_theatre_Caucasus:"Caucasus",
+    jeu_theatre_GermanyCW:"Cold War Germany",
+    jeu_theatre_PersianGulf:"Persian Gulf",
+    jeu_theatre_MarianaIslands:"Mariana Islands",
+    jeu_theatre_Normandy:"Normandy",
+    jeu_theatre_TheChannel:"The Channel",
+    jeu_theatre_SinaiMap:"Sinai",
+    jeu_theatre_Falklands:"South Atlantic",
+    jeu_theatre_Iraq:"Iraq",
     cart_title_carte:"MAP",
     cart_sub_carte:"Destruction map",
     carte_epaves:"wrecks",
@@ -6794,6 +6834,47 @@ function fmtDuree(s){
   return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2,"0")}`;
 }
 
+// Lot rr-rrlog-meteo-theatre (R1108) : la mission en jeu à l'en-tête -- théâtre, date et heure (ligne H), météo (ligne M).
+const NUAGES_DCS = {Preset1:"Light Scattered 1",Preset2:"Light Scattered 2",Preset3:"High Scattered 1",Preset4:"High Scattered 2",Preset5:"Scattered 1",Preset6:"Scattered 2",Preset7:"Scattered 3",Preset8:"High Scattered 3",Preset9:"Scattered 4",Preset10:"Scattered 5",Preset11:"Scattered 6",Preset12:"Scattered 7",Preset13:"Broken 1",Preset14:"Broken 2",Preset15:"Broken 3",Preset16:"Broken 4",Preset17:"Broken 5",Preset18:"Broken 6",Preset19:"Broken 7",Preset20:"Broken 8",Preset21:"Overcast 1",Preset22:"Overcast 2",Preset23:"Overcast 3",Preset24:"Overcast 4",Preset25:"Overcast 5",Preset26:"Overcast 6",Preset27:"Overcast 7",RainyPreset4:"Light Rain 1",NEWRAINPRESET4:"Light Rain 2",RainyPreset5:"Light Rain 3",RainyPreset1:"Overcast And Rain 1",RainyPreset2:"Overcast And Rain 2",RainyPreset3:"Overcast And Rain 3",RainyPreset6:"Light Rain 4"};
+function jeuMeteoHtml(s){
+  const j = s.jeu; if(!j) return "";
+  const loc = currentLang === "fr" ? "fr-FR" : "en-US";
+  const n = (v, d=0)=> Number(v).toLocaleString(loc, {maximumFractionDigits:d});
+  const u = x=> `&nbsp;<small>${x}</small>`;
+  const parts = [];
+  if(j.theatre){
+    const k = "jeu_theatre_" + j.theatre, nom = t(k);
+    parts.push(`<b>${escapeHtml(nom === k ? j.theatre : nom)}</b>`);
+  }
+  if(j.date){
+    const [ya, mo, da] = j.date.split("-").map(Number), mois = MONTHS[currentLang][mo-1];
+    let d = escapeHtml(`${da} ${currentLang === "fr" ? mois.toLowerCase() : mois} ${ya}`);
+    if(s.horloge_mission_s != null){
+      const x = ((Math.floor(s.horloge_mission_s) % 86400) + 86400) % 86400;
+      d += `, ${String(Math.floor(x/3600)).padStart(2,"0")}:${String(Math.floor(x%3600/60)).padStart(2,"0")}`;
+    }
+    parts.push(d);
+  }
+  const m = j.meteo;
+  if(m){
+    if(m.vent_ms != null){
+      parts.push(m.vent_ms < 0.5 ? escapeHtml(t("jeu_vent_calme"))
+        : `${escapeHtml(t("jeu_vent"))} ${String(Math.round(m.vent_dir) % 360).padStart(3,"0")}° ${n(m.vent_ms,1)}${u("m/s")} · ${n(m.vent_ms*1.943844)}${u("kt")}`);
+    }
+    if(m.temp_c != null) parts.push(`${n(m.temp_c)}${u("°C")}`);
+    if(m.qnh_mmhg != null) parts.push(`${escapeHtml(t("jeu_qnh"))} ${n(m.qnh_mmhg*1.333224)}${u("hPa")} · ${n(m.qnh_mmhg)}${u("mmHg")}`);
+    const base = m.nuages_base_m != null ? ` ${escapeHtml(t("jeu_nuages_base"))} ${n(m.nuages_base_m)}${u("m")} · ${n(Math.round(m.nuages_base_m/0.3048/100)*100)}${u("ft")}` : "";
+    if(m.nuages_preset) parts.push(`${escapeHtml(NUAGES_DCS[m.nuages_preset] || m.nuages_preset)},${base}`);
+    else if(!m.nuages_densite) parts.push(escapeHtml(t("jeu_ciel_clair")));
+    else parts.push(`${escapeHtml(t("jeu_nuages_densite").replace("{n}", m.nuages_densite))},${base}`);
+    if(m.visibilite_m != null) parts.push(`${escapeHtml(t("jeu_visibilite"))} ${n(m.visibilite_m/1000)}${u("km")}`);
+    if(m.brouillard) parts.push(`${escapeHtml(t("jeu_brouillard"))}, ${escapeHtml(t("jeu_visibilite").toLowerCase())} ${n(m.brouillard.visibilite_m)}${u("m")}`);
+    if(m.poussiere) parts.push(escapeHtml(t("jeu_poussiere")));
+    if(m.turbulence_ms) parts.push(`${escapeHtml(t("jeu_turbulence"))} ${n(m.turbulence_ms,1)}${u("m/s")} · ${n(m.turbulence_ms/0.3048)}${u("ft/s")}`);
+  }
+  return parts.length ? `<div class="jeu">${parts.map(p=> `<span>${p}</span>`).join(`<i aria-hidden="true"> · </i>`)}</div>` : "";
+}
+
 function fmtSessionDateFull(dateStr){
   if(!dateStr) return "—";
   const [y,m,d] = dateStr.split("-").map(Number);
@@ -7105,6 +7186,7 @@ function sessionHeaderHtml(s){
     <div>
       <div class="kick">${escapeHtml(fmtSessionDateFull(s.mission_date))}</div>
       <div class="callsign ink worn">${escapeHtml(s.display_title)}${perimeHtml}${verifMarkHtml(s)}</div>
+      ${jeuMeteoHtml(s)}
     </div>
     <div class="meta"><b>${statLine}</b>
       <span class="sim-badge">${escapeHtml((s.sim||"").toUpperCase())}</span>
