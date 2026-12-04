@@ -6549,7 +6549,7 @@ function sessionCardHtml(s){
     </div>
     <div class="ss">
       ${deleteBtn}
-      <span class="pill ${acmiOn?"":"off"}">${escapeHtml(acmiOn?t("acmi_on"):t("acmi_off"))}</span>
+      ${s.serveur_fait_foi ? "" : `<span class="pill ${acmiOn?"":"off"}">${escapeHtml(acmiOn?t("acmi_on"):t("acmi_off"))}</span>`}
       <div class="dm">
         <span class="mg"><i style="width:${pct==null?0:pct}%"></i></span>
         <span class="dp">${pct==null?"—":pct+" % "+escapeHtml(t("doc_label"))}</span>
@@ -8926,7 +8926,7 @@ function flightViewHtml(f){
   const bilanText = bilan>0 ? `+${bilan}` : String(bilan);
   const issue = flightIssue(stats);
   const altFmt = fmtAltM(stats.alt_max);
-  const altHtml = altFmt!=null ? `${altFmt}&nbsp;<small>m</small>` : "—";
+  const altHtml = altFmt!=null ? `${altFmt}&nbsp;<small>m ASL</small>` : "—";
 
   // .kick = titre de mission · date (brief §4). Session déjà chargée par
   // ④ (renderFlight() la résout de même) ; pas de repli inventé -- pas de

@@ -677,6 +677,8 @@ async def list_sessions(
                 "display_title": s.display_name or beautify_mission_title(s.title),
                 "mission_date": s.mission_date.isoformat() if s.mission_date else None,
                 "acmi_present": s.acmi_present,
+                # Lot rr-v1.1.0+33 (R1113) : la carte de la liste cache le tampon ACMI quand le journal du serveur fait foi.
+                "serveur_fait_foi": s.serveur_fait_foi,
                 "sim": s.sim,
                 "n_uploads": item["n_uploads"],
                 "n_flights": len(flights),

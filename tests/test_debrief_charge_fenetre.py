@@ -38,7 +38,7 @@ def _session(titre, jour=None, sim="dcs"):
     return NS(
         id=uuid.uuid4(), title=titre, display_name=None, mission_date=jour,
         acmi_present=False, sim=sim, duration_s=None, campaign_id=None,
-        nature="mission", stats_engine_rev=None,
+        nature="mission", stats_engine_rev=None, serveur_fait_foi=False,
     )
 
 
@@ -169,7 +169,7 @@ def test_liste_annee_par_defaut():
     # La réponse gagne `annee` et rien d'autre ; la forme de chaque session ne change pas : ses clés d'avant, rien de plus.
     assert set(reponse) == {"annee", "sessions"}
     assert set(reponse["sessions"][0]) == {
-        "id", "title", "display_title", "mission_date", "acmi_present", "sim", "n_uploads", "n_flights", "n_kills", "duration_s",
+        "id", "title", "display_title", "mission_date", "acmi_present", "serveur_fait_foi", "sim", "n_uploads", "n_flights", "n_kills", "duration_s",
         "doc_ratio", "n_pilots", "n_a_identifier", "squadrons", "n_named", "n_anon", "named_sample", "campaign", "nature", "stats_stale", "a_verifier",
     }
     # Sans aucune session datée : les seules sessions sans date, `annee` nulle ; sans aucune session : rien.

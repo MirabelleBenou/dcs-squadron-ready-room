@@ -30,7 +30,7 @@ def _session(titre):
     return NS(
         id=uuid.uuid4(), title=titre, display_name=None, mission_date=None,
         acmi_present=False, sim="dcs", duration_s=None, campaign_id=None,
-        nature="mission", stats_engine_rev=None,
+        nature="mission", stats_engine_rev=None, serveur_fait_foi=False,
     )
 
 

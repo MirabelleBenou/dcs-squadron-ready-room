@@ -316,7 +316,7 @@ def _session():
     return NS(
         id=uuid.uuid4(), title="Mission", display_name="Mission d'essai", wing_note=None, campaign_id=None, nature="mission",
         mission_date=date(2026, 11, 27), reference_time=None, horloge_mission_s=None, duration_s=5000, acmi_present=False,
-        sim="dcs", stats_engine_rev=None, serveur_fait_foi=False,
+        sim="dcs", stats_engine_rev=None, serveur_fait_foi=False, jeu=None,
     )
 
 
