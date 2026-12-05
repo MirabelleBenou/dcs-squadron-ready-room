@@ -1563,7 +1563,7 @@ def _sieges_equipage(
     return sieges
 
 
-# --- Lot « Le vol multiplace » (rr-v1.2.0+2, R1147, R1153, R1154) : qui est à bord ---------
+# --- Lot « Le vol multiplace » (rr-v1.2.0+2) : qui est à bord ---------------------------------
 
 # R2 : un `under control` à 1,0 s au plus du début de l'objet est la prise du pilote.
 _PRISE_PILOTE_S = 1.0
