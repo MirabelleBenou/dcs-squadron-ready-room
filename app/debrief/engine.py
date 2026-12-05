@@ -1569,11 +1569,14 @@ def _sieges_equipage(
 _PRISE_PILOTE_S = 1.0
 # Addendum 2 (B3, précise A4) : la règle du début ne vaut que pour un type multiplace jouable --
 # ces types exacts, et toutes les variantes de ces préfixes ; chaque clé est dans
-# `app/data/object_db_v2_index.json` (« Mi-8MTV2 », absent de la base, n'y est pas).
+# `app/data/object_db_v2_index.json` (addendum 3, D1 : le Mi-8MTV2 est le type DCS `Mi-8MT`).
 _MULTIPLACES = frozenset({
-    "F-15ESE", "Mi-24P", "UH-1H", "OH58D", "L-39C", "L-39ZA", "Yak-52", "Christen Eagle II",
+    "F-15ESE", "Mi-24P", "Mi-8MT", "UH-1H", "OH58D", "L-39C", "L-39ZA", "Yak-52", "Christen Eagle II",
 })
 _MULTIPLACES_PREFIXES = ("F-14", "F-4E", "AH-64D", "CH-47F", "SA342", "C-101", "MB-339")
+# Addendum 3 (D2) : un autre journal qui voit l'appareil au moins 10 s avant la prise en fait une
+# prise d'équipier -- très au-dessus de l'écart d'horloge mesuré entre journaux (1,05 s).
+_PRISE_AUTRES_JOURNAUX_S = 10.0
 _ORIGINE_DES_DEPOTS = datetime.min.replace(tzinfo=timezone.utc)
 
 
@@ -1634,7 +1637,9 @@ def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesA
       copilote monté au parking, règle (b)) ; ou O est un multiplace jouable (`_est_multiplace`,
       B3) et le journal J de la prise voit O plus de `_PRISE_PILOTE_S` avant elle (B4 : le
       début de O se mesure d'abord dans J -- un même évènement est daté jusqu'à 1,05 s d'écart
-      d'un journal à l'autre).
+      d'un journal à l'autre) ; ou encore un autre journal de la session voit O au moins
+      `_PRISE_AUTRES_JOURNAUX_S` avant elle (addendum 3, D2 : l'équipier connecté tard, seul
+      déposant de son équipage).
     - Sinon, **une prise à la naissance** -- dans J, rien ne précède la prise. À défaut de J,
       les autres journaux tranchent par leurs propres prises de O : sur un multiplace, une
       prise à la naissance qui suit de plus de `_PRISE_PILOTE_S` la première d'un autre
@@ -1660,10 +1665,11 @@ def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesA
     equipiers_de: dict[str, set[int]] = defaultdict(set)
     noms: dict[tuple[str, int], str] = {}
     debuts_globaux = _debuts_des_objets(journaux)
+    debuts_par_journal = [_debuts_des_objets([paire]) for paire in journaux]
     for rang, (upload, log) in enumerate(journaux):
         deposant = upload.depositor_profile_id
         sieges_b = _sieges_equipage(log, object_types)
-        debuts_j = _debuts_des_objets([(upload, log)])
+        debuts_j = debuts_par_journal[rang]
         for i, e in enumerate(log.events):
             oid = e.initiator_object_id
             if e.type != "under control" or not _is_real_oid(oid):
@@ -1680,8 +1686,12 @@ def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesA
             if _is_true_callsign(e.initiator_pilot_name, object_types):
                 noms.setdefault((oid, deposant), e.initiator_pilot_name)
             prises_de[(oid, deposant)].append((t_prise, fin, rang))
-            vu_avant = (
-                e.t is not None and oid in debuts_j and e.t - debuts_j[oid] > _PRISE_PILOTE_S
+            vu_ailleurs = [
+                d[oid] for r, d in enumerate(debuts_par_journal) if r != rang and oid in d
+            ]
+            vu_avant = e.t is not None and (
+                (oid in debuts_j and e.t - debuts_j[oid] > _PRISE_PILOTE_S)
+                or (bool(vu_ailleurs) and e.t - min(vu_ailleurs) >= _PRISE_AUTRES_JOURNAUX_S)
             )
             if oid in sieges_b or (_est_multiplace(object_types.get(oid)) and vu_avant):
                 equipiers_de[oid].add(deposant)

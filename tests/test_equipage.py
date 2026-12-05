@@ -33,6 +33,10 @@ sur le format v5 et rejoue le même cas. Alpha pilote 16780291 puis 16780547 ; B
     date l'appareil 1,5 s avant la prise du pilote n'en fait pas un équipier.
 15. `test_identify_retire_le_siege` -- addendum 2 (B5) : désigner pilote un équipier du vol lui
     retire sa ligne d'équipage, au même geste.
+16. `test_le_mi8_est_un_multiplace` -- addendum 3 (D1) : la prise `PLAYER` tardive d'un `Mi-8MT`
+    est un siège.
+17. `test_l_equipier_connecte_tard` -- addendum 3 (D2) : le seul journal de Bravo ne voit 16780547
+    qu'à sa prise ; celui de Charlie le voit au décollage -- Bravo au siège 2, pas pilote.
 """
 from __future__ import annotations
 
@@ -453,3 +457,32 @@ def test_identify_retire_le_siege(client) -> None:
     assert r.json()["pilote_profile_id"] == str(PROFIL_B)
     assert r.json()["equipage"] == [] and r.json()["multiplace"] is False
     assert vol.equipage == []
+
+
+def test_le_mi8_est_un_multiplace(monkeypatch) -> None:
+    paire = _journal_de(
+        BRAVO, "b",
+        _ev(1, 0.0, "takeoff", "16777800", "Mi-8MT", "Mi-8MT"),
+        _ev(2, 500.0, "under control", "16777800", "PLAYER", "Mi-8MT"),
+        _ev(3, 900.0, "land", "16777800", "Mi-8MT", "Mi-8MT"),
+    )
+    vol = _calculer(monkeypatch, [paire])["16777800"]
+    assert vol.pilote_profile_id is None
+    assert _equipage(vol) == [(2, BRAVO, 500.0, 900.0)]
+
+
+def test_l_equipier_connecte_tard(monkeypatch) -> None:
+    # Bravo connecté tard : son journal ne voit 16780547 qu'à partir de sa prise (t = 5122,6).
+    def connecte_tard(nom, journal):
+        if nom == "bravo":
+            journal.events = [
+                e for e in journal.events
+                if "16780547" not in (e.initiator_object_id, e.target_object_id) or (e.t or 0) >= 5122.0
+            ]
+        return journal
+
+    paires = _paires(("bravo", "charlie"), retouche=connecte_tard)
+    vols = _calculer(monkeypatch, paires)
+    vol = vols["16780547"]
+    assert vol.pilote_profile_id is None
+    assert _equipage(vol) == [(2, BRAVO, 5122.6, 5651.1)]
