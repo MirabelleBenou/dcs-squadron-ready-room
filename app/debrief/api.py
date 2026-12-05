@@ -1362,7 +1362,8 @@ def _pistes_compressees(session_id: str, theatre: str | None, chemin: Path | Non
         {"id": session_id, "theatre": theatre, "objets": objets},
         separators=(",", ":"), ensure_ascii=False,
     ).encode("utf-8")
-    return gzip.compress(contenu, mtime=0)
+    # Addendum 2 (A1) : gzip au niveau 6, comme le fichier des pistes.
+    return gzip.compress(contenu, compresslevel=6, mtime=0)
 
 
 @router.get("/sessions/{session_id}/pistes")

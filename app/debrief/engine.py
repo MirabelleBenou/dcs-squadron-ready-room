@@ -436,7 +436,10 @@ def _ecrire_pistes(sources: list[tuple[str, str]], chemin: Path) -> dict | None:
     """Lot « Le moteur des pistes et des positions » (R2) : les pistes des `.rrlog` gardés
     (`(chemin du dépôt, sha256)`, dans l'ordre des sources), fusionnées puis écrites dans
     `chemin` (dossier créé s'il manque) ; rend leur résumé. Sans source : le fichier, s'il
-    existe, est supprimé, et rend `None`. Synchrone : l'appelant la passe à `asyncio.to_thread`."""
+    existe, est supprimé, et rend `None`. Synchrone : l'appelant la passe à `asyncio.to_thread`.
+    Addendum 2 (A3) : le fichier s'écrit pendant le recalcul, avant le `commit` de l'appelant ;
+    si la transaction s'annule (un déplacement ou une fusion qui échoue), il peut ne plus répondre
+    à la session jusqu'à son recalcul suivant, qui le remet juste."""
     if not sources:
         chemin.unlink(missing_ok=True)
         return None

@@ -134,14 +134,15 @@ def fusionner(liste: list[Pistes]) -> Pistes:
 
 
 def ecrire(pistes: Pistes, chemin: Union[str, Path]) -> int:
-    """Écrit le fichier (JSON compact, gzip), d'abord dans un fichier temporaire du même dossier
+    """Écrit le fichier (JSON compact, gzip niveau 6), d'abord dans un fichier temporaire du même dossier
     puis `os.replace`. Rend sa taille en octets."""
     chemin = Path(chemin)
     contenu = json.dumps(
         {"format": FORMAT, "sources": pistes.sources, "objets": pistes.objets},
         separators=(",", ":"), ensure_ascii=False,
     ).encode("utf-8")
-    octets = gzip.compress(contenu, mtime=0)
+    # Addendum 2 (A1) : gzip au niveau 6 -- deux fois plus vite que 9, taille à peine plus grande.
+    octets = gzip.compress(contenu, compresslevel=6, mtime=0)
     fd, temporaire = tempfile.mkstemp(dir=chemin.parent, prefix=".pistes-", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:

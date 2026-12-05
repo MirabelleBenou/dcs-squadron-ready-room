@@ -5,6 +5,10 @@ Hors ligne, sur la fausse base de `test_rrlog_ingestion` et la fixture réduite 
 `tests/fixtures/rrlog/rrlog_pistes.rrlog.gz` (un v4 : deux Mi-24P de joueurs, dont un coupé en
 deux morceaux, un avion IA dont un `P` a l'altitude vide et un `P` au `t` illisible, deux unités
 au sol, une arme, un statique ; un `S_EVENT_HIT` d'un joueur sur une unité au sol).
+Réduite d'un journal réel (v4) ; trois retouches, acceptées (addendum 2, A3) : l'échantillon n'a
+aucun appareil de joueur coupé -- le Mi-24P de `Joueur 21` y perd ses `P` de 2 000 à 2 200 s, ce qui
+le coupe en deux morceaux ; la 10ᵉ ligne `P` de l'avion IA a son altitude vidée ; une ligne `P` au
+`t` illisible est ajoutée après sa 20ᵉ.
 
 1. `test_extraire_fixture` -- objets gardés et écartés, catégories, morceaux, arrondis, altitude
    `None`, `P` illisible écarté.
