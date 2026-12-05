@@ -7624,12 +7624,13 @@ function volSous(f){
   if(!f.pilote_profile_id || !dcs || dcs.toLowerCase() === nom.toLowerCase()) return "";
   return t("vol_sous").split("{nom}").join(dcs);
 }
-function rosterNomHtml(f){
+// Lot « Le vol multiplace » (R7) : `apres`, la puce « Multiplace », se pose juste après le nom et son badge.
+function rosterNomHtml(f, apres=""){
   if(f.pilote_profile_id){
     const sous = volSous(f);
-    return `<span class="pn">${escapeHtml(f.pilote_nom || shortCallsign(flightName(f)))}</span>${memberBadgeHtml(true)}${sous ? `<span class="sous">${escapeHtml(sous)}</span>` : ""}`;
+    return `<span class="pn">${escapeHtml(f.pilote_nom || shortCallsign(flightName(f)))}</span>${memberBadgeHtml(true)}${apres}${sous ? `<span class="sous">${escapeHtml(sous)}</span>` : ""}`;
   }
-  return `<span class="pn pn-dcs">${escapeHtml(shortCallsign(flightName(f)))}</span><span class="badge2 ident">${escapeHtml(t("badge_a_identifier"))}</span>`;
+  return `<span class="pn pn-dcs">${escapeHtml(shortCallsign(flightName(f)))}</span><span class="badge2 ident">${escapeHtml(t("badge_a_identifier"))}</span>${apres}`;
 }
 
 // Lot « Le vol multiplace » (rr-v1.2.0+2, R7) : le libellé d'un siège d'équipage -- une table par
@@ -7654,16 +7655,14 @@ function equipierTexte(f, e){
   if(!e.complet) parts.push(t("eq_a_bord").replace("{de}", fmtTplus(e.t_debut)).replace("{a}", fmtTplus(e.t_fin)));
   return parts.join(" · ");
 }
-// Au roster : la puce « Multiplace » des vols qui portent un équipage, puis, sous le pilote, une
-// ligne par équipier (la forme `.sous` du nom DCS). `flights` : le vol, ou les vols d'un groupe.
-function equipageRosterHtml(flights){
-  const avec = flights.filter(f => f.multiplace && (f.equipage || []).length);
-  if(!avec.length) return "";
-  const lignes = avec.flatMap(f => f.equipage.map(e => `<span class="sous">${escapeHtml(equipierTexte(f, e))}</span>`));
-  return ` <span class="badge2">${escapeHtml(t("eq_multiplace"))}</span>${lignes.join("")}`;
+// Au roster : la puce « Multiplace » d'un vol qui porte un équipage (après le nom du pilote), puis,
+// sous le pilote, une ligne par équipier (la forme `.sous` du nom DCS). `flights` : le vol, ou les
+// vols d'un groupe.
+function multiplacePuceHtml(flights){
+  return flights.some(f => f.multiplace) ? ` <span class="badge2">${escapeHtml(t("eq_multiplace"))}</span>` : "";
 }
-function multiplacePuceHtml(f){
-  return f.multiplace ? ` <span class="badge2">${escapeHtml(t("eq_multiplace"))}</span>` : "";
+function equipageRosterHtml(flights){
+  return flights.filter(f => f.multiplace).flatMap(f => (f.equipage || []).map(e => `<span class="sous">${escapeHtml(equipierTexte(f, e))}</span>`)).join("");
 }
 
 function rosterRowHtml(f){
@@ -7672,8 +7671,8 @@ function rosterRowHtml(f){
   // (drill par vie) -- interaction sans contrepartie maquette, préservée.
   const isAnon = f.identity_state === "anonyme";
   const nomHtml = isAnon
-    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}`
-    : rosterNomHtml(f);
+    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}${multiplacePuceHtml([f])}`
+    : rosterNomHtml(f, multiplacePuceHtml([f]));
   const timeS = flightDurationS(f);
   const killsN = (f.stats && f.stats.kills) ? f.stats.kills.length : 0;
   const killsDisplay = (killsN===0 && !f.object_id) ? "—" : String(killsN);
@@ -7706,7 +7705,7 @@ function rosterDetailRowHtml(f, idx){
   const issue = flightIssue(f.stats);
   const flightLabel = currentLang==="fr" ? `Vol ${idx+1}` : `Flight ${idx+1}`;
   return `<tr class="sub" data-open-flight="${escapeHtml(f.id)}">
-    <td>${escapeHtml(flightLabel)}${multiplacePuceHtml(f)}</td>
+    <td>${escapeHtml(flightLabel)}${multiplacePuceHtml([f])}</td>
     <td class="ac">${acTypeHtml(f.aircraft_type)}</td>
     <td class="num">${fmtDuree(timeS)}</td>
     <td class="num">${killsDisplay}</td>
@@ -7735,7 +7734,7 @@ function rosterGroupHeadRowHtml(g){
   // §6.5/§1.10 : un groupe est clé par indicatif, il n'est pas homogène
   // en profil) -- Données porte le badge d'identité seul, sans stamp.
   return `<tr class="rost-group-row${expanded?" is-open":""}" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(mark)}"></span>${rosterNomHtml(rep)}${equipageRosterHtml(flights)}
+    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(mark)}"></span>${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}
       <div class="rost-group-meta">${escapeHtml(respawnLabelText(flights.length, nKia))}</div>
     </td>
     <td class="ac">${acDisplay}</td>
@@ -7758,8 +7757,8 @@ function rosterGroupRowsHtml(g){
 function rosterCardHtml(f){
   const isAnon = f.identity_state === "anonyme";
   const nomHtml = isAnon
-    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}`
-    : rosterNomHtml(f);
+    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}${multiplacePuceHtml([f])}`
+    : rosterNomHtml(f, multiplacePuceHtml([f]));
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   return `<div class="hc" data-open-flight="${escapeHtml(f.id)}">
     <div class="hpn"><span class="cm ${cmCls(f.coalition)}"></span>${nomHtml}${equipageRosterHtml([f])}</div>
@@ -7777,7 +7776,7 @@ function rosterDetailCardHtml(f, idx){
   const killsN = (f.stats && f.stats.kills) ? f.stats.kills.length : 0;
   const killsDisplay = (killsN===0 && !f.object_id) ? "—" : String(killsN);
   return `<div class="hc sub" data-open-flight="${escapeHtml(f.id)}">
-    <div class="hrow"><span class="hl">${escapeHtml(flightLabel)}</span>${acTypeHtml(f.aircraft_type)}${multiplacePuceHtml(f)}</div>
+    <div class="hrow"><span class="hl">${escapeHtml(flightLabel)}</span>${acTypeHtml(f.aircraft_type)}${multiplacePuceHtml([f])}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_issue"))}</span>${escapeHtml(flightIssue(f.stats).label)}${flightStampHtml(f)}</div>
@@ -7801,7 +7800,7 @@ function rosterGroupCardHtml(g){
   const expanded = rosterExpandedGroups.has(g.key);
   const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx)).join("") : "";
   return `<div class="hc" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(groupCoalition(flights))}"></span>${rosterNomHtml(rep)}${equipageRosterHtml(flights)}</div>
+    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(groupCoalition(flights))}"></span>${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acDisplay}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(sumTime)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
@@ -8438,9 +8437,7 @@ function flightMetaHtml(f){
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   const badgeHtml = `<span class="badge ${badge.cls}">${escapeHtml(badge.label)}</span>`;
   const typeHtml = f.identity_state === "anonyme" ? "" : `<b class="ac">${acTypeHtml(f.aircraft_type)}</b>`;
-  // Lot « Le vol multiplace » (R7) : la puce « Multiplace » à côté de la fiabilité.
-  const multiplace = f.multiplace ? ` <span class="badge">${escapeHtml(t("eq_multiplace"))}</span>` : "";
-  return `${typeHtml}${badgeHtml}${multiplace}`;
+  return `${typeHtml}${badgeHtml}`;
 }
 
 function killLineHtml(k){
@@ -9069,12 +9066,14 @@ function equipierDuSiege(f){
 }
 // En tête de la fiche, sous le nom du pilote : une ligne par équipier (la forme du roster) ; le nom
 // d'un membre rattaché ouvre sa fiche, comme celui du pilote.
+// La puce « Multiplace » ouvre la première ligne (à gauche : la marge de droite est aux pièces posées).
 function equipageFicheHtml(f){
-  return (f.equipage || []).map(e => {
+  return (f.equipage || []).map((e, i) => {
     const nom = equipierNom(e);
     const nomHtml = e.profil ? `<a href="#" class="vol-pilote" data-ouvre-membre="${escapeAttr(String(e.profil.id))}">${escapeHtml(nom)}</a>` : escapeHtml(nom);
     const reste = equipierTexte(f, e).slice(nom.length);
-    return `<div class="sous-vol">${nomHtml}${escapeHtml(reste)}</div>`;
+    const puce = i === 0 ? `<span class="badge">${escapeHtml(t("eq_multiplace"))}</span> ` : "";
+    return `<div class="sous-vol">${puce}${nomHtml}${escapeHtml(reste)}</div>`;
   }).join("");
 }
 
