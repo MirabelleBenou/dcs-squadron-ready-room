@@ -19,6 +19,10 @@ sur le format v5 et rejoue le même cas. Alpha pilote 16780291 puis 16780547 ; B
    sources ne donnent qu'une ligne.
 7. `test_un_seul_depot` -- le seul journal de Bravo : 16780547 sans pilote, Bravo au siège 2.
 8. `test_le_vol_a_l_ecran` -- `equipage` et `multiplace` dans la charge d'un vol, sans `ucid`.
+9. `test_la_ligne_j_reprise` -- addendum 1 (A3) : une `J` `reprise` au slot `S_2` vaut présence
+   au siège et ne ferme rien ; une `reprise` au slot du pilote ne change pas l'équipage.
+10. `test_un_vehicule_pris_en_cours_de_mission` -- addendum 1 (A4) : la prise `PLAYER` d'un
+    véhicule terrestre né plus tôt reste au déposant, sans équipage.
 """
 from __future__ import annotations
 
@@ -35,7 +39,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.debrief import api, engine, rrlog
-from app.debrief.debriefer import parse_debrief_log
+from app.debrief.debriefer import DebriefEvent, DebriefHeader, DebriefLogData, parse_debrief_log
 from app.debrief_models import DebriefFlight, DebriefUpload, ProfileDcsUcid
 from app.models import Profile
 
@@ -275,3 +279,58 @@ def test_le_vol_a_l_ecran(monkeypatch) -> None:
     }]
     assert "ne-sort-jamais" not in repr(api._flight_to_dict(vol, stats_equipage=True))
     assert api._flight_to_dict(_vers_orm(vols["16780297"]))["multiplace"] is False
+
+
+def _equipage_rrlog(chemin) -> list[tuple]:
+    lu = rrlog.lire(chemin)
+    return [(e.siege, e.nom, e.t_debut, e.t_fin) for e in engine._equipages_rrlog([(None, lu)]).get("16780547", [])]
+
+
+def test_la_ligne_j_reprise(tmp_path) -> None:
+    lignes = (FIXTURES / "equipage_v5.rrlog").read_text(encoding="utf-8").rstrip("\n").split("\n")
+    ub, ua = "b2" * 16, "a1" * 16
+
+    def reprise(t, jid, nom, ucid, slot):
+        return "\t".join(["J", f"{t:.3f}", "2026-12-03T21:22:00Z", "reprise", jid, nom, ucid, "2", slot])
+
+    def ecrire(nom, texte):
+        chemin = tmp_path / nom
+        chemin.write_text("\n".join(texte) + "\n", encoding="utf-8")
+        return chemin
+
+    attendu = [(2, "[XX] Bravo", 5122.622, 5651.05)]
+    assert _equipage_rrlog(FIXTURES / "equipage_v5.rrlog") == attendu
+    # Une `reprise` au siège pendant la fenêtre ne la ferme pas ; une `reprise` du pilote à son slot ne change rien.
+    fin = lignes.index(next(l for l in lignes if l.startswith("E\t5531.982")))
+    avec = lignes[:fin] + [reprise(5300.0, "3", "[XX] Bravo", ub, "1000295_2"),
+                           reprise(5300.0, "2", "[XX] Alpha", ua, "1000295")] + lignes[fin:]
+    assert _equipage_rrlog(ecrire("avec_reprise.rrlog", avec)) == attendu
+    # Une `reprise` ne ferme aucune fenêtre, même sans siège : la fenêtre court jusqu'à la déconnexion.
+    sans_siege = lignes[:fin] + [reprise(5300.0, "3", "[XX] Bravo", ub, "")] + lignes[fin:]
+    assert _equipage_rrlog(ecrire("reprise_sans_siege.rrlog", sans_siege)) == attendu
+    # La `reprise` seule (sans la ligne `slot`) ouvre la fenêtre de l'équipier à son `t`.
+    seule = [reprise(5122.622, "3", "[XX] Bravo", ub, "1000295_2") if l.startswith("J\t5122.622") else l
+             for l in lignes]
+    assert _equipage_rrlog(ecrire("reprise_seule.rrlog", seule)) == attendu
+    lu = rrlog.lire(tmp_path / "reprise_seule.rrlog")
+    assert [v.nom for v in lu.vies if v.object_id == "16780547"] == ["[XX] Alpha"]
+
+
+def test_un_vehicule_pris_en_cours_de_mission(monkeypatch) -> None:
+    def ev(i, t, type_, oid, nom):
+        return DebriefEvent(
+            index=i, t=t, type=type_, initiator_object_id=oid, initiator_pilot_name=nom,
+            initiator_unit_type="M-1 Abrams", initiator_mission_id=None, initiator_coalition="2",
+            target_object_id=None, target_pilot_name=None, target_unit_type=None, weapon=None,
+            event_id=str(i), linked_event_id=None, target_slot=None, target_mission_id=None, raw={},
+        )
+
+    journal = DebriefLogData(header=DebriefHeader(), graveyard=[], events=[
+        ev(1, 12.0, "engine startup", "16777300", "M-1 Abrams"),
+        ev(2, 1500.0, "under control", "16777300", "PLAYER"),
+        ev(3, 1900.0, "relinquished", "16777300", "PLAYER"),
+    ])
+    upload = DebriefUpload(id="v", sha256="v", kind="debrief", filename="v.log", depositor_profile_id=CHARLIE)
+    vols = _calculer(monkeypatch, [(upload, journal)])
+    assert (vols["16777300"].pilote_profile_id, vols["16777300"].identity_source) == (CHARLIE, "under_control")
+    assert vols["16777300"].equipage == []

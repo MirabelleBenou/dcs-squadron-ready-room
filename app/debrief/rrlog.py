@@ -722,7 +722,11 @@ def _equipages(vies: list[RrlogVie], joueurs: list[RrlogJoueur]) -> None:
     slot `S` ouverte à son `t` -- à défaut, la première qui s'ouvre après, avant la ligne `J`
     suivante du joueur ; sa fenêtre court de cette ligne à la ligne `J` suivante du joueur
     (un autre slot, une déconnexion), au plus la vie. Plusieurs lignes du même joueur sur la
-    même vie se réunissent. Pure (n'écrit que `RrlogVie.equipage`)."""
+    même vie se réunissent. Pure (n'écrit que `RrlogVie.equipage`).
+    Addendum 1 (A3) : une ligne d'action `reprise` (en tête d'une partie d'un enregistrement
+    coupé) vaut présence au siège qu'elle nomme à partir de son `t` ; elle ne ferme aucune
+    fenêtre -- la fenêtre court jusqu'à la ligne suivante du joueur qui n'est pas une
+    `reprise` -- et une `reprise` au slot du pilote ne change rien à l'équipage."""
     par_slot: dict[str, list[RrlogVie]] = {}
     for vie in vies:
         if vie.slot:
@@ -738,7 +742,7 @@ def _equipages(vies: list[RrlogVie], joueurs: list[RrlogJoueur]) -> None:
             if m is None:
                 continue
             base, siege = m.group(1), int(m.group(2))
-            jusqu_a = lignes[i + 1].t if i + 1 < len(lignes) else math.inf
+            jusqu_a = next((x.t for x in lignes[i + 1:] if x.action != "reprise"), math.inf)
             candidates = par_slot.get(base, [])
             vie = next((v for v in candidates if v.debut <= j.t <= v.fin), None)
             if vie is None:

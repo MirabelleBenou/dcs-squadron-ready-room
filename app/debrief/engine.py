@@ -1567,6 +1567,8 @@ def _sieges_equipage(
 
 # R2 : un `under control` à 1,0 s au plus du début de l'objet est la prise du pilote.
 _PRISE_PILOTE_S = 1.0
+# Addendum 1 (A4) : la règle du début ne vaut que pour un avion ou un hélicoptère (`categorize`).
+_CATEGORIES_AERONEFS = frozenset({"Avion", "Hélicoptère"})
 _ORIGINE_DES_DEPOTS = datetime.min.replace(tzinfo=timezone.utc)
 
 
@@ -1618,8 +1620,10 @@ def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesA
 
     - C'est **la prise du pilote** si son `t` est à `_PRISE_PILOTE_S` au plus du début de O
       (`_debuts_des_objets` : le pilote prend l'appareil à l'instant où il naît) ;
-    - c'est **une prise d'équipier** si son `t` est au-delà, ou si la condition de
-      `_sieges_equipage` tient dans son journal (le copilote monté au parking).
+    - c'est **une prise d'équipier** si son `t` est au-delà et que O est un avion ou un
+      hélicoptère (addendum 1, A4 : un véhicule ou un navire pris en cours de mission reste
+      une vie du déposant), ou si la condition de `_sieges_equipage` tient dans son journal
+      (le copilote monté au parking).
 
     Le pilote de O : le déposant qui l'a pris à sa naissance ; deux déposants qui l'y
     prendraient tous deux : le premier dans l'ordre des dépôts (`_ordre_des_depots`), l'autre
@@ -1657,8 +1661,10 @@ def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesA
             if _is_true_callsign(e.initiator_pilot_name, object_types):
                 noms.setdefault((oid, deposant), e.initiator_pilot_name)
             apres[(oid, deposant)].append((t_prise, fin, rang))
+            aeronef = categorize.categorize(object_types.get(oid))[1] in _CATEGORIES_AERONEFS
             naissance = (
-                e.t is None or oid not in debuts or e.t - debuts[oid] <= _PRISE_PILOTE_S
+                e.t is None or oid not in debuts or not aeronef
+                or e.t - debuts[oid] <= _PRISE_PILOTE_S
             )
             if naissance and oid not in sieges_b:
                 if all(d != deposant for d, _r in a_la_naissance[oid]):
