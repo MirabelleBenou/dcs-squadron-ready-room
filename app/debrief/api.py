@@ -62,6 +62,7 @@ from app.debrief_models import (
     Campaign,
     DebriefEvent,
     DebriefFlight,
+    DebriefFlightEquipage,
     DebriefGraveyard,
     DebriefReport,
     DebriefReportRun,
@@ -151,6 +152,51 @@ def _est_significatif(vol, significatifs: dict) -> bool:
     return bool(vol.object_id) and vol.object_id in significatifs.get(vol.session_id, ())
 
 
+# --- Lot « Le vol multiplace » (rr-v1.2.0+2, R6) : qui est à bord d'un vol ------------------
+#
+# Lecture tolérante (`getattr`) : les doubles des tests et les lignes lues colonne par colonne
+# n'ont pas d'équipage -- le vol n'a alors que son pilote.
+
+
+def _equipiers_rattaches(vol) -> list:
+    """Les équipiers du vol rattachés à un membre, dans l'ordre des sièges. Pure."""
+    return [e for e in (getattr(vol, "equipage", None) or ()) if e.profile_id is not None]
+
+
+def _membres_a_bord(vol) -> set:
+    """Les membres à bord du vol : son pilote rattaché et ses équipiers rattachés -- les
+    participants (R6). Pure."""
+    membres = {e.profile_id for e in _equipiers_rattaches(vol)}
+    if vol.pilote_profile_id is not None:
+        membres.add(vol.pilote_profile_id)
+    return membres
+
+
+def _membre_de_l_unite(vol):
+    """Le membre pour qui le vol compte dans une unité (R6) : son pilote ; sans pilote
+    rattaché, son premier équipier rattaché ; `None` sans aucun. Pure."""
+    if vol.pilote_profile_id is not None:
+        return vol.pilote_profile_id
+    equipiers = _equipiers_rattaches(vol)
+    return equipiers[0].profile_id if equipiers else None
+
+
+class _VolAuSiege:
+    """Le vol vu depuis le siège d'un équipier (R6, dossier personnel) : ses bornes et ses
+    statistiques sont celles de sa fenêtre à bord (`t_debut`, `t_fin`, `stats`, R3) ; `siege`
+    dit le siège ; tout le reste est celui du vol."""
+
+    def __init__(self, vol, ligne):
+        self._vol = vol
+        self.siege = ligne.siege
+        self.stats = ligne.stats
+        self.t_start = ligne.t_debut
+        self.t_end = ligne.t_fin
+
+    def __getattr__(self, nom):
+        return getattr(self._vol, nom)
+
+
 def _est_vol_escadre(vol, significatifs: dict | None) -> bool:
     """Lot « Le Débrief n'est plus en chantier, et l'escadre compte les siens » --
     la règle des chiffres « de l'escadre » : un vol compte s'il est RÉEL
@@ -159,8 +205,9 @@ def _est_vol_escadre(vol, significatifs: dict | None) -> bool:
     et du compte des pilotes. Posée ici, une seule fois : l'Accueil
     (`_accueil_payload`) et la fiche d'une campagne (`_fiche_campagne`) la
     partagent. `significatifs` à `None` : tous les vols sont réels (comme dans
-    `_accueil_payload`). Pure."""
-    if vol.pilote_profile_id is None:
+    `_accueil_payload`). Pure.
+    Lot « Le vol multiplace » (R6) : rattaché par son pilote ou par un de ses équipiers."""
+    if vol.pilote_profile_id is None and not _equipiers_rattaches(vol):
         return False
     return significatifs is None or _est_significatif(vol, significatifs)
 
@@ -226,13 +273,52 @@ def _peut_corriger_periode(pilote_profile_id, user_id, peut_editer: bool) -> boo
     return pilote_profile_id is not None and int(pilote_profile_id) == int(user_id)
 
 
+def _equipage_to_dict(f, noms: dict | None, avec_stats: bool) -> list[dict]:
+    """Lot « Le vol multiplace » (R7) : l'équipage du vol tel que l'écran le lit -- par
+    siège : le membre rattaché (`profil` : id et nom de l'annuaire, comme le pilote), le nom
+    DCS vu, la fenêtre à bord, `complet` (elle couvre le vol, à 1 s près, R3) ; `stats`, sa
+    synthèse, seulement pour la fiche d'un vol (`avec_stats`). Jamais l'`ucid`."""
+    noms = noms or {}
+    lignes = []
+    for e in getattr(f, "equipage", None) or ():
+        complet = (
+            f.t_start is None or f.t_end is None
+            or (e.t_debut <= f.t_start + 1.0 and e.t_fin >= f.t_end - 1.0)
+        )
+        ligne = {
+            "siege": e.siege,
+            "profil": (
+                {"id": str(e.profile_id), "nom": noms.get(e.profile_id)}
+                if e.profile_id is not None else None
+            ),
+            "nom": e.nom,
+            "t_debut": e.t_debut,
+            "t_fin": e.t_fin,
+            "complet": complet,
+        }
+        if avec_stats:
+            ligne["stats"] = e.stats
+        lignes.append(ligne)
+    return lignes
+
+
+def _profils_d_equipage(vols) -> set:
+    """Lot « Le vol multiplace » : les profils des équipiers des vols, pour résoudre leurs noms
+    dans la même requête que ceux des pilotes. Pure."""
+    return {e.profile_id for f in vols for e in _equipiers_rattaches(f)}
+
+
 def _flight_to_dict(
-    f: DebriefFlight, crest: dict | None = None, nom: str | None = None
+    f: DebriefFlight, crest: dict | None = None, nom: str | None = None,
+    noms: dict | None = None, stats_equipage: bool = False,
 ) -> dict:
     # Correctif « Le nom du membre » v1.0021 (R1) : `pilote_nom` = nom brut du
     # membre rattaché (`global_name or username`, résolu à la lecture par
     # l'appelant), None sans profil. L'indicatif observé garde la priorité
     # côté lecteur (écran, fiche) ; ce nom ne le remplace jamais en base.
+    # Lot « Le vol multiplace » (R7) : `equipage` (`_equipage_to_dict`, les noms des
+    # équipiers lus dans `noms`) et `multiplace`, vrai dès qu'il y a un équipier.
+    equipage = _equipage_to_dict(f, noms, stats_equipage)
     return {
         "id": str(f.id),
         "session_id": str(f.session_id),
@@ -255,6 +341,8 @@ def _flight_to_dict(
         # calculée) et si elle a été corrigée à la main.
         "periode": _periode_effective(f),
         "periode_corrigee": getattr(f, "periode_corrigee", None) is not None,
+        "equipage": equipage,
+        "multiplace": bool(equipage),
     }
 
 
@@ -714,7 +802,8 @@ def _vols_significatifs(vols, significant_ids) -> list:
 
 
 def _pilotes_des_vols(vols) -> set:
-    return {f.pilote_profile_id for f in vols if f.pilote_profile_id}
+    # Lot « Le vol multiplace » (R6) : les participants -- le pilote et les équipiers rattachés.
+    return {pid for f in vols for pid in _membres_a_bord(f) if pid}
 
 
 def _comptes_identification(flights) -> tuple[int, int]:
@@ -761,6 +850,20 @@ async def list_periodes(
         await db.execute(
             select(DebriefFlight.session_id, DebriefFlight.object_id, DebriefFlight.pilote_profile_id)
             .where(DebriefFlight.pilote_profile_id.is_not(None))
+        )
+    ).all():
+        vols_par_session[vol.session_id].append(vol)
+    # Lot « Le vol multiplace » (R6) : les équipiers rattachés entrent aussi, une ligne par
+    # équipier, lue comme celle d'un pilote.
+    for vol in (
+        await db.execute(
+            select(
+                DebriefFlight.session_id,
+                DebriefFlight.object_id,
+                DebriefFlightEquipage.profile_id.label("pilote_profile_id"),
+            )
+            .join(DebriefFlight, DebriefFlight.id == DebriefFlightEquipage.flight_id)
+            .where(DebriefFlightEquipage.profile_id.is_not(None))
         )
     ).all():
         vols_par_session[vol.session_id].append(vol)
@@ -1000,8 +1103,11 @@ async def get_session(
     )
     # Correctif « Le nom du membre » v1.0021 (R1/R2) : noms de l'annuaire, une
     # requête groupée sur `flights_all` (le comptage lit aussi les vols filtrés).
+    # Lot « Le vol multiplace » : les noms des équipiers, dans la même requête.
     noms_by_pid = await _noms_membres_bulk(
-        db, {f.pilote_profile_id for f in flights_all if f.pilote_profile_id}
+        db,
+        {f.pilote_profile_id for f in flights_all if f.pilote_profile_id}
+        | _profils_d_equipage(flights),
     )
 
     graveyard = (
@@ -1146,6 +1252,7 @@ async def get_session(
                 f,
                 crest=crest_by_pid.get(f.pilote_profile_id),
                 nom=noms_by_pid.get(f.pilote_profile_id),
+                noms=noms_by_pid,
             )
             for f in flights
         ],
@@ -1357,7 +1464,8 @@ async def get_flight(
     if flight is None or flight.session_id != session_id:
         raise HTTPException(status_code=404, detail="Vol introuvable")
     crest = await _crest_ref(db, flight.pilote_profile_id)
-    noms = await _noms_membres_bulk(db, {flight.pilote_profile_id})
+    # Lot « Le vol multiplace » : les noms des équipiers, dans la même requête.
+    noms = await _noms_membres_bulk(db, {flight.pilote_profile_id} | _profils_d_equipage([flight]))
     # Lot « L'efficacité par arme sur l'écran Vol » : la même lecture des vols de
     # la session sert les camps et les destructions du pilote (membre rattaché,
     # `pilote_profile_id`, et `stats` pour ses kills) -- aucune requête de plus.
@@ -1379,8 +1487,10 @@ async def get_flight(
         ((session_id, ligne_tir) for ligne_tir in (flight.stats or {}).get("bursts") or []),
         {session_id: _destructions_du_vol(flight, vols_session)},
     )
+    # Lot « Le vol multiplace » (R7) : la fiche porte la synthèse de chaque équipier.
     reponse = _flight_to_dict(
-        flight, crest=crest, nom=noms.get(flight.pilote_profile_id)
+        flight, crest=crest, nom=noms.get(flight.pilote_profile_id), noms=noms,
+        stats_equipage=True,
     ) | _bilan_des_vols([flight], camps) | {
         "efficacite": efficacite,
         # Lot « Les heures de jour et de nuit » : le bouton de correction.
@@ -1424,9 +1534,10 @@ async def corriger_periode_vol(
     flight.periode_corrigee = _correction_periode(flight.periode, body.periode)
     await db.commit()
     crest = await _crest_ref(db, flight.pilote_profile_id)
-    noms = await _noms_membres_bulk(db, {flight.pilote_profile_id})
+    noms = await _noms_membres_bulk(db, {flight.pilote_profile_id} | _profils_d_equipage([flight]))
     return _flight_to_dict(
-        flight, crest=crest, nom=noms.get(flight.pilote_profile_id)
+        flight, crest=crest, nom=noms.get(flight.pilote_profile_id), noms=noms,
+        stats_equipage=True,
     ) | {"periode_modifiable": True}
 
 
@@ -1946,11 +2057,14 @@ def _unites_au_jour_du_vol(vols, appartenances: dict, camps: dict) -> dict:
     les heures comptent le temps où au moins un pilote est en l'air, mission
     par mission (`_heures_de_mission`). Pure : testée hors ligne
     (tests/test_ecrans_ef.py)."""
+    # Lot « Le vol multiplace » (R6) : un vol compte une fois, pour l'escadrille de son
+    # pilote ; sans pilote rattaché, pour celle de son premier équipier rattaché.
     par_unite: dict = defaultdict(lambda: defaultdict(list))
     for vol, jour in vols:
-        if vol.pilote_profile_id is None or jour is None:
+        membre = _membre_de_l_unite(vol)
+        if membre is None or jour is None:
             continue
-        sq = _escadrille_au_jour(appartenances, vol.pilote_profile_id, jour)
+        sq = _escadrille_au_jour(appartenances, membre, jour)
         if sq is not None:
             par_unite[sq][vol.session_id].append(vol)
     unites: dict = {}
@@ -1965,7 +2079,7 @@ def _unites_au_jour_du_vol(vols, appartenances: dict, camps: dict) -> dict:
                 "heures_jour": round((secondes - nuit) / 3600, 1),
                 "heures_nuit": round(nuit / 3600, 1),
                 "sorties": len(tous),
-                "pilotes": len({v.pilote_profile_id for v in tous}),
+                "pilotes": len(_pilotes_des_vols(tous)),
             },
             "bilan": _bilan_additionne(
                 (liste, camps.get(session_id, {})) for session_id, liste in sessions.items()
@@ -2119,7 +2233,8 @@ async def get_escadre(
     significatifs = await _significant_object_ids_par_session(db)
     reels = [(vol, jour) for vol, jour in vols if _est_significatif(vol, significatifs)]
     # Lot « Les heures comptées par mission » : la réunion des vols de chaque session.
-    secondes, _nuit = _heures_de_mission([vol for vol, _jour in reels if vol.pilote_profile_id is not None])
+    # Lot « Le vol multiplace » (R6) : un vol rattaché par son pilote ou par un équipier.
+    secondes, _nuit = _heures_de_mission([vol for vol, _jour in reels if _membre_de_l_unite(vol) is not None])
     return _escadre_payload(
         wing,
         squadrons,
@@ -2234,6 +2349,21 @@ async def _fiche_publique(db: AsyncSession, profile_id: int):
             .order_by(DebriefSession.mission_date, DebriefSession.id)
         )
     ).all()
+    # Lot « Le vol multiplace » (R6) : les vols où le membre est équipier, vus depuis son siège
+    # (`_VolAuSiege` : sa fenêtre et ses stats) ; dans l'ordre de F, après ceux du même jour.
+    au_siege = (
+        await db.execute(
+            select(DebriefFlightEquipage, DebriefFlight, DebriefSession)
+            .join(DebriefFlight, DebriefFlight.id == DebriefFlightEquipage.flight_id)
+            .join(DebriefSession, DebriefSession.id == DebriefFlight.session_id)
+            .where(DebriefFlightEquipage.profile_id == profile_id)
+        )
+    ).all()
+    if au_siege:
+        vols = sorted(
+            list(vols) + [(_VolAuSiege(vol, ligne), s) for ligne, vol, s in au_siege],
+            key=lambda c: (c[1].mission_date is None, c[1].mission_date or date.min, str(c[1].id)),
+        )
     significatifs = await _significant_object_ids_par_session(db, {s.id for _vol, s in vols})
     vols = [(vol, s) for vol, s in vols if _est_significatif(vol, significatifs)]
     fiche = {
@@ -2808,6 +2938,9 @@ def _dossier_prive(vols, camps: dict, campagnes: dict) -> dict:
                 "appareil": vol.aircraft_type,
                 "duree_s": round(float(max((vol.t_end or 0) - (vol.t_start or 0), 0)), 1),
                 "victoires": victoires,
+                # Lot « Le vol multiplace » (R6) : la ligne d'un vol à un siège d'équipage
+                # porte ce siège ; celle d'un vol piloté n'a pas la clé.
+                **({"siege": vol.siege} if getattr(vol, "siege", None) is not None else {}),
                 "stats": {
                     "crashed": bool(st.get("crashed", False)),
                     "pilot_dead": bool(st.get("pilot_dead", False)),
@@ -3020,7 +3153,8 @@ def _accueil_payload(campagnes, sessions, vols: dict, aujourdhui, jours: int = 3
                 # nombre de profils distincts parmi ses vols réels -- la définition
                 # des « pilotes » de l'écran Campagne (`presences`). `vols` n'est plus servi.
                 "duree_s": s.duration_s,
-                "pilotes": len({v.pilote_profile_id for v in reels.get(s.id, []) if v.pilote_profile_id is not None}),
+                # Lot « Le vol multiplace » (R6) : les équipiers rattachés y entrent.
+                "pilotes": len(_pilotes_des_vols(reels.get(s.id, []))),
             }
             for s in reversed(chrono[-4:])
         ],
@@ -3142,8 +3276,9 @@ def _fiche_campagne(campagne, rang: int, sessions, vols: dict, significatifs: di
     secondes, _nuit = _heures_de_mission(tous)  # Lot « Les heures comptées par mission »
     presences: dict = defaultdict(set)
     for v in tous:
-        if v.pilote_profile_id is not None:
-            presences[v.pilote_profile_id].add(v.session_id)
+        # Lot « Le vol multiplace » (R6) : les équipiers rattachés sont des participants.
+        for pid in _membres_a_bord(v):
+            presences[pid].add(v.session_id)
     participants = []
     for pid in sorted(presences):
         profil = profils.get(pid)
@@ -3233,11 +3368,13 @@ async def get_campagne(
         ).scalars().all():
             vols[v.session_id].append(v)
         significatifs = await _significant_object_ids_par_session(db, session_ids)
+    # Lot « Le vol multiplace » (R6) : les équipiers rattachés aussi.
     pids = {
-        v.pilote_profile_id
+        pid
         for liste in vols.values()
         for v in liste
-        if v.pilote_profile_id is not None and _est_significatif(v, significatifs)
+        if _est_significatif(v, significatifs)
+        for pid in _membres_a_bord(v)
     }
     profils: dict = {}
     escadrilles: dict = {}
@@ -3380,8 +3517,10 @@ async def identify_flight(
     if perimees:
         _lancer_le_recalcul()
     crest = await _crest_ref(db, flight.pilote_profile_id)
-    noms = await _noms_membres_bulk(db, {flight.pilote_profile_id})
-    return _flight_to_dict(flight, crest=crest, nom=noms.get(flight.pilote_profile_id))
+    noms = await _noms_membres_bulk(db, {flight.pilote_profile_id} | _profils_d_equipage([flight]))
+    return _flight_to_dict(
+        flight, crest=crest, nom=noms.get(flight.pilote_profile_id), noms=noms, stats_equipage=True
+    )
 
 
 # --- DELETE /sessions/{id}/flights/{flight_id}/alias (admin only, neuf) -----

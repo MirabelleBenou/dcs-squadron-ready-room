@@ -17,6 +17,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 **Balanced columns on the debriefing screens**
 - When one column of a pair is much shorter than the other, the last panels of the left column move under the short one, in reading order; the AQAP stamp still closes the screen.
 
+**Crewed aircraft in debriefs**
+- A flight with a crew (F-14 pilot and RIO, Mi-24P pilot and operator…) is now one flight showing each crew member at their seat; it goes to every member's personal record and counts once for squadron and wing totals, past sessions included.
+- A crew member who joins during the flight is credited with the time aboard and what happened during it.
+- Fixed: boarding another player's aircraft no longer takes the flight from its pilot, and no longer gives one player's callsign to the other's aircraft.
+
 ## RR-V1.2.0 — 2026-12-05
 
 The debriefing now reads the DCS server's own log instead of the ACMI, friendly squadrons join the wing, events can be private, friends sign up through the bot, and each session gets a map of its destructions.
