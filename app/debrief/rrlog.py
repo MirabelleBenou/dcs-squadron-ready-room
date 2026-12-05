@@ -178,14 +178,31 @@ class RrlogJoueur:
 
 
 @dataclass
+class RrlogEquipier:
+    """Lot « Le vol multiplace » (R4) : un joueur à un siège d'équipage d'une vie -- son nom,
+    son `ucid`, son siège (le `n` de `<slot>_n`) et sa fenêtre à bord."""
+
+    nom: str
+    ucid: str | None
+    siege: int
+    debut: float
+    fin: float
+
+
+@dataclass
 class RrlogVie:
     """Une vie de joueur : l'unité, l'indicatif, du début (naissance ou entrée) à la fin
-    (sortie, éjection, mort, crash, perte ; à défaut le dernier t de l'unité)."""
+    (sortie, éjection, mort, crash, perte ; à défaut le dernier t de l'unité).
+    Lot « Le vol multiplace » (R4) : `slot`, le slot de l'unité (champ 4 de sa ligne `O`,
+    celui des lignes `J`) ; `equipage`, les joueurs à un de ses sièges d'équipage
+    (`_equipages`)."""
 
     object_id: str
     nom: str
     debut: float
     fin: float
+    slot: str | None = None
+    equipage: list[RrlogEquipier] = field(default_factory=list)
 
 
 @dataclass
@@ -653,7 +670,7 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
                         event_id=str(rang), slot=_champ(o, 6) or "",
                         raw={"t": c[1]})
                 if init not in vie_ouverte:
-                    vie = RrlogVie(object_id=init, nom=joueur, debut=t, fin=t)
+                    vie = RrlogVie(object_id=init, nom=joueur, debut=t, fin=t, slot=_champ(o, 3))
                     vie_ouverte[init] = vie
                     vies.append(vie)
             continue
@@ -690,9 +707,57 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
     # Une vie jamais fermée finit au dernier t de son unité.
     for oid, vie in vie_ouverte.items():
         vie.fin = max(vie.debut, dernier_t.get(oid, vie.debut))
+    _equipages(vies, joueurs)
     donnees.vies = vies
     donnees.events = evenements
     donnees.graveyard = _cimetiere(morts, objets, dernier_p)
+
+
+_SIEGE_N = re.compile(r"^(.*)_(\d+)$")
+
+
+def _equipages(vies: list[RrlogVie], joueurs: list[RrlogJoueur]) -> None:
+    """Lot « Le vol multiplace » (R4) : pose l'équipage de chaque vie. Une ligne `J` qui met
+    un joueur au slot `S_<n>` (un siège d'équipage, `_SIEGE`) le met au siège `n` de la vie de
+    slot `S` ouverte à son `t` -- à défaut, la première qui s'ouvre après, avant la ligne `J`
+    suivante du joueur ; sa fenêtre court de cette ligne à la ligne `J` suivante du joueur
+    (un autre slot, une déconnexion), au plus la vie. Plusieurs lignes du même joueur sur la
+    même vie se réunissent. Pure (n'écrit que `RrlogVie.equipage`)."""
+    par_slot: dict[str, list[RrlogVie]] = {}
+    for vie in vies:
+        if vie.slot:
+            par_slot.setdefault(vie.slot, []).append(vie)
+    par_nom: dict[str, list[RrlogJoueur]] = {}
+    for j in joueurs:
+        if j.nom and j.t is not None:
+            par_nom.setdefault(j.nom, []).append(j)
+    for nom, lignes in par_nom.items():
+        lignes.sort(key=lambda j: j.t)
+        for i, j in enumerate(lignes):
+            m = _SIEGE_N.match(j.slot or "") if j.siege_equipage else None
+            if m is None:
+                continue
+            base, siege = m.group(1), int(m.group(2))
+            jusqu_a = lignes[i + 1].t if i + 1 < len(lignes) else math.inf
+            candidates = par_slot.get(base, [])
+            vie = next((v for v in candidates if v.debut <= j.t <= v.fin), None)
+            if vie is None:
+                vie = next(
+                    (v for v in sorted(candidates, key=lambda v: v.debut) if j.t <= v.debut < jusqu_a),
+                    None,
+                )
+            if vie is None:
+                continue
+            debut, fin = max(j.t, vie.debut), min(jusqu_a, vie.fin)
+            if fin < debut:
+                continue
+            deja = next((e for e in vie.equipage if e.nom == nom), None)
+            if deja is not None:
+                deja.debut, deja.fin = min(deja.debut, debut), max(deja.fin, fin)
+                continue
+            vie.equipage.append(RrlogEquipier(nom=nom, ucid=j.ucid, siege=siege, debut=debut, fin=fin))
+    for vie in vies:
+        vie.equipage.sort(key=lambda e: (e.siege, e.debut, e.nom))
 
 
 def _cimetiere(morts, objets, dernier_p) -> list[DebriefGraveyardEntry]:

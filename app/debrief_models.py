@@ -32,7 +32,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.db import Base
@@ -295,6 +295,51 @@ class DebriefFlight(Base):
     # (`engine._ucid_par_nom`, hors lignes de siège d'équipage) ; vide sans `.rrlog`, ou
     # quand un même nom porte deux `ucid`. Il ne sort jamais entier de l'API.
     ucid: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+    # Lot « Le vol multiplace » (migration 0056) : les équipiers du vol, un par siège autre
+    # que celui du pilote, chargés avec le vol (`selectin`) et réécrits par le moteur à chaque
+    # recalcul (`engine._persist_flights`). Le pilote reste dans les colonnes ci-dessus.
+    equipage: Mapped[list["DebriefFlightEquipage"]] = relationship(
+        "DebriefFlightEquipage",
+        lazy="selectin",
+        order_by="DebriefFlightEquipage.siege",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class DebriefFlightEquipage(Base):
+    """Lot « Le vol multiplace » (migration 0056) : un équipier d'un vol -- un membre de
+    l'équipage à un siège autre que celui du pilote (siège 2, 3…). `t_debut`/`t_fin` : sa
+    fenêtre à bord ; `stats` : celles du vol quand sa fenêtre le couvre, sinon celles de sa
+    fenêtre (même calcul, sur les seuls évènements de la fenêtre). `source` : `debrief` (un
+    `debrief.log` de l'équipier) ou `rrlog` (les lignes `J` du journal du serveur). `ucid` :
+    comme celui du vol, il ne sort jamais de l'API."""
+
+    __tablename__ = "debrief_flight_equipage"
+    __table_args__ = (
+        CheckConstraint("siege >= 2", name="ck_debrief_flight_equipage_siege"),
+        CheckConstraint("source IN ('debrief','rrlog')", name="ck_debrief_flight_equipage_source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    flight_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("debrief_flight.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    siege: Mapped[int] = mapped_column(Integer, nullable=False)
+    profile_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("profiles.id"), nullable=True, index=True
+    )
+    nom: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ucid: Mapped[str | None] = mapped_column(Text, nullable=True)
+    t_debut: Mapped[float] = mapped_column(Float, nullable=False)
+    t_fin: Mapped[float] = mapped_column(Float, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    stats: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 
 class DebriefEvent(Base):

@@ -153,6 +153,7 @@ nommé par le nom exact.
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import logging
 import math
@@ -182,6 +183,7 @@ from app.debrief_models import (
     Campaign,
     DebriefEvent,
     DebriefFlight,
+    DebriefFlightEquipage,
     DebriefGraveyard,
     DebriefSession,
     DebriefUnitCategory,
@@ -1373,6 +1375,22 @@ class _IdentityCandidate:
 
 
 @dataclass
+class EquipierCalcule:
+    """Lot « Le vol multiplace » (R1) : un équipier d'un vol -- un membre de l'équipage à un
+    siège autre que celui du pilote. `t_fin` à `None` : jusqu'à la fin du vol (posée par
+    `_poser_equipages`). `stats` : posées par `_compute_flight_stats` (R3)."""
+
+    siege: int
+    profile_id: int | None
+    nom: str | None
+    ucid: str | None
+    t_debut: float
+    t_fin: float | None
+    source: str  # 'debrief' | 'rrlog'
+    stats: dict = field(default_factory=dict)
+
+
+@dataclass
 class ComputedFlight:
     object_id: str | None
     acmi_track_id: str | None
@@ -1394,6 +1412,9 @@ class ComputedFlight:
     # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » : l'`ucid` du joueur
     # du vol, posé par `_poser_ucid`, jamais par la construction du vol.
     ucid: str | None = None
+    # Lot « Le vol multiplace » (R1) : les équipiers du vol (`EquipierCalcule`), posés par
+    # `_poser_equipages`, jamais par la construction du vol ; le pilote reste ci-dessus.
+    equipage: list = field(default_factory=list)
 
     def natural_key(self) -> str:
         if self.object_id:
@@ -1542,10 +1563,143 @@ def _sieges_equipage(
     return sieges
 
 
+# --- Lot « Le vol multiplace » (rr-v1.2.0+2, R1147, R1153, R1154) : qui est à bord ---------
+
+# R2 : un `under control` à 1,0 s au plus du début de l'objet est la prise du pilote.
+_PRISE_PILOTE_S = 1.0
+_ORIGINE_DES_DEPOTS = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _ordre_des_depots(pairs: list) -> list:
+    """Lot « Le vol multiplace » (R5) : les dépôts dans un ordre fixe -- `uploaded_at`, puis
+    `sha256` (un dépôt sans `uploaded_at` d'abord). Pure."""
+    return sorted(
+        pairs,
+        key=lambda pair: (
+            pair[0].uploaded_at is not None,
+            pair[0].uploaded_at or _ORIGINE_DES_DEPOTS,
+            pair[0].sha256 or "",
+        ),
+    )
+
+
+def _debuts_des_objets(debrief_pairs: list) -> dict[str, float]:
+    """Lot « Le vol multiplace » (R2) : le début de chaque objet -- le plus petit `t` où il
+    apparaît, initiateur ou cible, dans les journaux donnés. Pure."""
+    debuts: dict[str, float] = {}
+    for _upload, log in debrief_pairs:
+        for e in log.events:
+            if e.t is None:
+                continue
+            for oid in (e.initiator_object_id, e.target_object_id):
+                if _is_real_oid(oid) and (oid not in debuts or e.t < debuts[oid]):
+                    debuts[oid] = e.t
+    return debuts
+
+
+@dataclass
+class PrisesABord:
+    """Lot « Le vol multiplace » (R2) : ce que les `debrief.log` disent de qui est à bord.
+    `pilotes` : `object_id -> déposant` qui l'a pris à sa naissance ; `equipiers` :
+    `object_id -> équipiers` (source `debrief`, sièges 2, 3… dans l'ordre des prises)."""
+
+    pilotes: dict[str, int] = field(default_factory=dict)
+    equipiers: dict[str, list[EquipierCalcule]] = field(default_factory=dict)
+
+    def vie_du_deposant(self, deposant: int | None, oid: str | None) -> bool:
+        """Vrai si `oid` est une vie de `deposant` : il l'a pris à sa naissance. Une prise
+        d'équipier n'en fait jamais une."""
+        return deposant is not None and oid is not None and self.pilotes.get(oid) == deposant
+
+
+def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesABord:
+    """Lot « Le vol multiplace » (R2, remplace la règle du lot v1.0066) : range chaque
+    `under control` d'un déposant (journal à `depositor_profile_id`) sur un objet réel O.
+
+    - C'est **la prise du pilote** si son `t` est à `_PRISE_PILOTE_S` au plus du début de O
+      (`_debuts_des_objets` : le pilote prend l'appareil à l'instant où il naît) ;
+    - c'est **une prise d'équipier** si son `t` est au-delà, ou si la condition de
+      `_sieges_equipage` tient dans son journal (le copilote monté au parking).
+
+    Le pilote de O : le déposant qui l'a pris à sa naissance ; deux déposants qui l'y
+    prendraient tous deux : le premier dans l'ordre des dépôts (`_ordre_des_depots`), l'autre
+    est équipier (loggé). Un équipier reçoit son siège (2, puis 3… dans l'ordre des prises),
+    `t_debut` = sa première prise, `t_fin` = le `relinquished` de O qui suit chacune de ses
+    prises dans le même journal (le plus tardif ; sans lui, `None` : la fin du vol).
+    Plusieurs prises du même déposant sur O se réunissent ; le pilote de O n'en est jamais
+    l'équipier. Les `.rrlog` n'y entrent pas (R4). Ne lit aucune base. Pure."""
+    journaux = [
+        (upload, log) for upload, log in _ordre_des_depots(debrief_pairs)
+        if upload.depositor_profile_id is not None and not isinstance(log, rrlog_mod.RrlogData)
+    ]
+    debuts = _debuts_des_objets(journaux)
+    # O -> [(déposant, rang de son journal)] : les prises à la naissance, dans l'ordre des dépôts.
+    a_la_naissance: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    # (O, déposant) -> [(t de la prise, fin de la prise ou None, rang du journal)]
+    apres: dict[tuple[str, int], list[tuple[float, float | None, int]]] = defaultdict(list)
+    noms: dict[tuple[str, int], str] = {}
+    for rang, (upload, log) in enumerate(journaux):
+        deposant = upload.depositor_profile_id
+        sieges_b = _sieges_equipage(log, object_types)
+        for i, e in enumerate(log.events):
+            oid = e.initiator_object_id
+            if e.type != "under control" or not _is_real_oid(oid):
+                continue
+            t_prise = e.t if e.t is not None else debuts.get(oid, 0.0)
+            fin = next(
+                (
+                    f.t for f in log.events[i + 1:]
+                    if f.type == "relinquished" and f.initiator_object_id == oid
+                    and f.t is not None and f.t >= t_prise
+                ),
+                None,
+            )
+            if _is_true_callsign(e.initiator_pilot_name, object_types):
+                noms.setdefault((oid, deposant), e.initiator_pilot_name)
+            apres[(oid, deposant)].append((t_prise, fin, rang))
+            naissance = (
+                e.t is None or oid not in debuts or e.t - debuts[oid] <= _PRISE_PILOTE_S
+            )
+            if naissance and oid not in sieges_b:
+                if all(d != deposant for d, _r in a_la_naissance[oid]):
+                    a_la_naissance[oid].append((deposant, rang))
+
+    prises = PrisesABord()
+    for oid, deposants in a_la_naissance.items():
+        prises.pilotes[oid] = deposants[0][0]
+        if len(deposants) > 1:
+            logger.info(
+                "équipage: objet %s pris à sa naissance par %d déposants -- pilote "
+                "profile_id=%s (premier dépôt), les autres au siège suivant.",
+                oid, len(deposants), deposants[0][0],
+            )
+
+    par_objet: dict[str, list[tuple[float, int, int, float | None]]] = defaultdict(list)
+    for (oid, deposant), liste in apres.items():
+        if prises.pilotes.get(oid) == deposant:
+            continue
+        t_debut = min(t for t, _fin, _rang in liste)
+        fins = [fin for _t, fin, _rang in liste]
+        t_fin = None if any(fin is None for fin in fins) else max(fins)
+        premier_rang = min(rang for _t, _fin, rang in liste)
+        par_objet[oid].append((t_debut, premier_rang, deposant, t_fin))
+    for oid, liste in par_objet.items():
+        liste.sort(key=lambda x: (x[0], x[1], x[2]))
+        prises.equipiers[oid] = [
+            EquipierCalcule(
+                siege=siege, profile_id=deposant, nom=noms.get((oid, deposant)), ucid=None,
+                t_debut=t_debut, t_fin=t_fin, source="debrief",
+            )
+            for siege, (t_debut, _rang, deposant, t_fin) in enumerate(liste, start=2)
+        ]
+    return prises
+
+
 async def _resolve_identities(
     db: AsyncSession,
     debrief_pairs: list[tuple[DebriefUpload, "debriefer_mod.DebriefLogData"]],
     object_types: dict[str, str],
+    prises: "PrisesABord | None" = None,
 ) -> dict[str, _IdentityCandidate]:
     candidates: dict[str, list[_IdentityCandidate]] = defaultdict(list)
 
@@ -1574,26 +1728,28 @@ async def _resolve_identities(
     # déposant), mais `callsign` reste `None` -- ces vies ne pourront pas
     # rejoindre l'ACMI faute de callsign commun ; signalé en log, cf. §4.8
     # (alias ACMI déclaré par membre) hors périmètre de ce hotfix.
-    sieges_par_deposant: dict[int, set[str]] = defaultdict(set)
-    for upload, log in debrief_pairs:
-        if upload.depositor_profile_id is not None:
-            sieges_par_deposant[upload.depositor_profile_id] |= _sieges_equipage(
-                log, object_types
-            )
+    # Lot « Le vol multiplace » (R2, R5) : la règle du siège devient celle de
+    # `_prises_a_bord` -- une vie du déposant est un objet qu'il a pris à sa
+    # naissance ; une prise d'équipier n'est jamais candidate, et l'indicatif
+    # propagé ne vient jamais d'un objet qu'il occupe en équipier ni ne s'y pose.
+    if prises is None:
+        prises = _prises_a_bord(debrief_pairs, object_types)
     for upload, log in debrief_pairs:
         if upload.depositor_profile_id is None:
             continue
-        sieges_equipage = sieges_par_deposant[upload.depositor_profile_id]
         vies_du_log = {
             oid for oid in log.under_control_object_ids() if _is_real_oid(oid)
         }
-        log_under_control_ids = vies_du_log - sieges_equipage
-        if vies_du_log & sieges_equipage:
+        log_under_control_ids = {
+            oid for oid in vies_du_log
+            if prises.vie_du_deposant(upload.depositor_profile_id, oid)
+        }
+        if vies_du_log - log_under_control_ids:
             logger.info(
-                "siège d'équipage: déposant profile_id=%s, %d siège(s) "
-                "d'équipage écarté(s) des vies under_control.",
+                "équipage: déposant profile_id=%s, %d prise(s) d'équipier ou d'un "
+                "autre pilote écartée(s) des vies under_control.",
                 upload.depositor_profile_id,
-                len(vies_du_log & sieges_equipage),
+                len(vies_du_log - log_under_control_ids),
             )
         propagated_callsign = next(
             (
@@ -1616,7 +1772,7 @@ async def _resolve_identities(
             if (
                 e.type == "under control"
                 and _is_real_oid(e.initiator_object_id)
-                and e.initiator_object_id not in sieges_equipage
+                and e.initiator_object_id in log_under_control_ids
             ):
                 candidates[e.initiator_object_id].append(
                     _IdentityCandidate(
@@ -1820,6 +1976,99 @@ async def _attach_profiles_by_name(
             attached_by_prefix,
         )
     return attached
+
+
+# --- Lot « Le vol multiplace » (rr-v1.2.0+2) : l'équipage de chaque vol ------------------
+
+
+def _equipages_rrlog(rrlog_pairs: list) -> dict[str, list[EquipierCalcule]]:
+    """Lot « Le vol multiplace » (R4) : `object_id -> équipiers` (source `rrlog`), lus dans
+    l'équipage de chaque vie des `.rrlog` de la session (`RrlogVie.equipage`), qu'ils fassent
+    foi ou non. Le profil reste à poser (`_rattacher_equipiers`). Pure."""
+    equipiers: dict[str, list[EquipierCalcule]] = defaultdict(list)
+    for _upload, lu in rrlog_pairs:
+        for vie in getattr(lu, "vies", ()):
+            for e in getattr(vie, "equipage", ()):
+                ucid = (e.ucid or "").strip().lower() or None
+                equipiers[vie.object_id].append(
+                    EquipierCalcule(
+                        siege=e.siege, profile_id=None, nom=e.nom, ucid=ucid,
+                        t_debut=e.debut, t_fin=e.fin, source="rrlog",
+                    )
+                )
+    return equipiers
+
+
+async def _rattacher_equipiers(db: AsyncSession, equipiers: list[EquipierCalcule]) -> None:
+    """Lot « Le vol multiplace » (R4) : le profil de chaque équipier d'un `.rrlog` -- par
+    l'`ucid` lié (`_attach_profiles_by_ucid`), puis par le nom (`_attach_profiles_by_name` :
+    nom retenu, segment unique, préfixe), les règles mêmes du pilote, jouées sur un vol
+    fictif par équipier. Sans équipier, aucune lecture."""
+    if not equipiers:
+        return
+    fictifs = [
+        ComputedFlight(
+            object_id=None, acmi_track_id=None, aircraft_type="", coalition=None,
+            pilote_profile_id=None, pilot_callsign=e.nom, identity_state="rattachable",
+            identity_source=None, t_start=None, t_end=None, slot_mission=None,
+            mission_id_dcs=None, ucid=e.ucid,
+        )
+        for e in equipiers
+    ]
+    await _attach_profiles_by_ucid(db, fictifs)
+    await _attach_profiles_by_name(db, fictifs)
+    for e, fictif in zip(equipiers, fictifs):
+        e.profile_id = fictif.pilote_profile_id
+
+
+def _poser_equipages(
+    computed_flights: list[ComputedFlight],
+    equipiers_debrief: dict[str, list[EquipierCalcule]],
+    equipiers_rrlog: dict[str, list[EquipierCalcule]],
+    rrlog_d_abord: bool,
+) -> int:
+    """Lot « Le vol multiplace » (R1, R4) : pose l'équipage de chaque vol, par `object_id`,
+    d'après les deux sources. Un équipier sans fin (`t_fin` à `None`) reste à bord jusqu'à
+    la fin du vol. Un même membre -- son profil, à défaut son nom -- n'a qu'une ligne par vol :
+    celle du `.rrlog` quand il fait foi (`rrlog_d_abord`), sinon la fenêtre la plus large (à
+    égalité, la première lue, le `debrief.log` d'abord). Le pilote du vol n'est jamais son
+    propre équipier. Rend le nombre d'équipiers posés."""
+    n = 0
+    for cf in computed_flights:
+        cf.equipage = []
+        if not cf.object_id:
+            continue
+        retenus: dict[tuple, EquipierCalcule] = {}
+        for e in equipiers_debrief.get(cf.object_id, []) + equipiers_rrlog.get(cf.object_id, []):
+            e = replace(e, stats={})
+            if e.t_fin is None:
+                e.t_fin = cf.t_end if cf.t_end is not None else e.t_debut
+            e.t_fin = max(e.t_fin, e.t_debut)
+            if e.profile_id is not None and e.profile_id == cf.pilote_profile_id:
+                continue
+            cle = ("p", e.profile_id) if e.profile_id is not None else ("n", (e.nom or "").casefold())
+            deja = retenus.get(cle)
+            if deja is None:
+                retenus[cle] = e
+                continue
+            if rrlog_d_abord:
+                if deja.source != "rrlog" and e.source == "rrlog":
+                    retenus[cle] = e
+                continue
+            if e.t_fin - e.t_debut > deja.t_fin - deja.t_debut:
+                retenus[cle] = e
+        cf.equipage = sorted(retenus.values(), key=lambda e: (e.siege, e.t_debut))
+        n += len(cf.equipage)
+    return n
+
+
+def _couvre_le_vol(equipier: EquipierCalcule, fl: ComputedFlight) -> bool:
+    """Lot « Le vol multiplace » (R3) : la fenêtre de l'équipier couvre le vol -- elle
+    commence au plus 1 s après son début et finit au plus 1 s avant sa fin. Un vol sans
+    bornes est couvert. Pure."""
+    if fl.t_start is None or fl.t_end is None:
+        return True
+    return equipier.t_debut <= fl.t_start + 1.0 and equipier.t_fin >= fl.t_end - 1.0
 
 
 # --- Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (v1.1.0+15) -------
@@ -2471,11 +2720,28 @@ def _compute_flight_stats(
             if e.type == "end shooting" and e.event_id is not None:
                 obus_par_journal[(str(upload.id), e.event_id)] = _munitions_tirees(e.type, e.raw)
 
+    # Lot « Le vol multiplace » (R3) : les stats d'un équipier dont la fenêtre ne couvre pas le
+    # vol sont celles du même calcul, joué sur le vol borné à sa fenêtre (`t_start`, `t_end`)
+    # et sur les seuls évènements du vol dont le `t` y tombe. Pas de deuxième formule.
+    travaux: list[tuple[ComputedFlight, EquipierCalcule | None]] = [(fl, None) for fl in flights]
     for fl in flights:
+        for equipier in fl.equipage:
+            if not _couvre_le_vol(equipier, fl):
+                travaux.append(
+                    (replace(fl, t_start=equipier.t_debut, t_end=equipier.t_fin, equipage=[]), equipier)
+                )
+
+    for fl, equipier in travaux:
+        if equipier is None:
+            def dans(t):
+                return True
+        else:
+            def dans(t, _debut=equipier.t_debut, _fin=equipier.t_fin):
+                return t is not None and _debut <= t <= _fin
         oid = fl.object_id
-        own_events = events_by_initiator.get(oid, []) if oid else []
+        own_events = [e for e in events_by_initiator.get(oid, []) if dans(e.t)] if oid else []
         exclude_oids = oids_by_pilot.get(oid, {oid}) if oid else set()
-        target_events = events_by_target.get(oid, []) if oid else []
+        target_events = [e for e in events_by_target.get(oid, []) if dans(e.t)] if oid else []
         # Lot « Un seul journal fait foi pour les tirs d'un vol » : les tirs,
         # impacts et rafales du vol se comptent sur son seul journal source
         # (`_journal_source`), liens compris (`_vu_dans`) -- la fusion au plus
@@ -2770,7 +3036,10 @@ def _compute_flight_stats(
         # l'explosion d'une épave est un kill du tireur d'origine, ajouté
         # après les kills existants quand le vol ne la compte pas déjà.
         ajouts = sorted(
-            (k for k in kills_explosion.get(oid, []) if k["target_object_id"] not in own_kill_targets),
+            (
+                k for k in kills_explosion.get(oid, [])
+                if k["target_object_id"] not in own_kill_targets and dans(k.get("t"))
+            ),
             key=lambda k: k["t"],
         ) if oid else []
         for k in ajouts:
@@ -2786,7 +3055,7 @@ def _compute_flight_stats(
                 kill_entry["also_engaged_by"] = also_engaged_by
             kills.append(kill_entry)
 
-        fl.stats = {
+        stats = {
             "takeoffs": takeoffs,
             "landings": landings,
             "engine_on": engine_on,
@@ -2833,6 +3102,16 @@ def _compute_flight_stats(
             "threat_log": threat_log,
             "phases": phases,
         }
+        if equipier is None:
+            fl.stats = stats
+        else:
+            equipier.stats = stats
+
+    # Lot « Le vol multiplace » (R3) : l'équipier dont la fenêtre couvre le vol a les stats du vol.
+    for fl in flights:
+        for equipier in fl.equipage:
+            if _couvre_le_vol(equipier, fl):
+                equipier.stats = copy.deepcopy(fl.stats)
 
 
 def _resolve_kill_impact_t(
@@ -3712,6 +3991,29 @@ def _poser_periodes(computed_flights: list[ComputedFlight], horloge: float | Non
         cf.periode = _periode_du_decollage(horloge, decollage)
 
 
+def _lignes_d_equipage(flight_id: uuid.UUID, cf: ComputedFlight, existantes: list) -> list:
+    """Lot « Le vol multiplace » (R1) : les lignes `debrief_flight_equipage` du vol, d'après
+    `cf.equipage`, aux ids déterministes (`flight_id`, siège, profil ou nom) ; une ligne qui
+    existe déjà sous le même id est mise à jour, les autres sont neuves -- celles qui ne
+    reviennent pas sortent de la liste (et de la base, `delete-orphan`)."""
+    par_id = {ligne.id: ligne for ligne in existantes}
+    lignes = []
+    for e in cf.equipage:
+        qui = str(e.profile_id) if e.profile_id is not None else f"nom:{e.nom or ''}"
+        ligne_id = _deterministic_uuid("equipage", str(flight_id), str(e.siege), qui)
+        ligne = par_id.get(ligne_id) or DebriefFlightEquipage(id=ligne_id, flight_id=flight_id)
+        ligne.siege = e.siege
+        ligne.profile_id = e.profile_id
+        ligne.nom = e.nom
+        ligne.ucid = e.ucid
+        ligne.t_debut = e.t_debut
+        ligne.t_fin = e.t_fin
+        ligne.source = e.source
+        ligne.stats = e.stats
+        lignes.append(ligne)
+    return lignes
+
+
 async def _persist_flights(
     db: AsyncSession, session_id: uuid.UUID, computed_flights: list[ComputedFlight]
 ) -> None:
@@ -3751,6 +4053,7 @@ async def _persist_flights(
                     # touchée ici (la correction à la main survit au recalcul).
                     periode=cf.periode,
                     ucid=cf.ucid,
+                    equipage=_lignes_d_equipage(flight_id, cf, []),
                 )
             )
         else:
@@ -3769,6 +4072,8 @@ async def _persist_flights(
             existing.stats = cf.stats
             existing.periode = cf.periode
             existing.ucid = cf.ucid
+            # Lot « Le vol multiplace » : l'équipage réécrit, ligne par ligne (même id, même ligne).
+            existing.equipage = _lignes_d_equipage(flight_id, cf, existing.equipage)
 
     # Nettoyage des clés obsolètes (ex. vol ACMI-seul absorbé par une
     # jointure ultérieure -- son contenu est fusionné dans le vol joint,
@@ -3815,19 +4120,18 @@ def _serveur_jusqu_a(sources: list) -> float | None:
 def _vies_des_deposants(debrief_pairs: list) -> dict[str, int]:
     """Addendum 1 (A3) : `object_id -> déposant` -- les unités que chaque `debrief.log`
     pilotait (ses `under control` réels, hors sièges d'équipage de son déposant, la règle
-    de `_resolve_identities`). Le premier journal par `sha256` l'emporte. Pure."""
+    de `_resolve_identities`). Le premier journal par `sha256` l'emporte. Pure.
+    Lot « Le vol multiplace » (R2) : une vie est un objet que le déposant a pris à sa
+    naissance (`_prises_a_bord`) ; une prise d'équipier n'en est jamais une."""
     object_types = _collect_object_types(debrief_pairs)
-    sieges: dict[int, set[str]] = defaultdict(set)
-    for upload, log in debrief_pairs:
-        if upload.depositor_profile_id is not None:
-            sieges[upload.depositor_profile_id] |= _sieges_equipage(log, object_types)
+    prises = _prises_a_bord(debrief_pairs, object_types)
     vies: dict[str, int] = {}
     for upload, log in sorted(debrief_pairs, key=lambda pair: pair[0].sha256):
         deposant = upload.depositor_profile_id
         if deposant is None:
             continue
         for oid in sorted(log.under_control_object_ids()):
-            if _is_real_oid(oid) and oid not in sieges[deposant]:
+            if _is_real_oid(oid) and prises.vie_du_deposant(deposant, oid):
                 vies.setdefault(oid, deposant)
     return vies
 
@@ -3921,6 +4225,8 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     uploads = (
         await db.execute(select(DebriefUpload).where(DebriefUpload.session_id == session_id))
     ).scalars().all()
+    # Lot « Le vol multiplace » (R5) : les dépôts dans un ordre fixe (`uploaded_at`, puis `sha256`).
+    uploads = [u for u, _ in _ordre_des_depots([(u, None) for u in uploads])]
 
     debrief_pairs: list[tuple[DebriefUpload, debriefer_mod.DebriefLogData]] = []
     rrlog_pairs: list[tuple[DebriefUpload, rrlog_mod.RrlogData]] = []
@@ -3959,6 +4265,9 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
         deposants = {
             u.depositor_profile_id for u, _ in debrief_pairs if u.depositor_profile_id is not None
         }
+    # Lot « Le vol multiplace » (R2) : qui est à bord, d'après les `debrief.log` -- lus avant
+    # que le `.rrlog` ne fasse foi, comme les vies des déposants.
+    prises = _prises_a_bord(debrief_pairs, _collect_object_types(debrief_pairs))
     debrief_pairs = _sources_du_calcul(debrief_pairs, rrlog_pairs)
     # Lot « Un vol tiré du journal du serveur DCS est complet » (R1030, R1031) : jusqu'où le
     # journal du serveur documente les vols de la session.
@@ -3977,7 +4286,7 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     merged_graveyard = _merge_graveyard(debrief_pairs)
     object_types = _collect_object_types(debrief_pairs)
 
-    identities = await _resolve_identities(db, debrief_pairs, object_types)
+    identities = await _resolve_identities(db, debrief_pairs, object_types, prises)
     computed_flights = _build_flights(
         acmi_data=acmi_data,
         debrief_pairs=debrief_pairs,
@@ -3992,6 +4301,11 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     await _attach_profiles_by_ucid(db, computed_flights)
     await _attach_profiles_by_name(db, computed_flights)
     await _apply_manual_overrides(db, session_id, computed_flights)
+    # Lot « Le vol multiplace » (R1, R4) : l'équipage de chaque vol, d'après les `debrief.log`
+    # et les `.rrlog`, posé quand l'identité du pilote est arrêtée, avant les stats (R3).
+    equipiers_rrlog = _equipages_rrlog(rrlog_pairs)
+    await _rattacher_equipiers(db, [e for liste in equipiers_rrlog.values() for e in liste])
+    _poser_equipages(computed_flights, prises.equipiers, equipiers_rrlog, serveur_fait_foi)
     _compute_flight_stats(
         computed_flights, merged_events, acmi_data, debrief_pairs, deposants_en_plus=deposants,
         serveur_jusqu_a=serveur_jusqu_a,

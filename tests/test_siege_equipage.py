@@ -7,8 +7,10 @@ joueur, `16777987`, après son propre vol, `16777986`.
 1. `test_siege_equipage_reste_a_son_pilote` -- le contrôle est au nom du
    déposant, l'appareil de l'autre a un pilote connu plus tôt sous un autre
    nom : c'est un siège d'équipage ; le vol reste à son pilote.
-2. `test_controle_player_reste_au_deposant` -- le contrôle est `PLAYER` :
-   condition (a) non tenue, comportement d'avant.
+2. `test_controle_player_reste_au_deposant` -- le contrôle est `PLAYER`.
+   Lot « Le vol multiplace » (rr-v1.2.0+2, R2) : pris longtemps après la
+   naissance de l'appareil, c'est aussi une prise d'équipier -- le vol ne va
+   plus au déposant ; le nom garde le cas d'avant.
 3. `test_copilote_monte_au_parking` -- le contrôle précède la mise en route
    de l'autre : la place prise avant tout évènement nommé du pilote est un
    siège d'équipage, quel que soit le `t`.
@@ -16,6 +18,10 @@ joueur, `16777987`, après son propre vol, `16777986`.
    (reconnexion), qui ne porte que le contrôle, ne redonne pas le siège.
 5. `test_controle_sous_son_propre_nom_reste_au_deposant` -- le contrôle et
    l'évènement nommé portent le même segment de nom : pas un siège.
+
+Lot « Le vol multiplace » (rr-v1.2.0+2, R10) : la règle « le siège ne compte dans
+aucune statistique » est remplacée -- le copilote reçoit le siège 2 du vol de
+l'autre (`ComputedFlight.equipage`, `_poser_equipages`), au lieu de rien.
 """
 from __future__ import annotations
 
@@ -67,7 +73,8 @@ def _journal(nom_du_controle: str, *, t_controle: float = 4738.791) -> list[Debr
 def _rejouer(monkeypatch, *journaux: list[DebriefEvent]):
     """`_resolve_identities` (db=None, profil non apparié) puis `_build_flights`
     (sans ACMI) : les identités et les vols par `object_id`. Chaque journal
-    est déposé par le profil 42 (sha « a », « b »…)."""
+    est déposé par le profil 42 (sha « a », « b »…). Lot « Le vol multiplace » :
+    puis l'équipage de chaque vol (`_prises_a_bord`, `_poser_equipages`)."""
     async def _aucun_profil(db, callsign):
         return None
 
@@ -82,7 +89,15 @@ def _rejouer(monkeypatch, *journaux: list[DebriefEvent]):
     vols = engine._build_flights(
         acmi_data=None, debrief_pairs=pairs, object_types=object_types, identities=identites
     )
+    engine._poser_equipages(
+        vols, engine._prises_a_bord(pairs, object_types).equipiers, {}, False
+    )
     return identites, {f.object_id: f for f in vols}
+
+
+def _equipage(vol) -> list[tuple]:
+    """Lot « Le vol multiplace » : `(siège, profil, t_debut, t_fin)` de chaque équipier."""
+    return [(e.siege, e.profile_id, e.t_debut, e.t_fin) for e in vol.equipage]
 
 
 def test_siege_equipage_reste_a_son_pilote(monkeypatch) -> None:
@@ -97,15 +112,21 @@ def test_siege_equipage_reste_a_son_pilote(monkeypatch) -> None:
     # Un seul vol porte le profil du déposant : le sien.
     assert [oid for oid, f in vols.items() if f.pilote_profile_id == DEPOSANT] == [SON_VOL]
     assert vols[VOL_DE_L_AUTRE].pilot_callsign == INDICATIF_DE_L_AUTRE
+    # Lot « Le vol multiplace » : le copilote reçoit le siège 2, jusqu'à la fin du vol.
+    assert _equipage(vols[VOL_DE_L_AUTRE]) == [(2, DEPOSANT, 4738.791, 5596.072)]
+    assert vols[SON_VOL].equipage == []
 
 
 def test_controle_player_reste_au_deposant(monkeypatch) -> None:
     identites, vols = _rejouer(monkeypatch, _journal("PLAYER"))
     autre = identites[VOL_DE_L_AUTRE]
-    assert (autre.profile_id, autre.source) == (DEPOSANT, "under_control")
-    # Comportement d'avant : l'indicatif de l'autre se propage à la vie du déposant.
-    assert identites[SON_VOL].callsign == INDICATIF_DE_L_AUTRE
-    assert vols[VOL_DE_L_AUTRE].pilote_profile_id == DEPOSANT
+    # Lot « Le vol multiplace » (R2) : pris 3 241 s après la naissance de l'appareil (t =
+    # 1497,82), le contrôle `PLAYER` est une prise d'équipier -- le vol reste à son pilote.
+    assert (autre.profile_id, autre.source) == (None, "replication")
+    # R5 : l'indicatif de l'autre ne se propage plus à la vie du déposant.
+    assert identites[SON_VOL].callsign is None
+    assert vols[VOL_DE_L_AUTRE].pilote_profile_id is None
+    assert _equipage(vols[VOL_DE_L_AUTRE]) == [(2, DEPOSANT, 4738.791, 5596.072)]
 
 
 def test_copilote_monte_au_parking(monkeypatch) -> None:
@@ -117,6 +138,8 @@ def test_copilote_monte_au_parking(monkeypatch) -> None:
         None, INDICATIF_DE_L_AUTRE, "replication"
     )
     assert [oid for oid, f in vols.items() if f.pilote_profile_id == DEPOSANT] == [SON_VOL]
+    # Lot « Le vol multiplace » : le siège 2, de la place prise au parking à la fin du vol.
+    assert _equipage(vols[VOL_DE_L_AUTRE]) == [(2, DEPOSANT, 1400.0, 5596.072)]
 
 
 def test_deux_journaux_du_meme_deposant(monkeypatch) -> None:
@@ -127,6 +150,8 @@ def test_deux_journaux_du_meme_deposant(monkeypatch) -> None:
     autre = identites[VOL_DE_L_AUTRE]
     assert (autre.profile_id, autre.source) == (None, "replication")
     assert [oid for oid, f in vols.items() if f.pilote_profile_id == DEPOSANT] == [SON_VOL]
+    # Lot « Le vol multiplace » : les deux prises du même déposant se réunissent en un siège.
+    assert _equipage(vols[VOL_DE_L_AUTRE]) == [(2, DEPOSANT, 4738.791, 5596.072)]
 
 
 def test_controle_sous_son_propre_nom_reste_au_deposant(monkeypatch) -> None:
