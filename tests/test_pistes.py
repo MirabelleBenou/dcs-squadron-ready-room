@@ -20,10 +20,15 @@ le coupe en deux morceaux ; la 10ᵉ ligne `P` de l'avion IA a son altitude vid�
    cimetière ceux d'avant le lot (empreinte mesurée sur la base).
 7. `test_recalcul_sans_rrlog` -- ni fichier ni résumé ; un fichier resté est supprimé ; aucun
    évènement d'un `debrief.log` n'a de position.
-8. `test_positions_hit` -- le `S_EVENT_HIT` porte en base les six valeurs de sa ligne `E`.
+8. `test_positions_hit` -- le `S_EVENT_HIT` et un `under control` portent en base les six valeurs
+   de leur ligne `E`, relues dans la fixture ; un kill reconstruit (`_kills_par_dernier_hit`,
+   `_kills_probables`) n'en a aucune.
 9. `test_fusion_positions` -- `_merge_events` : côté par côté, la première position non vide.
 10. `test_route_pistes` -- `200`, gzip, `lon`/`lat` de `carte.dcs_vers_lonlat`, `vol` relié.
 11. `test_route_sans_pistes` -- une session sans pistes : `objets` vide.
+12. `test_route_fichier_illisible` -- addendum 3 (A3) : un fichier illisible, `objets` vide, journalisé.
+13. `test_recalcul_echec_pistes` -- addendum 3 (A4) : un échec des pistes ne fait pas tomber le
+    recalcul ; le reste de la session est celui d'avant le lot.
 """
 from __future__ import annotations
 
@@ -31,6 +36,8 @@ import asyncio
 import gzip
 import hashlib
 import json
+import logging
+import stat
 import sys
 import uuid
 from pathlib import Path
@@ -45,6 +52,7 @@ from app.debrief import api, carte, engine, pistes, rrlog
 from app.debrief.debriefer import DebriefEvent as Evenement
 from app.debrief.debriefer import DebriefHeader, DebriefLogData
 from app.debrief_models import DebriefEvent, DebriefFlight, DebriefSession
+from test_destruction_probable import _charger
 from test_rrlog_ingestion import FIXTURES, _base, banc, chiffres, deposer, lire_rrlog  # noqa: F401 -- `banc` est une fixture pytest
 
 FIXTURE = FIXTURES / "rrlog_pistes.rrlog.gz"
@@ -56,6 +64,14 @@ COUPE, JOUEUR, AVION, STATIQUE = "16779268", "16779266", "17036545", "8000294"
 def _p_bruts(oid: str) -> list[list[str]]:
     with gzip.open(FIXTURE, "rt", encoding="utf-8") as f:
         return [c for c in (l.rstrip("\n").split("\t") for l in f) if c[0] == "P" and c[2] == oid]
+
+
+def _e_bruts() -> list[list[str]]:
+    with gzip.open(FIXTURE, "rt", encoding="utf-8") as f:
+        return [c for c in (l.rstrip("\n").split("\t") for l in f) if c[0] == "E"]
+
+
+_POSITIONS = ("initiator_x", "initiator_y", "initiator_alt", "target_x", "target_y", "target_alt")
 
 
 def _objet(p: pistes.Pistes, oid: str) -> dict:
@@ -156,6 +172,7 @@ def test_ecrire_lire(tmp_path) -> None:
     chemin = tmp_path / "pistes.json.gz"
     octets = pistes.ecrire(p, chemin)
     assert octets == chemin.stat().st_size
+    assert stat.S_IMODE(chemin.stat().st_mode) == 0o644      # addendum 3 (A5)
     assert [x.name for x in tmp_path.iterdir()] == ["pistes.json.gz"]
     assert pistes.lire_fichier(chemin) == p
     donnees = json.loads(gzip.decompress(chemin.read_bytes()))
@@ -227,23 +244,49 @@ def test_positions_hit(banc) -> None:
     recu = lire_rrlog(db, banc, "rrlog_pistes.rrlog.gz")
     asyncio.run(engine.recompute_session(db, recu.session_id))
     evenements = [e for e in db.lignes[DebriefEvent] if e.session_id == recu.session_id]
+    # Addendum 3 (A2) : les six valeurs relues dans la ligne `E` de la fixture, champ par champ.
+    lignes = _e_bruts()
+    (ligne_hit,) = [c for c in lignes if c[3] == "S_EVENT_HIT" and c[1] == "3659.964"
+                    and c[4] == COUPE and c[5] == "16987649"]
     hit = next(
         e for e in evenements
         if e.type == "hit" and e.initiator_object_id == COUPE and e.target_object_id == "16987649"
         and abs(e.t - 3659.964) < 1e-6
     )
-    assert (hit.initiator_x, hit.initiator_y, hit.initiator_alt) == (206921.0, -94442.0, 92.0)
-    assert (hit.target_x, hit.target_y, hit.target_alt) == (204041.0, -97034.0, 7.0)
-    # Le `mission start` fabriqué n'a pas de ligne `E` ; un `under control` a celle de sa naissance.
+    for i, colonne in enumerate(_POSITIONS, start=9):
+        assert getattr(hit, colonne) == float(ligne_hit[i]), colonne
+    # Un `under control` : la ligne `E` de sa naissance (côté cible vide : `None`).
+    ligne_naissance = next(c for c in lignes if c[3] == "S_EVENT_BIRTH" and c[4] == JOUEUR)
+    naissance = next(
+        e for e in evenements
+        if e.type == "under control" and e.initiator_object_id == JOUEUR
+        and abs(e.t - float(ligne_naissance[1])) < 1e-6
+    )
+    for i, colonne in enumerate(_POSITIONS, start=9):
+        attendu = float(ligne_naissance[i]) if ligne_naissance[i] else None
+        assert getattr(naissance, colonne) == attendu, colonne
+    assert naissance.initiator_x is not None and naissance.target_x is None
+    # Le `mission start` fabriqué n'a pas de ligne `E` : aucune position.
     debut = next(e for e in evenements if e.type == "mission start")
-    assert (debut.initiator_x, debut.target_x) == (None, None)
+    assert all(getattr(debut, colonne) is None for colonne in _POSITIONS)
+    # Addendum 3 (A1) : un kill reconstruit par le dernier `hit` n'a pas de position, quand les
+    # `hit` en portent.
     lu = rrlog.lire(FIXTURE)
-    naissance = next(e for e in lu.events if e.type == "under control")
-    assert naissance.initiator_x is not None and naissance.initiator_y is not None
-    # Un kill reconstruit (par le dernier `hit`) n'a pas de position.
     fusion = engine._merge_events([(SimpleNamespace(id=uuid.uuid4(), sha256="a"), lu)])
-    for k in engine._kills_par_dernier_hit(fusion):
-        assert (k.initiator_x, k.initiator_y, k.initiator_alt, k.target_x, k.target_y, k.target_alt) == (None,) * 6
+    kills = engine._kills_par_dernier_hit(fusion)
+    assert len(kills) >= 1
+    for k in kills:
+        assert all(getattr(k, colonne) is None for colonne in _POSITIONS)
+    # ... ni un kill de la destruction probable (évènements et ACMI de ses tests), même quand
+    # tous les évènements donnés en portent une.
+    evenements_kp, acmi_data = _charger("783ba454")
+    for e in evenements_kp:
+        for colonne in _POSITIONS:
+            setattr(e, colonne, 1.0)
+    kills = engine._kills_probables(evenements_kp, acmi_data)
+    assert len(kills) == 3
+    for k in kills:
+        assert all(getattr(k, colonne) is None for colonne in _POSITIONS)
 
 
 def _journal(*evenements) -> DebriefLogData:
@@ -325,3 +368,46 @@ def test_route_sans_pistes(banc) -> None:
     _session(db, recu.session_id).jeu = {"theatre": "Nevada", "date": None, "meteo": None}
     _, corps = _route(db, recu.session_id)
     assert (corps["theatre"], corps["objets"]) == (None, [])
+
+
+def test_route_fichier_illisible(banc, caplog) -> None:
+    """Addendum 3 (A3) : un fichier de pistes illisible -- pas du gzip, ou un gzip qui n'est pas du
+    JSON -- donne `200` et `objets` vide, journalisé ; jamais une erreur 500."""
+    db = _base()
+    recu = lire_rrlog(db, banc, "rrlog_pistes.rrlog.gz")
+    asyncio.run(engine.recompute_session(db, recu.session_id))
+    chemin = banc / str(recu.session_id) / "pistes.json.gz"
+    for contenu in (b"pas du gzip", gzip.compress(b"{pas du json"), gzip.compress(b"\xff\xfe")):
+        chemin.write_bytes(contenu)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger=api.logger.name):
+            reponse, corps = _route(db, recu.session_id)
+        assert reponse.status_code == 200
+        assert (corps["theatre"], corps["objets"]) == ("syria", [])
+        assert any(str(recu.session_id)[:8] in r.getMessage() for r in caplog.records)
+
+
+def test_recalcul_echec_pistes(banc, monkeypatch, caplog) -> None:
+    """Addendum 3 (A4) : `pistes.extraire` qui lève (`RrlogErreur`, `OSError`) ne fait pas tomber
+    le recalcul -- `session.pistes` vaut `None`, journalisé, et vols, statistiques, évènements et
+    cimetière sont ceux d'avant le lot."""
+    for erreur in (rrlog.RrlogErreur(rrlog.LECTURE, "illisible"), OSError("disque")):
+        db = _base()
+        recu = lire_rrlog(db, banc, "rrlog_pistes.rrlog.gz")
+
+        def leve(chemin, erreur=erreur):
+            raise erreur
+
+        monkeypatch.setattr(pistes, "extraire", leve)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger=engine.logger.name):
+            asyncio.run(engine.recompute_session(db, recu.session_id))
+        session = _session(db, recu.session_id)
+        assert session.pistes is None
+        assert session.stats_engine_rev is not None
+        assert any(str(recu.session_id)[:8] in r.getMessage() for r in caplog.records)
+        c = chiffres(db, recu.session_id)
+        assert hashlib.sha256(repr(c).encode()).hexdigest() == EMPREINTE_AVANT
+        hit = next(e for e in db.lignes[DebriefEvent]
+                   if e.session_id == recu.session_id and e.type == "hit" and e.initiator_x is not None)
+        assert hit.initiator_y is not None

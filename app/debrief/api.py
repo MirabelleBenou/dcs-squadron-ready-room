@@ -1342,8 +1342,15 @@ async def get_session_carte(
 def _pistes_compressees(session_id: str, theatre: str | None, chemin: Path | None,
                         vol_par_objet: dict[str, str]) -> bytes:
     objets: list[dict] = []
+    lues = None
     if chemin is not None and theatre is not None and chemin.exists():
-        for o in pistes_mod.lire_fichier(chemin).objets:
+        # Addendum 3 (A3) : un fichier illisible ne fait pas de 500 -- `objets` vide, journalisé.
+        try:
+            lues = pistes_mod.lire_fichier(chemin)
+        except (OSError, EOFError, ValueError, zlib.error) as exc:
+            logger.warning("Débrief : pistes illisibles pour la session %s : %r", session_id[:8], exc)
+    if lues is not None:
+        for o in lues.objets:
             morceaux = []
             for m in o["morceaux"]:
                 lon: list[float] = []

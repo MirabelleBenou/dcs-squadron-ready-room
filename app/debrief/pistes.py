@@ -9,7 +9,8 @@ relit ; il en tire le résumé que le moteur pose sur la session (`debrief_sessi
 Une ligne `P` : `P t id x z alt cap vitesse` -- `c[1]` le `t`, `c[2]` l'`id_`, `c[3]` x (nord,
 m), `c[4]` z DCS (est, m ; le `y` du cimetière et de `carte.dcs_vers_lonlat`), `c[5]`
 l'altitude. Un `P` dont `t`, x ou z est illisible est écarté ; une altitude illisible devient
-`None`. Arrondis : `t` au dixième de seconde ; x, y et l'altitude au mètre, en entiers.
+`None`. Arrondis : `t` au dixième de seconde ; x, y et l'altitude au mètre, en entiers -- l'arrondi
+de Python (`round`, au pair le plus proche sur un `.5`), sans effet à l'échelle du mètre.
 
 Les objets gardés : ceux qui ont une ligne `O` (la première qui n'est pas `decor`, comme
 `rrlog.lire`) d'une autre catégorie que `statique` ou `decor`, et au moins un `P` lisible.
@@ -147,6 +148,8 @@ def ecrire(pistes: Pistes, chemin: Union[str, Path]) -> int:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(octets)
+        # Addendum 3 (A5) : `mkstemp` crée en 0600 ; le fichier se lit comme les autres dépôts.
+        os.chmod(temporaire, 0o644)
         os.replace(temporaire, chemin)
     except BaseException:
         try:

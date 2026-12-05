@@ -4537,11 +4537,17 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     # Lot « Le moteur des pistes et des positions » (R2) : le fichier des pistes, d'après les
     # `.rrlog` parmi les sources gardées (`_sources_du_calcul`) ; aucun, ni fichier ni résumé
     # (R1166 : la carte des destructions seule). Hors de la boucle (lecture, JSON, gzip).
-    session.pistes = await asyncio.to_thread(
-        _ecrire_pistes,
-        [(u.raw_stored_path, u.sha256) for u, lu in debrief_pairs if isinstance(lu, rrlog_mod.RrlogData)],
-        _chemin_pistes(session_id),
-    )
+    # Addendum 3 (A4) : un échec des pistes ne fait pas tomber le recalcul -- `session.pistes`
+    # vaut `None`, journalisé ; le reste de la session est persisté comme sans elles.
+    try:
+        session.pistes = await asyncio.to_thread(
+            _ecrire_pistes,
+            [(u.raw_stored_path, u.sha256) for u, lu in debrief_pairs if isinstance(lu, rrlog_mod.RrlogData)],
+            _chemin_pistes(session_id),
+        )
+    except (OSError, rrlog_mod.RrlogErreur) as exc:
+        session.pistes = None
+        logger.warning("Pistes : session %s, fichier non écrit : %r", str(session_id)[:8], exc)
     session.stats_engine_rev = revision.ENGINE_REVISION
     await db.flush()
 
