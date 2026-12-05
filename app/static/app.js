@@ -6872,11 +6872,15 @@ function jeuMeteoHtml(s){
     if(m.temp_c != null) parts.push(`${n(m.temp_c)}${u("°C")}`);
     if(m.qnh_mmhg != null) parts.push(`${escapeHtml(t("jeu_qnh"))} ${n(m.qnh_mmhg*1.333224)}${u("hPa")} · ${n(m.qnh_mmhg)}${u("mmHg")}`);
     const base = m.nuages_base_m != null ? ` ${escapeHtml(t("jeu_nuages_base"))} ${n(m.nuages_base_m)}${u("m")} · ${n(Math.round(m.nuages_base_m/0.3048/100)*100)}${u("ft")}` : "";
-    if(m.nuages_preset) parts.push(`${escapeHtml(NUAGES_DCS[m.nuages_preset] || m.nuages_preset)},${base}`);
-    else if(!m.nuages_densite) parts.push(escapeHtml(t("jeu_ciel_clair")));
-    else parts.push(`${escapeHtml(t("jeu_nuages_densite").replace("{n}", m.nuages_densite))},${base}`);
+    // Lot rr-v1.1.0+35 : un préréglage inconnu s'écrit tel quel (jamais une clé héritée, « __proto__ ») ;
+    // une densité illisible ne dit rien (seule 0 est un ciel clair) ; un brouillard sans visibilité lisible, son nom seul.
+    if(m.nuages_preset) parts.push(`${escapeHtml(Object.hasOwn(NUAGES_DCS, m.nuages_preset) ? NUAGES_DCS[m.nuages_preset] : m.nuages_preset)},${base}`);
+    else if(m.nuages_densite === 0) parts.push(escapeHtml(t("jeu_ciel_clair")));
+    else if(m.nuages_densite != null) parts.push(`${escapeHtml(t("jeu_nuages_densite").replace("{n}", m.nuages_densite))},${base}`);
     if(m.visibilite_m != null) parts.push(`${escapeHtml(t("jeu_visibilite"))} ${n(m.visibilite_m/1000)}${u("km")}`);
-    if(m.brouillard) parts.push(`${escapeHtml(t("jeu_brouillard"))}, ${escapeHtml(t("jeu_visibilite").toLowerCase())} ${n(m.brouillard.visibilite_m)}${u("m")}`);
+    if(m.brouillard) parts.push(m.brouillard.visibilite_m != null
+      ? `${escapeHtml(t("jeu_brouillard"))}, ${escapeHtml(t("jeu_visibilite").toLowerCase())} ${n(m.brouillard.visibilite_m)}${u("m")}`
+      : escapeHtml(t("jeu_brouillard")));
     if(m.poussiere) parts.push(escapeHtml(t("jeu_poussiere")));
     if(m.turbulence_ms) parts.push(`${escapeHtml(t("jeu_turbulence"))} ${n(m.turbulence_ms,1)}${u("m/s")} · ${n(m.turbulence_ms/0.3048)}${u("ft/s")}`);
   }

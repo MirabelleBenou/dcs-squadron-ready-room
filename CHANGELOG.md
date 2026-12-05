@@ -16,6 +16,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 **Mission weather and theatre from the DCS server log**
 - When a mission comes from the DCS server log, a line under the session title gives the theatre, the in-game date and time, then the weather: surface wind (the direction it blows from), temperature, QNH, clouds and visibility, plus fog, dust and turbulence when active, in metric and imperial units.
+- Weather values that the log leaves blank or unreadable are left out of that line, rather than read as a clear sky or a zero visibility.
 - The Map button now relies on the theatre named in the log rather than guessing it from airfield names.
 - In the mission list, the ACMI / No ACMI stamp is left out when the mission comes from the DCS server log.
 - The maximum altitude in the flight summary now reads in metres above sea level (m ASL).
@@ -23,6 +24,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 **Fuel, loadout and exact flight time from the DCS server log**
 - When a mission comes from the DCS server log, each flight sheet gains a Loadout section: the fuel used, as a share of internal fuel (it can exceed 100% with external tanks), then, weapon by weapon, what was loaded, fired and brought back, rearming between sorties included.
 - The flight summary then shows the time actually spent in the air, take-off to landing, with the number of sorties when there are several.
+- A touch-and-go, or any landing followed by a take-off less than two minutes later, no longer counts as a new sortie, as in the flight log; the time on the ground is not counted as time in the air.
 
 **The DCS server log replaces the ACMI**
 - When a mission's DCS server log is authoritative, an uploaded ACMI is kept but no longer read. A unit destroyed without a named author is credited to the unit that hit it last, according to the server log, and the ACMI no longer has a line in the Sources block.

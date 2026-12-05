@@ -147,6 +147,9 @@ FINS = frozenset({
 MORTS = frozenset({"S_EVENT_DEAD", "S_EVENT_UNIT_LOST", "S_EVENT_CRASH"})
 # Addendum 1 (A1) : les évènements dont la CIBLE doit avoir une ligne `O` (le décor écarté).
 A_CIBLE = frozenset({"S_EVENT_KILL", "S_EVENT_HIT"})
+# Lot `rr-v1.1.0+35` (R1118) : le seuil du saut de `bilan_a`, la valeur de `engine._SAUT_SEUIL_S`
+# (le Journal du vol) ; `rrlog.py` n'importe pas le moteur, un test tient les deux égales.
+SAUT_SEUIL_S = 120.0
 
 _SIEGE = re.compile(r"_\d+$")
 _CAMPS = {"0": "neutral", "1": "red", "2": "blue"}
@@ -461,23 +464,36 @@ def bilan_a(lignes: list[tuple[float, str, float | None, str]]) -> dict | None:
     """Lot `rr-v1.1.0+32` : le bilan d'un objet d'après ses lignes `A` (`RrlogData.lignes_a`).
     Un `decollage` ouvre une sortie (un second avant toute fin remplace l'ouverture) ; le
     premier `atterrissage` ou `fin` qui suit la ferme ; une sortie sans fin n'est pas comptée.
+    Lot `rr-v1.1.0+35` (R1118) : un `atterrissage` suivi d'un `decollage` à moins de
+    `SAUT_SEUIL_S` au sol est un saut, comme au Journal du vol -- la sortie continue, et le
+    temps au sol ne compte pas en l'air.
     Aucune sortie fermée -> `None`. Sinon `{"temps_vol_s", "sorties", "carburant", "emport",
     "canon"}` : le temps en l'air, le nombre de sorties, le carburant consommé (fraction du
     plein interne, qui peut passer 1), puis par arme `emportees` (le décollage de la première
     sortie, plus le réarmement entre deux sorties), `tirees` (décollage moins fin, par sortie)
     et `ramenees` (la fin de la dernière sortie) ; `canon` de même, `None` sans obus."""
-    sorties: list[tuple[tuple, tuple]] = []
+    fermees: list[tuple[tuple, tuple]] = []
     ouverte = None
     for ligne in lignes:
         evenement = ligne[1]
         if evenement == "decollage":
             ouverte = ligne
         elif evenement in ("atterrissage", "fin") and ouverte is not None:
-            sorties.append((ouverte, ligne))
+            fermees.append((ouverte, ligne))
             ouverte = None
-    if not sorties:
+    if not fermees:
         return None
-    temps = round(sum(fin[0] - dec[0] for dec, fin in sorties), 1)
+    sorties: list[tuple[tuple, tuple]] = [fermees[0]]
+    au_sol = 0.0
+    for dec, fin in fermees[1:]:
+        precedente_dec, precedente_fin = sorties[-1]
+        sol = dec[0] - precedente_fin[0]
+        if precedente_fin[1] == "atterrissage" and sol < SAUT_SEUIL_S:
+            sorties[-1] = (precedente_dec, fin)
+            au_sol += sol
+        else:
+            sorties.append((dec, fin))
+    temps = round(sum(fin[0] - dec[0] for dec, fin in sorties) - au_sol, 1)
     carburant = round(sum(
         max(0.0, dec[2] - fin[2]) for dec, fin in sorties
         if dec[2] is not None and fin[2] is not None
@@ -525,14 +541,16 @@ def meteo_m(champs: list[str]) -> dict | None:
     DCS (vent en m/s, QNH en mmHg, distances en m) ; seule la direction du vent est retournée :
     DCS donne celle vers laquelle il souffle, on rend celle d'où il vient. Les vents en altitude
     (champs 3 à 6) et l'épaisseur des nuages (10) ne sont pas lus. Tous les champs 1 à 19 vides :
-    `None`. Un champ illisible donne `None` ; la direction et la vitesse du vent tombent ensemble."""
-    c = list(champs) + [""] * (20 - len(champs))
+    `None`. Un champ illisible donne `None` ; la direction et la vitesse du vent tombent ensemble.
+    Lot `rr-v1.1.0+35` : un champ d'espaces seuls est vide ; une ligne dont rien ne se lit donne
+    `None`, comme une ligne vide."""
+    c = [x.strip() for x in champs] + [""] * (20 - len(champs))
     if all(x == "" for x in c[1:20]):
         return None
     direction, vitesse = _nombre(c[1]), _nombre(c[2])
     densite = _nombre(c[11])
     vent = direction is not None and vitesse is not None
-    return {
+    meteo = {
         "vent_dir": int(round(direction + 180)) % 360 if vent else None,
         "vent_ms": vitesse if vent else None,
         "temp_c": _nombre(c[7]),
@@ -547,6 +565,7 @@ def meteo_m(champs: list[str]) -> dict | None:
         "poussiere": {"densite": _nombre(c[18])} if c[17] == "1" else None,
         "turbulence_ms": _nombre(c[19]),
     }
+    return None if all(v is None for v in meteo.values()) else meteo
 
 
 def _sieges(joueurs: list[RrlogJoueur]) -> dict[str, list[tuple[float, bool]]]:

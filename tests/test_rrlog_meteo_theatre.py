@@ -6,6 +6,7 @@ séance (`debrief_session.jeu`) ; la carte se fie au théâtre de la ligne `H` (
 2. `test_meteo_fixture_v4` -- la fixture v4 porte la météo de Lattaquié ; la v3 n'a pas de `M`.
 3. `test_seance_jeu_rrlog` -- le moteur pose `session.jeu` ; `theatre_connu`.
 4. `test_debrief_log_sans_jeu` -- un `debrief.log` seul : `session.jeu` vaut `None`.
+5. `test_meteo_m_cas_limites` -- lot `rr-v1.1.0+35` : espaces seuls, ligne illisible.
 """
 from __future__ import annotations
 
@@ -59,6 +60,14 @@ def test_meteo_m_regles() -> None:
         "visibilite_m": None, "brouillard": None, "poussiere": None, "turbulence_ms": None,
     }
     assert rrlog.meteo_m(("M" + "\t" * 19).split("\t")) is None
+
+
+def test_meteo_m_cas_limites() -> None:
+    """Lot `rr-v1.1.0+35` : les espaces seuls valent un champ vide ; une ligne dont rien ne se lit,
+    `None`."""
+    assert rrlog.meteo_m(("M" + "\t  " * 19).split("\t")) is None
+    assert rrlog.meteo_m(LATTAQUIE.replace("\t0\t\t80000", "\t0\t  \t80000").split("\t")) == METEO_LATTAQUIE
+    assert rrlog.meteo_m("M\tnord\test\t\t\t\t\tchaud\tfroid\tbas\t\tdense\t\tloin".split("\t")) is None
 
 
 def test_meteo_fixture_v4() -> None:

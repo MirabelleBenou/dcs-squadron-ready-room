@@ -6,6 +6,7 @@ en tire le temps en l'air, le carburant et l'emport ; le moteur pose `stats["rrl
 2. `test_lignes_a_fixture_v4` -- les huit vies de la fixture v4 : les valeurs mesurées.
 3. `test_stats_rrlog_vol` -- le moteur pose `rrlog_vol` sur chaque vol d'une session `.rrlog`.
 4. `test_debrief_log_sans_rrlog_vol` -- un `debrief.log` seul : `rrlog_vol` vaut `None`.
+5. `test_bilan_a_saut` -- lot `rr-v1.1.0+35` : le saut de moins de 120 s au sol, comme au Journal du vol.
 """
 from __future__ import annotations
 
@@ -77,6 +78,30 @@ def test_bilan_a_regles() -> None:
     # Une sortie sans fin n'est pas comptée : rien de fermé, rien à dire.
     assert rrlog.bilan_a(lignes[:2]) is None
     assert rrlog.bilan_a([]) is None
+
+
+def test_bilan_a_saut() -> None:
+    """Lot `rr-v1.1.0+35` (R1118) : un poser suivi d'un décollage à moins de 120 s au sol est un saut,
+    comme au Journal du vol ; à 120 s pile, deux sorties (le moteur compare en strict)."""
+    assert rrlog.SAUT_SEUIL_S == engine._SAUT_SEUIL_S
+    a4, a2, a1 = ("weapons.missiles.Ataka_9M120=" + n for n in "421")
+    lignes = [
+        (0.0, "debut", 1.0, a4),
+        (100.0, "decollage", 0.95, a4),
+        (700.0, "atterrissage", 0.8, a2),
+        (730.0, "decollage", 0.8, a2),
+        (1300.0, "atterrissage", 0.6, a1),
+        (1420.0, "decollage", 0.6, a1),
+        (1600.0, "fin", 0.5, a1),
+    ]
+    assert rrlog.bilan_a(lignes) == {
+        "temps_vol_s": 1350.0, "sorties": 2, "carburant": pytest.approx(0.45),
+        "emport": [{"arme": ATAKA, "emportees": 4, "tirees": 3, "ramenees": 1}],
+        "canon": None,
+    }
+    # Un saut que rien ne ferme : la sortie s'arrête au poser.
+    assert rrlog.bilan_a(lignes[:4])["sorties"] == 1
+    assert rrlog.bilan_a(lignes[:4])["temps_vol_s"] == 600.0
 
 
 def test_lignes_a_fixture_v4() -> None:
