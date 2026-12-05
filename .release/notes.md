@@ -1,0 +1,161 @@
+The debriefing now reads the DCS server's own log instead of the ACMI, friendly squadrons join the wing, events can be private, friends sign up through the bot, and each session gets a map of its destructions.
+
+**Installation guide: language switch and side columns**
+- On the home page of the online guide, the language switch now leads to the guide in the other language instead of the root of the website.
+- The navigation on the left and the table of contents on the right now stand apart from the text, on a light background with a dividing line.
+
+**Mission weather and theatre from the DCS server log**
+- When a mission comes from the DCS server log, a line under the session title gives the theatre, the in-game date and time, then the weather: surface wind (the direction it blows from), temperature, QNH, clouds and visibility, plus fog, dust and turbulence when active, in metric and imperial units.
+- Weather values that the log leaves blank or unreadable are left out of that line, rather than read as a clear sky or a zero visibility.
+- The Map button now relies on the theatre named in the log rather than guessing it from airfield names.
+- In the mission list, the ACMI / No ACMI stamp is left out when the mission comes from the DCS server log.
+- The maximum altitude in the flight summary now reads in metres above sea level (m ASL).
+
+**Fuel, loadout and exact flight time from the DCS server log**
+- When a mission comes from the DCS server log, each flight sheet gains a Loadout section: the fuel used, as a share of internal fuel (it can exceed 100% with external tanks), then, weapon by weapon, what was loaded, fired and brought back, rearming between sorties included.
+- The flight summary then shows the time actually spent in the air, take-off to landing, with the number of sorties when there are several.
+- A touch-and-go, or any landing followed by a take-off less than two minutes later, no longer counts as a new sortie, as in the flight log; the time on the ground is not counted as time in the air.
+
+**The DCS server log replaces the ACMI**
+- When a mission's DCS server log is authoritative, an uploaded ACMI is kept but no longer read. A unit destroyed without a named author is credited to the unit that hit it last, according to the server log, and the ACMI no longer has a line in the Sources block.
+- On a flight attached by its DCS account, the button that unlinks the account now reads "Forget this account".
+
+**Friendly squadrons**
+- On the Command Center's Squadrons screen, an administrator can mark a squadron as friendly: it stays out of the wing's order of battle, roster and statistics, and can neither be put to sleep nor deleted while marked. If it has members, a note counts them; they then leave the wing and become its pilots, unless they keep portal access or another squadron's role, and its leader and deputy lose their rank.
+- Friendly pilots answer events with the Discord bot's buttons, without portal access, and appear under their squadron's name on the event sheet, in the weekly table and on debrief slips; a pilot who also holds a wing squadron's role belongs to the wing.
+- A private event can admit friendly squadrons, none by default; removing one, or removing a squadron's friendly mark, removes its pilots' upcoming answers after a note that counts them.
+- The roll call names friendly pilots with their squadron: one who moves to a friendly squadron, or leaves it after losing its role, is reported as such, never as a Free Agent or as leaving the roster; one who leaves moves to the archives like any departure. The Rights screen no longer lists friendly squadrons among the squadrons that need a leader.
+
+**Weekly attendance table title centered**
+- On the widest screens, the title of the weekly attendance table is centered, like the titles of the other screens.
+
+**Up to eight aircraft per squadron**
+- A squadron can declare up to eight aircraft in the Command Center (four until now). In the Wing screens, its aircraft silhouettes wrap onto a second line when they no longer fit on one.
+
+**Friends sign up through the bot**
+- A member whose only role is a friend role can now answer events with the Discord bot's buttons, and appears as a Free Agent; that role still does not open the portal, and private events stay closed to it.
+- The Command Center's Rights screen lists friend roles in its table of Discord roles, even when no known member holds them, and shows "no known member" instead of 0.
+- When you edit a single date of a recurring event, the form says whether the series is private, which only changes for the whole series.
+
+**Maximum altitude and speed from the DCS server log**
+- When a mission comes from the DCS server log, each flight shows its maximum altitude and, new, its maximum ground speed (in km/h and knots), taken from the positions the server recorded every two seconds; a Tacview ACMI is no longer needed for them.
+- The mission's title, time and duration also come from the server log; an uploaded ACMI no longer overrides them.
+
+**The DCS server log, version 5**
+- The Ready Room reads the DCS server log written by agent 1.1.0 (format version 5), which until now was received and then refused. The map objects this version describes (buildings, trees) still count for nothing in the debrief, as before.
+
+**Foldable boxes in the Command Center**
+- The boxes of the Members, Rights, Archives and Configuration screens fold behind their title, as in Mission Plan: a folded box shows a one-line summary, and an icon at the right of each title folds or unfolds all the boxes of the screen. Everything is folded on the first visit; the browser then remembers what you opened. Tables and forms do not fold.
+- The planning reminders box follows the same pattern: its recipients and refused DMs are now inside the box, and its summary counts the pilots behind and the recipients.
+
+**Private events**
+- An event (the whole series) can be made private: holders of the friends roles, declared on the Command Center's Rights screen, and guests no longer see it or answer it; administrators always do. A "Private" tag shows it to everyone else.
+- The bot announces private events in an optional Private replies channel, set in the Discord group of the Configuration; without it, they go to the Replies channel. Changing either channel moves the messages, whose order is kept channel by channel.
+- Making an event private removes the friends' upcoming replies; each is told by a DM from the bot, and the editor sees the count. The two-week digest leaves private events out.
+
+**Weapon names from the DCS server log**
+- Missions read from the DCS server log now name weapons as the pilots' debrief.log files do, for instance "9M120 Ataka (AT-9 Spiral-2)" instead of "Ataka_9M120"; sixteen weapons are matched so far, the others keep the server's name.
+
+**The Sources block when the DCS server log is authoritative**
+- When a mission comes from an authoritative DCS server log, its Sources block shows the server log first, notes how many uploaded debriefs it replaces, and says what the ACMI is still read for; the uploaded debriefs no longer have a line or a "Move…" button, and the "Mission documentation" gauge is hidden.
+- The DCS server log can no longer be moved to another mission; it follows its mission when merged, two missions that each have one cannot be merged, and deleting its mission keeps the log file on the server.
+
+**Identifying a pilot the first time**
+- A pilot's debrief.log now prevails over a linked DCS account, the account over a retained name, and a retained name over a mere likeness of names; an administrator's gesture still prevails over all. A debrief.log also retains its flight's DCS account when no one holds it.
+- When a debrief.log contradicts an account linked to another member, the flight goes to the uploader and its sheet shows "Contradiction" to administrators, who move the account or keep the link.
+- The session lists its pilots by member name, with the DCS name underneath, and counts the flights still to identify. Administrators add or remove a member's DCS names from the member's sheet, without waiting for a flight.
+
+**Flights from the DCS server log are complete**
+- A flight read from the DCS server's log is now complete: no "Reconstructed" or "Incomplete" mark, its precision counts in the pilot's file, and the mission's documentation gauge fills up. A new badge, "Server log", says where the flight comes from.
+- The server's log is authoritative whatever its version, as long as the agent did not stop recording; the pilots' debrief.log files stay attached and listed.
+- When the agent stopped recording during a mission and no debrief.log was uploaded, only the flights that ended before it stopped are complete.
+
+**Pilots recognised by their DCS account**
+- A player on the DCS server is now recognised by their DCS account: once a flight is attached to a member by a retained name or by an administrator, the member's next flights follow that account, even under another callsign.
+- The member's sheet shows the linked DCS account (the names seen and the start of its identifier) to the member and to administrators; an administrator can unlink it.
+- "Forget" on a flight attached by the DCS account unlinks that account.
+
+**Discord messages show each reader's own time**
+- Session messages and the weekly digest give the date and time in each reader's own time zone, followed by a countdown ("in 3 days"); the digest footer says so.
+- When Discord refuses a message, the log gives Discord's reason (no access to the channel, or a missing right), and the guide makes the bot's rights on the Replies channel a setup step.
+
+**The DCS server's log feeds the debriefing**
+- When the squadron flies on the DCS server, the Ready Room reads the log the server sends after each session: shots, hits, kills, take-offs and landings of every participant, without waiting for pilots to upload their debrief.log.
+- A session already created from pilots' files picks up the server's log, which takes precedence; the pilots' files stay listed. Logs from earlier versions of the server agent, or interrupted logs, are kept without changing the figures once a pilot has uploaded a file.
+- In Archives, the "DCS server" block shows whether each received log has been read, with a link to its session.
+
+**The Pilot Manual catches up with the latest screens**
+- The Pilot Manual shows the four lists of Missions and says it opens on the latest year, has a page for a session's destruction map, and explains how an administrator deletes a squadron that is asleep.
+
+**A map of each session's destructions**
+- From a session, "Map" shows where each wreck fell, by side and by type, on the map of the theatre (Syria, Germany (Cold War), Caucasus).
+- Pick a pilot to show their kills: a wreck is credited by name only when it is the only one of its type. Ejections, pilots killed, take-offs and landings are listed beside the map.
+
+**The mission list opens on the current year**
+- Missions loads one year at a time: the most recent year opens first; pick another year, or "All years", in the filters.
+- The squadron, year and month filters are now drop-down lists, lighter on a phone.
+
+**A faster pilot file**
+- Your logbook loads its full history only when you ask for it with "Show all".
+
+**Lists drawn in the style of the screen**
+- On Missions and on the destruction map, the filter and pilot lists now open as a sheet in the screen's paper-and-ink style, on a phone as on a computer, instead of the device's own list.
+- They also work with the keyboard: arrows to move, Enter to choose, Escape to close.
+
+**More aircraft for the squadrons**
+- Squadrons and RSVP preferences can now pick 16 more aircraft: A-10C, A-10C II, AV-8B, Christen Eagle II, F-15E, F-86F, Hawk, J-11A, JF-17, Ka-50, M-2000C, MiG-15bis, MiG-19P, Mirage F1 BE, Su-33 and Yak-52.
+
+**A side outline for every aircraft**
+- The squadron header, the flight screens and the member lists now show a side outline for every aircraft type the wing can fly, not only seven.
+
+**Three recent aircraft recognised in debriefs**
+- Wrecks and tallies now count the F-100D, F-14A-95-GR and F-14BU as aircraft instead of an unknown type, in past sessions too; new debrief reports name them as aircraft.
+- Fixed: the F-14A-135-GR-Early is no longer shown as an F-14B.
+
+**Several Ready Rooms on one machine**
+- Two new optional settings, the project name and the port, let another Ready Room run next to the first on the same server, each with its own web address, database and backups; an existing Ready Room keeps its name and its port.
+- The installation guide gains appendix F, which explains how.
+
+**Rights tab usable before the first squadron**
+- The Rights tab now shows every setting even when no squadron exists yet; only squadron command waits for one.
+- Choosing the squadron leaders' role, a leader or no leader now opens its confirmation right under the list, instead of at the bottom of the tab.
+
+**Administrators outside the roster**
+- An administrator who holds neither a squadron role nor an application access role no longer appears as a Free Agent: they keep their access and are listed nowhere (members, planning, order of battle, reminders).
+
+**The roll call starts again on its own**
+- Saving the bot token, the access roles or a squadron's role, or putting a squadron to sleep or waking it up, starts a roll call.
+- After a failed roll call, the next try comes 15 minutes later instead of 24 hours.
+
+**A wing ID that no longer follows the wing's name**
+- The wing ID is written once from the wing's first designation, then stays: renaming the wing keeps members' Mission Plan settings. The setting is now called "Wing ID".
+
+**Squadron screens**
+- "Create a squadron" keeps each field's name above it once filled in.
+- On a squadron's file, the aircraft outline stays to the right of the title, however short the squadron's name.
+- The "Simulator" line is gone from the wing's details in the order of battle.
+
+**Organisation chart on several columns**
+- When a squadron has room, its members in the wing organisation chart spread over several columns, read top to bottom.
+
+**Wing ID kept safe**
+- The wing ID no longer has a "Reset to default" button: one click could change it after renaming the wing, and members would lose their Mission Plan settings.
+
+**Installation guide**
+- The private bot, and how to invite it when someone else runs the Discord server.
+- The digest and replies in Discord explained as two alternatives, with when to choose each.
+- The manual update token described as optional, with how to create and keep it, here and on the Configuration screen; the commands use each Ready Room's own port.
+- A search box for the whole guide; the French guide names the Discord portal pages as the French portal shows them.
+
+**Deleting a squadron**
+- A squadron that is asleep can now be deleted for good from the Command Centre, once all its members have left it: its crest and the record of its past memberships go with it, and the Command Centre journal keeps the deletion.
+
+## Version numbers
+
+Each release is a GitHub release tagged `RR-V<major>.<minor>.<patch>`:
+
+- **Major** (**x**.0.0): a redesign, or a file format that breaks.
+- **Minor** (1.**x**.0): a new tool, screen or feature, or a change visible everywhere.
+- **Patch** (1.2.**x**): fixes.
+
+The footer of the home page shows the version the server runs: `RR-V1.2.0` for a release, `RR-V1.2.0+3` for the third update installed on the server since that release.
