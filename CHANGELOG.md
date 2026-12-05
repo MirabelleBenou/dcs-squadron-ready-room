@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+## RR-V1.2.0 — 2026-12-05
+
+The debriefing now reads the DCS server's own log instead of the ACMI, friendly squadrons join the wing, events can be private, friends sign up through the bot, and each session gets a map of its destructions.
+
 **Installation guide: language switch and side columns**
 - On the home page of the online guide, the language switch now leads to the guide in the other language instead of the root of the website.
 - The navigation on the left and the table of contents on the right now stand apart from the text, on a light background with a dividing line.
