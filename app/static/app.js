@@ -9114,7 +9114,7 @@ function flightViewHtml(f){
   // d'identité, à côté de .etat (jamais en travers du contenu).
   const stampHtml = flightStampHtml(f);
 
-  return `<div class="idbar">
+  return `<div class="idbar${(f.equipage || []).length ? " idbar-equipage" : ""}">
     <div>
       <div class="kick">${kickHtml}</div>
       <div class="callsign ink worn">${f.pilote_profile_id ? `<a href="#" class="vol-pilote" data-ouvre-membre="${escapeAttr(String(f.pilote_profile_id))}">${escapeHtml(flightHeaderName(f))}</a>` : escapeHtml(flightHeaderName(f))}<span class="etat ${issue.key}">${escapeHtml(issue.label)}</span>${stampHtml}${natureStampHtml(CURRENT_SESSION)}</div>

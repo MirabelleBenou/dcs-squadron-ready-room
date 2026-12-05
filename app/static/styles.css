@@ -4047,6 +4047,9 @@ html[data-layout="compact"] .rr-liste li{min-height:44px;font-size:.76rem;paddin
 #view-session .sous{display:block;font-family:var(--font-mono);font-weight:400;font-size:.66rem;letter-spacing:0;text-transform:none;color:var(--text-mute);margin:.12rem 0 0 calc(11px + .35rem);overflow-wrap:anywhere;}
 #view-session .badge2.ident{border-color:var(--sev-down);color:var(--sev-down);margin-left:.45rem;}
 #view-flight .sous-vol{display:block;font-family:var(--font-mono);font-size:.78rem;color:var(--text-mute);margin-top:.35rem;overflow-wrap:anywhere;}
+/* Lot « Le vol multiplace » (rr-v1.2.0+2) : les lignes de l'équipage allongent la tête de la fiche ; son type et sa
+   fiabilité restent en haut, hors de la photo posée sur la synthèse (§12.6 : une pièce ne couvre jamais un badge). */
+#view-flight .idbar.idbar-equipage .meta{align-self:flex-start;}
 #view-flight .slip .contra .ct{font-family:var(--font-label);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:.68rem;color:var(--sev-down);margin-bottom:.3rem;}
 #view-flight .slip .contra p{margin:0 0 .6rem;font-size:.79rem;color:var(--text-dim);}
 #view-flight .slip .contra .acts{justify-content:flex-start;margin-bottom:.55rem;}
