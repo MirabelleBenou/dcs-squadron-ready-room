@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Balanced columns on the debriefing screens**
+- When one column of a pair is much shorter than the other, the last panels of the left column move under the short one, in reading order; the AQAP stamp still closes the screen.
+
 ## RR-V1.2.0 — 2026-12-05
 
 The debriefing now reads the DCS server's own log instead of the ACMI, friendly squadrons join the wing, events can be private, friends sign up through the bot, and each session gets a map of its destructions.

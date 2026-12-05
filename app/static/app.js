@@ -3576,6 +3576,7 @@ function resolveLayout(){
 function applyLayout(){
   document.documentElement.setAttribute("data-layout", resolveLayout());
   syncTopbarNavScroll();
+  document.querySelectorAll(".duo").forEach(equilibrerDuo);   // Lot « Les paires rééquilibrées » : la mise en page a changé
 }
 
 // Lot M3 §C : l'intitule de colonne est porte par la cellule, pour le repli
@@ -6778,6 +6779,7 @@ function renderSession(){
   }
 
   mount.innerHTML = sessionViewHtml(CURRENT_SESSION);
+  equilibrerDuos(mount);
 }
 
 /* ---------- Helpers de données (calculs client, dérivés du contrat GET /sessions/{id}) ---------- */
@@ -8128,6 +8130,77 @@ function updateFlightCrest(f){
   }
 }
 
+/* ---------- Lot « Les paires rééquilibrées » (rr-escadre-duo-equilibre, R1138, R1141) ----------
+   Les cadres d'une paire (.duo) se rééquilibrent quand une colonne est bien plus courte que l'autre :
+   1. la paire revient d'abord à son état d'origine ; 2. affichée en une colonne, ou cachée : rien ne bouge ;
+   3. la colonne de droite garde son premier cadre en tête ; tant que la gauche a plus d'un cadre, son dernier
+   passe sous la droite si l'écart des hauteurs des deux colonnes diminue (l'écart vertical entre cadres
+   empilés est mesuré sur la gauche, jamais deviné) ; les cadres déplacés gardent l'ordre de lecture ;
+   4. l'AQAP ferme toujours l'écran : son .foot passe au pied du dernier cadre de la colonne de droite ;
+   5. une droite .framed nue est enveloppée au premier déplacement.
+   Rejoué à chaque rendu d'un écran à paire, au changement de largeur d'une paire (ResizeObserver : une vue
+   montée cachée se rééquilibre quand elle s'affiche), au changement de mise en page et au chargement des polices. */
+function duoRemettre(duo){
+  const gauche = duo.children[0], droite = duo.children[1];
+  const pied = duo.querySelector(".foot[data-duo-pied]");
+  if(pied){ pied._duoOrigine.appendChild(pied); pied.removeAttribute("data-duo-pied"); }
+  const deplaces = [...duo.querySelectorAll("[data-duo-rang]")]
+    .sort((a, b) => a.dataset.duoRang - b.dataset.duoRang);
+  deplaces.forEach(c => { c.removeAttribute("data-duo-rang"); gauche.appendChild(c); });
+  if(droite && droite.hasAttribute("data-duo-enveloppe")) droite.replaceWith(droite.firstElementChild);
+}
+function equilibrerDuo(duo){
+  duoRemettre(duo);
+  duo.dataset.duoLargeur = String(Math.round(duo.getBoundingClientRect().width));
+  if(!duo.isConnected || !duo.offsetParent) return;   // cachée : rien ne bouge, l'observateur la reprendra
+  if(getComputedStyle(duo).gridTemplateColumns.trim().split(/\s+/).length < 2) return;   // une colonne : rien ne bouge
+  const gauche = duo.children[0];
+  let droite = duo.children[1];
+  if(!gauche || !droite || gauche.classList.contains("framed")) return;
+  const cadresG = () => [...gauche.children].filter(e => e.classList.contains("framed"));
+  const haut = e => e.getBoundingClientRect().height;
+  let rang = cadresG().length;
+  while(cadresG().length > 1){
+    const cg = cadresG();
+    const dernier = cg[cg.length - 1];
+    const ecart = cg[1].getBoundingClientRect().top - cg[0].getBoundingClientRect().bottom;   // mesuré, jamais deviné
+    const hG = haut(gauche), hD = haut(droite), hc = haut(dernier);
+    if(Math.abs((hG - hc - ecart) - (hD + ecart + hc)) >= Math.abs(hG - hD)) break;
+    if(!droite.hasAttribute("data-duo-enveloppe") && droite.classList.contains("framed")){
+      const env = document.createElement("div");
+      env.setAttribute("data-duo-enveloppe", "");
+      droite.replaceWith(env); env.appendChild(droite); droite = env;
+    }
+    dernier.dataset.duoRang = --rang;   // le rang d'origine : pour tout remettre dans l'ordre
+    droite.querySelector(":scope > .framed").after(dernier);   // le premier déplacé finit en dernier
+  }
+  const pied = duo.querySelector(".foot:has(.aqap)");
+  const cd = [...droite.querySelectorAll(":scope > .framed")];
+  const fin = droite.classList.contains("framed") ? droite : cd[cd.length - 1];
+  if(pied && fin && pied.parentNode !== fin){
+    pied._duoOrigine = pied.parentNode;
+    pied.setAttribute("data-duo-pied", "");
+    fin.appendChild(pied);
+  }
+}
+function duoObservateur(){
+  if(duoObservateur.o === undefined){
+    duoObservateur.o = (typeof ResizeObserver === "function") ? new ResizeObserver(entrees => entrees.forEach(e => {
+      const duo = e.target;
+      if(!duo.isConnected){ duoObservateur.o.unobserve(duo); return; }
+      if(String(Math.round(duo.getBoundingClientRect().width)) !== duo.dataset.duoLargeur) equilibrerDuo(duo);
+    })) : null;
+  }
+  return duoObservateur.o;
+}
+function equilibrerDuos(racine){
+  if(!racine) return;
+  const obs = duoObservateur();
+  racine.querySelectorAll(".duo").forEach(duo => { equilibrerDuo(duo); if(obs) obs.observe(duo); });
+  if(document.fonts && document.fonts.status !== "loaded")
+    document.fonts.ready.then(() => racine.querySelectorAll(".duo").forEach(d => { if(d.isConnected) equilibrerDuo(d); }));
+}
+
 function renderFlight(){
   // Lot 1.5b §12 : référence verticale, recalculée à chaque rendu -- se
   // stabilise dès que CURRENT_SESSION (et donc l'indice du vol) est chargé.
@@ -8157,6 +8230,7 @@ function renderFlight(){
 
   const f = CURRENT_FLIGHT;
   mount.innerHTML = flightViewHtml(f);
+  equilibrerDuos(mount);
   updateFlightCrest(f);
 }
 
@@ -11068,7 +11142,7 @@ function renderMembre(){
   const mount = $("#membre-mount");
   if(!mount) return;
   const id = CURRENT_MEMBER_ID;
-  if(membreLoadState[id] === "ready" && MEMBRES[id]){ mount.innerHTML = membreHtml(MEMBRES[id]); return; }
+  if(membreLoadState[id] === "ready" && MEMBRES[id]){ mount.innerHTML = membreHtml(MEMBRES[id]); equilibrerDuos(mount); return; }
   mount.innerHTML = `<p class="muted">${escapeHtml(t(membreLoadState[id] === "error" ? "mbr_error" : "loading"))}</p>`;
 }
 
@@ -11361,6 +11435,7 @@ function renderPilotes(){
   const escadreRepondue = escadreLoadState === "ready" || escadreLoadState === "error";
   if(dossierLoadState === "ready" && DOSSIER && escadreRepondue){
     mount.innerHTML = pilotesHtml(DOSSIER);
+    equilibrerDuos(mount);
     if(attente) attente.hidden = true;
     return;
   }
@@ -11763,6 +11838,7 @@ function renderCampagne(){
   if(campagneLoadState[id] === "ready" && c){
     if(mref) mref.textContent = mrefText("CMP/" + String(c.rang).padStart(4, "0"));
     mount.innerHTML = campagneHtml(c);
+    equilibrerDuos(mount);
     if(souvenir) souvenir.innerHTML = decorPhotoBasHtml(`campagne|${c.id}`);
     return;
   }
