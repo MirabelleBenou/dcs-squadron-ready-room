@@ -55,7 +55,11 @@ from pathlib import Path
 # dernier module ; l'ordre des quatre autres ne bouge pas.
 # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R7) : `rrlog.py` en
 # sixième ; et la base des types (`app/data/`), hachée telle quelle, après les modules.
-_MODULES: tuple[str, ...] = ("engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py")
+# Lot « Le moteur des pistes et des positions » (R1) : `pistes.py` en septième et dernier ;
+# l'ordre des six autres ne bouge pas.
+_MODULES: tuple[str, ...] = (
+    "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py", "pistes.py",
+)
 _DONNEES: tuple[str, ...] = ("object_db_v2_index.json",)
 
 _DEBRIEF_DIR = Path(__file__).resolve().parent

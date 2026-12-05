@@ -616,10 +616,13 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
     index = 0
 
     def ajouter(t, type_, init, cible, *, pilote_i=None, pilote_c=None, arme=None,
-                event_id=None, lie=None, slot=None, raw=None) -> None:
+                event_id=None, lie=None, slot=None, raw=None, ligne=None) -> None:
         nonlocal index
         index += 1
         oi, oc = objet(init), objet(cible)
+        # Lot « Le moteur des pistes et des positions » (R4) : les positions de la ligne `E`
+        # (`c[9]` à `c[14]`) ; sans ligne `E` (le `mission start`), aucune.
+        pos = [_nombre(_champ(ligne, i)) for i in range(9, 15)] if ligne is not None else [None] * 6
         evenements.append(DebriefEvent(
             index=index, t=t, type=type_,
             initiator_object_id=init, initiator_pilot_name=pilote_i,
@@ -631,6 +634,8 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
             target_slot=slot, target_mission_id=_champ(oi, 3) if slot is not None else None,
             target_coalition=_champ(oc, 7),
             raw=raw or {},
+            initiator_x=pos[0], initiator_y=pos[1], initiator_alt=pos[2],
+            target_x=pos[3], target_y=pos[4], target_alt=pos[5],
         ))
 
     # L'horloge de la mission : un `mission start` à t = 0, `ta` = l'heure de départ.
@@ -668,7 +673,7 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
                 o = objet(init)
                 ajouter(t, "under control", init, None, pilote_i=joueur,
                         event_id=str(rang), slot=_champ(o, 6) or "",
-                        raw={"t": c[1]})
+                        raw={"t": c[1]}, ligne=c)
                 if init not in vie_ouverte:
                     vie = RrlogVie(object_id=init, nom=joueur, debut=t, fin=t, slot=_champ(o, 3))
                     vie_ouverte[init] = vie
@@ -702,7 +707,7 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
                 restants[init] = int(reste)
         ajouter(t, type_, init, cible,
                 pilote_i=pilote(_champ(c, 15), t), pilote_c=pilote(_champ(c, 16), t),
-                arme=_champ(c, 7), event_id=str(rang), lie=lie, raw=raw)
+                arme=_champ(c, 7), event_id=str(rang), lie=lie, raw=raw, ligne=c)
 
     # Une vie jamais fermée finit au dernier t de son unité.
     for oid, vie in vie_ouverte.items():

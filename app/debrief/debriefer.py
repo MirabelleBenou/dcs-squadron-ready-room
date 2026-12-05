@@ -90,6 +90,15 @@ class DebriefEvent:
     # événements fabriqués par les tests ne le portent pas.
     target_coalition: str | None = None
     raw: dict = field(default_factory=dict, repr=False)
+    # Lot « Le moteur des pistes et des positions » (R4) : les positions de l'initiateur et de
+    # la cible (x nord, y = z DCS, altitude ; m), que seul le `.rrlog` remplit -- le
+    # `debrief.log` ne les porte pas.
+    initiator_x: float | None = None
+    initiator_y: float | None = None
+    initiator_alt: float | None = None
+    target_x: float | None = None
+    target_y: float | None = None
+    target_alt: float | None = None
 
 
 @dataclass

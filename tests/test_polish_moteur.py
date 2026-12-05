@@ -92,9 +92,10 @@ def test_alias_armes_fusionnent() -> None:
 def test_lexique_dans_empreinte() -> None:
     # Lot « Le moteur du Débrief lit le journal du serveur DCS » (R7) : `rrlog.py` suit
     # `lexique.py`, et la base des types entre dans l'empreinte (`_DONNEES`).
-    assert revision._MODULES[-2] == "lexique.py"
+    # Lot « Le moteur des pistes et des positions » (R1) : `pistes.py` en septième et dernier.
+    assert revision._MODULES[-3] == "lexique.py"
     assert revision._MODULES == (
-        "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py"
+        "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py", "pistes.py"
     )
     assert revision._DONNEES == ("object_db_v2_index.json",)
 

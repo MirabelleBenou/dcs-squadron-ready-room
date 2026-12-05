@@ -16,6 +16,8 @@ campagnes) n'est pas touché.
 from __future__ import annotations
 
 import asyncio
+import gzip
+import json
 import logging
 import re
 import shutil
@@ -28,7 +30,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import and_, delete, extract, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -42,6 +44,7 @@ from app.command import journal
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import carte, categorize, referentiel
 from app.debrief import engine
+from app.debrief import pistes as pistes_mod
 from app.debrief import rattachement
 from app.debrief import report_facts
 from app.debrief import revision
@@ -1324,6 +1327,71 @@ async def get_session_carte(
         evenements,
         graveyard,
         noms_by_pid,
+    )
+
+
+# --- GET /sessions/{id}/pistes (Lot « Le moteur des pistes et des positions », R5) ---------
+#
+# Les pistes d'une session, projetées en `lon`/`lat` (5 décimales) sur le théâtre de sa
+# mission en jeu ; `vol` : le vol de la session de même `object_id`. Sans fichier, ou sur un
+# théâtre sans projection : `objets` vide (la carte des destructions reste à `/carte`).
+# La lecture, la projection, le JSON et la compression se font hors de la boucle ; la réponse
+# est le JSON compressé gzip -- seule cette route compresse. Mêmes droits que `/carte`.
+
+
+def _pistes_compressees(session_id: str, theatre: str | None, chemin: Path | None,
+                        vol_par_objet: dict[str, str]) -> bytes:
+    objets: list[dict] = []
+    if chemin is not None and theatre is not None and chemin.exists():
+        for o in pistes_mod.lire_fichier(chemin).objets:
+            morceaux = []
+            for m in o["morceaux"]:
+                lon: list[float] = []
+                lat: list[float] = []
+                for x, y in zip(m["x"], m["y"]):
+                    lo, la = carte.dcs_vers_lonlat(theatre, x, y)
+                    lon.append(round(lo, 5))
+                    lat.append(round(la, 5))
+                morceaux.append({"t": m["t"], "lon": lon, "lat": lat, "alt": m["alt"]})
+            objets.append({
+                "id": o["id"], "categorie": o["categorie"], "type": o["type"],
+                "coalition": o["coalition"], "vol": vol_par_objet.get(o["id"]),
+                "morceaux": morceaux,
+            })
+    contenu = json.dumps(
+        {"id": session_id, "theatre": theatre, "objets": objets},
+        separators=(",", ":"), ensure_ascii=False,
+    ).encode("utf-8")
+    return gzip.compress(contenu, mtime=0)
+
+
+@router.get("/sessions/{session_id}/pistes")
+async def get_session_pistes(
+    session_id: uuid.UUID,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    session = await _session_or_404(db, session_id)
+    theatre = carte.theatre_connu((session.jeu or {}).get("theatre"))
+    chemin = None
+    vol_par_objet: dict[str, str] = {}
+    if session.pistes is not None and theatre is not None:
+        chemin = engine._chemin_pistes(session.id)
+        vols = (
+            await db.execute(
+                select(DebriefFlight.id, DebriefFlight.object_id, DebriefFlight.t_start)
+                .where(DebriefFlight.session_id == session_id)
+            )
+        ).all()
+        # Plusieurs vols du même objet (jamais attendu) : le premier par `t_start`, puis `id`.
+        for fid, oid, _t in sorted(vols, key=lambda v: (v[2] is None, v[2] or 0.0, str(v[0]))):
+            if oid:
+                vol_par_objet.setdefault(oid, str(fid))
+    contenu = await asyncio.to_thread(
+        _pistes_compressees, str(session.id), theatre, chemin, vol_par_objet
+    )
+    return Response(
+        content=contenu, media_type="application/json", headers={"Content-Encoding": "gzip"}
     )
 
 

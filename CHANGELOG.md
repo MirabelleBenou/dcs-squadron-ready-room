@@ -22,6 +22,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - A crew member who joins during the flight is credited with the time aboard and what happened during it.
 - Fixed: boarding another player's aircraft no longer takes the flight from its pilot, and no longer gives one player's callsign to the other's aircraft.
 
+**Flight tracks from the DCS server log**
+- Sessions recorded by the server agent now keep the tracks of every aircraft, vehicle, ship and weapon, and where each event happened, ready for the upcoming operations map; past sessions are recomputed once at startup.
+
 ## RR-V1.2.0 — 2026-12-05
 
 The debriefing now reads the DCS server's own log instead of the ACMI, friendly squadrons join the wing, events can be private, friends sign up through the bot, and each session gets a map of its destructions.

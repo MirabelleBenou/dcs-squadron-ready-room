@@ -181,6 +181,10 @@ class DebriefSession(Base):
     serveur_fait_foi: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # Lot « Le moteur des pistes et des positions » (migration 0057) : le résumé du fichier des
+    # pistes de la session (`pistes.resume`), posé par le moteur à chaque recalcul ; `NULL` sans
+    # `.rrlog` parmi les sources du calcul.
+    pistes: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
 
 class DebriefUpload(Base):
@@ -375,6 +379,15 @@ class DebriefEvent(Base):
     place: Mapped[str | None] = mapped_column(Text, nullable=True)
     initiator_coalition: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_coalition: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Lot « Le moteur des pistes et des positions » (migration 0057) : les positions de
+    # l'initiateur et de la cible (x nord, y = z DCS comme `debrief_graveyard`, altitude ; m),
+    # tirées du `.rrlog`. Nullables, sans index.
+    initiator_x: Mapped[float | None] = mapped_column(Float, nullable=True)
+    initiator_y: Mapped[float | None] = mapped_column(Float, nullable=True)
+    initiator_alt: Mapped[float | None] = mapped_column(Float, nullable=True)
+    target_x: Mapped[float | None] = mapped_column(Float, nullable=True)
+    target_y: Mapped[float | None] = mapped_column(Float, nullable=True)
+    target_alt: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Traçabilité multi-fichiers (spec §5) : liste des upload_id ayant vu cet
     # event fusionné, et chaînage intra-fichier event_id/linked_event_id
     # (JAMAIS utilisés en clé inter-fichiers — locaux à chaque debrief.log).

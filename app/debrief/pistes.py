@@ -1,0 +1,197 @@
+"""Lot « Le moteur des pistes et des positions » (`rr-v1.2.0+3`, R1) -- les pistes des objets
+suivis d'un `.rrlog` : par objet, ses relevés `P`, coupés en morceaux.
+
+Module PUR, comme `rrlog.py` : ni base, ni réseau. Il lit un `.rrlog` (gzip ou non, par
+l'ouverture de `rrlog.py`) EN FLUX, ligne par ligne, et rend des `Pistes` ; il les fusionne
+(plusieurs sources), les écrit dans un fichier JSON compact compressé gzip, en colonnes, et les
+relit ; il en tire le résumé que le moteur pose sur la session (`debrief_session.pistes`).
+
+Une ligne `P` : `P t id x z alt cap vitesse` -- `c[1]` le `t`, `c[2]` l'`id_`, `c[3]` x (nord,
+m), `c[4]` z DCS (est, m ; le `y` du cimetière et de `carte.dcs_vers_lonlat`), `c[5]`
+l'altitude. Un `P` dont `t`, x ou z est illisible est écarté ; une altitude illisible devient
+`None`. Arrondis : `t` au dixième de seconde ; x, y et l'altitude au mètre, en entiers.
+
+Les objets gardés : ceux qui ont une ligne `O` (la première qui n'est pas `decor`, comme
+`rrlog.lire`) d'une autre catégorie que `statique` ou `decor`, et au moins un `P` lisible.
+Chacun garde sa catégorie, son type et sa coalition (champs 4, 5 et 7 de sa première `O`).
+L'ordre des objets est celui de leur première `O`.
+
+Les morceaux : les points d'un objet, dans l'ordre du fichier, se coupent en un nouveau morceau
+quand deux `P` successifs sont à plus de `rrlog.SAUT_SEUIL_S` l'un de l'autre. Aucune
+décimation.
+
+Le fichier (`ecrire`, `lire_fichier`) :
+  {"format": 1, "sources": [<sha256 des dépôts lus>],
+   "objets": [{"id", "categorie", "type", "coalition",
+               "morceaux": [{"t": [...], "x": [...], "y": [...], "alt": [...]}]}]}
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import tempfile
+import zlib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Union
+
+from app.debrief import rrlog
+
+FORMAT = 1
+# Les catégories d'objets jamais suivies : un statique ne bouge pas, le décor n'a pas de `P`.
+ECARTEES = frozenset({"statique", "decor"})
+
+
+@dataclass
+class Pistes:
+    """Les pistes d'une ou plusieurs sources : `sources`, les sha256 des dépôts lus (posés par
+    l'appelant) ; `objets`, un dict par objet, de la forme du fichier."""
+
+    sources: list[str] = field(default_factory=list)
+    objets: list[dict] = field(default_factory=list)
+
+
+def _morceau() -> dict:
+    return {"t": [], "x": [], "y": [], "alt": []}
+
+
+def extraire(chemin: Union[str, Path]) -> Pistes:
+    """Les pistes d'un `.rrlog`, lu en flux. Lève `rrlog.RrlogErreur` comme `rrlog.lire`."""
+    objets: dict[str, list[str]] = {}
+    # Par id : ses morceaux, et le `t` de son dernier point gardé.
+    morceaux: dict[str, list[dict]] = {}
+    dernier_t: dict[str, float] = {}
+    try:
+        with rrlog._ouvrir(Path(chemin)) as f:
+            premiere = f.readline()
+            if not premiere:
+                raise rrlog.RrlogErreur(rrlog.LECTURE, "Fichier vide : ligne H absente.")
+            rrlog._entete(premiere)
+            for ligne in f:
+                c = ligne.rstrip("\r\n").split("\t")
+                genre = c[0]
+                if genre == "P":
+                    if len(c) < 5:
+                        continue
+                    t = rrlog._nombre(c[1])
+                    x = rrlog._nombre(c[3])
+                    y = rrlog._nombre(c[4])
+                    if t is None or x is None or y is None:
+                        continue
+                    alt = rrlog._nombre(rrlog._champ(c, 5))
+                    oid = c[2]
+                    liste = morceaux.get(oid)
+                    if liste is None:
+                        liste = morceaux[oid] = [_morceau()]
+                    elif abs(t - dernier_t[oid]) > rrlog.SAUT_SEUIL_S:
+                        liste.append(_morceau())
+                    dernier_t[oid] = t
+                    m = liste[-1]
+                    m["t"].append(round(t, 1))
+                    m["x"].append(int(round(x)))
+                    m["y"].append(int(round(y)))
+                    m["alt"].append(int(round(alt)) if alt is not None else None)
+                elif genre == "O":
+                    # Comme `rrlog.lire` : la première `O` d'un `id_` qui n'est pas `decor`.
+                    if len(c) > 2 and c[2] not in objets and rrlog._champ(c, 4) != "decor":
+                        objets[c[2]] = c
+    except rrlog.RrlogErreur:
+        raise
+    except (OSError, EOFError, zlib.error) as exc:
+        raise rrlog.RrlogErreur(rrlog.LECTURE, f"Fichier illisible : {exc}") from None
+
+    gardes: list[dict] = []
+    for oid, o in objets.items():
+        categorie = rrlog._champ(o, 4)
+        if categorie in ECARTEES or oid not in morceaux:
+            continue
+        gardes.append({
+            "id": oid,
+            "categorie": categorie,
+            "type": rrlog._champ(o, 5),
+            "coalition": rrlog._champ(o, 7),
+            "morceaux": morceaux[oid],
+        })
+    return Pistes(sources=[], objets=gardes)
+
+
+def fusionner(liste: list[Pistes]) -> Pistes:
+    """Plusieurs sources en une : un objet présent dans plusieurs reçoit leurs morceaux dans
+    l'ordre des sources ; sa catégorie, son type et sa coalition sont ceux de la première ;
+    l'ordre des objets est celui de leur première apparition."""
+    par_id: dict[str, dict] = {}
+    sources: list[str] = []
+    for pistes in liste:
+        sources.extend(pistes.sources)
+        for o in pistes.objets:
+            deja = par_id.get(o["id"])
+            if deja is None:
+                par_id[o["id"]] = {**o, "morceaux": list(o["morceaux"])}
+            else:
+                deja["morceaux"].extend(o["morceaux"])
+    return Pistes(sources=sources, objets=list(par_id.values()))
+
+
+def ecrire(pistes: Pistes, chemin: Union[str, Path]) -> int:
+    """Écrit le fichier (JSON compact, gzip), d'abord dans un fichier temporaire du même dossier
+    puis `os.replace`. Rend sa taille en octets."""
+    chemin = Path(chemin)
+    contenu = json.dumps(
+        {"format": FORMAT, "sources": pistes.sources, "objets": pistes.objets},
+        separators=(",", ":"), ensure_ascii=False,
+    ).encode("utf-8")
+    octets = gzip.compress(contenu, mtime=0)
+    fd, temporaire = tempfile.mkstemp(dir=chemin.parent, prefix=".pistes-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(octets)
+        os.replace(temporaire, chemin)
+    except BaseException:
+        try:
+            os.unlink(temporaire)
+        except OSError:
+            pass
+        raise
+    return len(octets)
+
+
+def lire_fichier(chemin: Union[str, Path]) -> Pistes:
+    """Relit un fichier écrit par `ecrire`."""
+    with gzip.open(Path(chemin), "rb") as f:
+        donnees = json.loads(f.read().decode("utf-8"))
+    return Pistes(sources=list(donnees.get("sources") or []), objets=list(donnees.get("objets") or []))
+
+
+def resume(pistes: Pistes, octets: int) -> dict:
+    """Le résumé posé sur la session : comptes, points par catégorie, étendue en `t`, x et y
+    (`None` sans aucun point), et la taille du fichier."""
+    morceaux = points = 0
+    par_categorie: dict[str, int] = {}
+    ts: list[float] = []
+    xs: list[int] = []
+    ys: list[int] = []
+    for o in pistes.objets:
+        for m in o["morceaux"]:
+            morceaux += 1
+            n = len(m["t"])
+            points += n
+            par_categorie[o["categorie"]] = par_categorie.get(o["categorie"], 0) + n
+            if n:
+                ts.extend((min(m["t"]), max(m["t"])))
+                xs.extend((min(m["x"]), max(m["x"])))
+                ys.extend((min(m["y"]), max(m["y"])))
+    return {
+        "format": FORMAT,
+        "objets": len(pistes.objets),
+        "morceaux": morceaux,
+        "points": points,
+        "par_categorie": par_categorie,
+        "t_min": min(ts) if ts else None,
+        "t_max": max(ts) if ts else None,
+        "x_min": min(xs) if xs else None,
+        "x_max": max(xs) if xs else None,
+        "y_min": min(ys) if ys else None,
+        "y_max": max(ys) if ys else None,
+        "octets": octets,
+    }

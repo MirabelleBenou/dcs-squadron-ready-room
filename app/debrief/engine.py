@@ -176,6 +176,7 @@ from app.debrief import acmi as acmi_mod
 from app.debrief import categorize
 from app.debrief import debriefer as debriefer_mod
 from app.debrief import lexique
+from app.debrief import pistes as pistes_mod
 from app.debrief import rattachement as rattachement_mod
 from app.debrief import revision
 from app.debrief import rrlog as rrlog_mod
@@ -423,6 +424,31 @@ def _storage_dir() -> Path:
     d = Path(settings.DEBRIEF_STORAGE_DIR)
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def _chemin_pistes(session_id: uuid.UUID) -> Path:
+    """Lot « Le moteur des pistes et des positions » (R2) : le fichier des pistes d'une
+    session, dans son dossier de stockage."""
+    return _storage_dir() / str(session_id) / "pistes.json.gz"
+
+
+def _ecrire_pistes(sources: list[tuple[str, str]], chemin: Path) -> dict | None:
+    """Lot « Le moteur des pistes et des positions » (R2) : les pistes des `.rrlog` gardés
+    (`(chemin du dépôt, sha256)`, dans l'ordre des sources), fusionnées puis écrites dans
+    `chemin` (dossier créé s'il manque) ; rend leur résumé. Sans source : le fichier, s'il
+    existe, est supprimé, et rend `None`. Synchrone : l'appelant la passe à `asyncio.to_thread`."""
+    if not sources:
+        chemin.unlink(missing_ok=True)
+        return None
+    lues = []
+    for depot, sha in sources:
+        p = pistes_mod.extraire(depot)
+        p.sources = [sha]
+        lues.append(p)
+    fusion = pistes_mod.fusionner(lues)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    octets = pistes_mod.ecrire(fusion, chemin)
+    return pistes_mod.resume(fusion, octets)
 
 
 def _apply_optional_deposit_fields(
@@ -835,6 +861,16 @@ class MergedEvent:
     # le camp de la cible : ils qualifient le fait, ils ne le distinguent pas.
     weapon_family: int | None = None
     ammo: int | None = None
+    # Lot « Le moteur des pistes et des positions » (R4) : les positions de l'initiateur et de
+    # la cible (x nord, y = z DCS, altitude), côté par côté la première non vide dans l'ordre
+    # des sources. HORS de `natural_key` : elles qualifient le fait. Un kill reconstruit
+    # (`_kills_par_dernier_hit`, `_kills_probables`) n'en a pas.
+    initiator_x: float | None = None
+    initiator_y: float | None = None
+    initiator_alt: float | None = None
+    target_x: float | None = None
+    target_y: float | None = None
+    target_alt: float | None = None
     seen_in: list[str] = field(default_factory=list)
     event_id_by_upload: dict[str, str] = field(default_factory=dict)
     linked_event_id_by_upload: dict[str, str] = field(default_factory=dict)
@@ -1036,6 +1072,14 @@ def _merge_events(
                     best.weapon_family = famille
                 if best.ammo is None:
                     best.ammo = munitions
+                # Lot « Le moteur des pistes et des positions » (R4) : côté par côté, la
+                # première position non vide l'emporte.
+                if best.initiator_x is None and best.initiator_y is None and best.initiator_alt is None:
+                    best.initiator_x, best.initiator_y, best.initiator_alt = (
+                        e.initiator_x, e.initiator_y, e.initiator_alt
+                    )
+                if best.target_x is None and best.target_y is None and best.target_alt is None:
+                    best.target_x, best.target_y, best.target_alt = e.target_x, e.target_y, e.target_alt
             else:
                 new_canon = MergedEvent(
                     type=ev_type,
@@ -1050,6 +1094,12 @@ def _merge_events(
                     initiator_coalition=camp_initiateur,
                     weapon_family=famille,
                     ammo=munitions,
+                    initiator_x=e.initiator_x,
+                    initiator_y=e.initiator_y,
+                    initiator_alt=e.initiator_alt,
+                    target_x=e.target_x,
+                    target_y=e.target_y,
+                    target_alt=e.target_alt,
                     seen_in=[upload_id],
                     event_id_by_upload=(
                         {upload_id: e.event_id} if e.event_id is not None else {}
@@ -3910,6 +3960,13 @@ async def _persist_events(
                 place=ev.place,
                 initiator_coalition=ev.initiator_coalition,
                 target_coalition=ev.target_coalition,
+                # Lot « Le moteur des pistes et des positions » (R4).
+                initiator_x=ev.initiator_x,
+                initiator_y=ev.initiator_y,
+                initiator_alt=ev.initiator_alt,
+                target_x=ev.target_x,
+                target_y=ev.target_y,
+                target_alt=ev.target_alt,
                 seen_in=ev.seen_in,
                 event_id_by_upload=ev.event_id_by_upload,
                 linked_event_id_by_upload=ev.linked_event_id_by_upload,
@@ -4474,6 +4531,14 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
     # avec les autres écritures sur la session -- après ce recalcul, cette
     # session porte l'empreinte qui l'a produite et n'est donc plus périmée
     # (`revision.is_stale`) tant que le moteur ne change pas à nouveau.
+    # Lot « Le moteur des pistes et des positions » (R2) : le fichier des pistes, d'après les
+    # `.rrlog` parmi les sources gardées (`_sources_du_calcul`) ; aucun, ni fichier ni résumé
+    # (R1166 : la carte des destructions seule). Hors de la boucle (lecture, JSON, gzip).
+    session.pistes = await asyncio.to_thread(
+        _ecrire_pistes,
+        [(u.raw_stored_path, u.sha256) for u, lu in debrief_pairs if isinstance(lu, rrlog_mod.RrlogData)],
+        _chemin_pistes(session_id),
+    )
     session.stats_engine_rev = revision.ENGINE_REVISION
     await db.flush()
 
