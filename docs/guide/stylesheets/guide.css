@@ -1,0 +1,25 @@
+/* Lot rr-v1.1.0+36 : les deux sommaires (la navigation à gauche, « Table of contents » à droite) se détachent du texte
+   par un fond léger et un filet, aux couleurs du thème, là où ils sont des colonnes. Leur titre, qui reste en haut
+   quand la colonne défile, prend le même fond, opaque (la teinte posée sur le fond de la page). */
+@media screen and (min-width: 76.25em) {
+  .md-sidebar--primary .md-sidebar__scrollwrap {
+    background-color: var(--md-default-fg-color--lightest);
+    border-right: .05rem solid var(--md-default-fg-color--lighter);
+    border-radius: .2rem;
+  }
+  .md-sidebar--primary .md-nav__title {
+    background: linear-gradient(var(--md-default-fg-color--lightest), var(--md-default-fg-color--lightest)), var(--md-default-bg-color);
+    box-shadow: none;
+  }
+}
+@media screen and (min-width: 60em) {
+  .md-sidebar--secondary .md-sidebar__scrollwrap {
+    background-color: var(--md-default-fg-color--lightest);
+    border-left: .05rem solid var(--md-default-fg-color--lighter);
+    border-radius: .2rem;
+  }
+  .md-sidebar--secondary .md-nav__title {
+    background: linear-gradient(var(--md-default-fg-color--lightest), var(--md-default-fg-color--lightest)), var(--md-default-bg-color);
+    box-shadow: none;
+  }
+}

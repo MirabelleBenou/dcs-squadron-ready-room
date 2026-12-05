@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Installation guide: language switch and side columns**
+- On the home page of the online guide, the language switch now leads to the guide in the other language instead of the root of the website.
+- The navigation on the left and the table of contents on the right now stand apart from the text, on a light background with a dividing line.
+
 **Mission weather and theatre from the DCS server log**
 - When a mission comes from the DCS server log, a line under the session title gives the theatre, the in-game date and time, then the weather: surface wind (the direction it blows from), temperature, QNH, clouds and visibility, plus fog, dust and turbulence when active, in metric and imperial units.
 - Weather values that the log leaves blank or unreadable are left out of that line, rather than read as a clear sky or a zero visibility.

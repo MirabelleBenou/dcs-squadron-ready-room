@@ -2,10 +2,17 @@
 # Les textes sont dans guide/en/ et guide/fr/ ; les images sont communes, dans guide/images/.
 # L'ordre de `nav` est la seule source de l'ordre des chapitres : le site et les PDF (construire_pdf.sh) le lisent ici.
 site_name: Squadron Ready Room — Installation Guide
+# Lot « rr-v1.1.0+36 » : l'adresse servie par GitHub Pages ; sans elle, le sélecteur de langue de la page d'accueil
+# mène à la racine du domaine (`/`, `/fr/`) au lieu de celle du guide.
+site_url: https://mirabellebenou.github.io/dcs-squadron-ready-room/
 docs_dir: guide
 # Le feuillet de style des PDF n'est pas une page du site.
 exclude_docs: |
   pdf.css
+
+# Lot « rr-v1.1.0+36 » : les deux sommaires se détachent du texte.
+extra_css:
+  - stylesheets/guide.css
 
 theme:
   name: material
