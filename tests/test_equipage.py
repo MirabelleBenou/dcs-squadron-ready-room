@@ -23,6 +23,16 @@ sur le format v5 et rejoue le même cas. Alpha pilote 16780291 puis 16780547 ; B
    au siège et ne ferme rien ; une `reprise` au slot du pilote ne change pas l'équipage.
 10. `test_un_vehicule_pris_en_cours_de_mission` -- addendum 1 (A4) : la prise `PLAYER` d'un
     véhicule terrestre né plus tôt reste au déposant, sans équipage.
+11. `test_un_equipier_une_ligne` -- addendum 2 (B1) : l'équipier du `.rrlog` sans profil lié et
+    celui du `debrief.log` ne font qu'une ligne, au profil du déposant.
+12. `test_le_siege_du_rrlog` -- addendum 2 (B2) : trois membres, un `.rrlog` qui ne fait pas foi,
+    fenêtres égales -- le siège du `.rrlog`, un siège par membre ; les lectures triées par siège.
+13. `test_le_saut_en_solo_dans_un_avion_ia` -- addendum 2 (B3) : la prise `PLAYER` d'un
+    `FA-18C_hornet` IA né à t = 0 reste au déposant.
+14. `test_la_naissance_dans_le_journal_du_deposant` -- addendum 2 (B4) : un tiers journal qui
+    date l'appareil 1,5 s avant la prise du pilote n'en fait pas un équipier.
+15. `test_identify_retire_le_siege` -- addendum 2 (B5) : désigner pilote un équipier du vol lui
+    retire sa ligne d'équipage, au même geste.
 """
 from __future__ import annotations
 
@@ -40,8 +50,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.debrief import api, engine, rrlog
 from app.debrief.debriefer import DebriefEvent, DebriefHeader, DebriefLogData, parse_debrief_log
-from app.debrief_models import DebriefFlight, DebriefUpload, ProfileDcsUcid
+from app.debrief_models import (
+    DebriefFlight,
+    DebriefFlightEquipage,
+    DebriefSession,
+    DebriefUpload,
+    ProfileDcsUcid,
+)
 from app.models import Profile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_rrlog_ucid import B as PROFIL_B, _base, banc, client  # noqa: E402,F401 -- fixtures pytest
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "equipage"
 ALPHA, BRAVO, CHARLIE = 101, 102, 103
@@ -334,3 +353,103 @@ def test_un_vehicule_pris_en_cours_de_mission(monkeypatch) -> None:
     vols = _calculer(monkeypatch, [(upload, journal)])
     assert (vols["16777300"].pilote_profile_id, vols["16777300"].identity_source) == (CHARLIE, "under_control")
     assert vols["16777300"].equipage == []
+
+
+def test_un_equipier_une_ligne(monkeypatch) -> None:
+    lu = rrlog.lire(FIXTURES / "equipage_v5.rrlog")
+    sans_profil = engine._equipages_rrlog([(None, lu)])   # aucun compte lié : profil inconnu
+    assert [e.profile_id for e in sans_profil["16780547"]] == [None]
+    for fait_foi in (True, False):
+        vols = _calculer(monkeypatch, _paires(), {
+            "16780547": [replace(e) for e in sans_profil["16780547"]]
+        }, rrlog_d_abord=fait_foi)
+        assert _equipage(vols["16780547"]) == [(2, BRAVO, 5122.6, 5651.1)]
+        assert vols["16780547"].equipage[0].nom == "[XX] Bravo"
+
+
+def _eq(siege, profil, source, debut=100.0, fin=900.0):
+    return engine.EquipierCalcule(siege=siege, profile_id=profil, nom=None, ucid=None,
+                                  t_debut=debut, t_fin=fin, source=source)
+
+
+def test_le_siege_du_rrlog() -> None:
+    # Le Mi-8MTV2 (type DCS `Mi-8MT`) : le pilote et trois membres, aux mêmes fenêtres.
+    vol = engine.ComputedFlight(
+        object_id="9001", acmi_track_id=None, aircraft_type="Mi-8MT", coalition="2",
+        pilote_profile_id=200, pilot_callsign=None, identity_state="nomme",
+        identity_source="under_control", t_start=50.0, t_end=1000.0, slot_mission=None,
+        mission_id_dcs=None,
+    )
+    debrief = {"9001": [_eq(2, 201, "debrief"), _eq(3, 202, "debrief"), _eq(4, 203, "debrief")]}
+    rrlog_eq = {"9001": [_eq(2, 202, "rrlog"), _eq(3, 203, "rrlog")]}   # ne fait pas foi
+    engine._poser_equipages([vol], debrief, rrlog_eq, False)
+    assert [(e.siege, e.profile_id) for e in vol.equipage] == [(2, 202), (3, 203), (4, 201)]
+    assert len({e.siege for e in vol.equipage}) == 3
+    # Les lectures se trient par (siège, t_debut, id), quel que soit l'ordre de la liste.
+    orm = DebriefFlight(id=uuid.uuid4(), session_id=SESSION, object_id="9001", aircraft_type="Mi-8MT",
+                        coalition="2", pilote_profile_id=None, identity_state="anonyme", t_start=50.0,
+                        t_end=1000.0, stats={}, equipage=[
+                            DebriefFlightEquipage(id=uuid.uuid4(), siege=s_, profile_id=p_, t_debut=100.0,
+                                                  t_fin=900.0, source="rrlog", stats={})
+                            for s_, p_ in ((4, 201), (2, 202), (3, 203))
+                        ])
+    assert api._membre_de_l_unite(orm) == 202
+    assert [e["siege"] for e in api._flight_to_dict(orm)["equipage"]] == [2, 3, 4]
+
+
+def _ev(i, t, type_, oid, nom, ut):
+    return DebriefEvent(
+        index=i, t=t, type=type_, initiator_object_id=oid, initiator_pilot_name=nom,
+        initiator_unit_type=ut, initiator_mission_id=None, initiator_coalition="2",
+        target_object_id=None, target_pilot_name=None, target_unit_type=None, weapon=None,
+        event_id=str(i), linked_event_id=None, target_slot=None, target_mission_id=None, raw={},
+    )
+
+
+def _journal_de(profil, sha, *events):
+    upload = DebriefUpload(id=sha, sha256=sha, kind="debrief", filename=f"{sha}.log",
+                           depositor_profile_id=profil)
+    return upload, DebriefLogData(header=DebriefHeader(), graveyard=[], events=list(events))
+
+
+def test_le_saut_en_solo_dans_un_avion_ia(monkeypatch) -> None:
+    # RCtrl+J : le joueur saute dans l'avion IA de son ailier, né au début de la mission.
+    paire = _journal_de(
+        ALPHA, "a",
+        _ev(1, 0.0, "takeoff", "16777500", "FA-18C_hornet", "FA-18C_hornet"),
+        _ev(2, 500.0, "under control", "16777500", "PLAYER", "FA-18C_hornet"),
+        _ev(3, 900.0, "land", "16777500", "FA-18C_hornet", "FA-18C_hornet"),
+    )
+    vol = _calculer(monkeypatch, [paire])["16777500"]
+    assert (vol.pilote_profile_id, vol.identity_source, vol.equipage) == (ALPHA, "under_control", [])
+
+
+def test_la_naissance_dans_le_journal_du_deposant(monkeypatch) -> None:
+    pilote = _journal_de(
+        ALPHA, "a",
+        _ev(1, 100.0, "under control", "16777600", "PLAYER", "F-14BU"),
+        _ev(2, 200.0, "takeoff", "16777600", "F-14BU", "F-14BU"),
+    )
+    # Un tiers journal date le même appareil 1,5 s plus tôt (l'écart d'horloge entre journaux).
+    tiers = _journal_de(CHARLIE, "c", _ev(1, 98.5, "engine startup", "16777600", "F-14BU", "F-14BU"))
+    vol = _calculer(monkeypatch, [pilote, tiers])["16777600"]
+    assert (vol.pilote_profile_id, vol.equipage) == (ALPHA, [])
+
+
+def test_identify_retire_le_siege(client) -> None:
+    db = client.db = _base()
+    session = DebriefSession(title="Mission", sim="dcs")
+    db.add(session)
+    vol = DebriefFlight(
+        session_id=session.id, object_id="16777700", aircraft_type="F-14BU", coalition="2",
+        identity_state="anonyme", stats={}, t_start=0.0, t_end=1000.0,
+        equipage=[DebriefFlightEquipage(siege=2, profile_id=PROFIL_B, t_debut=400.0, t_fin=1000.0,
+                                        source="debrief", stats={})],
+    )
+    db.add(vol)
+    r = client.requete("POST", f"/api/debrief/sessions/{session.id}/flights/{vol.id}/identify",
+                       json={"pilote_profile_id": PROFIL_B})
+    assert r.status_code == 200
+    assert r.json()["pilote_profile_id"] == str(PROFIL_B)
+    assert r.json()["equipage"] == [] and r.json()["multiplace"] is False
+    assert vol.equipage == []

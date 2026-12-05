@@ -7,10 +7,10 @@ joueur, `16777987`, après son propre vol, `16777986`.
 1. `test_siege_equipage_reste_a_son_pilote` -- le contrôle est au nom du
    déposant, l'appareil de l'autre a un pilote connu plus tôt sous un autre
    nom : c'est un siège d'équipage ; le vol reste à son pilote.
-2. `test_controle_player_reste_au_deposant` -- le contrôle est `PLAYER`.
-   Lot « Le vol multiplace » (rr-v1.2.0+2, R2) : pris longtemps après la
-   naissance de l'appareil, c'est aussi une prise d'équipier -- le vol ne va
-   plus au déposant ; le nom garde le cas d'avant.
+2. `test_controle_player_tardif_d_un_helicoptere_est_un_siege` -- le contrôle
+   est `PLAYER`. Lot « Le vol multiplace » (rr-v1.2.0+2, R2) : pris longtemps
+   après la naissance de l'hélicoptère, c'est aussi une prise d'équipier -- le
+   vol ne va plus au déposant, qui reçoit le siège 2.
 3. `test_copilote_monte_au_parking` -- le contrôle précède la mise en route
    de l'autre : la place prise avant tout évènement nommé du pilote est un
    siège d'équipage, quel que soit le `t`.
@@ -117,7 +117,7 @@ def test_siege_equipage_reste_a_son_pilote(monkeypatch) -> None:
     assert vols[SON_VOL].equipage == []
 
 
-def test_controle_player_reste_au_deposant(monkeypatch) -> None:
+def test_controle_player_tardif_d_un_helicoptere_est_un_siege(monkeypatch) -> None:
     identites, vols = _rejouer(monkeypatch, _journal("PLAYER"))
     autre = identites[VOL_DE_L_AUTRE]
     # Lot « Le vol multiplace » (R2) : pris 3 241 s après la naissance de l'appareil (t =

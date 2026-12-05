@@ -301,7 +301,8 @@ class DebriefFlight(Base):
     equipage: Mapped[list["DebriefFlightEquipage"]] = relationship(
         "DebriefFlightEquipage",
         lazy="selectin",
-        order_by="DebriefFlightEquipage.siege",
+        # Addendum 2 (B2) : toute lecture de l'équipage se trie par (siège, t_debut, id).
+        order_by="[DebriefFlightEquipage.siege, DebriefFlightEquipage.t_debut, DebriefFlightEquipage.id]",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )

@@ -1567,8 +1567,13 @@ def _sieges_equipage(
 
 # R2 : un `under control` à 1,0 s au plus du début de l'objet est la prise du pilote.
 _PRISE_PILOTE_S = 1.0
-# Addendum 1 (A4) : la règle du début ne vaut que pour un avion ou un hélicoptère (`categorize`).
-_CATEGORIES_AERONEFS = frozenset({"Avion", "Hélicoptère"})
+# Addendum 2 (B3, précise A4) : la règle du début ne vaut que pour un type multiplace jouable --
+# ces types exacts, et toutes les variantes de ces préfixes ; chaque clé est dans
+# `app/data/object_db_v2_index.json` (« Mi-8MTV2 », absent de la base, n'y est pas).
+_MULTIPLACES = frozenset({
+    "F-15ESE", "Mi-24P", "UH-1H", "OH58D", "L-39C", "L-39ZA", "Yak-52", "Christen Eagle II",
+})
+_MULTIPLACES_PREFIXES = ("F-14", "F-4E", "AH-64D", "CH-47F", "SA342", "C-101", "MB-339")
 _ORIGINE_DES_DEPOTS = datetime.min.replace(tzinfo=timezone.utc)
 
 
@@ -1583,6 +1588,12 @@ def _ordre_des_depots(pairs: list) -> list:
             pair[0].sha256 or "",
         ),
     )
+
+
+def _est_multiplace(type_: str | None) -> bool:
+    """Addendum 2 (B3) : le type est un multiplace jouable (`_MULTIPLACES`,
+    `_MULTIPLACES_PREFIXES`). Pure."""
+    return bool(type_) and (type_ in _MULTIPLACES or type_.startswith(_MULTIPLACES_PREFIXES))
 
 
 def _debuts_des_objets(debrief_pairs: list) -> dict[str, float]:
@@ -1615,41 +1626,49 @@ class PrisesABord:
 
 
 def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesABord:
-    """Lot « Le vol multiplace » (R2, remplace la règle du lot v1.0066) : range chaque
-    `under control` d'un déposant (journal à `depositor_profile_id`) sur un objet réel O.
+    """Lot « Le vol multiplace » (R2, remplace la règle du lot v1.0066 ; addendums 1 et 2) :
+    range chaque `under control` d'un déposant (journal à `depositor_profile_id`) sur un objet
+    réel O.
 
-    - C'est **la prise du pilote** si son `t` est à `_PRISE_PILOTE_S` au plus du début de O
-      (`_debuts_des_objets` : le pilote prend l'appareil à l'instant où il naît) ;
-    - c'est **une prise d'équipier** si son `t` est au-delà et que O est un avion ou un
-      hélicoptère (addendum 1, A4 : un véhicule ou un navire pris en cours de mission reste
-      une vie du déposant), ou si la condition de `_sieges_equipage` tient dans son journal
-      (le copilote monté au parking).
+    - **Une prise d'équipier** : la condition de `_sieges_equipage` tient dans son journal (le
+      copilote monté au parking, règle (b)) ; ou O est un multiplace jouable (`_est_multiplace`,
+      B3) et le journal J de la prise voit O plus de `_PRISE_PILOTE_S` avant elle (B4 : le
+      début de O se mesure d'abord dans J -- un même évènement est daté jusqu'à 1,05 s d'écart
+      d'un journal à l'autre).
+    - Sinon, **une prise à la naissance** -- dans J, rien ne précède la prise. À défaut de J,
+      les autres journaux tranchent par leurs propres prises de O : sur un multiplace, une
+      prise à la naissance qui suit de plus de `_PRISE_PILOTE_S` la première d'un autre
+      déposant est une prise d'équipier (l'équipier monté en vol qui ne voyait pas l'appareil
+      avant).
+    - Un déposant qui a une prise d'équipier sur O l'est pour toutes ses prises de O (ses
+      journaux se réunissent, comme au lot v1.0066).
 
-    Le pilote de O : le déposant qui l'a pris à sa naissance ; deux déposants qui l'y
-    prendraient tous deux : le premier dans l'ordre des dépôts (`_ordre_des_depots`), l'autre
-    est équipier (loggé). Un équipier reçoit son siège (2, puis 3… dans l'ordre des prises),
-    `t_debut` = sa première prise, `t_fin` = le `relinquished` de O qui suit chacune de ses
-    prises dans le même journal (le plus tardif ; sans lui, `None` : la fin du vol).
-    Plusieurs prises du même déposant sur O se réunissent ; le pilote de O n'en est jamais
-    l'équipier. Les `.rrlog` n'y entrent pas (R4). Ne lit aucune base. Pure."""
+    Le pilote de O : le premier déposant, dans l'ordre des dépôts (`_ordre_des_depots`), parmi
+    les prises à la naissance ; sur un multiplace, les autres prises à la naissance sont des
+    équipiers (loggé) ; hors multiplace, elles ne font rien, comme avant le lot. Un équipier
+    reçoit son siège (2, puis 3… dans l'ordre des prises), `t_debut` = sa première prise, `t_fin`
+    = le `relinquished` de O qui suit chacune de ses prises dans le même journal (le plus tardif ;
+    sans lui, `None` : la fin du vol). Les `.rrlog` n'y entrent pas (R4). Ne lit aucune base. Pure."""
     journaux = [
         (upload, log) for upload, log in _ordre_des_depots(debrief_pairs)
         if upload.depositor_profile_id is not None and not isinstance(log, rrlog_mod.RrlogData)
     ]
-    debuts = _debuts_des_objets(journaux)
-    # O -> [(déposant, rang de son journal)] : les prises à la naissance, dans l'ordre des dépôts.
-    a_la_naissance: dict[str, list[tuple[int, int]]] = defaultdict(list)
     # (O, déposant) -> [(t de la prise, fin de la prise ou None, rang du journal)]
-    apres: dict[tuple[str, int], list[tuple[float, float | None, int]]] = defaultdict(list)
+    prises_de: dict[tuple[str, int], list[tuple[float, float | None, int]]] = defaultdict(list)
+    # O -> [(t de la prise ou None, rang, déposant)] : les prises à la naissance vues de leur journal.
+    a_la_naissance: dict[str, list[tuple[float | None, int, int]]] = defaultdict(list)
+    equipiers_de: dict[str, set[int]] = defaultdict(set)
     noms: dict[tuple[str, int], str] = {}
+    debuts_globaux = _debuts_des_objets(journaux)
     for rang, (upload, log) in enumerate(journaux):
         deposant = upload.depositor_profile_id
         sieges_b = _sieges_equipage(log, object_types)
+        debuts_j = _debuts_des_objets([(upload, log)])
         for i, e in enumerate(log.events):
             oid = e.initiator_object_id
             if e.type != "under control" or not _is_real_oid(oid):
                 continue
-            t_prise = e.t if e.t is not None else debuts.get(oid, 0.0)
+            t_prise = e.t if e.t is not None else debuts_globaux.get(oid, 0.0)
             fin = next(
                 (
                     f.t for f in log.events[i + 1:]
@@ -1660,35 +1679,54 @@ def _prises_a_bord(debrief_pairs: list, object_types: dict[str, str]) -> PrisesA
             )
             if _is_true_callsign(e.initiator_pilot_name, object_types):
                 noms.setdefault((oid, deposant), e.initiator_pilot_name)
-            apres[(oid, deposant)].append((t_prise, fin, rang))
-            aeronef = categorize.categorize(object_types.get(oid))[1] in _CATEGORIES_AERONEFS
-            naissance = (
-                e.t is None or oid not in debuts or not aeronef
-                or e.t - debuts[oid] <= _PRISE_PILOTE_S
+            prises_de[(oid, deposant)].append((t_prise, fin, rang))
+            vu_avant = (
+                e.t is not None and oid in debuts_j and e.t - debuts_j[oid] > _PRISE_PILOTE_S
             )
-            if naissance and oid not in sieges_b:
-                if all(d != deposant for d, _r in a_la_naissance[oid]):
-                    a_la_naissance[oid].append((deposant, rang))
+            if oid in sieges_b or (_est_multiplace(object_types.get(oid)) and vu_avant):
+                equipiers_de[oid].add(deposant)
+            else:
+                a_la_naissance[oid].append((e.t, rang, deposant))
 
     prises = PrisesABord()
-    for oid, deposants in a_la_naissance.items():
-        prises.pilotes[oid] = deposants[0][0]
+    for oid, liste in a_la_naissance.items():
+        liste = [p for p in liste if p[2] not in equipiers_de[oid]]
+        if not liste:
+            continue
+        liste.sort(key=lambda p: p[1])
+        multiplace = _est_multiplace(object_types.get(oid))
+        if multiplace:
+            connus = [t for t, _r, _d in liste if t is not None]
+            premiere = min(connus) if connus else None
+            tardifs = {
+                d for t, _r, d in liste
+                if t is not None and premiere is not None and t - premiere > _PRISE_PILOTE_S
+            }
+            equipiers_de[oid] |= tardifs
+            liste = [p for p in liste if p[2] not in tardifs]
+        deposants = list(dict.fromkeys(d for _t, _r, d in liste))
+        prises.pilotes[oid] = deposants[0]
         if len(deposants) > 1:
+            if multiplace:
+                equipiers_de[oid] |= set(deposants[1:])
             logger.info(
                 "équipage: objet %s pris à sa naissance par %d déposants -- pilote "
-                "profile_id=%s (premier dépôt), les autres au siège suivant.",
-                oid, len(deposants), deposants[0][0],
+                "profile_id=%s (premier dépôt)%s.",
+                oid, len(deposants), deposants[0],
+                ", les autres au siège suivant" if multiplace else "",
             )
 
     par_objet: dict[str, list[tuple[float, int, int, float | None]]] = defaultdict(list)
-    for (oid, deposant), liste in apres.items():
-        if prises.pilotes.get(oid) == deposant:
-            continue
-        t_debut = min(t for t, _fin, _rang in liste)
-        fins = [fin for _t, fin, _rang in liste]
-        t_fin = None if any(fin is None for fin in fins) else max(fins)
-        premier_rang = min(rang for _t, _fin, rang in liste)
-        par_objet[oid].append((t_debut, premier_rang, deposant, t_fin))
+    for oid, deposants in equipiers_de.items():
+        for deposant in deposants:
+            if prises.pilotes.get(oid) == deposant:
+                continue
+            liste = prises_de[(oid, deposant)]
+            t_debut = min(t for t, _fin, _rang in liste)
+            fins = [fin for _t, fin, _rang in liste]
+            t_fin = None if any(fin is None for fin in fins) else max(fins)
+            premier_rang = min(rang for _t, _fin, rang in liste)
+            par_objet[oid].append((t_debut, premier_rang, deposant, t_fin))
     for oid, liste in par_objet.items():
         liste.sort(key=lambda x: (x[0], x[1], x[2]))
         prises.equipiers[oid] = [
@@ -2027,43 +2065,106 @@ async def _rattacher_equipiers(db: AsyncSession, equipiers: list[EquipierCalcule
         e.profile_id = fictif.pilote_profile_id
 
 
+def _meme_equipier(ligne: EquipierCalcule, autre: EquipierCalcule) -> bool:
+    """Addendum 2 (B1) : une ligne `.rrlog` sans profil et une ligne `debrief` du même vol sont
+    le même équipier si leurs fenêtres se chevauchent et qu'elles ont le même siège, ou le même
+    nom au segment près (`_extract_name_segment`, sans casse). Pure."""
+    if max(ligne.t_debut, autre.t_debut) > min(ligne.t_fin, autre.t_fin):
+        return False
+    if ligne.siege == autre.siege:
+        return True
+    a, b = _extract_name_segment(ligne.nom), _extract_name_segment(autre.nom)
+    return bool(a) and bool(b) and a.casefold() == b.casefold()
+
+
 def _poser_equipages(
     computed_flights: list[ComputedFlight],
     equipiers_debrief: dict[str, list[EquipierCalcule]],
     equipiers_rrlog: dict[str, list[EquipierCalcule]],
     rrlog_d_abord: bool,
 ) -> int:
-    """Lot « Le vol multiplace » (R1, R4) : pose l'équipage de chaque vol, par `object_id`,
-    d'après les deux sources. Un équipier sans fin (`t_fin` à `None`) reste à bord jusqu'à
-    la fin du vol. Un même membre -- son profil, à défaut son nom -- n'a qu'une ligne par vol :
-    celle du `.rrlog` quand il fait foi (`rrlog_d_abord`), sinon la fenêtre la plus large (à
-    égalité, la première lue, le `debrief.log` d'abord). Le pilote du vol n'est jamais son
-    propre équipier. Rend le nombre d'équipiers posés."""
+    """Lot « Le vol multiplace » (R1, R4 ; addendum 2, B1 et B2) : pose l'équipage de chaque
+    vol, par `object_id`, d'après les deux sources. Un équipier sans fin (`t_fin` à `None`)
+    reste à bord jusqu'à la fin du vol ; le pilote du vol n'est jamais son propre équipier.
+
+    Un équipier, une ligne. Une ligne `.rrlog` rejoint une ligne déjà posée du même membre :
+    même profil ; à défaut de profil, même nom ; ou, sans profil, une ligne `debrief` qui la
+    chevauche au même siège ou au même nom (`_meme_equipier`, B1). La ligne réunie garde le
+    profil connu (celui du déposant) et prend **le siège du `.rrlog`** (B2) ; sa fenêtre : celle
+    du `.rrlog` quand il fait foi (`rrlog_d_abord`) pour un même profil, sinon la plus large (à
+    égalité, la première posée). Deux membres ne partagent jamais un siège : les lignes au siège
+    du `.rrlog` se placent d'abord, puis les autres, chacune par `(siège, t_debut)` ; le second
+    sur un siège pris prend le siège libre suivant (loggé). Rend le nombre d'équipiers posés."""
     n = 0
     for cf in computed_flights:
         cf.equipage = []
         if not cf.object_id:
             continue
-        retenus: dict[tuple, EquipierCalcule] = {}
-        for e in equipiers_debrief.get(cf.object_id, []) + equipiers_rrlog.get(cf.object_id, []):
+        lignes: list[EquipierCalcule] = []
+        siege_du_rrlog: set[int] = set()   # id() des lignes dont le siège vient du `.rrlog`
+
+        def normaliser(e: EquipierCalcule) -> EquipierCalcule | None:
             e = replace(e, stats={})
             if e.t_fin is None:
                 e.t_fin = cf.t_end if cf.t_end is not None else e.t_debut
             e.t_fin = max(e.t_fin, e.t_debut)
             if e.profile_id is not None and e.profile_id == cf.pilote_profile_id:
+                return None
+            return e
+
+        for e in equipiers_debrief.get(cf.object_id, []):
+            e = normaliser(e)
+            if e is not None:
+                lignes.append(e)
+        for r in equipiers_rrlog.get(cf.object_id, []):
+            r = normaliser(r)
+            if r is None:
                 continue
-            cle = ("p", e.profile_id) if e.profile_id is not None else ("n", (e.nom or "").casefold())
-            deja = retenus.get(cle)
-            if deja is None:
-                retenus[cle] = e
+            meme_profil = r.profile_id is not None
+            if meme_profil:
+                cible = next((x for x in lignes if x.profile_id == r.profile_id), None)
+            else:
+                cible = next(
+                    (x for x in lignes if x.profile_id is None and r.nom
+                     and (x.nom or "").casefold() == r.nom.casefold()),
+                    None,
+                ) or next(
+                    (x for x in lignes if x.source == "debrief" and _meme_equipier(r, x)), None
+                )
+            if cible is None:
+                lignes.append(r)
+                siege_du_rrlog.add(id(r))
                 continue
-            if rrlog_d_abord:
-                if deja.source != "rrlog" and e.source == "rrlog":
-                    retenus[cle] = e
-                continue
-            if e.t_fin - e.t_debut > deja.t_fin - deja.t_debut:
-                retenus[cle] = e
-        cf.equipage = sorted(retenus.values(), key=lambda e: (e.siege, e.t_debut))
+            # B2 : le siège est celui du `.rrlog`.
+            cible.siege = r.siege
+            siege_du_rrlog.add(id(cible))
+            cible.ucid = r.ucid or cible.ucid
+            cible.nom = cible.nom or r.nom
+            if cible.profile_id is None:
+                cible.profile_id = r.profile_id
+            if meme_profil and rrlog_d_abord:
+                prendre = cible.source != "rrlog"
+            else:
+                prendre = r.t_fin - r.t_debut > cible.t_fin - cible.t_debut
+            if prendre:
+                cible.t_debut, cible.t_fin, cible.source = r.t_debut, r.t_fin, r.source
+
+        # B2 : un siège par membre -- les sièges du `.rrlog` d'abord, puis les autres.
+        lignes.sort(key=lambda e: (id(e) not in siege_du_rrlog, e.siege, e.t_debut,
+                                   str(e.profile_id or ""), e.nom or ""))
+        pris: set[int] = set()
+        for e in lignes:
+            if e.siege in pris:
+                libre = e.siege + 1
+                while libre in pris:
+                    libre += 1
+                logger.info(
+                    "équipage: vol %s, siège %d déjà pris -- l'équipier passe au siège %d.",
+                    cf.object_id, e.siege, libre,
+                )
+                e.siege = libre
+            pris.add(e.siege)
+        cf.equipage = sorted(lignes, key=lambda e: (e.siege, e.t_debut))
         n += len(cf.equipage)
     return n
 

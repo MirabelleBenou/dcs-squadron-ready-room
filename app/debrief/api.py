@@ -158,9 +158,18 @@ def _est_significatif(vol, significatifs: dict) -> bool:
 # n'ont pas d'équipage -- le vol n'a alors que son pilote.
 
 
+def _equipage_trie(vol) -> list:
+    """L'équipage du vol, trié par `(siège, t_debut, id)` (addendum 2, B2) -- toute lecture passe
+    par lui. Pure."""
+    return sorted(
+        getattr(vol, "equipage", None) or (),
+        key=lambda e: (e.siege, e.t_debut, str(getattr(e, "id", "") or "")),
+    )
+
+
 def _equipiers_rattaches(vol) -> list:
     """Les équipiers du vol rattachés à un membre, dans l'ordre des sièges. Pure."""
-    return [e for e in (getattr(vol, "equipage", None) or ()) if e.profile_id is not None]
+    return [e for e in _equipage_trie(vol) if e.profile_id is not None]
 
 
 def _membres_a_bord(vol) -> set:
@@ -280,7 +289,7 @@ def _equipage_to_dict(f, noms: dict | None, avec_stats: bool) -> list[dict]:
     synthèse, seulement pour la fiche d'un vol (`avec_stats`). Jamais l'`ucid`."""
     noms = noms or {}
     lignes = []
-    for e in getattr(f, "equipage", None) or ():
+    for e in _equipage_trie(f):
         complet = (
             f.t_start is None or f.t_end is None
             or (e.t_debut <= f.t_start + 1.0 and e.t_fin >= f.t_end - 1.0)
@@ -3490,6 +3499,10 @@ async def identify_flight(
             await _lier_ucid(db, flight.ucid, body.pilote_profile_id)
         flight.pilote_profile_id = body.pilote_profile_id
         flight.identity_state = "nomme"
+        # Lot « Le vol multiplace » (addendum 2, B5) : le membre désigné pilote quitte son siège
+        # d'équipage sur ce vol, au même geste (`delete-orphan` : la ligne part au même commit).
+        for ligne in [x for x in flight.equipage if x.profile_id == body.pilote_profile_id]:
+            flight.equipage.remove(ligne)
     else:
         flight.pilote_profile_id = None
         flight.identity_state = "rattachable"
