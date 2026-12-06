@@ -483,7 +483,7 @@ const I18N = {
     carte_grille:"Grille",
     carte_reperes:"Repères de 5 minutes",
     carte_debut_fenetre:"Début de la fenêtre",
-    carte_fin_fenetre:"Fin de la fenêtre",
+    carte_fin_fenetre:"Jusqu'à",
     carte_tir:"Tir",
     carte_touche:"Coup au but",
     carte_touches_n:"Coups au but ×{n}",
@@ -1928,7 +1928,7 @@ const I18N = {
     carte_grille:"Grid",
     carte_reperes:"5-minute marks",
     carte_debut_fenetre:"Window start",
-    carte_fin_fenetre:"Window end",
+    carte_fin_fenetre:"Up to",
     carte_tir:"Shot",
     carte_touche:"Hit",
     carte_touches_n:"Hits ×{n}",
@@ -10610,7 +10610,7 @@ function carteEtatNeuf(){
   return {couches:{fond:true, grille:true, armes:true, reperes:true},
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes",
     cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, destructions:true, chutes:true, aeros:true},
-    t0:0, t1:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:""};
+    t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:""};
 }
 // La relecture de la même session : les choix d'avant, pour ce que les nouvelles données contiennent encore.
 function carteGarderChoix(avant){
@@ -10621,8 +10621,7 @@ function carteGarderChoix(avant){
   if((CARTE.escadrilles || []).some(q=> q.id === avant.esc)) e.esc = avant.esc;
   if(CARTE_DERIVE.pilotes.some(p=> p.cle === avant.pilote)) e.pilote = avant.pilote;
   if(avant.iaChoix === "toutes" || avant.iaChoix === "aucune" || CARTE_DERIVE.iaParId.has(avant.iaChoix)) e.iaChoix = avant.iaChoix;
-  e.t1 = avant.t1 >= avant.tmax ? e.tmax : Math.min(avant.t1, e.tmax);
-  e.t0 = Math.min(avant.t0, e.t1);
+  e.t = avant.t >= avant.tmax ? e.tmax : Math.min(avant.t, e.tmax);
 }
 // « Voir sur la carte » : la carte s'ouvre en entier (fenêtre, filtres neufs), « Pilote affiché » sur le pilote du vol.
 function carteAfficherPilote(vol){
@@ -10757,7 +10756,8 @@ function carteGroupesDuPilote(cle){
 function carteEstPerte(e){ return !!CARTE.camp_ami && e.camp === CARTE.camp_ami && CARTE_AERONEFS.has(e.categorie); }
 
 /* ---------- Ce que les filtres laissent voir ---------- */
-function carteDansFenetre(t){ return t == null || (t >= carteEtat.t0 && t <= carteEtat.t1); }
+// Lot « un seul curseur » : tout ce qui est entre le début de la session et l'heure du curseur.
+function carteDansFenetre(t){ return t == null || t <= carteEtat.t; }
 function carteCampVisible(camp){ return !!carteEtat.camps[camp || "neutral"]; }
 // Une marque du journal, selon son acteur : un humain (avec `vol`) suit « Pilotes humains » et « Pilote affiché » ;
 // une IA (sans `vol`) suit « IA » et « IA affichée » — le journal ne dit pas quelle IA a tiré : celle dont le type et le
@@ -10797,7 +10797,7 @@ function carteGenre(o){
 function carteTranche(m){
   const lon = [], lat = [], t = [];
   for(let i = 0; i < m.t.length; i++){
-    if(m.t[i] >= carteEtat.t0 && m.t[i] <= carteEtat.t1){ lon.push(m.lon[i]); lat.push(m.lat[i]); t.push(m.t[i]); }
+    if(m.t[i] <= carteEtat.t){ lon.push(m.lon[i]); lat.push(m.lat[i]); t.push(m.t[i]); }
   }
   return {lon, lat, t};
 }
@@ -10835,7 +10835,7 @@ function carteImage(svg, px){
 function carteLigne(cle, ico, lib, n, on){
   return `<label class="carte-leg${on ? "" : " off"}"><input type="checkbox" data-k="${escapeAttr(cle)}"${on ? " checked" : ""}><span class="carte-ico">${ico}</span><span class="lab">${escapeHtml(lib)}</span><span class="n">${n == null ? "" : n}</span></label>`;
 }
-// La densité des évènements sur la barre de la fenêtre : 60 barres, plus sombres dans la fenêtre.
+// La densité des évènements sur la barre du curseur : 60 barres, plus sombres jusqu'au curseur.
 function carteDensiteSvg(){
   const N = 60, h = new Array(N).fill(0), T = carteEtat.tmax || 1;
   [...CARTE.lancers, ...CARTE.touches, ...CARTE.tirs, ...CARTE.chutes].forEach(x=>{ if(x.t != null) h[Math.max(0, Math.min(N - 1, Math.floor(x.t / T * N)))]++; });
@@ -10843,7 +10843,7 @@ function carteDensiteSvg(){
   const encre = carteCouleur("--ink");
   return `<svg class="carte-densite" viewBox="0 0 ${N} 20" preserveAspectRatio="none" aria-hidden="true">` + h.map((v, i)=>{
     const y = 20 - Math.max(v ? 1.2 : 0, 20 * Math.sqrt(v / max));
-    const dedans = (i + .5) / N * T >= carteEtat.t0 && (i + .5) / N * T <= carteEtat.t1;
+    const dedans = (i + .5) / N * T <= carteEtat.t;
     return `<rect x="${i + .1}" y="${y}" width=".8" height="${20 - y}" fill="${encre}" opacity="${dedans ? .75 : .18}"/>`;
   }).join("") + `</svg>`;
 }
@@ -10852,10 +10852,9 @@ function carteQuandHtml(){
   return `<div class="carte-quand">
       ${carteDensiteSvg()}
       <div class="carte-curseurs">
-        <input type="range" id="carte-t0" min="0" max="${e.tmax}" step="10" value="${e.t0}" aria-label="${escapeAttr(t("carte_debut_fenetre"))}">
-        <input type="range" id="carte-t1" min="0" max="${e.tmax}" step="10" value="${e.t1}" aria-label="${escapeAttr(t("carte_fin_fenetre"))}">
+        <input type="range" id="carte-t" min="0" max="${e.tmax}" step="10" value="${e.t}" aria-label="${escapeAttr(t("carte_fin_fenetre"))}">
       </div>
-      <div class="carte-bornes"><span id="carte-b0">${escapeHtml(carteHeure(e.t0))}</span><span id="carte-b1">${escapeHtml(carteHeure(e.t1))}</span></div>
+      <div class="carte-bornes"><span id="carte-b0">${escapeHtml(carteHeure(0))}</span><span id="carte-b1">${escapeHtml(carteHeure(e.t))}</span></div>
     </div>`;
 }
 function cartePanneauHtml(){
@@ -11000,16 +10999,11 @@ function wireCarteMount(){
     if(ligne) ligne.classList.toggle("off", !e.target.checked);
     carteRafraichirMarques();
   });
-  // La fenêtre de temps : deux curseurs qui ne se croisent pas ; les bornes, la densité et la carte suivent.
+  // Le curseur de temps, un seul : la borne droite, la densité et la carte suivent.
   mount.addEventListener("input", (e)=>{
-    if(!carteEtat || (e.target.id !== "carte-t0" && e.target.id !== "carte-t1")) return;
-    const c0 = $("#carte-t0"), c1 = $("#carte-t1");
-    let a = +c0.value, b = +c1.value;
-    if(a > b){ if(e.target.id === "carte-t0") a = b; else b = a; e.target.value = e.target.id === "carte-t0" ? a : b; }
-    carteEtat.t0 = a;
-    carteEtat.t1 = b;
-    $("#carte-b0").textContent = carteHeure(a);
-    $("#carte-b1").textContent = carteHeure(b);
+    if(!carteEtat || e.target.id !== "carte-t") return;
+    carteEtat.t = +e.target.value;
+    $("#carte-b1").textContent = carteHeure(carteEtat.t);
     // Les redessins se regroupent : au plus un par image, quel que soit le nombre d'évènements `input`.
     if(carteImageEnAttente) return;
     carteImageEnAttente = requestAnimationFrame(()=>{
