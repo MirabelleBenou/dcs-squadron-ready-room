@@ -10618,7 +10618,7 @@ function carteGarderChoix(avant){
   ["couches", "camps", "cats", "evts"].forEach(k=>{ Object.keys(e[k]).forEach(c=>{ if(c in avant[k]) e[k][c] = avant[k][c]; }); });
   e.humains = avant.humains;
   e.ia = avant.ia;
-  if((CARTE.escadrilles || []).some(q=> q.id === avant.esc)) e.esc = avant.esc;
+  if((CARTE.escadrilles || []).some(q=> String(q.id) === String(avant.esc))) e.esc = avant.esc;
   if(carteListePilotes().some(p=> p.cle === avant.pilote)) e.pilote = avant.pilote;
   if(avant.iaChoix === "toutes" || avant.iaChoix === "aucune" || CARTE_DERIVE.iaParId.has(avant.iaChoix)) e.iaChoix = avant.iaChoix;
   e.t = avant.t >= avant.tmax ? e.tmax : Math.min(avant.t, e.tmax);
@@ -10732,7 +10732,7 @@ function carteDeriver(){
 function carteVolSession(id){ return (CARTE_DERIVE && CARTE_DERIVE.volsParId.get(id)) || null; }
 function carteVolsDuPilote(cle){ const g = CARTE_DERIVE.pilotes.find(p=> p.cle === cle); return g ? g.vols : new Set(); }
 // Lot « un seul curseur » : « Escadrille affichée » — un vol est de l'escadrille choisie si sa session le dit.
-function carteVolDeEscadrille(vol, esc){ const v = carteVolSession(vol); return !!v && (v.escadrilles || []).includes(esc); }
+function carteVolDeEscadrille(vol, esc){ const v = carteVolSession(vol); return !!v && (v.escadrilles || []).some(q=> String(q) === String(esc)); }  // l'identifiant d'escadrille est un entier, la valeur d'une liste un texte
 // Les pilotes que la liste « Pilote affiché » propose : ceux de l'escadrille choisie (tous, avec « Toutes »).
 function carteListePilotes(){
   const esc = carteEtat && carteEtat.esc;
@@ -10803,8 +10803,7 @@ function carteGenre(o){
   if(o.categorie === "arme") return "arme";
   if(!o.vol) return "ia";
   if(e.surligne === o.vol || (e.pilote && carteVolsDuPilote(e.pilote).has(o.vol))) return "choisi";
-  const v = carteVolSession(o.vol);
-  if(e.esc && v && (v.escadrilles || []).includes(e.esc)) return "choisi";
+  if(e.esc && carteVolDeEscadrille(o.vol, e.esc)) return "choisi";
   return "humain";
 }
 function carteTranche(m){
@@ -11001,6 +11000,7 @@ function wireCarteMount(){
         const sel = $("#carte-pilote");
         if(sel) sel.innerHTML = [{cle:"", v0:null}, ...carteListePilotes()].map(q=>
           `<option value="${escapeAttr(q.cle)}"${q.cle === e0.pilote ? " selected" : ""}>${escapeHtml(q.v0 ? flightLabelOf(q.v0) : t("carte_tous_pilotes"))}</option>`).join("");
+        rrListesDessinees(mount);   // le bouton dessiné reprend le texte de la liste refaite
       }
       carteRafraichirMarques();
       if(carteMap) carteMap.fitBounds(carteBornes(), {padding:50, duration:0});
