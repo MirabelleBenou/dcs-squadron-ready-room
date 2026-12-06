@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map shows the flights' tracks**
+- The session map now draws every flight's track over the base map, with 5-minute marks, direction chevrons and callsigns, and the shots, hits, kills, ejections and airfield movements along them. The legend is the filter: who (a squadron in bold line, all pilots or one, all AI, none or one), what, and when, with a two-handle time window over the density of events. Hits by the same shooter on the same target within 10 seconds show as one mark with their count. A flight's page opens the map on its pilot.
+
 **Map tiles and backgrounds come from a shared service first**
 - A new setting, Shared tiles, gives the address of a shared tile service, the author's by default. The DCS map of the suites takes each tile from it first and the Ready Room keeps what it receives; when the service lacks a tile, limits requests or does not answer, the Ready Room falls back to its own tiles, then to DCS Olympus, as before. The operations map reads its backgrounds there too, so every Ready Room shows them, whatever its address.
 

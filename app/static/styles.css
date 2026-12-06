@@ -4086,3 +4086,30 @@ html[data-layout="compact"] #view-flight .emp-tete span:first-child{display:none
 #screen-app[data-module="debrief"] .idbar .jeu small{font-size:.86em;}
 #screen-app[data-module="debrief"] .idbar .jeu i{font-style:normal;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-size:.7rem;}
+
+/* La carte d’opérations, v1 (RR-V1.2.0+8) : la fenêtre de temps, les indicatifs, le tiroir du téléphone. */
+#view-carte .carte-zone{position:relative;}
+#view-carte .carte-champ2{margin-top:.7rem;}
+#view-carte .carte-quand{margin:.2rem 0 .4rem;}
+#view-carte .carte-densite{display:block;width:100%;height:34px;}
+#view-carte .carte-curseurs{position:relative;height:22px;margin-top:-4px;}
+#view-carte .carte-curseurs input[type=range]{position:absolute;left:0;top:0;width:100%;margin:0;height:22px;background:none;
+  pointer-events:none;-webkit-appearance:none;appearance:none;accent-color:var(--ink);}
+#view-carte .carte-curseurs input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--ink);opacity:.6;}
+#view-carte .carte-curseurs input[type=range]::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:14px;height:20px;margin-top:-9px;
+  background:var(--paper);border:2px solid var(--ink);border-radius:2px;cursor:ew-resize;}
+#view-carte .carte-curseurs input[type=range]::-moz-range-thumb{pointer-events:auto;width:12px;height:18px;background:var(--paper);border:2px solid var(--ink);border-radius:2px;}
+#view-carte .carte-bornes{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:.78rem;color:var(--text-dim);}
+#view-carte .carte-indicatif{font-family:var(--font-label);font-weight:600;font-size:.72rem;letter-spacing:.04em;white-space:nowrap;pointer-events:none;
+  text-shadow:0 0 3px var(--paper),0 0 3px var(--paper),0 0 3px var(--paper);}
+#view-carte .carte-indicatif.c-blue{color:var(--blue);}
+#view-carte .carte-indicatif.c-red{color:var(--red);}
+#view-carte .carte-indicatif.choisi{font-size:.82rem;}
+#view-carte .carte-ouvrir{margin-top:.45rem;}
+#view-carte .carte-zone .carte-tiroir-btn{display:none;}
+#view-flight .carte-voir{margin-top:.45rem;}
+html[data-layout="compact"] #view-carte .carte-zone .carte-tiroir-btn{display:inline-block;position:absolute;z-index:3;right:.6rem;bottom:2.2rem;background:var(--panel-raised);}
+html[data-layout="compact"] #view-carte .carte-panneau{display:none;}
+html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{display:block;position:fixed;left:0;right:0;bottom:var(--bottom-tabs-h);z-index:1000;max-height:70vh;padding-bottom:1.5rem;overflow:auto;
+  background:var(--panel-raised);border-top:3px double var(--ink);box-shadow:0 -6px 18px rgba(0,0,0,.3);}
+#view-carte .carte-tiroir-tete{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:.2rem 0 .5rem;background:var(--panel-raised);}
