@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map gets its data**
+- The session map now receives, from the server agent's recording, where each shot was fired, where each hit and kill happened and where each ejection or pilot loss took place, along with every flight of the session with its side, times and Command Center squadrons. Nothing changes on screen yet: the map that draws them comes next.
+
 **A recording split into parts completes its session**
 - The server agent 1.1.0 splits a long or idle recording into several files. Each part now joins the session of the part before it, in order, whatever order they arrive in: a flight that crosses a split stays one flight, and manual corrections are kept. When the server was left empty, the next part opens a new session: one session per flying evening.
 

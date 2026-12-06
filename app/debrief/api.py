@@ -441,6 +441,31 @@ async def _crest_refs_bulk(db: AsyncSession, profile_ids: set) -> dict:
     return out
 
 
+async def _escadrilles_actives_bulk(db: AsyncSession, profile_ids: set) -> dict:
+    """Lot « La carte d'opérations reçoit ses données » -- `profile_id` -> liste de `{"id",
+    "designation", "callsign"}` : les appartenances ACTIVES (`ended_at IS NULL`) du Centre de
+    Commandement, toutes, quels que soient le rôle et le statut de l'escadrille ; UNE requête
+    pour tous les profils (patron de `_crest_refs_bulk`), aucune sans profil."""
+    ids = {int(pid) for pid in profile_ids if pid}
+    if not ids:
+        return {}
+    rows = (await db.execute(
+        select(SquadronMembership.profile_id, Squadron.id, Squadron.designation, Squadron.callsign)
+        .select_from(SquadronMembership)
+        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        .where(
+            SquadronMembership.profile_id.in_(ids),
+            SquadronMembership.ended_at.is_(None),
+        )
+    )).all()
+    out: dict = {}
+    for profile_id, squadron_id, designation, callsign in rows:
+        out.setdefault(profile_id, []).append(
+            {"id": squadron_id, "designation": designation, "callsign": callsign}
+        )
+    return out
+
+
 async def _noms_membres_bulk(db: AsyncSession, profile_ids: set) -> dict:
     """Correctif « Le nom du membre » v1.0021 (R1) -- `profile_id -> nom` de
     l'annuaire (`global_name or username`, la règle de `GET /members` et de
@@ -1323,7 +1348,8 @@ async def get_session(
 #
 # Les marques de la carte d'une session : épaves, tirs, touches, aérodromes, chutes. Un
 # nombre FIXE de lectures -- la session, ses vols (tous : aucun filtre des vols vides),
-# son cimetière, ses évènements utiles (une seule requête), les noms des membres --
+# son cimetière, ses évènements utiles (une seule requête), les noms des membres, les
+# appartenances actives de leurs profils (lot « La carte d'opérations reçoit ses données ») --
 # quel que soit le nombre d'évènements ; la construction est la fonction pure
 # `carte.construire_carte`. Déclarée après `GET /sessions/{id}`, mêmes droits.
 
@@ -1359,6 +1385,9 @@ async def get_session_carte(
     noms_by_pid = await _noms_membres_bulk(
         db, {f.pilote_profile_id for f in flights_all if f.pilote_profile_id}
     )
+    escadrilles_by_pid = await _escadrilles_actives_bulk(
+        db, {f.pilote_profile_id for f in flights_all if f.pilote_profile_id}
+    )
     return carte.construire_carte(
         {
             "id": str(session.id),
@@ -1371,6 +1400,7 @@ async def get_session_carte(
         evenements,
         graveyard,
         noms_by_pid,
+        escadrilles=escadrilles_by_pid,
     )
 
 

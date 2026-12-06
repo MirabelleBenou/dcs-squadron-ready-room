@@ -142,7 +142,8 @@ def camp(valeur) -> str:
 
 
 # --- La carte --------------------------------------------------------------------------------
-TYPES_EVENEMENTS_CARTE = ("kill", "hit", "takeoff", "land", "eject", "pilot dead")
+# Lot « La carte d'opérations reçoit ses données » : `shot` (les lancers) en dernier.
+TYPES_EVENEMENTS_CARTE = ("kill", "hit", "takeoff", "land", "eject", "pilot dead", "shot")
 # Deux sièges d'un même équipage : une chute à 10 s au plus d'une chute déjà gardée.
 _FENETRE_SIEGES_S = 10.0
 
@@ -156,7 +157,18 @@ def _seconde(t: float | None) -> int:
     return int(round(t or 0.0))
 
 
-def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> dict:
+def _lonlat(theatre: str, x, y) -> tuple[float | None, float | None]:
+    """Lot « La carte d'opérations reçoit ses données » : une position posée en base (x nord,
+    y = z DCS), projetée comme une épave -- `lon` et `lat` à 6 décimales ; x ou y nul : `(None,
+    None)`, jamais une estimation."""
+    if x is None or y is None:
+        return None, None
+    lon, lat = dcs_vers_lonlat(theatre, x, y)
+    return round(lon, 6), round(lat, 6)
+
+
+def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
+                     escadrilles: dict | None = None) -> dict:
     """La réponse de `GET /sessions/{id}/carte`, à partir d'objets déjà lus :
 
     - `entete` : `id`, `display_title`, `mission_date`, `duration_s` (tels que
@@ -166,7 +178,16 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
     - `evenements` : les évènements de la session des types `kill`, `hit`, `takeoff`, `land`,
       `eject`, `pilot dead`, et ceux qui portent un `place` ;
     - `cimetiere` : les lignes de `debrief_graveyard` ;
-    - `noms` : `profile_id` → nom du membre (`_noms_membres_bulk`).
+    - `noms` : `profile_id` → nom du membre (`_noms_membres_bulk`) ;
+    - `escadrilles` (nommé, défaut vide) : `profile_id` → liste de `{"id", "designation",
+      "callsign"}`, les appartenances actives du Centre de Commandement.
+
+    Lot « La carte d'opérations reçoit ses données » -- les ajouts, sans rien changer d'existant :
+    `tirs` et `touches` gagnent `tireur_lon`/`tireur_lat`/`cible_lon`/`cible_lat` (`null` sans
+    position) ; `lancers` (un par évènement `shot`) ; `chutes` gagnent `pose` (`"evenement"`,
+    `"epave"` ou `null`) et prennent la position de l'évènement quand il en porte une ;
+    `vols_session` (TOUS les vols, avec camp, heures et escadrilles) et `escadrilles` (celles qui
+    y apparaissent). Sans théâtre, les trois clés neuves sont vides.
     Pure : aucune lecture, aucune écriture."""
     evenements = list(evenements)
     theatre = theatre_connu(entete.get("theatre_jeu")) or theatre_de([e.place for e in evenements if e.place])
@@ -184,6 +205,9 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
         "aerodromes": [],
         "sans_lieu": 0,
         "chutes": [],
+        "lancers": [],
+        "vols_session": [],
+        "escadrilles": [],
     }
     if theatre is None:
         return rep
@@ -239,6 +263,8 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
 
     for e in ordonnes:
         if e.type == "kill":
+            t_lon, t_lat = _lonlat(theatre, e.initiator_x, e.initiator_y)
+            c_lon, c_lat = _lonlat(theatre, e.target_x, e.target_y)
             rep["tirs"].append({
                 "t": _seconde(e.t),
                 "vol": vol_de(e),
@@ -247,14 +273,38 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
                 "cible": e.target_unit_type,
                 "cible_camp": camp(e.target_coalition),
                 "arme": e.weapon,
+                "tireur_lon": t_lon,
+                "tireur_lat": t_lat,
+                "cible_lon": c_lon,
+                "cible_lat": c_lat,
             })
         elif e.type == "hit" and e.target_unit_type:
+            t_lon, t_lat = _lonlat(theatre, e.initiator_x, e.initiator_y)
+            c_lon, c_lat = _lonlat(theatre, e.target_x, e.target_y)
             rep["touches"].append({
                 "t": _seconde(e.t),
                 "vol": vol_de(e),
                 "tireur_type": _nom_affichage(e.initiator_unit_type),
                 "cible": e.target_unit_type,
                 "cible_camp": camp(e.target_coalition),
+                "tireur_lon": t_lon,
+                "tireur_lat": t_lat,
+                "cible_lon": c_lon,
+                "cible_lat": c_lat,
+            })
+        elif e.type == "shot":
+            lon, lat = _lonlat(theatre, e.initiator_x, e.initiator_y)
+            c_lon, c_lat = _lonlat(theatre, e.target_x, e.target_y)
+            rep["lancers"].append({
+                "t": _seconde(e.t),
+                "vol": vol_de(e),
+                "tireur_type": _nom_affichage(e.initiator_unit_type),
+                "tireur_camp": camp(e.initiator_coalition),
+                "arme": e.weapon,
+                "lon": lon,
+                "lat": lat,
+                "cible_lon": c_lon,
+                "cible_lat": c_lat,
             })
 
     # --- Les aérodromes : décollages (`dec`) et atterrissages (`att`) dont le lieu est connu.
@@ -296,14 +346,22 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
             if p["type"] == e.initiator_unit_type and p["camp"] == c and p["homonymes"] == 1
         ]
         place = unique[0] if unique else None
+        lon, lat = _lonlat(theatre, e.initiator_x, e.initiator_y)
+        if lon is not None and lat is not None:
+            pose = "evenement"
+        elif place is not None:
+            lon, lat, pose = place["lon"], place["lat"], "epave"
+        else:
+            lon, lat, pose = None, None, None
         rep["chutes"].append({
             "quoi": "ejection" if e.type == "eject" else "tue",
             "t": _seconde(e.t),
             "vol": vol,
             "type": _nom_affichage(e.initiator_unit_type),
             "camp": c,
-            "lon": place["lon"] if place else None,
-            "lat": place["lat"] if place else None,
+            "lon": lon,
+            "lat": lat,
+            "pose": pose,
         })
 
     # --- Les vols cités, et eux seuls.
@@ -315,4 +373,26 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict) -> d
                 "identity_state": f.identity_state,
                 "aircraft_type": f.aircraft_type,
             }
+    # --- Tous les vols de la session, avec leur camp, leurs heures et leurs escadrilles.
+    escadrilles = escadrilles or {}
+    apparues: dict = {}
+    for f in sorted(
+        vols,
+        key=lambda f: (f.t_start is None, f.t_start if f.t_start is not None else 0.0, str(f.id)),
+    ):
+        du_profil = (escadrilles.get(f.pilote_profile_id) or []) if f.pilote_profile_id is not None else []
+        for q in du_profil:
+            apparues.setdefault(q["id"], {"id": q["id"], "designation": q["designation"], "callsign": q["callsign"]})
+        rep["vols_session"].append({
+            "id": str(f.id),
+            "pilot_callsign": f.pilot_callsign,
+            "pilote_nom": noms.get(f.pilote_profile_id),
+            "identity_state": f.identity_state,
+            "aircraft_type": f.aircraft_type,
+            "camp": camp(f.coalition),
+            "t_start": None if f.t_start is None else _seconde(f.t_start),
+            "t_end": None if f.t_end is None else _seconde(f.t_end),
+            "escadrilles": sorted({q["id"] for q in du_profil}),
+        })
+    rep["escadrilles"] = [apparues[i] for i in sorted(apparues)]
     return rep
