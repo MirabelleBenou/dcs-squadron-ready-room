@@ -69,6 +69,8 @@ def miroir(tmp_path, monkeypatch):
     gardees.mkdir()
     monkeypatch.setattr(settings, "TILES_DIR", str(disque))
     monkeypatch.setattr(settings, "TILES_CACHE_DIR", str(gardees))
+    # Lot « rr-tuiles-adresse-publique » : le service partagé éteint, l'ordre d'avant.
+    monkeypatch.setattr(settings, "TILES_SHARED", "")
     tuiles_dcs.ABSENTES.clear()
     tuiles_dcs.ESSAIS.clear()
     monkeypatch.setattr(tuiles_dcs, "_AVERTI", False)

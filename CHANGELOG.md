@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Map tiles and backgrounds come from a shared service first**
+- A new setting, Shared tiles, gives the address of a shared tile service, the author's by default. The DCS map of the suites takes each tile from it first and the Ready Room keeps what it receives; when the service lacks a tile, limits requests or does not answer, the Ready Room falls back to its own tiles, then to DCS Olympus, as before. The operations map reads its backgrounds there too, so every Ready Room shows them, whatever its address.
+
 **The operations map gets its data**
 - The session map now receives, from the server agent's recording, where each shot was fired, where each hit and kill happened and where each ejection or pilot loss took place, along with every flight of the session with its side, times and Command Center squadrons. Nothing changes on screen yet: the map that draws them comes next.
 

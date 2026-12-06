@@ -63,6 +63,7 @@ seulement **Renseigné**, **Vide** ou **Remplacé**.
 | `DISCORD_RSVP_HORIZON_DAYS` | Horizon des réponses (jours) | Discord — les réponses | 14 | |
 | `REFERENCE_TZ` | Fuseau de l'escadre | Fuseau horaire | `Europe/Paris` | |
 | `TILES_UPSTREAM` | Serveur de tuiles | Les tuiles de la carte | `https://maps.dcsolympus.com/maps` | |
+| `TILES_SHARED` | Tuiles partagées | Les tuiles de la carte | `https://dcs-tools-4thveaw.tail777510.ts.net/tuiles` | |
 | `WING_ID` | Identifiant de l'escadre | Les suites (Mission Plan) | vide : écrit à la première désignation de l'escadre, puis figé | |
 
 !!! warning "Attention"

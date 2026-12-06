@@ -6,6 +6,15 @@ vérifier la session puis appeler `servir`).
 
 Pour chaque tuile, dans l'ordre :
 
+0. Lot « rr-tuiles-adresse-publique » : quand `TILES_SHARED` n'est pas vide, le
+   service de tuiles partagé d'abord -- la tuile partagée gardée
+   (`TILES_CACHE_DIR/partagees/<clé>/<z>/<x>/<y>.png`, `X-Tuile:
+   cache-partagee`, revalidée après 30 jours auprès du service), puis le
+   service lui-même (`X-Tuile: partagee`, la tuile est gardée). `404` : retenue
+   absente 24 heures ; `429` : recul du service pendant `Retry-After` secondes
+   (1 à 600, 60 sans valeur lisible) ; toute autre réponse ou erreur : recul de
+   60 secondes. Le service partagé ne fait jamais répondre `502` : son échec
+   mène toujours à la suite de l'ordre ;
 1. le disque (`TILES_DIR`) : les archives de DCS Olympus extraites, en lecture
    seule ;
 2. les tuiles gardées (`TILES_CACHE_DIR`) : celles qu'Olympus nous a déjà
@@ -24,7 +33,8 @@ Lot « Les tuiles gardées lisibles » (`v1.0065`) : une tuile gardée est écri
 avec les droits 0644, pour que le serveur public des tuiles de la VM (nginx,
 `/tuiles/`, R369) puisse la lire.
 
-Aucun texte de l'URL n'entre tel quel dans un chemin ni dans l'URL d'Olympus :
+Aucun texte de l'URL n'entre tel quel dans un chemin ni dans l'URL d'Olympus ni
+dans celle du service partagé :
 la clé vient d'une liste fermée, `z`, `x` et `y` sont convertis en entiers
 après validation. Jamais une erreur serveur sur le disque : une `OSError` se lit
 « pas de fichier » ou « pas gardée ». Le module n'écrit aucune ligne de journal
@@ -42,6 +52,7 @@ import time
 from collections import OrderedDict
 from email.utils import formatdate
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Response
@@ -101,6 +112,19 @@ ESSAIS: "OrderedDict[tuple[str, int, int, int], float]" = OrderedDict()
 _ESSAIS_MAX = 20_000
 _ESSAIS_VALIDITE_S = 24 * 3600
 
+# Lot « rr-tuiles-adresse-publique » : le service de tuiles partagé (`TILES_SHARED`).
+# Les tuiles qu'il a déclarées absentes et ses essais de revalidation restés sans
+# réponse utile : mêmes règles que `ABSENTES` et `ESSAIS`, une table à elles ;
+# l'instant vient de `_horloge()`. Le recul est l'instant (`_horloge()`) avant
+# lequel le service n'est plus demandé : en mémoire du processus, perdu au
+# redémarrage.
+ABSENTES_PARTAGEES: "OrderedDict[tuple[str, int, int, int], float]" = OrderedDict()
+ESSAIS_PARTAGEES: "OrderedDict[tuple[str, int, int, int], float]" = OrderedDict()
+_RECUL_JUSQUA = 0.0
+_RECUL_DEFAUT_S = 60
+_RECUL_MAX_S = 600
+_SOUS_DOSSIER_PARTAGEES = "partagees"
+
 # Le client d'Olympus, créé une fois (au premier besoin). Les tests y posent
 # un client à transport simulé.
 _CLIENT: httpx.AsyncClient | None = None
@@ -148,43 +172,68 @@ def _client() -> httpx.AsyncClient:
     return _CLIENT
 
 
+def _horloge() -> float:
+    """L'instant monotone des tables et du recul du service partagé ; les tests
+    remplacent cette fonction pour avancer le temps."""
+    return time.monotonic()
+
+
+async def _telecharger(
+    url: str, depuis: float | None = None
+) -> tuple[str, bytes | None, str | None]:
+    """Demande l'URL d'une tuile, pour Olympus comme pour le service partagé.
+    `("ok", octets, None)`, `("absente", None, None)` pour un `404`,
+    `("limite", None, <Retry-After>)` pour un `429`, `("erreur", None, None)` pour
+    tout le reste (délai, réseau, redirection, autre statut, corps trop gros ou
+    qui n'est pas un PNG). Ni cookie ni en-tête du membre : seule l'URL part.
+    Avec `depuis` (la date du fichier gardé), la demande est conditionnelle
+    (`If-Modified-Since`) et un `304` se lit `("inchangee", None, None)`. Sans
+    `depuis`, un `304` reste une erreur."""
+    entetes = {"User-Agent": _USER_AGENT}
+    if depuis is not None:
+        entetes["If-Modified-Since"] = formatdate(depuis, usegmt=True)
+
+    async def _aller() -> tuple[str, bytes | None, str | None]:
+        async with _client().stream("GET", url, headers=entetes) as reponse:
+            if depuis is not None and reponse.status_code == 304:
+                return "inchangee", None, None
+            if reponse.status_code == 404:
+                return "absente", None, None
+            if reponse.status_code == 429:
+                return "limite", None, reponse.headers.get("Retry-After")
+            if reponse.status_code != 200:
+                return "erreur", None, None
+            corps = bytearray()
+            async for morceau in reponse.aiter_bytes():
+                corps += morceau
+                if len(corps) > _PNG_MAX_OCTETS:
+                    return "erreur", None, None
+        if not corps.startswith(_PNG_SIGNATURE):
+            return "erreur", None, None
+        return "ok", bytes(corps), None
+
+    try:
+        return await asyncio.wait_for(_aller(), timeout=_DELAI_TOTAL_S)
+    except Exception:  # noqa: BLE001 -- tout incident se lit « erreur »
+        return "erreur", None, None
+
+
 async def _demander(
     cle: str, z: int, x: int, y: int, depuis: float | None = None
 ) -> tuple[str, bytes | None]:
     """Demande la tuile à Olympus. `("ok", octets)`, `("absente", None)` pour
     un `404`, `("erreur", None)` pour tout le reste (délai, réseau, redirection,
-    autre statut, corps trop gros ou qui n'est pas un PNG). Ni cookie ni
-    en-tête du membre : seule l'URL part.
+    autre statut, `429` compris, corps trop gros ou qui n'est pas un PNG). Ni
+    cookie ni en-tête du membre : seule l'URL part.
 
     Lot « Le miroir des tuiles DCS se tient à jour » : avec `depuis` (la date
     du fichier gardé), la demande est conditionnelle (`If-Modified-Since`) et un
     `304` se lit `("inchangee", None)`. Sans `depuis`, un `304` reste une erreur."""
     url = f"{settings.TILES_UPSTREAM.rstrip('/')}/{cle}/{z}/{x}/{y}.png"
-    entetes = {"User-Agent": _USER_AGENT}
-    if depuis is not None:
-        entetes["If-Modified-Since"] = formatdate(depuis, usegmt=True)
-
-    async def _aller() -> tuple[str, bytes | None]:
-        async with _client().stream("GET", url, headers=entetes) as reponse:
-            if depuis is not None and reponse.status_code == 304:
-                return "inchangee", None
-            if reponse.status_code == 404:
-                return "absente", None
-            if reponse.status_code != 200:
-                return "erreur", None
-            corps = bytearray()
-            async for morceau in reponse.aiter_bytes():
-                corps += morceau
-                if len(corps) > _PNG_MAX_OCTETS:
-                    return "erreur", None
-        if not corps.startswith(_PNG_SIGNATURE):
-            return "erreur", None
-        return "ok", bytes(corps)
-
-    try:
-        return await asyncio.wait_for(_aller(), timeout=_DELAI_TOTAL_S)
-    except Exception:  # noqa: BLE001 -- tout incident d'Olympus se lit « erreur » (502)
-        return "erreur", None
+    etat, octets, _ = await _telecharger(url, depuis)
+    if etat == "limite":
+        etat = "erreur"  # le `429` d'Olympus reste un `502` (rien ne change envers lui)
+    return etat, octets
 
 
 def _est_retenue(cle: str, z: int, x: int, y: int) -> bool:
@@ -264,11 +313,14 @@ def _avertir(motif: str) -> None:
     )
 
 
-def _garder(cle: str, z: int, x: int, y: int, octets: bytes) -> bool:
+def _garder(cle: str, z: int, x: int, y: int, octets: bytes, sous: str | None = None) -> bool:
     """Écrit la tuile sous `TILES_CACHE_DIR/<cle>/<z>/<x>/<y>.png`, par un
     fichier temporaire du même dossier puis `os.replace` : aucun fichier partiel
     n'est jamais servi, aucun temporaire ne reste. Le dossier racine doit exister
-    et il doit rester au moins 10 Gio libres. `True` si la tuile est gardée."""
+    et il doit rester au moins 10 Gio libres. `True` si la tuile est gardée.
+    Lot « rr-tuiles-adresse-publique » : avec `sous`, la tuile est écrite sous
+    `TILES_CACHE_DIR/<sous>/<cle>/…` (le sous-dossier se crée au besoin, la
+    racine doit exister) -- les tuiles du service partagé."""
     racine = settings.TILES_CACHE_DIR
     temporaire = None
     try:
@@ -278,7 +330,7 @@ def _garder(cle: str, z: int, x: int, y: int, octets: bytes) -> bool:
         if _octets_libres(racine) < _LIBRE_MIN_OCTETS:
             _avertir("moins de 10 Gio libres")
             return False
-        chemin = _chemin(racine, cle, z, x, y)
+        chemin = _chemin(os.path.join(racine, sous) if sous else racine, cle, z, x, y)
         chemin.parent.mkdir(parents=True, exist_ok=True)
         descripteur, temporaire = tempfile.mkstemp(
             dir=chemin.parent, prefix=".tuile-", suffix=".tmp"
@@ -344,13 +396,168 @@ async def _servir_gardee(
     return _servie(octets, "cache")
 
 
+# --- Lot « rr-tuiles-adresse-publique » : le service de tuiles partagé ----------
+
+
+def origine_partagee(url: str | None) -> str | None:
+    """L'origine (`https://hôte[:port]`) du service partagé, pour la politique de
+    contenu du shell : ni chemin, ni barre finale, ni identifiants. `None` quand
+    l'adresse est vide ou illisible -- pas `https`, hôte hors `[A-Za-z0-9.-]`,
+    port qui n'est pas un entier de 1 à 65535 : rien n'est alors ajouté. L'origine
+    est recomposée à partir des morceaux lus, jamais recopiée de l'adresse : aucun
+    caractère de la valeur du réglage n'atteint l'en-tête tel quel. Fonction pure."""
+    if not isinstance(url, str):
+        return None
+    brut = url.strip()
+    # Ni blanc, ni barre inverse (que le navigateur lit comme `/`), ni `@`, ni non-ASCII.
+    if not brut or not brut.isascii() or re.search(r"[\s\\@]", brut):
+        return None
+    try:
+        morceaux = urlsplit(brut)
+        hote = morceaux.hostname
+        port = morceaux.port
+    except ValueError:
+        return None
+    if morceaux.scheme != "https" or not hote:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", hote):
+        return None
+    origine = f"https://{hote}"
+    if port is not None:
+        if not 1 <= port <= 65535:
+            return None
+        origine += f":{port}"
+    return origine
+
+
+def _partage_actif() -> bool:
+    return bool((settings.TILES_SHARED or "").strip())
+
+
+def _en_recul() -> bool:
+    return _horloge() < _RECUL_JUSQUA
+
+
+def _reculer(secondes: float) -> None:
+    """Le service partagé n'est plus demandé avant `secondes` secondes."""
+    global _RECUL_JUSQUA
+    _RECUL_JUSQUA = _horloge() + secondes
+
+
+def _duree_recul(retry_after: str | None) -> int:
+    """La durée du recul d'un `429` : `Retry-After` en secondes entières, ramené
+    entre 1 et 600 ; absent ou illisible (une date, du texte), 60."""
+    if retry_after is None:
+        return _RECUL_DEFAUT_S
+    texte = retry_after.strip()
+    if not re.fullmatch(r"[0-9]{1,18}", texte):
+        return _RECUL_DEFAUT_S
+    return max(1, min(_RECUL_MAX_S, int(texte)))
+
+
+def _table_presente(table: "OrderedDict[tuple[str, int, int, int], float]", clef) -> bool:
+    instant = table.get(clef)
+    if instant is None:
+        return False
+    if _horloge() - instant >= _ABSENTES_VALIDITE_S:
+        table.pop(clef, None)
+        return False
+    return True
+
+
+def _table_noter(table: "OrderedDict[tuple[str, int, int, int], float]", clef) -> None:
+    table.pop(clef, None)
+    while len(table) >= _ABSENTES_MAX:
+        table.popitem(last=False)
+    table[clef] = _horloge()
+
+
+async def _demander_partagee(
+    cle: str, z: int, x: int, y: int, depuis: float | None = None
+) -> tuple[str, bytes | None, str | None]:
+    """Demande la tuile au service partagé : mêmes états que `_telecharger`, le
+    `429` compris (`("limite", None, <Retry-After>)`)."""
+    url = f"{settings.TILES_SHARED.strip().rstrip('/')}/{cle}/{z}/{x}/{y}.png"
+    return await _telecharger(url, depuis)
+
+
+def _garder_partagee(cle: str, z: int, x: int, y: int, octets: bytes) -> bool:
+    return _garder(cle, z, x, y, octets, sous=_SOUS_DOSSIER_PARTAGEES)
+
+
+async def _servir_partagee_gardee(
+    cle: str, z: int, x: int, y: int, chemin: Path, octets: bytes
+) -> Response:
+    """Une tuile partagée gardée, lue. Plus jeune que 30 jours, déjà redemandée
+    dans les 24 dernières heures ou service en recul : servie telle quelle.
+    Sinon, demande conditionnelle au service partagé : `304` (date remise au
+    jour), `200` PNG (la nouvelle remplace l'ancienne), tout le reste (l'ancienne
+    est servie, rien ne change sur le disque, un essai récent est noté)."""
+    clef = (cle, z, x, y)
+    date = await asyncio.to_thread(_date_fichier, chemin)
+    if (
+        date is None
+        or time.time() - date < _REVALIDATION_S
+        or _en_recul()
+        or _table_presente(ESSAIS_PARTAGEES, clef)
+    ):
+        return _servie(octets, "cache-partagee")
+
+    etat, neuf, _ = await _demander_partagee(cle, z, x, y, depuis=date)
+    if etat == "inchangee":
+        if await asyncio.to_thread(_rajeunir, chemin):
+            ESSAIS_PARTAGEES.pop(clef, None)
+        else:
+            _table_noter(ESSAIS_PARTAGEES, clef)
+        return _servie(octets, "cache-partagee")
+    if etat == "ok" and neuf is not None:
+        await asyncio.to_thread(_garder_partagee, cle, z, x, y, neuf)
+        ESSAIS_PARTAGEES.pop(clef, None)
+        return _servie(neuf, "partagee")
+    _table_noter(ESSAIS_PARTAGEES, clef)
+    return _servie(octets, "cache-partagee")
+
+
+async def _servir_partagee(cle: str, z: int, x: int, y: int) -> Response | None:
+    """La tuile du service partagé : gardée d'abord, puis demandée. `None` quand
+    la suite de l'ordre doit répondre (absente, recul, échec) : le service partagé
+    ne fait jamais répondre `502`."""
+    clef = (cle, z, x, y)
+    gardee = _chemin(os.path.join(settings.TILES_CACHE_DIR, _SOUS_DOSSIER_PARTAGEES), cle, z, x, y)
+    octets = await asyncio.to_thread(_lire, gardee)
+    if octets is not None:
+        return await _servir_partagee_gardee(cle, z, x, y, gardee, octets)
+
+    if _table_presente(ABSENTES_PARTAGEES, clef) or _en_recul():
+        return None
+
+    etat, octets, attente = await _demander_partagee(cle, z, x, y)
+    if etat == "ok" and octets is not None:
+        await asyncio.to_thread(_garder_partagee, cle, z, x, y, octets)
+        return _servie(octets, "partagee")
+    if etat == "absente":
+        _table_noter(ABSENTES_PARTAGEES, clef)
+    elif etat == "limite":
+        _reculer(_duree_recul(attente))
+    else:
+        _reculer(_RECUL_DEFAUT_S)
+    return None
+
+
 async def servir(cle: str, z: str, x: str, y: str) -> Response:
     """La tuile demandée, une fois la session vérifiée par la route. Dans
-    l'ordre : validation, disque, tuiles gardées, retenue absente, Olympus."""
+    l'ordre : validation, le service partagé (s'il est réglé : tuile gardée, puis
+    service), disque, tuiles gardées, retenue absente, Olympus."""
     valide = valider(cle, z, x, y)
     if valide is None:
         return Response(status_code=404, headers={"Cache-Control": _NO_STORE})
     cle, zi, xi, yi = valide
+
+    # Lot « rr-tuiles-adresse-publique » : le service partagé d'abord ; vide, il n'existe pas.
+    if _partage_actif():
+        reponse = await _servir_partagee(cle, zi, xi, yi)
+        if reponse is not None:
+            return reponse
 
     octets = await asyncio.to_thread(_lire, _chemin(settings.TILES_DIR, cle, zi, xi, yi))
     if octets is not None:

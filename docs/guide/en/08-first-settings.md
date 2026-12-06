@@ -172,7 +172,7 @@ the wing ([§8.2](#wing)), then it no longer moves, even if you rename the wing.
 members would lose their saved settings. **Configuration › Server folders**, line
 **The suites**, says what the Ready Room finds in their folder.
 
-**The DCS map**: nothing to download. The Ready Room fetches each tile from DCS Olympus (the **Tile server**, group **Map tiles**) and keeps it in `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` is optional: tiles you already have there, as `<map key>/<z>/<x>/<y>.png`, are served first.
+**The DCS map**: nothing to download. The Ready Room takes each tile from the shared service first (**Shared tiles**, group **Map tiles**; by default, the author's), then from `TILES_HOST_DIR`, then from DCS Olympus (the **Tile server**), and keeps what it receives in `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` is optional: tiles you already have there, as `<map key>/<z>/<x>/<y>.png`, are used when the shared service lacks them. The operations map also reads its backgrounds from the shared service.
 **Configuration › Server folders** says what each folder contains.
 
 ## 8.8 · The Pilot’s Manual { #pilot-manual }

@@ -64,6 +64,7 @@ Emptying a setting gives it back its default. A secret is never shown again: the
 | `DISCORD_RSVP_HORIZON_DAYS` | Replies horizon (days) | Discord — replies | 14 | |
 | `REFERENCE_TZ` | Wing time zone | Time zone | `Europe/Paris` | |
 | `TILES_UPSTREAM` | Tile server | Map tiles | `https://maps.dcsolympus.com/maps` | |
+| `TILES_SHARED` | Shared tiles | Map tiles | `https://dcs-tools-4thveaw.tail777510.ts.net/tuiles` | |
 | `WING_ID` | Wing ID | Suites (Mission Plan) | empty: written from the wing's first designation, then fixed | |
 
 !!! warning "Warning"

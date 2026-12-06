@@ -71,6 +71,10 @@ _EMPREINTES = frozenset({
 # Lot « rr-public-licence » : le terme additionnel de l'article 7(b) de la licence (R806, D2) impose cette ligne de
 # crédit, qui nomme l'escadre ; c'est la seule exception permise, et elle ne vaut que pour cette phrase exacte.
 _ATTRIBUTION = "MirabelleBenou and the 4th VEAW virtual wing"
+# Lot « rr-tuiles-adresse-publique » : l'adresse du service de tuiles partagé ; seule cette chaîne exacte.
+# Elle est ôtée de chaque ligne avant la recherche des motifs, comme `_ATTRIBUTION` : ailleurs que dans cette
+# chaîne exacte, `veaw` et `.ts.net` restent interdits.
+_ADRESSE_PARTAGEE = "https://dcs-tools-4thveaw.tail777510.ts.net/tuiles"
 _JETON = re.compile(r"[\w][\w.\-]*[\w]|\w")
 
 
@@ -108,7 +112,7 @@ def test_arbre_sans_escadre():
             continue
         motifs = _RE_GUIDE if relatif.startswith(_DOSSIER_GUIDE) else _RE
         for numero, ligne in enumerate(texte.splitlines(), 1):
-            for trouve in motifs.finditer(ligne.replace(_ATTRIBUTION, "")):
+            for trouve in motifs.finditer(ligne.replace(_ATTRIBUTION, "").replace(_ADRESSE_PARTAGEE, "")):
                 trouves.append(f"{relatif}:{numero} : {trouve.group(0)}")
             for empreinte in _noms_reels(ligne):
                 trouves.append(f"{relatif}:{numero} : nom réel (empreinte {empreinte})")

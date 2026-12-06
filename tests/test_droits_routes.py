@@ -286,6 +286,8 @@ def test_droits_sur_postgresql(monkeypatch, tmp_path):
                     "TILES_CACHE_DIR"):
             monkeypatch.setattr(settings, nom, str(tmp_path / nom))
         monkeypatch.setattr(settings, "TILES_UPSTREAM", "http://127.0.0.1:9")
+        # Lot « rr-tuiles-adresse-publique » : le service partagé éteint, aucun réseau.
+        monkeypatch.setattr(settings, "TILES_SHARED", "")
         monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", None)
 
         async def _reseau_ferme(self, *args, **kwargs):

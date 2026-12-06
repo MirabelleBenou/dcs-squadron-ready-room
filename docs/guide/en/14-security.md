@@ -50,6 +50,7 @@ flights and missions stay in the wing's history (**Archives › Archived members
 |---|---|---|
 | **Discord** | always | members' sign-in; the roll call (the server's members and roles); the bot's and webhook's messages in your channels |
 | **Anthropic** | only if the narrative is set up ([§8.7](08-first-settings.md#optional-settings)) | the sheet of each mission to narrate — pilots' callsigns, aircraft, events — so that the model writes its narrative |
+| **the shared tile service** (the author's by default, **Shared tiles**) | for a tile your server has not kept yet; and, from each member's browser, for the operations map backgrounds | the address of the requested tile or background, from your server's address or the member's |
 | **the tile server** (DCS Olympus by default) | only for a tile missing from the server | the address of the requested tile, from your server's address |
 | **Let's Encrypt** | option A only | the domain name, for the certificate |
 

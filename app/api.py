@@ -191,6 +191,9 @@ async def read_me(
         "invite": {"jusqua": user["invite_jusqua"]} if invite else None,
         # Lot « rr-fuseau-reglage » (v1.0120) : le fuseau réglé de l'escadre, que le front lit.
         "fuseau": settings.REFERENCE_TZ,
+        # Lot « rr-tuiles-adresse-publique » : l'adresse du service de tuiles partagé (vide : éteint),
+        # que le front lit pour les fonds de la carte d'opérations.
+        "tuiles_partagees": settings.TILES_SHARED,
         # Lot « Les escadrilles amies » : `[{id, designation}]`, vide pour l'invité.
         "escadrilles_amies": amies,
     }

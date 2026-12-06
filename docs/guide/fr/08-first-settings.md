@@ -178,7 +178,7 @@ Ready Room l'écrit elle-même dès que vous nommez l'escadre ([§8.2](#wing)), 
 renommez l'escadre. Ne le changez pas : vos membres perdraient leurs réglages enregistrés. **Configuration › Dossiers du serveur**,
 ligne **Les suites**, dit ce que la Ready Room trouve dans leur dossier.
 
-**La carte DCS** : rien à télécharger. La Ready Room va chercher chaque tuile chez DCS Olympus (le **Serveur de tuiles**, groupe **Les tuiles de la carte**) et la garde dans `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` est facultatif : les tuiles que vous y avez déjà, en `<clé de carte>/<z>/<x>/<y>.png`, sont servies d'abord. **Configuration › Dossiers du serveur** dit ce que chaque dossier contient.
+**La carte DCS** : rien à télécharger. La Ready Room prend chaque tuile d'abord au service partagé (**Tuiles partagées**, groupe **Les tuiles de la carte** ; par défaut, celui de l'auteur), puis dans `TILES_HOST_DIR`, puis chez DCS Olympus (le **Serveur de tuiles**), et garde ce qu'elle reçoit dans `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` est facultatif : les tuiles que vous y avez déjà, en `<clé de carte>/<z>/<x>/<y>.png`, servent quand le service partagé ne les a pas. La carte d'opérations lit aussi ses fonds au service partagé. **Configuration › Dossiers du serveur** dit ce que chaque dossier contient.
 
 ## 8.8 · Le Manuel Pilote { #pilot-manual }
 

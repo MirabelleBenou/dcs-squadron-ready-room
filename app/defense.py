@@ -111,18 +111,25 @@ def empreintes_scripts(html: str) -> list[str]:
     return empreintes
 
 
-def politique_contenu(empreintes: Iterable[str], local: bool) -> str:
+def politique_contenu(empreintes: Iterable[str], local: bool, connect: Iterable[str] = ()) -> str:
     """La valeur de `Content-Security-Policy` d'une page de l'App. `upgrade-insecure-requests`
     n'y est pas quand l'hôte est local : en `http://127.0.0.1`, la directive ferait
-    passer les requêtes en `https://` et casserait tout."""
+    passer les requêtes en `https://` et casserait tout.
+
+    Lot « rr-tuiles-adresse-publique » : chaque origine de `connect` s'écrit après
+    `connect-src 'self'`, séparée par une espace (le service de tuiles partagé, dont
+    la carte d'opérations lit les fonds). Sans `connect`, la chaîne est celle d'avant,
+    à l'octet. Les origines viennent de `tuiles_dcs.origine_partagee` : jamais une
+    valeur de réglage brute."""
     scripts = " ".join(["'self'", *empreintes])
+    connexions = " ".join(["'self'", *connect])
     valeur = (
         "default-src 'self'; "
         f"script-src {scripts}; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: https://cdn.discordapp.com; "
         "font-src 'self'; "
-        "connect-src 'self'; "
+        f"connect-src {connexions}; "
         "object-src 'none'; "
         "base-uri 'self'; "
         "form-action 'self'; "
@@ -133,12 +140,13 @@ def politique_contenu(empreintes: Iterable[str], local: bool) -> str:
     return valeur
 
 
-def poser_politique(reponse, request, empreintes: Iterable[str]):
+def poser_politique(reponse, request, empreintes: Iterable[str], connect: Iterable[str] = ()):
     """Pose `Content-Security-Policy` sur la réponse d'une page de l'App (la valeur
     dépend de l'hôte de la requête), avec `Referrer-Policy: same-origin` -- sauf si la
-    route a posé la sienne (`/auth/lien` garde son `no-referrer`) -- et la rend."""
+    route a posé la sienne (`/auth/lien` garde son `no-referrer`) -- et la rend.
+    `connect` : les origines ajoutées à `connect-src` (lot « rr-tuiles-adresse-publique »)."""
     reponse.headers["Content-Security-Policy"] = politique_contenu(
-        empreintes, hote_local(request.headers.get("host"))
+        empreintes, hote_local(request.headers.get("host")), connect
     )
     if "Referrer-Policy" not in reponse.headers:
         reponse.headers["Referrer-Policy"] = "same-origin"

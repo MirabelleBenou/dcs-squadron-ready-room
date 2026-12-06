@@ -52,6 +52,7 @@ ses missions restent dans l'historique de l'escadre (**Archives › Membres arch
 |---|---|---|
 | **Discord** | toujours | la connexion des membres ; l'appel (membres et rôles du serveur) ; les messages du bot et du webhook dans vos salons |
 | **Anthropic** | seulement si le Récit est réglé ([§8.7](08-first-settings.md#optional-settings)) | la fiche de chaque mission à raconter — indicatifs des pilotes, appareils, évènements — pour que le modèle en rédige le récit |
+| **le service de tuiles partagé** (celui de l'auteur par défaut, **Tuiles partagées**) | pour une tuile que votre serveur n'a pas encore gardée ; et, depuis le navigateur de chaque membre, pour les fonds de la carte d'opérations | l'adresse de la tuile ou du fond demandé, depuis l'adresse de votre serveur ou celle du membre |
 | **le serveur de tuiles** (DCS Olympus par défaut) | seulement pour une tuile absente du serveur | l'adresse de la tuile demandée, depuis l'adresse de votre serveur |
 | **Let's Encrypt** | option A seulement | le nom de domaine, pour le certificat |
 

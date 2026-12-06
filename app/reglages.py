@@ -1,7 +1,7 @@
 """Lot « rr-env-epure » (v1.0105) -- les réglages de l'application gardés en base.
 
 Le `.env` ne garde que ce qu'exige le premier démarrage (`app/config.py`, `_AMORCAGE`) ;
-les quinze réglages de `DEFINITIONS` vivent dans la table `reglage`, lus au démarrage par
+les seize réglages de `DEFINITIONS` vivent dans la table `reglage`, lus au démarrage par
 `charger_au_demarrage` (qui les pose sur l'objet `settings`, le cache des réglages : l'App
 tourne en un seul processus) et écrits par `ecrire`, que les routes de l'administrateur
 appellent (`app/command/api.py`). Les secrets y sont chiffrés (Fernet, clé `CONFIG_KEY`),
@@ -66,6 +66,8 @@ DEFINITIONS: tuple[Definition, ...] = (
     Definition("DISCORD_PRIVATE_CHANNEL_ID", "reponses", "texte", None, False, motif=r"^[0-9]{17,20}$"),
     Definition("DISCORD_RSVP_HORIZON_DAYS", "reponses", "entier", 14, False, bornes=(1, 120)),
     Definition("TILES_UPSTREAM", "tuiles", "url", "https://maps.dcsolympus.com/maps", False),
+    # Lot « rr-tuiles-adresse-publique » : le service de tuiles partagé, lu en premier (vide : éteint).
+    Definition("TILES_SHARED", "tuiles", "url", "https://dcs-tools-4thveaw.tail777510.ts.net/tuiles", False),
     Definition("WING_ID", "suites", "texte", "", False, motif=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"),
 )
 PAR_CLE: dict[str, Definition] = {d.cle: d for d in DEFINITIONS}

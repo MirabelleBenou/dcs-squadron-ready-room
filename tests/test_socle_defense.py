@@ -52,6 +52,10 @@ _CSP_AVANT = (
     "img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; "
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 )
+# Lot « rr-tuiles-adresse-publique » : l'adresse du service de tuiles partagé (la chaîne exacte que permet
+# `tests/test_sans_escadre.py`) et son origine, que le shell ajoute à `connect-src`.
+_ADRESSE_PARTAGEE = "https://dcs-tools-4thveaw.tail777510.ts.net/tuiles"
+_ORIGINE_PARTAGEE = _ADRESSE_PARTAGEE.removesuffix("/tuiles")
 
 
 def _cookie(session: dict) -> dict:
@@ -133,12 +137,16 @@ def test_csp_des_pages(monkeypatch):
         pages.append(("/", client.get("/"), 2))  # le shell d'un membre : les deux de `index.html`
     finally:
         app.dependency_overrides.clear()
-    for chemin, r, attendu in pages:
+    for rang, (chemin, r, attendu) in enumerate(pages):
         assert r.status_code == 200, chemin
         empreintes = _empreintes_du_corps(r.text)
         assert len(empreintes) == attendu, chemin  # chaque script en ligne, et lui seul
         scripts = "".join(" " + e for e in empreintes)
-        assert r.headers["content-security-policy"] == _CSP_AVANT.format(scripts=scripts) + "; upgrade-insecure-requests", chemin
+        csp = _CSP_AVANT
+        if rang == 2:
+            # Lot « rr-tuiles-adresse-publique » : le shell seul ajoute l'origine du service de tuiles partagé.
+            csp = csp.replace("connect-src 'self'", "connect-src 'self' " + _ORIGINE_PARTAGEE)
+        assert r.headers["content-security-policy"] == csp.format(scripts=scripts) + "; upgrade-insecure-requests", chemin
         assert r.headers["referrer-policy"] in ("same-origin", "no-referrer"), chemin
     # Les empreintes du shell se calculent sur le texte servi, après la substitution de la version.
     assert "__ASSET_VERSION__" not in pages[2][1].text

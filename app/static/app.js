@@ -1492,6 +1492,8 @@ const I18N = {
     cc_cfg_h_DISCORD_RSVP_HORIZON_DAYS:"Seuls les évènements des prochains jours reçoivent un message, de 1 à 120 jours.",
     cc_cfg_l_TILES_UPSTREAM:"Serveur de tuiles",
     cc_cfg_h_TILES_UPSTREAM:"Le serveur interrogé quand une tuile de la carte n'est ni dans le miroir ni dans le cache. https:// seulement.",
+    cc_cfg_l_TILES_SHARED:"Tuiles partagées",
+    cc_cfg_h_TILES_SHARED:"Lues en premier : les tuiles de la carte DCS (le miroir, le cache et le serveur de tuiles en secours) et les fonds de la carte d'opérations (sans secours). https:// seulement ; vaut au prochain chargement de la page.",
     cc_cfg_l_WING_ID:"Identifiant de l'escadre",
     cc_cfg_h_WING_ID:"Le nom sous lequel Mission Plan et HQ rangent les réglages de l'escadre dans le navigateur des membres. Écrit par la Ready Room à la première désignation de l'escadre (les espaces devenus des tirets), puis figé : renommer l'escadre ne le change pas. Le changer fait perdre ces réglages. Lettres, chiffres, « . », « _ » et « - », 64 caractères au plus, le premier une lettre ou un chiffre.",
     cc_cfg_s_rempli:"Renseigné",
@@ -2892,6 +2894,8 @@ const I18N = {
     cc_cfg_h_DISCORD_RSVP_HORIZON_DAYS:"Only events in the coming days get a message, from 1 to 120 days.",
     cc_cfg_l_TILES_UPSTREAM:"Tile server",
     cc_cfg_h_TILES_UPSTREAM:"The server queried when a map tile is neither in the mirror nor in the cache. https:// only.",
+    cc_cfg_l_TILES_SHARED:"Shared tiles",
+    cc_cfg_h_TILES_SHARED:"Read first: the DCS map tiles (with the mirror, the cache and the tile server as fallback) and the operations map backgrounds (no fallback). https:// only; applies on the next page load.",
     cc_cfg_l_WING_ID:"Wing ID",
     cc_cfg_h_WING_ID:"The name under which Mission Plan and HQ store the wing's settings in members' browsers. Written by the Ready Room from the wing's first designation (spaces turned into hyphens), then fixed: renaming the wing does not change it. Changing it loses those settings. Letters, digits, “.”, “_” and “-”, at most 64 characters, starting with a letter or a digit.",
     cc_cfg_s_rempli:"Set",
@@ -10826,9 +10830,14 @@ async function carteDemarrer(cadrage){
   const ml = await carteChargerScripts();
   if(jeton !== carteJeton || !$("#carte-carte")) return;   // un redessin plus récent a pris la main pendant l'attente
   // Le fond servi à la même origine ; toute erreur du style : le fond de repli.
+  // Lot « rr-tuiles-adresse-publique » : avec un service de tuiles partagé (`ME.tuiles_partagees`,
+  // sans barre finale), le fond se lit d'abord à son adresse ; vide, à la même origine. Pas de secours
+  // d'une adresse à l'autre : un fond illisible donne la grille.
+  const partage = String((ME && ME.tuiles_partagees) || "").trim().replace(/\/+$/, "");
+  const racineFonds = partage ? `${partage}/fonds` : "/tuiles/fonds";
   let fond = null;
   try {
-    fond = await window.chargerStyle(`/tuiles/fonds/${theatre}/style-${carteSombre() ? "sombre" : "clair"}.json`);
+    fond = await window.chargerStyle(`${racineFonds}/${theatre}/style-${carteSombre() ? "sombre" : "clair"}.json`);
   } catch(e){ fond = null; }
   if(jeton !== carteJeton || !$("#carte-carte")) return;   // un redessin plus récent a pris la main
   const images = {};

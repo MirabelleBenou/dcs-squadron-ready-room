@@ -1,7 +1,7 @@
 """Configuration centrale, chargée depuis les variables d'environnement (.env).
 
 Lot « rr-env-epure » : l'environnement et le `.env` ne portent plus que ce qu'exige le
-premier démarrage (`_AMORCAGE`) ; les quinze réglages gardés en base sont lus par
+premier démarrage (`_AMORCAGE`) ; les seize réglages gardés en base sont lus par
 `app/reglages.py` (`charger_au_demarrage`), tout le reste est une valeur fixe."""
 import logging
 from functools import lru_cache
@@ -223,6 +223,12 @@ class Settings(BaseSettings):
     # (`<url>/<clé>/<z>/<x>/<y>.png`). Ligne à l'annexe A du guide (docs/guide/en/a-environment.md).
     # Plus lue du `.env` (rr-env-epure) : en base.
     TILES_UPSTREAM: str = "https://maps.dcsolympus.com/maps"
+    # Lot « rr-tuiles-adresse-publique » : le service de tuiles partagé, lu en
+    # premier par le miroir (`<url>/<clé>/<z>/<x>/<y>.png`, `app/tuiles_dcs.py`)
+    # et par l'écran de la carte d'opérations (`<url>/fonds/<théâtre>/style-…json`).
+    # Vide : le service partagé est éteint, tout se passe comme avant. En base
+    # (rr-tuiles-adresse-publique) : le défaut est l'adresse du service de l'auteur.
+    TILES_SHARED: str = "https://dcs-tools-4thveaw.tail777510.ts.net/tuiles"
 
     # Lot « rr-public-sans-escadre » : la clé de l'escadre des suites (`wing.id` de
     # `/outils/wing-config.json`). En base (rr-public-sans-escadre) : vide = tirée de la désignation.
