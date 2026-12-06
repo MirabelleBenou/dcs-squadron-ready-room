@@ -56,7 +56,7 @@ from app.config import settings
 from app.db import get_db
 from app.command import acces, journal
 from app.debrief import categorize, referentiel
-from app.debrief.api import _fiche_publique
+from app.debrief.api import _fiche_publique, clause_session_avec_vol
 from app.debrief_models import (
     Campaign,
     DebriefEvent,
@@ -1309,7 +1309,12 @@ async def list_command_campaigns(
     requête agrégée, jamais en N+1."""
     stmt = (
         select(Campaign, func.count(DebriefSession.id))
-        .outerjoin(DebriefSession, DebriefSession.campaign_id == Campaign.id)
+        # Lot « rr-sessions-sans-vol » : seules les sessions montrées se comptent ; une campagne sans
+        # session montrée reste listée, à 0 (la clause entre dans la condition de la jointure).
+        .outerjoin(
+            DebriefSession,
+            and_(DebriefSession.campaign_id == Campaign.id, clause_session_avec_vol()),
+        )
         .group_by(Campaign.id)
         .order_by(Campaign.name)
     )

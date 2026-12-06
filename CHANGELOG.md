@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Sessions without any flight are hidden**
+- A session where nobody flew (a mission loaded on the server, players connected only as spectators) no longer shows in the mission list, the evening sheet, the home page, nor in the squadron and campaign counts, the Command Center's included; it stays stored, opens from its direct link, and comes back by itself once a flight is added to it.
+
 **Balanced columns on the debriefing screens**
 - When one column of a pair is much shorter than the other, the last panels of the left column move under the short one, in reading order; the AQAP stamp still closes the screen.
 

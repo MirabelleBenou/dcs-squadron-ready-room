@@ -26,7 +26,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.sql import operators as op
 from sqlalchemy.sql.elements import BindParameter, BooleanClauseList, Extract, Grouping, Null
-from sqlalchemy.sql.selectable import ScalarSelect
+from sqlalchemy.sql.selectable import Exists, ScalarSelect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -72,6 +72,10 @@ def _evalue(e, ligne, toutes):
     if isinstance(e, Extract):
         v = _evalue(e.expr, ligne, toutes)
         return None if v is None else v.year
+    if isinstance(e, Exists):
+        # Lot « rr-sessions-sans-vol » : la clause « session avec vol » ne se lit pas ici (la base factice n'a pas
+        # de vrais évènements typés) ; elle se prouve sur PostgreSQL, tests/test_sessions_sans_vol.py. Ici : vraie.
+        return True
     if isinstance(e, ScalarSelect):  # (SELECT max(mission_date) FROM debrief_session)
         dates = [s.mission_date for s in toutes if s.mission_date]
         return max(dates) if dates else None

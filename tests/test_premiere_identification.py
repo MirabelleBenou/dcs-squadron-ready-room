@@ -321,7 +321,9 @@ class _Lecture:
         return self.session if cle == self.session.id else None
 
     async def execute(self, requete):
-        sql = str(requete)
+        # Lot « rr-sessions-sans-vol » : la clause des sessions montrées porte une sous-requête sur
+        # `debrief_flight` ; l'aiguillage ne lit que ce qui précède, la requête principale.
+        sql = str(requete).split("EXISTS", 1)[0]
         if "FROM debrief_upload" in sql or "FROM debrief_graveyard" in sql or "FROM campaign" in sql:
             return _Resultat([])
         if "FROM debrief_flight" in sql:

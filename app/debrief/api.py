@@ -31,7 +31,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import and_, delete, extract, func, or_, select, text
+from sqlalchemy import and_, delete, exists, extract, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -116,11 +116,12 @@ _MECHANICAL_EVENT_TYPES = (
 async def _significant_object_ids_par_session(db: AsyncSession, session_ids=None) -> dict:
     """Lot « Correctifs de B » -- le verdict des vols vides, pour plusieurs
     sessions en UNE requête : par session, l'ensemble des `object_id` porteurs
-    d'au moins un évènement non mécanique, en initiateur ou en cible. C'est
-    la seule requête du dépôt sur `_MECHANICAL_EVENT_TYPES` : l'écran de
-    session, la liste des missions, et désormais l'accueil, l'escadre, les
-    écrans E et F jugent un vol de la même façon. `session_ids` à `None` :
-    toutes les sessions."""
+    d'au moins un évènement non mécanique, en initiateur ou en cible. Avec
+    `clause_session_avec_vol` (juste dessous), c'est l'une des deux requêtes
+    du dépôt sur `_MECHANICAL_EVENT_TYPES` : la clause juge la SESSION, cette
+    fonction juge le VOL ; l'écran de session, la liste des missions,
+    l'accueil, l'escadre, les écrans E et F jugent un vol de la même façon.
+    `session_ids` à `None` : toutes les sessions."""
     q = select(
         DebriefEvent.session_id, DebriefEvent.initiator_object_id, DebriefEvent.target_object_id
     ).where(DebriefEvent.type.notin_(_MECHANICAL_EVENT_TYPES))
@@ -133,6 +134,38 @@ async def _significant_object_ids_par_session(db: AsyncSession, session_ids=None
         if target_id:
             ids[session_id].add(target_id)
     return ids
+
+
+def clause_session_avec_vol(session=DebriefSession):
+    """Lot « rr-sessions-sans-vol » -- la clause SQL qui juge une SESSION : vraie si elle porte au
+    moins un vol significatif, c'est-à-dire une ligne `debrief_flight` de la session, à `object_id`
+    non vide, initiateur OU cible d'au moins un évènement de la même session dont le type n'est pas
+    mécanique. C'est le verdict de `_est_significatif` / `_vols_significatifs` (le « N vols » de
+    l'écran), écrit en SQL : une session à « 0 vols » est exactement une session que la clause
+    écarte. Un `EXISTS` corrélé sur `session.id`, utilisable en `.where(...)` comme dans la
+    condition d'une jointure ; `session` vaut `DebriefSession`, ou son alias dans une sous-requête.
+    Le vol et l'évènement sont des alias : aucune corrélation accidentelle avec un `DebriefFlight` de
+    la requête englobante. Lecture seule : rien n'est écrit, la session revient d'elle-même dès
+    qu'elle gagne un vol significatif. Le plan s'appuie sur `ix_debrief_event_session_initiator` et
+    `ix_debrief_event_session_target` -- aucun index neuf."""
+    vol = aliased(DebriefFlight)
+    # Deux `EXISTS` réunis par `OR`, un par index : un `OR` dans la jointure ne laisse à PostgreSQL que le
+    # parcours de tous les évènements de la session (mesuré à 150 sessions de 900 000 évènements : ~350 ms contre
+    # ~12 ms), alors que chaque `EXISTS` se résout par `ix_debrief_event_session_initiator` ou `..._target`.
+    def evenement(colonne):
+        ev = aliased(DebriefEvent)
+        return exists().where(
+            ev.session_id == vol.session_id,
+            ev.type.notin_(_MECHANICAL_EVENT_TYPES),
+            getattr(ev, colonne) == vol.object_id,
+        )
+
+    return exists().where(
+        vol.session_id == session.id,
+        vol.object_id.is_not(None),
+        vol.object_id != "",
+        or_(evenement("initiator_object_id"), evenement("target_object_id")),
+    )
 
 
 async def _significant_object_ids(db: AsyncSession, session_id: uuid.UUID) -> set[str]:
@@ -634,7 +667,10 @@ def _clause_periode(annee, du, au):
     if annee == "tout":
         return None
     d = aliased(DebriefSession)
-    plus_recente = extract("year", select(func.max(d.mission_date)).scalar_subquery())
+    # Lot « rr-sessions-sans-vol » : l'année la plus récente est celle d'une session MONTRÉE.
+    plus_recente = extract(
+        "year", select(func.max(d.mission_date)).where(clause_session_avec_vol(d)).scalar_subquery()
+    )
     if annee is None:
         return or_(md.is_(None), extract("year", md) == plus_recente)
     return or_(extract("year", md) == int(annee), and_(md.is_(None), plus_recente == int(annee)))
@@ -649,7 +685,10 @@ async def list_sessions(
     au: Annotated[str | None, Query()] = None,
 ):
     annee, du, au = _periode_demandee(annee, du, au)
-    requete = select(DebriefSession).order_by(DebriefSession.created_at.desc())
+    # Lot « rr-sessions-sans-vol » : une session sans aucun vol significatif n'est pas listée.
+    requete = (
+        select(DebriefSession).where(clause_session_avec_vol()).order_by(DebriefSession.created_at.desc())
+    )
     clause = _clause_periode(annee, du, au)
     if clause is not None:
         requete = requete.where(clause)
@@ -849,11 +888,14 @@ async def list_periodes(
     simulateurs, les escadrilles (résolues comme `list_sessions`) et le compte des sessions sans date. Un nombre
     fixe de requêtes, quel que soit le nombre de sessions."""
     annee_sql = extract("year", DebriefSession.mission_date)
-    comptes = (await db.execute(select(annee_sql, func.count()).group_by(annee_sql))).all()
+    # Lot « rr-sessions-sans-vol » : les années, les sans-date et les simulateurs ne lisent que les
+    # sessions montrées (celles qui ont un vol significatif).
+    avec_vol = clause_session_avec_vol()
+    comptes = (await db.execute(select(annee_sql, func.count()).where(avec_vol).group_by(annee_sql))).all()
     annees = sorted(((int(a), n) for a, n in comptes if a is not None), reverse=True)
     sans_date = sum(n for a, n in comptes if a is None)
     sims = sorted({
-        sim for (sim,) in (await db.execute(select(DebriefSession.sim).distinct())).all() if sim
+        sim for (sim,) in (await db.execute(select(DebriefSession.sim).where(avec_vol).distinct())).all() if sim
     })
 
     significatifs = await _significant_object_ids_par_session(db)
@@ -938,7 +980,9 @@ async def soiree_du_jour(
                         DebriefSession.reference_time < minuit + timedelta(days=2),
                     ),
                     and_(DebriefSession.reference_time.is_(None), DebriefSession.mission_date == jour),
-                )
+                ),
+                # Lot « rr-sessions-sans-vol » : une session sans vol significatif n'est pas une candidate.
+                clause_session_avec_vol(),
             )
         )
     ).scalars().all()
@@ -2298,9 +2342,11 @@ async def get_escadre(
     # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie n'est pas à l'effectif.
     dehors |= await effectif.fiches_amies(db)
     rows = [r for r in rows if r[0].id not in dehors]
-    missions = (await db.execute(select(func.count()).select_from(DebriefSession))).scalar() or 0
+    # Lot « rr-sessions-sans-vol » : les missions et les simulateurs ne comptent que les sessions montrées.
+    avec_vol = clause_session_avec_vol()
+    missions = (await db.execute(select(func.count()).select_from(DebriefSession).where(avec_vol))).scalar() or 0
     campagnes = (await db.execute(select(func.count()).select_from(Campaign))).scalar() or 0
-    sims = sorted(s for (s,) in (await db.execute(select(DebriefSession.sim).distinct())).all() if s)
+    sims = sorted(s for (s,) in (await db.execute(select(DebriefSession.sim).where(avec_vol).distinct())).all() if s)
     appartenances: dict = defaultdict(list)
     for m in (await db.execute(select(SquadronMembership))).scalars().all():
         appartenances[m.profile_id].append(m)
@@ -3265,7 +3311,8 @@ async def get_accueil(
     dernières missions, destructions des trente derniers jours. Ouverte à tout
     membre connecté, comme le reste du Débrief."""
     campagnes = (await db.execute(select(Campaign).order_by(Campaign.created_at, Campaign.id))).scalars().all()
-    sessions = (await db.execute(select(DebriefSession))).scalars().all()
+    # Lot « rr-sessions-sans-vol » : l'accueil ne lit que les sessions montrées.
+    sessions = (await db.execute(select(DebriefSession).where(clause_session_avec_vol()))).scalars().all()
     vols: dict = defaultdict(list)
     for v in (await db.execute(select(DebriefFlight))).scalars().all():
         vols[v.session_id].append(v)
@@ -3422,7 +3469,8 @@ async def get_campagnes(
     """Lot « Les campagnes — les données » -- le registre des campagnes de
     l'écran C. Ouverte à tout membre connecté, comme le reste du Débrief."""
     campagnes = (await db.execute(select(Campaign).order_by(Campaign.created_at, Campaign.id))).scalars().all()
-    sessions = (await db.execute(select(DebriefSession))).scalars().all()
+    # Lot « rr-sessions-sans-vol » : le compte de chaque campagne ne lit que les sessions montrées.
+    sessions = (await db.execute(select(DebriefSession).where(clause_session_avec_vol()))).scalars().all()
     return _registre_campagnes(campagnes, sessions)
 
 
@@ -3442,7 +3490,9 @@ async def get_campagne(
     ordre = (await db.execute(select(Campaign.id).order_by(Campaign.created_at, Campaign.id))).scalars().all()
     rang = ordre.index(campagne.id) + 1
     sessions = (
-        await db.execute(select(DebriefSession).where(DebriefSession.campaign_id == campaign_id))
+        await db.execute(
+            select(DebriefSession).where(DebriefSession.campaign_id == campaign_id, clause_session_avec_vol())
+        )
     ).scalars().all()
     session_ids = {s.id for s in sessions}
     vols: dict = defaultdict(list)
