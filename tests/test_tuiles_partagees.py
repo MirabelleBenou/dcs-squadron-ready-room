@@ -218,6 +218,22 @@ def test_partagee_limite(monde):
         r = client.get(troisieme)
         assert r.headers["x-tuile"] == "partagee", entetes
         assert len(monde.partage.appels) == avant + 2, entetes
+    # Le recul ne raccourcit jamais : un `429` à 600 s, puis un échec réseau pendant le recul
+    # (un recul de 60 s demandé) ne le ramène pas à 60 s.
+    monde.avancer(1000)
+    avant = len(monde.partage.appels)
+    monde.partage.reponse = httpx.Response(429, headers={"Retry-After": "600"})
+    assert client.get("/outils/tuiles/dcs/alt-GermanyCW/10/526/450.png").headers["x-tuile"] == "olympus"
+    assert len(monde.partage.appels) == avant + 1
+    monde.avancer(10)
+    tuiles_dcs._reculer(60)
+    monde.avancer(589)  # 599 s après le 429
+    assert client.get("/outils/tuiles/dcs/alt-GermanyCW/10/526/451.png").headers["x-tuile"] == "olympus"
+    assert len(monde.partage.appels) == avant + 1
+    monde.avancer(2)  # 601 s : le recul est fini
+    monde.partage.reponse = httpx.Response(200, content=_png("partagee"))
+    assert client.get("/outils/tuiles/dcs/alt-GermanyCW/10/526/452.png").headers["x-tuile"] == "partagee"
+    assert len(monde.partage.appels) == avant + 2
 
 
 def test_partagee_en_panne(monde):
@@ -325,6 +341,13 @@ def test_partagee_vide(monde, monkeypatch):
     # Le `429` d'Olympus reste un `502`.
     monde.olympus.reponse = httpx.Response(429, headers={"Retry-After": "30"})
     assert client.get("/outils/tuiles/dcs/alt-GermanyCW/10/526/338.png").status_code == 502
+    # Une adresse que la CSP refuse (`http://`) éteint aussi le miroir : l'ordre d'aujourd'hui.
+    for adresse in ("http://exemple.test/tuiles", "https://a.example.org;script-src *"):
+        monkeypatch.setattr(settings, "TILES_SHARED", adresse)
+        monde.olympus.reponse = httpx.Response(200, content=_png("olympus"))
+        assert client.get("/outils/tuiles/dcs/alt-GermanyCW/10/526/339.png").headers["x-tuile"] in ("olympus", "cache"), adresse
+        assert client.get(_URL).headers["x-tuile"] == "disque", adresse
+    assert not any(c.url.host in ("exemple.test", "a.example.org") for c in monde.partage.appels + monde.olympus.appels)
     # Jamais une requête au service partagé, ni de recul.
     assert monde.partage.appels == []
     assert tuiles_dcs._en_recul() is False

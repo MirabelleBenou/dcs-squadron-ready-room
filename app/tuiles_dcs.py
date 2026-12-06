@@ -431,7 +431,9 @@ def origine_partagee(url: str | None) -> str | None:
 
 
 def _partage_actif() -> bool:
-    return bool((settings.TILES_SHARED or "").strip())
+    """Le service partagé n'est actif que si son adresse est lisible comme la politique
+    de contenu la lit (`origine_partagee`) : le miroir et la CSP disent la même chose."""
+    return origine_partagee(settings.TILES_SHARED) is not None
 
 
 def _en_recul() -> bool:
@@ -439,9 +441,10 @@ def _en_recul() -> bool:
 
 
 def _reculer(secondes: float) -> None:
-    """Le service partagé n'est plus demandé avant `secondes` secondes."""
+    """Le service partagé n'est plus demandé avant `secondes` secondes. Le recul ne
+    raccourcit jamais : l'instant est le plus tard du recul en cours et du neuf."""
     global _RECUL_JUSQUA
-    _RECUL_JUSQUA = _horloge() + secondes
+    _RECUL_JUSQUA = max(_RECUL_JUSQUA, _horloge() + secondes)
 
 
 def _duree_recul(retry_after: str | None) -> int:
