@@ -93,6 +93,14 @@ n'ajoute que la catégorie `decor` au champ 4 des lignes `O` -- un objet de la c
 bâtiment) qu'un évènement cite, jamais suivi (ni `P`, ni `D`, ni `A`). Une `O` `decor`
 n'entre pas dans les objets : l'objet reste une cible sans `O` (A1), comme en v4 -- ni
 évènement, ni cimetière -- tant que `rr-rrlog-batiments` n'a pas tranché.
+
+Lot « Les parties d'un enregistrement coupé complètent la session » (`rr-v1.2.0+5`) : un `.rrlog` v5
+peut n'être qu'une partie d'un enregistrement (`H` champs 10 et 11 : `enregistrement`, `partie`) ;
+`F` dit sa raison (`fin`, `partie`) et sa cause (`vide`, `duree`). `lire` les rend. La tête d'une
+partie n >= 2 (`SuiviDeTete`) reprend l'état, elle ne le crée pas : seule une `O` d'avion ou
+d'hélicoptère à joueur y ouvre une vie (au `t` de la coupe), sans évènement ; ni `under control`, ni
+connexion (`J` `reprise`), ni fin de mission n'en sortent. `fait_foi_des_parties` et
+`fait_foi_des_fichiers` jugent le sommeil par enregistrement : les parties font foi ensemble.
 """
 from __future__ import annotations
 
@@ -238,6 +246,14 @@ class RrlogData(DebriefLogData):
     # Lot `rr-v1.1.0+33` : la météo de la première ligne `M` (`meteo_m`), `None` sans `M` ou si
     # tous ses champs sont vides.
     meteo: dict | None = None
+    # Lot `rr-v1.2.0+5` : la ligne `H` du format v5 (`enregistrement`, `partie` ; `None` si absents,
+    # vides ou -- `partie` -- non entiers) et la ligne `F` (`fin_raison` : `fin` ou `partie` ;
+    # `fin_cause` : `vide`, `duree` ; `None` sans `F`, ou sans cause). `fin_de_mission` garde son sens :
+    # une ligne `F` a été lue.
+    enregistrement: str | None = None
+    partie: int | None = None
+    fin_raison: str | None = None
+    fin_cause: str | None = None
 
 
 def _champ(c: list[str], i: int) -> str | None:
@@ -341,6 +357,83 @@ def version_du_fichier(source: Union[str, Path]) -> int | None:
         return None
 
 
+_ENTIER = re.compile(r"[0-9]{1,9}")
+
+
+def partie_de_la_ligne_h(h: list[str]) -> tuple[str | None, int | None]:
+    """Lot `rr-v1.2.0+5` : `(enregistrement, partie)` d'une ligne `H` coupée aux tabulations (champs
+    10 et 11 du format v5) ; `None` pour un champ absent ou vide, et pour une `partie` qui n'est
+    pas un entier. Jamais de refus."""
+    enregistrement = _champ(h, 9)
+    brut = _champ(h, 10)
+    return enregistrement, (int(brut) if brut is not None and _ENTIER.fullmatch(brut) else None)
+
+
+class SuiviDeTete:
+    """Lot `rr-v1.2.0+5` : la tête d'une partie n >= 2 -- les lignes au `t` de la coupe qui reprennent
+    l'état (`C`, `M`, `J` `reprise`, `O`, `P`, `D`), avant la première ligne qui n'en est pas une. Le
+    `t` de la coupe est celui de la première ligne datée de la tête ; une ligne `J` d'une autre action
+    que `reprise`, un autre type de ligne (`E`, `S`, `A`, `Z`, `F`), ou une ligne `O`, `P`, `D` à un
+    autre `t` la termine. Une partie 1 (ou sans partie) n'a pas de tête. Partagée par `lire` et
+    `pistes.extraire` : une seule définition."""
+
+    def __init__(self, partie: int | None):
+        self.actif = partie is not None and partie >= 2
+        self.t: float | None = None
+
+    def ligne(self, c: list[str]) -> bool:
+        """Vrai si la ligne `c` est de tête ; la première qui ne l'est pas ferme la tête."""
+        if not self.actif:
+            return False
+        genre = c[0]
+        if genre in ("C", "M"):
+            return True
+        if genre in ("J", "O", "P", "D") and (genre != "J" or _champ(c, 3) == "reprise"):
+            t = _nombre(_champ(c, 1))
+            if t is not None and (self.t is None or t == self.t):
+                self.t = t
+                return True
+        self.actif = False
+        return False
+
+
+def _apercu(source: Union[str, Path]) -> tuple[bool, str | None, bool]:
+    """Lot `rr-v1.2.0+5` : `(lisible, enregistrement, endormi)` d'un fichier -- lu en flux jusqu'au
+    premier `Z`. `lisible` faux : illisible ou d'une version non prise en charge (comme `fait_foi`)."""
+    try:
+        with _ouvrir(Path(source)) as f:
+            c = f.readline().rstrip("\r\n").split("\t")
+            if len(c) < 3 or c[0] != "H" or c[1] != "rrlog" or c[2] not in {str(v) for v in VERSIONS}:
+                return False, None, False
+            enregistrement = partie_de_la_ligne_h(c)[0]
+            return True, enregistrement, any(ligne.startswith("Z\t") for ligne in f)
+    except (OSError, EOFError, zlib.error):
+        return False, None, False
+
+
+def fait_foi_des_parties(lus: list["RrlogData"]) -> list[bool]:
+    """Lot `rr-v1.2.0+5` : pour chaque journal de `lus`, vrai s'il fait foi **avec** ses parties : ni lui
+    ni aucun journal du même `enregistrement` n'a de ligne `Z` -- les parties d'un enregistrement
+    font foi ensemble, aucune n'est écartée seule. Un journal sans `enregistrement` se juge seul
+    (`fait_foi`). Pure."""
+    endormis = {lu.enregistrement for lu in lus if lu.enregistrement is not None and lu.sommeil}
+    return [
+        not lu.sommeil and (lu.enregistrement is None or lu.enregistrement not in endormis)
+        for lu in lus
+    ]
+
+
+def fait_foi_des_fichiers(chemins: list[Union[str, Path]]) -> bool:
+    """Lot `rr-v1.2.0+5` : au moins un des fichiers fait foi (`fait_foi_des_parties`, sur les chemins :
+    l'en-tête et la présence d'un `Z`). Un fichier illisible ne fait pas foi et n'endort pas les autres.
+    Remplace le `any(fait_foi(chemin))` d'avant pour `engine._serveur_fait_foi`."""
+    apercus = [_apercu(chemin) for chemin in chemins]
+    endormis = {enr for ok, enr, endormi in apercus if ok and enr is not None and endormi}
+    return any(
+        ok and not endormi and (enr is None or enr not in endormis) for ok, enr, endormi in apercus
+    )
+
+
 def lire(source: Union[str, Path]) -> RrlogData:
     """Lit un `.rrlog` (`.gz` : décompressé au fil de la lecture). Lève `RrlogErreur`."""
     try:
@@ -349,6 +442,9 @@ def lire(source: Union[str, Path]) -> RrlogData:
             if not premiere:
                 raise RrlogErreur(LECTURE, "Fichier vide : ligne H absente.")
             h = _entete(premiere)
+            enregistrement, partie = partie_de_la_ligne_h(h)
+            tete = SuiviDeTete(partie)
+            tete_vies: list[list[str]] = []       # les `O` de tête qui ouvrent une vie
             objets: dict[str, list[str]] = {}
             dernier_p: dict[str, list[str]] = {}
             maxima: dict[str, tuple[float | None, float | None]] = {}
@@ -360,9 +456,15 @@ def lire(source: Union[str, Path]) -> RrlogData:
             t_sommeil: float | None = None
             meteo: dict | None = None
             meteo_lue = False
+            fin_raison: str | None = None
+            fin_cause: str | None = None
             for ligne in f:
                 c = ligne.rstrip("\r\n").split("\t")
                 genre = c[0]
+                # Lot `rr-v1.2.0+5` : la tête d'une partie n >= 2 -- une `O` d'avion ou d'hélicoptère
+                # dont le champ joueur (10) est rempli ouvre une vie, sans évènement (`_construire`).
+                if tete.ligne(c) and genre == "O" and _champ(c, 4) in ("avion", "helico") and _champ(c, 10):
+                    tete_vies.append(c)
                 if genre == "E":
                     evenements.append(c)
                 elif genre == "P":
@@ -405,6 +507,8 @@ def lire(source: Union[str, Path]) -> RrlogData:
                         meteo_lue = True
                 elif genre == "F":
                     fin_de_mission = True
+                    # Lot `rr-v1.2.0+5` : la raison (champ 4) et la cause (champ 6, v5 seulement).
+                    fin_raison, fin_cause = _champ(c, 3), _champ(c, 5)
                 elif genre == "Z":
                     # Lot « Un vol tiré du journal du serveur DCS est complet » : le `t` de la
                     # première ligne `Z` ; illisible -> `-math.inf` (aucun vol complet).
@@ -441,10 +545,14 @@ def lire(source: Union[str, Path]) -> RrlogData:
         maxima=maxima,
         lignes_a=lignes_a,
         meteo=meteo,
+        enregistrement=enregistrement,
+        partie=partie,
+        fin_raison=fin_raison,
+        fin_cause=fin_cause,
     )
     if donnees.depart_reel is not None:
         donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())
-    _construire(donnees, evenements, objets, dernier_p, joueurs)
+    _construire(donnees, evenements, objets, dernier_p, joueurs, tete_vies)
     return donnees
 
 
@@ -594,7 +702,7 @@ def _sieges(joueurs: list[RrlogJoueur]) -> dict[str, list[tuple[float, bool]]]:
     return par_nom
 
 
-def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> None:
+def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs, tete_vies=()) -> None:
     sieges = _sieges(joueurs)
 
     def pilote(nom: str | None, t: float) -> str | None:
@@ -649,6 +757,17 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs) -> Non
     vies: list[RrlogVie] = []
     dernier_t: dict[str, float] = {}       # unité -> son dernier t vu (E)
     morts: dict[str, list[list[str]]] = {}
+
+    # Lot `rr-v1.2.0+5` : la tête d'une partie n >= 2 -- une `O` d'avion ou d'hélicoptère à joueur
+    # ouvre une vie au `t` de la coupe (même `object_id`), sans évènement : le joueur y était déjà.
+    # Elle se ferme par les règles d'aujourd'hui (un `E` de fin, ou le dernier `t` de l'unité).
+    for o in tete_vies:
+        t_coupe, oid = _nombre(_champ(o, 1)), o[2] if len(o) > 2 else None
+        joueur = pilote(_champ(o, 10), t_coupe) if t_coupe is not None else None
+        if oid and joueur and oid not in vie_ouverte:
+            vie = RrlogVie(object_id=oid, nom=joueur, debut=t_coupe, fin=t_coupe, slot=_champ(o, 3))
+            vie_ouverte[oid] = vie
+            vies.append(vie)
 
     for rang, c in enumerate(lignes_e, start=1):
         t = _nombre(_champ(c, 1))

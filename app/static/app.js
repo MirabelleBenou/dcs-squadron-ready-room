@@ -903,6 +903,7 @@ const I18N = {
     verif_mark_title:"Un fichier y est rattaché sur l'en-tête d'une mission d'exemple de DCS",
     src_move_cta:"Déplacer…",
     src_prov_titre:"rattaché par son titre",
+    src_prov_partie:"rattaché comme suite d'un enregistrement coupé",
     src_prov_contenu:"rattaché par son contenu — l'en-tête nommait « {t} »",
     src_prov_manuel:"déplacé à la main par {nom}",
     src_prov_exemple:"rattaché par son titre — en-tête d'une mission d'exemple de DCS",
@@ -2307,6 +2308,7 @@ const I18N = {
     verif_mark_title:"A file is attached here by the header of a DCS sample mission",
     src_move_cta:"Move…",
     src_prov_titre:"attached by its title",
+    src_prov_partie:"attached as the next part of a split recording",
     src_prov_contenu:"attached by its content — the header named “{t}”",
     src_prov_manuel:"moved by hand by {nom}",
     src_prov_exemple:"attached by its title — header of a DCS sample mission",
@@ -7350,6 +7352,9 @@ function sourceProvenanceHtml(u){
     txt = t("src_prov_manuel").replace("{nom}", u.deplace_par ? callsign(u.deplace_par) : "—");
   } else if(u.provenance === "contenu" && u.entete_titre){
     txt = t("src_prov_contenu").replace("{t}", u.entete_titre);
+  } else if(u.provenance === "partie"){
+    // Lot « Les parties d'un enregistrement coupé » : la suite d'un enregistrement que l'agent a coupé.
+    txt = t("src_prov_partie");
   } else if(u.provenance === "titre" && u.entete_exemple){
     txt = t("src_prov_exemple");
     doute = true;

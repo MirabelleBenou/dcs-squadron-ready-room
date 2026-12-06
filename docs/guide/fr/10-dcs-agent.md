@@ -17,7 +17,8 @@ L'agent a deux parties, qui s'installent séparément :
 
 - **le hook**, un seul fichier, `readyroom_agent.lua`, chargé par DCS : pendant chaque mission, il écrit dans un
   fichier texte local les positions, les évènements (tirs, destructions…), les joueurs connectés et sa propre charge ;
-  un fichier `.rrlog` par mission ;
+  un fichier `.rrlog` par mission, coupé en parties quand le serveur reste vide ou que la mission dure (agent 1.1.0) :
+  la Ready Room les recoud dans une même session par soirée de vol ;
 - **l'envoi**, un script PowerShell lancé par une tâche planifiée Windows : il poste à la Ready Room, en HTTPS, chaque
   fichier fini.
 

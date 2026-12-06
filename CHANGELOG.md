@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**A recording split into parts completes its session**
+- The server agent 1.1.0 splits a long or idle recording into several files. Each part now joins the session of the part before it, in order, whatever order they arrive in: a flight that crosses a split stays one flight, and manual corrections are kept. When the server was left empty, the next part opens a new session: one session per flying evening.
+
 **Sessions without any flight are hidden**
 - A session where nobody flew (a mission loaded on the server, players connected only as spectators) no longer shows in the mission list, the evening sheet, the home page, nor in the squadron and campaign counts, the Command Center's included; it stays stored, opens from its direct link, and comes back by itself once a flight is added to it.
 

@@ -196,9 +196,10 @@ class DebriefUpload(Base):
     __table_args__ = (
         Index("ix_debrief_upload_session_id", "session_id"),
         # Lot « Le rattachement des dépôts » (migration 0039) : les trois
-        # provenances d'un fichier.
+        # provenances d'un fichier ; lot « Les parties d'un enregistrement coupé »
+        # (migration 0058) : `partie`, une partie qui complète la session de la précédente.
         CheckConstraint(
-            "rattachement IN ('titre','contenu','manuel')",
+            "rattachement IN ('titre','contenu','manuel','partie')",
             name="ck_debrief_upload_rattachement",
         ),
     )
@@ -226,8 +227,8 @@ class DebriefUpload(Base):
     # Lot « Le rattachement des dépôts » (v1.0052, migration 0039, R326) : la
     # provenance du fichier, lue à l'écran Session. `rattachement` : comment il
     # a rejoint sa session -- `titre` (l'en-tête, `_resolve_session`),
-    # `contenu` (ses faits, `app/debrief/rattachement.py`) ou `manuel`
-    # (déplacé, ou venu d'une fusion). `entete_titre` : le titre tiré de
+    # `contenu` (ses faits, `app/debrief/rattachement.py`), `manuel`
+    # (déplacé, ou venu d'une fusion) ou `partie` (la suite d'un enregistrement coupé). `entete_titre` : le titre tiré de
     # l'en-tête au dépôt. `entete_exemple` : l'en-tête désigne une mission
     # d'exemple de DCS. `deplace_par_profile_id` : qui l'a déplacé à la main.
     rattachement: Mapped[str] = mapped_column(

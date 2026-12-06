@@ -9,6 +9,11 @@ au registre `agent_rrlog`. Lot « Le moteur du Débrief lit le journal du serveu
 contrat d'envoi est celui du §3.4 de `ag-v0.2.0` : seul le code de la réponse compte pour
 l'agent.
 
+Lot « Les parties d'un enregistrement coupé complètent la session » (`rr-v1.2.0+5`) : la ligne
+`H` du format v5 dit `enregistrement` et `partie` (écrits au registre à la réception) ; une partie
+n >= 2 attend, à la lecture, que la partie n - 1 de son enregistrement soit lue
+(`ATTENTE_PARTIE_S`), puis le moteur la rattache (`engine._ingest_rrlog_sous_verrou`).
+
 Ce module sert aussi les routes du Centre (`app.command.api`) : fabrication et empreinte
 du jeton.
 """
@@ -54,6 +59,9 @@ _POURCENT_MAL_FORME = re.compile(r"%(?![0-9A-Fa-f]{2})")
 _TETE_MAX = 65_536  # la première ligne doit tenir dans ces octets
 _PAS_DECOMPRESSION = 1_048_576  # `max_length` d'un appel de décompression
 _DOSSIER = "_agent"
+# Lot `rr-v1.2.0+5` (règle 4) : au-delà de ce délai après sa réception (6 heures), une partie n >= 2 dont
+# la partie n - 1 n'est toujours pas lue est lue seule : une session neuve.
+ATTENTE_PARTIE_S = 21600
 
 
 # --- Le jeton ------------------------------------------------------------------
@@ -159,6 +167,10 @@ def champs_de_la_ligne_h(ligne: bytes) -> dict | None:
         "theatre": lire(5),
         "date_mission": lire(6),
         "depart_reel": lire(8),
+        # Lot `rr-v1.2.0+5` : v5, champs 10 et 11 -- l'enregistrement, et la partie (entier, sinon `None` ;
+        # jamais un refus).
+        "enregistrement": lire(9),
+        "partie": int(champs[10]) if len(champs) > 10 and _ENTIER.fullmatch(champs[10]) else None,
     }
 
 
@@ -355,10 +367,38 @@ async def recevoir_rrlog(request: Request, db: AsyncSession = Depends(get_db)):
 # déjà lu ne se relit jamais.
 
 
+async def _doit_attendre(db: AsyncSession, recu: AgentRrlog, maintenant: datetime) -> bool:
+    """Lot `rr-v1.2.0+5` (règle 4) : vrai si la partie n >= 2 `recu` attend sa précédente -- celle de
+    même `enregistrement` et de `partie` n - 1 n'est pas encore lue (aucune ligne au registre, ou une
+    ligne `en_attente`) et la réception date de moins de `ATTENTE_PARTIE_S`. Une précédente lue
+    (`ingere`) ou refusée (`refuse`) : elle n'attend pas. Une partie 1, ou un fichier sans
+    `enregistrement` (v2 à v4) : jamais."""
+    if recu.enregistrement is None or recu.partie is None or recu.partie < 2:
+        return False
+    precedentes = list(
+        (
+            await db.execute(
+                select(AgentRrlog).where(
+                    AgentRrlog.enregistrement == recu.enregistrement,
+                    AgentRrlog.partie == recu.partie - 1,
+                )
+            )
+        ).scalars().all()
+    )
+    etats = {p.etat for p in precedentes if p.id != recu.id}
+    if "ingere" in etats or (etats and "en_attente" not in etats):
+        return False
+    recu_le = recu.recu_le if recu.recu_le.tzinfo is not None else recu.recu_le.replace(tzinfo=timezone.utc)
+    return (maintenant - recu_le).total_seconds() < ATTENTE_PARTIE_S
+
+
 async def lire_les_recus(fabrique=None) -> tuple[int, int, int]:
     """Lit, un par un, les reçus `en_attente` (du plus ancien au plus récent), chacun dans sa
     propre session de base. Une erreur autre qu'un refus est annulée, journalisée, et laisse le
-    reçu `en_attente`. Rend `(lus, refuses, echecs)`."""
+    reçu `en_attente`. Rend `(lus, refuses, echecs)`.
+    Lot `rr-v1.2.0+5` : une partie n >= 2 dont la précédente n'est pas lue reste `en_attente`
+    (`_doit_attendre`) ; la passe repasse sur les parties en attente tant qu'un reçu a été lu dans
+    le passage (la précédente vient peut-être de l'être)."""
     fabrique = fabrique or AsyncSessionLocal
     async with fabrique() as db:
         ids = [
@@ -371,19 +411,30 @@ async def lire_les_recus(fabrique=None) -> tuple[int, int, int]:
             ).all()
         ]
     lus = refuses = echecs = 0
-    for recu_id in ids:
-        async with fabrique() as db:
-            try:
-                etat = await debrief_engine.ingest_rrlog(db, recu_id)
-            except Exception as exc:
-                await db.rollback()
-                echecs += 1
-                logger.warning("Agent : lecture du reçu %s en échec : %r", recu_id, exc)
-                continue
-        if etat == "ingere":
-            lus += 1
-        elif etat == "refuse":
-            refuses += 1
+    while ids:
+        en_attente: list[int] = []
+        lu_dans_le_passage = False
+        maintenant = datetime.now(timezone.utc)
+        for recu_id in ids:
+            async with fabrique() as db:
+                try:
+                    recu = await db.get(AgentRrlog, recu_id)
+                    if recu is not None and await _doit_attendre(db, recu, maintenant):
+                        en_attente.append(recu_id)
+                        continue
+                    etat = await debrief_engine.ingest_rrlog(db, recu_id)
+                except Exception as exc:
+                    await db.rollback()
+                    echecs += 1
+                    logger.warning("Agent : lecture du reçu %s en échec : %r", recu_id, exc)
+                    continue
+            if etat == "ingere":
+                lus += 1
+                lu_dans_le_passage = True
+            elif etat == "refuse":
+                refuses += 1
+                lu_dans_le_passage = True
+        ids = en_attente if lu_dans_le_passage else []
     return lus, refuses, echecs
 
 

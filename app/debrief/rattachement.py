@@ -37,8 +37,9 @@ FAITS = frozenset({
     "pilot dead", "engine startup",
 })
 
-# Valeurs de `debrief_upload.rattachement` (migration 0039).
-TITRE, CONTENU, MANUEL = "titre", "contenu", "manuel"
+# Valeurs de `debrief_upload.rattachement` (migration 0039 ; `partie`, migration 0058 : une partie
+# d'un enregistrement coupé qui complète la session de la partie précédente).
+TITRE, CONTENU, MANUEL, PARTIE = "titre", "contenu", "manuel", "partie"
 
 
 def faits_du_journal(events) -> list[tuple[str, str, float]]:

@@ -4033,6 +4033,14 @@ def _id_agissant(user: dict) -> int | None:
         return None
 
 
+async def _parties_du_meme_enregistrement(db: AsyncSession, shas: list[str]) -> bool:
+    """Lot `rr-v1.2.0+5` (règle 8) : tous les `.rrlog` de `shas` sont au registre de l'agent et portent le
+    même `enregistrement` (non vide) -- des parties d'un seul enregistrement."""
+    recus = (await db.execute(select(AgentRrlog).where(AgentRrlog.sha256.in_(shas)))).scalars().all()
+    enregistrements = {r.enregistrement for r in recus}
+    return {r.sha256 for r in recus} == set(shas) and len(enregistrements) == 1 and None not in enregistrements
+
+
 @router.post("/uploads/{upload_id}/deplacer")
 async def deplacer_fichier(
     upload_id: uuid.UUID,
@@ -4133,9 +4141,17 @@ async def fusionner_sessions(
     ).scalars().all()
     # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : deux missions qui ont
     # chacune un `.rrlog` ne se fusionnent pas -- refusé avant toute écriture.
-    if any(u.kind == "rrlog" for u in fichiers) and await db.scalar(
-        select(DebriefUpload.id).where(DebriefUpload.session_id == gardee.id, DebriefUpload.kind == "rrlog").limit(1)
-    ) is not None:
+    # Lot `rr-v1.2.0+5` (règle 8) : sauf si tous leurs `.rrlog` sont des parties du même enregistrement
+    # (une partie lue seule après l'attente, recousue à la main).
+    shas_source = [u.sha256 for u in fichiers if u.kind == "rrlog"]
+    shas_gardee = [
+        sha for (sha,) in (
+            await db.execute(
+                select(DebriefUpload.sha256).where(DebriefUpload.session_id == gardee.id, DebriefUpload.kind == "rrlog")
+            )
+        ).all()
+    ]
+    if shas_source and shas_gardee and not await _parties_du_meme_enregistrement(db, shas_source + shas_gardee):
         raise HTTPException(
             status_code=409,
             detail="Ces deux missions ont chacune un journal du serveur DCS : elles ne se fusionnent pas.",

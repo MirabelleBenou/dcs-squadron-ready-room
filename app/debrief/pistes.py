@@ -21,6 +21,13 @@ Les morceaux : les points d'un objet, dans l'ordre du fichier, se coupent en un 
 quand deux `P` successifs sont à plus de `rrlog.SAUT_SEUIL_S` l'un de l'autre. Aucune
 décimation.
 
+Lot `rr-v1.2.0+5` : les parties d'un enregistrement coupé. La tête d'une partie n >= 2 (`rrlog.SuiviDeTete`)
+reprend l'état de chaque objet vivant -- une `P` au `t` de la coupe, qui n'est pas un mouvement. `extraire` la
+garde comme un point et la signale (`Pistes.tetes`) ; `fusionner`, quand la partie précédente connaît déjà
+l'objet, ne la garde pas, puis recoud le dernier morceau de la partie précédente et le premier de la suivante si
+l'écart entre le dernier `P` et le premier `P` qui suit la tête est d'au plus `rrlog.SAUT_SEUIL_S` -- les pistes d'une
+session à plusieurs parties sont celles du fichier non coupé, morceaux et points.
+
 Le fichier (`ecrire`, `lire_fichier`) :
   {"format": 1, "sources": [<sha256 des dépôts lus>],
    "objets": [{"id", "categorie", "type", "coalition",
@@ -51,6 +58,13 @@ class Pistes:
 
     sources: list[str] = field(default_factory=list)
     objets: list[dict] = field(default_factory=list)
+    # Lot `rr-v1.2.0+5` : propres à `extraire`, jamais écrits au fichier. `tetes` : les objets dont le
+    # premier point est une `P` de tête ; `premiers`, `derniers` : le `t` brut (non arrondi) du premier point
+    # qui n'est pas de tête et du dernier point de chaque objet, pour juger le recousage exactement
+    # comme `extraire` juge ses propres coupures.
+    tetes: set[str] = field(default_factory=set, compare=False)
+    premiers: dict[str, float] = field(default_factory=dict, compare=False)
+    derniers: dict[str, float] = field(default_factory=dict, compare=False)
 
 
 def _morceau() -> dict:
@@ -63,15 +77,18 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
     # Par id : ses morceaux, et le `t` de son dernier point gardé.
     morceaux: dict[str, list[dict]] = {}
     dernier_t: dict[str, float] = {}
+    tetes: set[str] = set()
+    premiers: dict[str, float] = {}
     try:
         with rrlog._ouvrir(Path(chemin)) as f:
             premiere = f.readline()
             if not premiere:
                 raise rrlog.RrlogErreur(rrlog.LECTURE, "Fichier vide : ligne H absente.")
-            rrlog._entete(premiere)
+            tete = rrlog.SuiviDeTete(rrlog.partie_de_la_ligne_h(rrlog._entete(premiere))[1])
             for ligne in f:
                 c = ligne.rstrip("\r\n").split("\t")
                 genre = c[0]
+                en_tete = tete.ligne(c)
                 if genre == "P":
                     if len(c) < 5:
                         continue
@@ -88,6 +105,10 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
                     elif abs(t - dernier_t[oid]) > rrlog.SAUT_SEUIL_S:
                         liste.append(_morceau())
                     dernier_t[oid] = t
+                    if en_tete and oid not in premiers:
+                        tetes.add(oid)
+                    elif oid not in premiers:
+                        premiers[oid] = t
                     m = liste[-1]
                     m["t"].append(round(t, 1))
                     m["x"].append(int(round(x)))
@@ -114,23 +135,52 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
             "coalition": rrlog._champ(o, 7),
             "morceaux": morceaux[oid],
         })
-    return Pistes(sources=[], objets=gardes)
+    return Pistes(
+        sources=[], objets=gardes, tetes=tetes & {o["id"] for o in gardes},
+        premiers=premiers, derniers=dict(dernier_t),
+    )
 
 
 def fusionner(liste: list[Pistes]) -> Pistes:
     """Plusieurs sources en une : un objet présent dans plusieurs reçoit leurs morceaux dans
     l'ordre des sources ; sa catégorie, son type et sa coalition sont ceux de la première ;
-    l'ordre des objets est celui de leur première apparition."""
+    l'ordre des objets est celui de leur première apparition.
+    Lot `rr-v1.2.0+5` : pour un objet que les sources précédentes connaissent déjà, la `P` de tête d'une
+    partie n >= 2 (`Pistes.tetes`) n'est pas gardée -- elle reprend l'état, elle ne le déplace pas ; puis le
+    premier morceau de la source se recoud au dernier morceau de l'objet si l'écart entre leurs deux points
+    voisins est d'au plus `rrlog.SAUT_SEUIL_S` (le `t` brut quand `extraire` le connaît). Les morceaux des
+    sources ne sont jamais modifiés : le résultat les copie."""
     par_id: dict[str, dict] = {}
+    dernier_brut: dict[str, float | None] = {}
     sources: list[str] = []
     for pistes in liste:
         sources.extend(pistes.sources)
         for o in pistes.objets:
-            deja = par_id.get(o["id"])
+            oid = o["id"]
+            morceaux = [{k: list(v) for k, v in m.items()} for m in o["morceaux"]]
+            deja = par_id.get(oid)
             if deja is None:
-                par_id[o["id"]] = {**o, "morceaux": list(o["morceaux"])}
-            else:
-                deja["morceaux"].extend(o["morceaux"])
+                par_id[oid] = {**o, "morceaux": morceaux}
+                dernier_brut[oid] = pistes.derniers.get(oid)
+                continue
+            premier_brut = pistes.premiers.get(oid)
+            if oid in pistes.tetes and morceaux:
+                for colonne in morceaux[0].values():
+                    del colonne[0]
+                if not morceaux[0]["t"]:
+                    morceaux.pop(0)
+            if morceaux and deja["morceaux"] and deja["morceaux"][-1]["t"]:
+                dernier = deja["morceaux"][-1]
+                avant = dernier_brut.get(oid)
+                avant = dernier["t"][-1] if avant is None else avant
+                apres = premier_brut if premier_brut is not None else morceaux[0]["t"][0]
+                if abs(apres - avant) <= rrlog.SAUT_SEUIL_S:
+                    for cle, colonne in dernier.items():
+                        colonne.extend(morceaux[0][cle])
+                    morceaux.pop(0)
+            deja["morceaux"].extend(morceaux)
+            if pistes.derniers.get(oid) is not None:
+                dernier_brut[oid] = pistes.derniers[oid]
     return Pistes(sources=sources, objets=list(par_id.values()))
 
 

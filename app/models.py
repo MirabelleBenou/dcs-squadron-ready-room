@@ -567,8 +567,19 @@ class AgentRrlog(Base):
     # Lot « Le moteur du Débrief lit le journal du serveur DCS » (migration 0048) : la
     # raison d'un refus (`etat` `refuse`) -- `version` ou `lecture` ; vide sinon.
     raison: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Lot « Les parties d'un enregistrement coupé complètent la session » (migration 0058) : la ligne
+    # `H` du format v5 -- `enregistrement` (le même pour toutes les parties) et `partie` (1, 2, 3…),
+    # écrits à la réception ; `fin_raison` (`fin` ou `partie`) et `fin_cause` (`vide`, `duree`) de la
+    # ligne `F`, écrits à la lecture par le Débrief. Vides : un fichier d'avant la v5, ou sans `F`.
+    enregistrement: Mapped[str | None] = mapped_column(Text, nullable=True)
+    partie: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fin_raison: Mapped[str | None] = mapped_column(Text, nullable=True)
+    fin_cause: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    __table_args__ = (Index("ix_agent_rrlog_recu_le", "recu_le"),)
+    __table_args__ = (
+        Index("ix_agent_rrlog_recu_le", "recu_le"),
+        Index("ix_agent_rrlog_enregistrement", "enregistrement"),
+    )
 
 
 class SauvegardeAutoReglage(Base):

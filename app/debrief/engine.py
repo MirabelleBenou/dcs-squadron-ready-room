@@ -731,7 +731,8 @@ async def _ingest_file_sous_verrou(
 
 
 async def _rrlogs_de_la_session(db: AsyncSession, session_id: uuid.UUID) -> list[DebriefUpload]:
-    """Les fichiers `rrlog` d'une session (un seul, par construction)."""
+    """Les fichiers `rrlog` d'une session (un seul, par construction ; depuis `rr-v1.2.0+5`, les
+    parties d'un même enregistrement coupé)."""
     return list(
         (
             await db.execute(
@@ -747,10 +748,9 @@ async def _serveur_fait_foi(db: AsyncSession, session_id: uuid.UUID) -> bool:
     """R4 : la session a un `.rrlog` qui fait foi (addendum 1, A4 : `rrlog.fait_foi`, sans
     ligne `Z`, quelle que soit sa version -- lot « Un vol tiré du journal du serveur DCS est
     complet », R1030)."""
-    for u in await _rrlogs_de_la_session(db, session_id):
-        if u.raw_stored_path and await asyncio.to_thread(rrlog_mod.fait_foi, u.raw_stored_path):
-            return True
-    return False
+    # Lot `rr-v1.2.0+5` : les parties d'un même enregistrement font foi ensemble (`fait_foi_des_fichiers`).
+    chemins = [u.raw_stored_path for u in await _rrlogs_de_la_session(db, session_id) if u.raw_stored_path]
+    return bool(chemins) and await asyncio.to_thread(rrlog_mod.fait_foi_des_fichiers, chemins)
 
 
 async def ingest_rrlog(db: AsyncSession, recu_id: int) -> str:
@@ -760,6 +760,30 @@ async def ingest_rrlog(db: AsyncSession, recu_id: int) -> str:
     erreur remonte, à l'appelant d'annuler."""
     async with _verrou_depot:
         return await _ingest_rrlog_sous_verrou(db, recu_id)
+
+
+async def _partie_precedente(db: AsyncSession, recu: AgentRrlog, lu) -> tuple[AgentRrlog | None, DebriefSession | None]:
+    """Lot `rr-v1.2.0+5` (règles 3 et 4) : pour une partie n >= 2, le reçu de la partie n - 1 de son
+    enregistrement et la session qui la porte -- retrouvée par le `debrief_upload` dont le `sha256` est celui
+    de la partie n - 1 (la vérité, même après une fusion manuelle). Le reçu : un lu (`ingere`) d'abord, puis
+    le plus ancien. La session : `None` si la partie n - 1 n'est pas lue, refusée, ou sans dépôt (session
+    supprimée)."""
+    recus = list(
+        (
+            await db.execute(
+                select(AgentRrlog)
+                .where(AgentRrlog.enregistrement == lu.enregistrement, AgentRrlog.partie == lu.partie - 1)
+                .order_by(AgentRrlog.recu_le, AgentRrlog.id)
+            )
+        ).scalars().all()
+    )
+    recus = [r for r in recus if r.id != recu.id]
+    precedente = next((r for r in recus if r.etat == "ingere"), recus[0] if recus else None)
+    if precedente is None or precedente.etat != "ingere":
+        return precedente, None
+    depot = await db.scalar(select(DebriefUpload).where(DebriefUpload.sha256 == precedente.sha256))
+    session = await db.get(DebriefSession, depot.session_id) if depot is not None else None
+    return precedente, session
 
 
 async def _ingest_rrlog_sous_verrou(db: AsyncSession, recu_id: int) -> str:
@@ -776,6 +800,13 @@ async def _ingest_rrlog_sous_verrou(db: AsyncSession, recu_id: int) -> str:
         recu.raison = err.code
         await db.commit()
         return "refuse"
+    # Lot `rr-v1.2.0+5` : la façon dont la partie se ferme (ligne `F`) s'écrit ici, à la lecture ; l'enregistrement
+    # et la partie, écrits à la réception, se complètent pour un reçu venu d'avant la migration.
+    recu.fin_raison, recu.fin_cause = lu.fin_raison, lu.fin_cause
+    if recu.enregistrement is None:
+        recu.enregistrement = lu.enregistrement
+    if recu.partie is None:
+        recu.partie = lu.partie
 
     # R2 : déjà ligne `debrief_upload` (même sha256) -- jamais relu deux fois.
     deja = await db.scalar(select(DebriefUpload).where(DebriefUpload.sha256 == recu.sha256))
@@ -785,17 +816,31 @@ async def _ingest_rrlog_sous_verrou(db: AsyncSession, recu_id: int) -> str:
         await db.commit()
         return "ingere"
 
-    # R3 : le contenu d'abord (règles et seuils de `rattachement.py`), puis le titre et
-    # l'heure réelle de départ de `H` ; une session qui a déjà un `.rrlog` n'en prend pas
-    # un second : il en crée une autre.
     titre = _display_mission_name(lu.mission)
     ancre = lu.depart_reel
-    session = await _session_par_contenu(db, lu.events)
-    par_contenu = session is not None
+    par_contenu = False
+    rattachement = None
+    session = None
+    if lu.enregistrement is not None and lu.partie is not None and lu.partie >= 2:
+        # Lot `rr-v1.2.0+5` (règle 3) : la clé est `enregistrement`, puis `partie` -- jamais le titre ni le
+        # contenu. Une coupe `duree` prolonge la session de la partie n - 1 ; une coupe `vide`, une partie
+        # n - 1 refusée ou sans session, ou une cause inconnue : une session neuve, directement.
+        precedente, session_precedente = await _partie_precedente(db, recu, lu)
+        if session_precedente is not None and precedente.fin_cause == "duree":
+            session = session_precedente
+            rattachement = rattachement_mod.PARTIE
+    else:
+        # R3 : le contenu d'abord (règles et seuils de `rattachement.py`), puis le titre et
+        # l'heure réelle de départ de `H` ; une session qui a déjà un `.rrlog` n'en prend pas
+        # un second : il en crée une autre.
+        session = await _session_par_contenu(db, lu.events)
+        par_contenu = session is not None
+        if session is None:
+            session = await _resolve_session(db, candidate_title=titre, reference_time=ancre)
+        if await _rrlogs_de_la_session(db, session.id):
+            par_contenu = False
+            session = None
     if session is None:
-        session = await _resolve_session(db, candidate_title=titre, reference_time=ancre)
-    if await _rrlogs_de_la_session(db, session.id):
-        par_contenu = False
         session = DebriefSession(
             title=titre or "Session sans titre",
             reference_time=ancre,
@@ -807,6 +852,10 @@ async def _ingest_rrlog_sous_verrou(db: AsyncSession, recu_id: int) -> str:
     if session.reference_time is None and ancre is not None:
         session.reference_time = ancre
         session.mission_date = ancre.date()
+    if rattachement is None:
+        rattachement = rattachement_mod.rattachement_du_depot(
+            par_contenu, _normalize_mission_key(session.title), _normalize_mission_key(titre)
+        )
 
     # R2 : une ligne par `.rrlog`, sans déposant ; le gzip rangé par la réception, sans copie.
     db.add(
@@ -817,9 +866,7 @@ async def _ingest_rrlog_sous_verrou(db: AsyncSession, recu_id: int) -> str:
             filename=recu.fichier,
             sha256=recu.sha256,
             raw_stored_path=str(chemin),
-            rattachement=rattachement_mod.rattachement_du_depot(
-                par_contenu, _normalize_mission_key(session.title), _normalize_mission_key(titre)
-            ),
+            rattachement=rattachement,
             entete_titre=titre,
             entete_exemple=False,
         )
@@ -1001,12 +1048,21 @@ def _munitions_tirees(ev_type: str, raw: dict) -> int | None:
         return None
 
 
+def _cle_de_source(pair) -> tuple:
+    """Lot `rr-v1.2.0+5` : l'ordre où l'on parcourt les journaux d'une session -- `(enregistrement,
+    partie, sha256)`. Un journal qui ne porte pas de partie (un `debrief.log`, un `.rrlog` v2 à v4) a la
+    clé `("", 0, sha256)` : entre eux, l'ordre des `sha256` d'avant ; les parties d'un enregistrement
+    suivent l'ordre de leur `partie`, comme le fichier non coupé. Pure."""
+    lu = pair[1]
+    return (getattr(lu, "enregistrement", None) or "", getattr(lu, "partie", None) or 0, pair[0].sha256)
+
+
 def _merge_events(
     debrief_pairs: list[tuple[DebriefUpload, "debriefer_mod.DebriefLogData"]]
 ) -> list[MergedEvent]:
     """Fusion + dédup inter-fichiers. Cf. décision d'implémentation #5 en
     tête de module pour la justification de l'appariement glouton."""
-    ordered = sorted(debrief_pairs, key=lambda pair: pair[0].sha256)
+    ordered = sorted(debrief_pairs, key=_cle_de_source)
     canon_by_coarse: dict[tuple, list[MergedEvent]] = defaultdict(list)
 
     for upload, log_data in ordered:
@@ -1384,7 +1440,7 @@ class MergedGraveyard:
 def _merge_graveyard(
     debrief_pairs: list[tuple[DebriefUpload, "debriefer_mod.DebriefLogData"]]
 ) -> list[MergedGraveyard]:
-    ordered = sorted(debrief_pairs, key=lambda pair: pair[0].sha256)
+    ordered = sorted(debrief_pairs, key=_cle_de_source)
     canon: dict[tuple, MergedGraveyard] = {}
     for upload, log_data in ordered:
         upload_id = str(upload.id)
@@ -2093,16 +2149,28 @@ def _equipages_rrlog(rrlog_pairs: list) -> dict[str, list[EquipierCalcule]]:
     l'équipage de chaque vie des `.rrlog` de la session (`RrlogVie.equipage`), qu'ils fassent
     foi ou non. Le profil reste à poser (`_rattacher_equipiers`). Pure."""
     equipiers: dict[str, list[EquipierCalcule]] = defaultdict(list)
-    for _upload, lu in rrlog_pairs:
+    # Lot `rr-v1.2.0+5` : un vol à cheval sur une coupe a une vie dans chaque partie ; un membre n'y
+    # figure qu'une fois par siège -- sa ligne d'une partie rejoint celle d'une partie précédente (même
+    # `object_id`, même nom, même siège), la fenêtre réunie. Dans un même fichier, rien ne se réunit.
+    premieres: dict[tuple, tuple[EquipierCalcule, int]] = {}
+    for rang, (_upload, lu) in enumerate(rrlog_pairs):
         for vie in getattr(lu, "vies", ()):
             for e in getattr(vie, "equipage", ()):
                 ucid = (e.ucid or "").strip().lower() or None
-                equipiers[vie.object_id].append(
-                    EquipierCalcule(
-                        siege=e.siege, profile_id=None, nom=e.nom, ucid=ucid,
-                        t_debut=e.debut, t_fin=e.fin, source="rrlog",
-                    )
+                ligne = EquipierCalcule(
+                    siege=e.siege, profile_id=None, nom=e.nom, ucid=ucid,
+                    t_debut=e.debut, t_fin=e.fin, source="rrlog",
                 )
+                cle = (vie.object_id, e.nom, e.siege)
+                avant = premieres.get(cle)
+                if avant is not None and avant[1] < rang:
+                    avant[0].t_debut = min(avant[0].t_debut, ligne.t_debut)
+                    avant[0].t_fin = max(avant[0].t_fin, ligne.t_fin)
+                    avant[0].ucid = avant[0].ucid or ligne.ucid
+                    continue
+                if avant is None:
+                    premieres[cle] = (ligne, rang)
+                equipiers[vie.object_id].append(ligne)
     return equipiers
 
 
@@ -2751,11 +2819,14 @@ def _compute_destroyed_by_other(
 def _journal_source(
     fl: ComputedFlight,
     debrief_pairs: list[tuple[DebriefUpload, "debriefer_mod.DebriefLogData"]],
-) -> str | None:
-    """Lot « Un seul journal fait foi pour les tirs d'un vol » : l'upload
-    (`str(upload.id)`) dont les faits de tir du vol font foi, ou `None` pour
-    un vol sans `object_id` ou sans aucun fait de tir (un `shot` ou un
-    `start shooting` dont il est l'initiateur) -- ce vol-là ne change pas.
+) -> frozenset[str] | None:
+    """Lot « Un seul journal fait foi pour les tirs d'un vol » : les uploads (`str(upload.id)`) du
+    journal dont les faits de tir du vol font foi, ou `None` pour un vol sans `object_id` ou sans aucun
+    fait de tir (un `shot` ou un `start shooting` dont il est l'initiateur) -- ce vol-là ne change pas.
+
+    Lot `rr-v1.2.0+5` : un « journal » est un fichier, ou l'ensemble des parties d'un même
+    `enregistrement` (un vol qui traverse une coupe a ses tirs dans plusieurs fichiers : tous font
+    un seul journal, comme le fichier non coupé) ; un sous-ensemble d'un seul upload pour tout autre.
 
     1. Le journal du déposant : son `depositor_profile_id` égale le profil du
        pilote du vol et ses `under control` portent l'`object_id` ; à
@@ -2766,28 +2837,41 @@ def _journal_source(
     oid = fl.object_id
     if not oid:
         return None
-    ordered = sorted(debrief_pairs, key=lambda pair: pair[0].sha256)
+    ordered = sorted(debrief_pairs, key=_cle_de_source)
+    # Les journaux, dans l'ordre de leur première apparition : un par fichier, un par enregistrement.
+    journaux: list[list[tuple]] = []
+    par_enregistrement: dict[str, list[tuple]] = {}
+    for pair in ordered:
+        enregistrement = getattr(pair[1], "enregistrement", None)
+        if enregistrement is not None and enregistrement in par_enregistrement:
+            par_enregistrement[enregistrement].append(pair)
+            continue
+        groupe = [pair]
+        journaux.append(groupe)
+        if enregistrement is not None:
+            par_enregistrement[enregistrement] = groupe
     comptes = [
         sum(
-            1 for e in log.events
+            1 for _, log in groupe for e in log.events
             if (e.type or "") in _TYPES_TIR_INITIAL and e.initiator_object_id == oid
         )
-        for _, log in ordered
+        for groupe in journaux
     ]
     if not any(comptes):
         return None
     if fl.pilote_profile_id is not None:
-        for upload, log in ordered:
-            if (
-                upload.depositor_profile_id == fl.pilote_profile_id
-                and oid in log.under_control_object_ids()
-            ):
-                return str(upload.id)
+        for groupe in journaux:
+            for upload, log in groupe:
+                if (
+                    upload.depositor_profile_id == fl.pilote_profile_id
+                    and oid in log.under_control_object_ids()
+                ):
+                    return frozenset(str(u.id) for u, _ in groupe)
     meilleur = 0
     for i, n in enumerate(comptes):
         if n > comptes[meilleur]:
             meilleur = i
-    return str(ordered[meilleur][0].id)
+    return frozenset(str(u.id) for u, _ in journaux[meilleur])
 
 
 def _vu_dans(
@@ -2922,9 +3006,11 @@ def _compute_flight_stats(
         if source is None:
             tir_events = own_events
         else:
+            # Lot `rr-v1.2.0+5` : `source` est l'ensemble des fichiers du journal ; chaque fait se voit
+            # dans le fichier du journal qui le porte (un seul, jamais deux : une partie ne reprend aucun `E`).
             tir_events = [
-                _vu_dans(e, source, obus_par_journal) for e in own_events
-                if e.type in _TYPES_TIR and source in e.seen_in
+                _vu_dans(e, next(u for u in e.seen_in if u in source), obus_par_journal) for e in own_events
+                if e.type in _TYPES_TIR and any(u in source for u in e.seen_in)
             ]
 
         takeoffs =sum(1 for e in own_events if e.type == "takeoff")
@@ -3143,10 +3229,15 @@ def _compute_flight_stats(
             alt_max = None
             maxima_vol = None
             if fl.object_id:
-                for _upload, lu in debrief_pairs:
-                    if isinstance(lu, rrlog_mod.RrlogData) and fl.object_id in lu.maxima:
-                        maxima_vol = lu.maxima[fl.object_id]
-                        break
+                # Lot `rr-v1.2.0+5` : le maximum sur toutes les parties qui connaissent l'objet.
+                vus = [
+                    lu.maxima[fl.object_id] for _upload, lu in debrief_pairs
+                    if isinstance(lu, rrlog_mod.RrlogData) and fl.object_id in lu.maxima
+                ]
+                if vus:
+                    altitudes = [a for a, _ in vus if a is not None]
+                    vitesses = [v for _, v in vus if v is not None]
+                    maxima_vol = (max(altitudes) if altitudes else None, max(vitesses) if vitesses else None)
             if maxima_vol is not None:
                 alt_max = maxima_vol[0]
                 vitesse_max = round(maxima_vol[1], 1) if maxima_vol[1] is not None else None
@@ -3155,10 +3246,13 @@ def _compute_flight_stats(
         # carburant, emport) -- même parcours que les maxima ; `None` sans `.rrlog`.
         rrlog_vol = None
         if source_rrlog and fl.object_id:
-            for _upload, lu in debrief_pairs:
-                if isinstance(lu, rrlog_mod.RrlogData) and fl.object_id in lu.lignes_a:
-                    rrlog_vol = rrlog_mod.bilan_a(lu.lignes_a[fl.object_id])
-                    break
+            # Lot `rr-v1.2.0+5` : les lignes `A` de toutes les parties, bout à bout dans l'ordre des parties.
+            lignes = [
+                ligne for _upload, lu in debrief_pairs
+                if isinstance(lu, rrlog_mod.RrlogData) for ligne in lu.lignes_a.get(fl.object_id, ())
+            ]
+            if lignes:
+                rrlog_vol = rrlog_mod.bilan_a(lignes)
 
         # Lot « Un vol tiré du journal du serveur DCS est complet » (R1030, R1031) : un vol
         # que le journal du serveur documente jusqu'à sa fin est complet, déposant ou non.
@@ -4275,7 +4369,11 @@ def _sources_du_calcul(debrief_pairs: list, rrlog_pairs: list) -> list:
     `debrief.log` restent attachés, sans effet. Sinon, s'il y a un `debrief.log` : les
     `debrief.log` seuls (un `.rrlog` endormi reste attaché, sans effet). Sinon, le ou les
     `.rrlog`. Pure."""
-    foi = [pair for pair in rrlog_pairs if rrlog_mod.fait_foi(pair[1])]
+    # Lot `rr-v1.2.0+5` : les parties d'un même enregistrement font foi ensemble.
+    foi = [
+        pair for pair, ok in zip(rrlog_pairs, rrlog_mod.fait_foi_des_parties([lu for _, lu in rrlog_pairs]))
+        if ok
+    ]
     if foi:
         return foi
     if debrief_pairs:
@@ -4416,13 +4514,17 @@ async def recompute_session(db: AsyncSession, session_id: uuid.UUID) -> dict:
             # Lot « Le moteur du Débrief lit le journal du serveur DCS » : le `.rrlog`, lu
             # sous la forme d'un `debrief.log`.
             rrlog_pairs.append((u, await asyncio.to_thread(rrlog_mod.lire, u.raw_stored_path)))
+    # Lot `rr-v1.2.0+5` (règle 7) : les parties d'un enregistrement dans l'ordre de leur `partie`, pas
+    # de leur dépôt (tri stable : les `.rrlog` sans partie gardent l'ordre d'avant) -- le titre, l'heure,
+    # la mission en jeu viennent de la plus petite, les pistes et les lignes `A` se mettent bout à bout.
+    rrlog_pairs.sort(key=lambda pair: (pair[1].enregistrement or "", pair[1].partie or 0))
     # Addendum 1 (A3) : les unités des déposants, lues avant que le `.rrlog` ne fasse foi
     # (quelle que soit sa version, R1030).
     vies_deposants: dict[str, int] = {}
     deposants: set[int] = set()
     # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : la règle, évaluée une
     # seule fois, sert aussi l'indicateur de la session (`serveur_fait_foi`, posé plus bas).
-    serveur_fait_foi = any(rrlog_mod.fait_foi(lu) for _, lu in rrlog_pairs)
+    serveur_fait_foi = any(rrlog_mod.fait_foi_des_parties([lu for _, lu in rrlog_pairs]))
     # Lot « Le journal du serveur DCS remplace l'ACMI » (R1) : un `.rrlog` qui fait foi écarte
     # l'ACMI du calcul -- il n'est pas lu, `acmi_data` reste `None` (vols, statistiques,
     # types, durée) et `session.acmi_present` devient faux. Sans `.rrlog` qui fait foi
