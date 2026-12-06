@@ -6823,6 +6823,8 @@ async function ensureSessionLoaded(id){
     if(rrChargeRefusee("session", id, e)) return;   // ouverte par l'adresse : une 4xx ramène à Missions
   }
   renderSession();
+  // Lot « La carte d'opérations, v1 » : le bandeau du vol attend la session (théâtre) pour offrir « Voir sur la carte ».
+  if(CURRENT_FLIGHT && flightDetailLoadState === "ready") renderFlight();
 }
 
 // Lot 1.4d — squelette de chargement de l'écran Session, vocabulaire DA.
@@ -8515,8 +8517,10 @@ function flightMetaHtml(f){
   const badgeHtml = `<span class="badge ${badge.cls}">${escapeHtml(badge.label)}</span>`;
   const typeHtml = f.identity_state === "anonyme" ? "" : `<b class="ac">${acTypeHtml(f.aircraft_type)}</b>`;
   // Lot « La carte d'opérations, v1 » : « Voir sur la carte » ouvre la carte de la session sur le pilote de ce vol ;
-  // seulement si la session a un théâtre (le bouton « Carte » de l'écran Session suit la même règle).
-  const voirHtml = (!CURRENT_SESSION || CURRENT_SESSION.theatre)
+  // seulement si la session du vol est chargée et a un théâtre (le bouton « Carte » de l'écran Session suit la même règle) ;
+  // il apparaît quand la session arrive (ensureSessionLoaded redessine le vol).
+  const sessionVol = flightRefTime();
+  const voirHtml = (sessionVol && sessionVol.theatre)
     ? `<div class="carte-voir"><button type="button" class="btn btn-sm" data-voir-carte="${escapeAttr(f.id)}">${escapeHtml(t("carte_voir"))}</button></div>` : "";
   return `${typeHtml}${badgeHtml}${voirHtml}`;
 }
@@ -10447,7 +10451,7 @@ function renderDebrief(screen){
   window.scrollTo(0,0);
   // Lot « La carte des destructions » : la carte se retire quand on quitte l'écran ; un chargement en cours ne crée
   // plus de carte dans un conteneur caché.
-  if(screen !== "carte"){ if(carteMap){ carteMap.remove(); carteMap = null; } carteJeton++; }
+  if(screen !== "carte"){ carteRetirerMarqueurs(); if(carteMap){ carteMap.remove(); carteMap = null; } carteJeton++; }
   // Lot D2③ : peuplement réel de l'écran Missions (fetch au 1er affichage,
   // re-rendu depuis cache ensuite). Lot D2④ : peuplement réel de Session
   // (fetch/cache par id) ; Vol (⑤) reste un placeholder mécanique.
@@ -10514,11 +10518,14 @@ let carteVoirVol = null;          // « Voir sur la carte » : le vol dont le pi
 let carteLoadState = "idle";      // idle | loading | ready | error
 let carteError = null;
 let carteEtat = null;             // les filtres de la légende, la fenêtre de temps, les choix de « Qui »
-let carteT0 = 0;                  // le plus petit `t` des tirs, des chutes, des décollages et atterrissages
 let carteMap = null;              // la carte MapLibre en cours
 let carteML = null;               // MapLibre, pour les indicatifs
 let carteAvecFond = false;        // la carte en cours est posée sur le fond servi (et non sur la grille de repli)
 let carteIndicatifs = [];         // les indicatifs de départ et d'arrivée (marqueurs HTML)
+let carteVisFond = null;          // la visibilité d'origine des couches du fond, lue une fois (celles que le style livrait cachées le restent)
+let carteImageEnAttente = 0;      // le redessin des curseurs, demandé à la prochaine image
+let carteFicheVol = null;         // la fiche de piste ouverte : la fermeture d'une plus ancienne ne vide pas son surlignage
+let carteMarqueurs = [];          // les comptes des amas, les noms des aérodromes, les « ×N » (marqueurs HTML)
 let carteGroupes = [];            // les coups au but regroupés du dernier dessin : la fiche d'une croix les relit
 let carteJeton = 0;               // le dessin le plus récent de la carte l'emporte
 let carteObservateur = null;      // le changement de thème redessine la carte
@@ -10594,14 +10601,8 @@ async function ensureCarteLoaded(id){
   renderCarte();
 }
 
-// Ce que les données fixent une fois chargées : l'origine des temps des fiches d'épave, ce qui se dérive des pistes,
-// et l'état neuf de la légende.
+// Ce que les données fixent une fois chargées : ce qui se dérive des pistes et l'état neuf de la légende.
 function carteInitEtat(){
-  const ts = [
-    ...CARTE.tirs.map(k=> k.t), ...CARTE.chutes.map(c=> c.t),
-    ...CARTE.aerodromes.flatMap(a=> [...a.dec, ...a.att].map(x=> x.t)),
-  ];
-  carteT0 = ts.length ? Math.min(...ts) : 0;
   CARTE_DERIVE = carteDeriver();
   carteEtat = carteEtatNeuf();
 }
@@ -10633,7 +10634,6 @@ function carteAfficherPilote(vol){
 function carteFmt(cle, vars){
   return t(cle).replace(/\{(\w+)\}/g, (m, k)=> (k in vars ? String(vars[k]) : m));
 }
-function carteTplus(secondes){ return "t+" + fmtDuree(secondes - carteT0); }
 // L'heure depuis le début de la session (la fenêtre de temps, les fiches de la carte d'opérations).
 function carteHeure(secondes){ return "t+" + fmtDuree(Math.max(0, Math.round(secondes))); }
 function carteSombre(){ return document.documentElement.getAttribute("data-theme") === "dark"; }
@@ -10773,7 +10773,13 @@ function carteActeurVisible(vol, type, camp){
 function carteObjetVisible(o){
   const e = carteEtat;
   if(!carteMobile(o) || !e.camps[carteCampDe(o.coalition)]) return false;
-  if(o.categorie === "arme") return e.couches.armes;
+  if(o.categorie === "arme"){
+    // Une arme suit son tireur : un vol humain, les filtres des humains ; sans `vol`, la case IA (« Aucune IA » la cache ;
+    // avec une IA choisie, rien ne rattache l'arme à une IA : elle reste).
+    if(!e.couches.armes) return false;
+    if(o.vol) return e.humains && (!e.pilote || carteVolsDuPilote(e.pilote).has(o.vol));
+    return e.ia && e.iaChoix !== "aucune";
+  }
   if(!e.cats[o.categorie]) return false;
   if(o.vol) return e.humains && (!e.pilote || carteVolsDuPilote(e.pilote).has(o.vol));
   return e.ia && e.iaChoix !== "aucune" && (e.iaChoix === "toutes" || e.iaChoix === o.id);
@@ -10881,7 +10887,7 @@ function cartePanneauHtml(){
   CARTE_CATEGORIES.forEach(([k, cle])=>{ const n = nb(o=> o.categorie === k); if(n) h += carteLigne("cat:" + k, "", t(cle), n, e.cats[k]); });
   h += carteLigne("couche:armes", carteSvgTrait(ink, "arme"), t("carte_armes"), nb(o=> o.categorie === "arme"), e.couches.armes);
   h += `<div class="sec ink">${escapeHtml(t("carte_evenements"))}</div>`;
-  const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.length};
+  const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
   const icoEvt = {tirs:carteSvgTir(ink), touches:carteSvgCroix(ink), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
   CARTE_EVENEMENTS.forEach(([k, cle])=>{ h += carteLigne("evt:" + k, icoEvt[k], t(cle), nEvt[k], e.evts[k]); });
   h += `<div class="sec ink">${escapeHtml(t("carte_couches"))}</div>`;
@@ -10901,11 +10907,13 @@ function renderCarte(garderVue){
   let cadrage = null;
   if(carteMap){
     if(garderVue) cadrage = {center: carteMap.getCenter(), zoom: carteMap.getZoom()};
+    carteRetirerMarqueurs();
     carteMap.remove();
     carteMap = null;
   }
-  carteIndicatifs = [];
+  carteRetirerMarqueurs();
   if(carteEtat) carteEtat.surligne = "";
+  carteFicheVol = null;
   carteJeton++;
   if(carteLoadState === "loading" || (carteLoadState === "ready" && !CARTE)){
     mount.innerHTML = `<div class="idbar"><div><div class="kick"><span class="bar" style="width:8rem;height:.9rem"></span></div><div class="callsign ink worn"><span class="bar" style="width:14rem;height:2rem"></span></div></div></div><div class="rule2 ink"></div>`;
@@ -11002,9 +11010,15 @@ function wireCarteMount(){
     carteEtat.t1 = b;
     $("#carte-b0").textContent = carteHeure(a);
     $("#carte-b1").textContent = carteHeure(b);
-    const d = mount.querySelector(".carte-densite");
-    if(d) d.outerHTML = carteDensiteSvg();
-    carteRafraichirMarques();
+    // Les redessins se regroupent : au plus un par image, quel que soit le nombre d'évènements `input`.
+    if(carteImageEnAttente) return;
+    carteImageEnAttente = requestAnimationFrame(()=>{
+      carteImageEnAttente = 0;
+      if(!carteEtat) return;
+      const d = mount.querySelector(".carte-densite");
+      if(d) d.outerHTML = carteDensiteSvg();
+      carteRafraichirMarques();
+    });
   });
 }
 
@@ -11201,13 +11215,21 @@ function carteAppliquerCouches(){
   const carte = carteMap, e = carteEtat;
   if(!carte || !carte.getStyle()) return;
   const vis = (id, on)=>{ if(carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
+  if(!carteVisFond) carteVisFond = new Map((carte.getStyle().layers || []).map(l=> [l.id, !(l.layout && l.layout.visibility === "none")]));
   (carte.getStyle().layers || []).map(l=> l.id)
     .filter(id=> !id.startsWith("ops-") && !["aeros", "amas", "epaves", "papier"].includes(id))
-    .forEach(id=> vis(id, id.startsWith("grille") ? e.couches.grille : e.couches.fond));
+    .forEach(id=> vis(id, (id.startsWith("grille") ? e.couches.grille : e.couches.fond) && carteVisFond.get(id) !== false));
   vis("ops-grille", e.couches.grille && carteAvecFond && !e.couches.fond);
   vis("ops-reperes", e.couches.reperes);
 }
 
+// Les marqueurs HTML se retirent avant la carte qui les porte.
+function carteRetirerMarqueurs(){
+  carteIndicatifs.forEach(m=> m.remove());
+  carteIndicatifs = [];
+  carteMarqueurs.forEach(m=> m.remove());
+  carteMarqueurs.length = 0;
+}
 // L'indicatif au départ et à l'arrivée de chaque vol humain (HTML, sans police distante, comme les aérodromes).
 function carteIndicatifsPoser(bouts){
   carteIndicatifs.forEach(m=> m.remove());
@@ -11251,8 +11273,7 @@ function carteSources(){
     aeros:{type:"geojson", data:carteGeoAeros()},
   };
 }
-// `police` : la pile de polices du fond (ses glyphes), pour le « ×N » des coups au but ; sans fond, pas de glyphes, pas de texte.
-function carteCouches(police){
+function carteCouches(){
   const camp = ["match", ["get", "camp"], "blue", carteCouleurCamp("blue"), "red", carteCouleurCamp("red"), carteCouleurCamp("neutral")];
   const humains = ["in", ["get", "genre"], ["literal", ["humain", "choisi"]]];
   const couches = [
@@ -11278,9 +11299,6 @@ function carteCouches(police){
     {id:"ops-marques", type:"symbol", source:"marques",
       layout:{"icon-image":["get", "ico"], "icon-allow-overlap":true, "icon-size":["match", ["get", "q"], "touche", 0.55, 0.8]}},
   ];
-  if(police) couches.push({id:"ops-touches-n", type:"symbol", source:"marques", filter:["!=", ["get", "lib"], ""],
-    layout:{"text-field":["get", "lib"], "text-font":police, "text-size":11, "text-anchor":"left", "text-offset":[0.7, -0.5], "text-allow-overlap":true},
-    paint:{"text-color":carteCouleur("--ink"), "text-halo-color":carteCouleur("--paper"), "text-halo-width":1.5}});
   couches.push(
     {id:"amas", type:"circle", source:"epaves", filter:["has", "point_count"],
       paint:{"circle-color":carteCouleur("--ink"), "circle-radius":["step", ["get", "point_count"], 11, 10, 14, 30, 18],
@@ -11332,18 +11350,16 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   const sourcesFond = new Set(fond ? Object.keys(fond.sources || {}) : []);
   carteAvecFond = !!fond;
   if(fond){
-    // Le « ×N » prend la pile de polices que les étiquettes du fond emploient, si le fond a ses glyphes.
-    const etiquette = (fond.layers || []).find(l=> l.layout && l.layout["text-font"]);
     style = fond;
     style.sources = Object.assign({}, fond.sources, carteSources());
-    style.layers = [...(fond.layers || []), ...carteCouches(fond.glyphs && etiquette ? etiquette.layout["text-font"] : null)];
+    style.layers = [...(fond.layers || []), ...carteCouches()];
   } else {
     style = {version:8,
       sources:Object.assign({grille:{type:"geojson", data:carteGrille()}}, carteSources()),
       layers:[
         {id:"papier", type:"background", paint:{"background-color":carteCouleur("--paper")}},
         {id:"grille", type:"line", source:"grille", paint:{"line-color":carteCouleur("--gridline"), "line-width":1}},
-        ...carteCouches(null),
+        ...carteCouches(),
       ]};
   }
   const note = $("#carte-fond-note");
@@ -11351,6 +11367,7 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   const vue = cadrage || {bounds:carteBornes(), fitBoundsOptions:{padding:40}};
   const carte = new ml.Map(Object.assign({container:conteneur, style, attributionControl:{compact:true}}, vue));
   carteMap = carte;
+  carteVisFond = null;
   Object.entries(images).forEach(([k, v])=> carte.addImage(k, v));
   carte.addControl(new ml.NavigationControl({showCompass:true}), "top-left");
   carte.addControl(new ml.ScaleControl({unit:"metric"}), "bottom-left");
@@ -11362,6 +11379,7 @@ function carteCreer(ml, fond, images, cadrage, jeton){
     carte.on("error", (ev)=>{
       if(charge || carteMap !== carte || jeton !== carteJeton) return;
       if(ev.sourceId ? !sourcesFond.has(ev.sourceId) : !!ev.tile) return;
+      carteRetirerMarqueurs();
       carteMap = null;
       carte.remove();
       carteCreer(ml, null, images, cadrage, jeton);
@@ -11375,7 +11393,7 @@ function carteBrancher(ml, carte){
   carte.on("load", ()=>{
     carteAppliquerCouches();
     carteIndicatifsPoser(carteGeoPistes().bouts);
-    const marques = [];
+    const marques = carteMarqueurs;
     const majMarques = ()=>{
       marques.forEach(m=> m.remove());
       marques.length = 0;
@@ -11399,6 +11417,18 @@ function carteBrancher(ml, carte){
         m._k = cle;
         marques.push(m);
       }
+      // Le « ×N » des coups au but groupés : un marqueur HTML à côté de sa croix, sur tous les fonds (le calque `symbol`
+      // n'écrit rien sans glyphes).
+      for(const f of carte.querySourceFeatures("marques", {filter:["!=", ["get", "lib"], ""]})){
+        const cle = "x" + f.properties.q + f.properties.i;
+        if(marques.some(m=> m._k === cle)) continue;
+        const el = document.createElement("div");
+        el.className = "carte-aero-lab";
+        el.textContent = f.properties.lib;
+        const m = new ml.Marker({element:el, anchor:"left", offset:[10, -10]}).setLngLat(f.geometry.coordinates).addTo(carte);
+        m._k = cle;
+        marques.push(m);
+      }
     };
     carte.on("idle", majMarques);
   });
@@ -11414,6 +11444,7 @@ function carteBrancher(ml, carte){
     const popup = (html, fermeture)=>{
       const p = new ml.Popup({maxWidth:"300px"}).setLngLat(e.lngLat).setHTML(html).addTo(carte);
       if(fermeture) p.on("close", fermeture);
+      return p;
     };
     switch(f.layer.id){
       case "amas":
@@ -11433,7 +11464,12 @@ function carteBrancher(ml, carte){
         if(!v) break;
         carteEtat.surligne = vol;   // le vol surligné, le temps de sa fiche
         carteRafraichirMarques();
-        popup(carteFicheVolHtml(v), ()=>{ if(carteEtat && carteEtat.surligne === vol){ carteEtat.surligne = ""; carteRafraichirMarques(); } });
+        const fiche = popup(carteFicheVolHtml(v), ()=>{
+          if(carteFicheVol !== fiche) return;   // une fiche plus récente a repris le surlignage
+          carteFicheVol = null;
+          if(carteEtat && carteEtat.surligne === vol){ carteEtat.surligne = ""; carteRafraichirMarques(); }
+        });
+        carteFicheVol = fiche;
         break;
       }
     }
@@ -11461,7 +11497,7 @@ function carteFicheHtml(p){
   };
   let h = `<b>${escapeHtml(p.nom)}</b><br>${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[p.camp]))} · ${escapeHtml(catLabel(p.categorie))}${p.alt != null ? " · " + p.alt + " m" : ""}`;
   if(tirs.length){
-    h += `<br>${escapeHtml(t("carte_detruit_par"))} ${noms(tirs)}${p.homonymes === 1 && tirs[0].arme ? " — " + escapeHtml(tirs[0].arme) + ", " + escapeHtml(carteTplus(tirs[0].t)) : ""}`;
+    h += `<br>${escapeHtml(t("carte_detruit_par"))} ${noms(tirs)}${p.homonymes === 1 && tirs[0].arme ? " — " + escapeHtml(tirs[0].arme) + ", " + escapeHtml(carteHeure(tirs[0].t)) : ""}`;
   }
   if(touches.length) h += `<br>${escapeHtml(t("carte_touche_par"))} ${noms(touches)}`;
   return h;
