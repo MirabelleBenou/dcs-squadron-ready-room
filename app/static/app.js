@@ -462,8 +462,8 @@ const I18N = {
     carte_quoi:"Quoi",
     carte_evenements:"Évènements",
     carte_couches:"Couches",
-    carte_escadrille_epais:"Escadrille en trait épais",
-    carte_aucune_escadrille:"Aucune escadrille",
+    carte_escadrille_epais:"Escadrille affichée",
+    carte_aucune_escadrille:"Toutes les escadrilles",
     carte_pilote_affiche:"Pilote affiché",
     carte_ia_affichee:"IA affichée",
     carte_toutes_ia:"Toutes les IA",
@@ -1907,8 +1907,8 @@ const I18N = {
     carte_quoi:"What",
     carte_evenements:"Events",
     carte_couches:"Layers",
-    carte_escadrille_epais:"Squadron in bold line",
-    carte_aucune_escadrille:"No squadron",
+    carte_escadrille_epais:"Squadron shown",
+    carte_aucune_escadrille:"All squadrons",
     carte_pilote_affiche:"Pilot shown",
     carte_ia_affichee:"AI shown",
     carte_toutes_ia:"All AI",
@@ -10619,7 +10619,7 @@ function carteGarderChoix(avant){
   e.humains = avant.humains;
   e.ia = avant.ia;
   if((CARTE.escadrilles || []).some(q=> q.id === avant.esc)) e.esc = avant.esc;
-  if(CARTE_DERIVE.pilotes.some(p=> p.cle === avant.pilote)) e.pilote = avant.pilote;
+  if(carteListePilotes().some(p=> p.cle === avant.pilote)) e.pilote = avant.pilote;
   if(avant.iaChoix === "toutes" || avant.iaChoix === "aucune" || CARTE_DERIVE.iaParId.has(avant.iaChoix)) e.iaChoix = avant.iaChoix;
   e.t = avant.t >= avant.tmax ? e.tmax : Math.min(avant.t, e.tmax);
 }
@@ -10731,6 +10731,18 @@ function carteDeriver(){
 }
 function carteVolSession(id){ return (CARTE_DERIVE && CARTE_DERIVE.volsParId.get(id)) || null; }
 function carteVolsDuPilote(cle){ const g = CARTE_DERIVE.pilotes.find(p=> p.cle === cle); return g ? g.vols : new Set(); }
+// Lot « un seul curseur » : « Escadrille affichée » — un vol est de l'escadrille choisie si sa session le dit.
+function carteVolDeEscadrille(vol, esc){ const v = carteVolSession(vol); return !!v && (v.escadrilles || []).includes(esc); }
+// Les pilotes que la liste « Pilote affiché » propose : ceux de l'escadrille choisie (tous, avec « Toutes »).
+function carteListePilotes(){
+  const esc = carteEtat && carteEtat.esc;
+  return esc ? CARTE_DERIVE.pilotes.filter(p=> [...p.vols].some(v=> carteVolDeEscadrille(v, esc))) : CARTE_DERIVE.pilotes;
+}
+// Un vol humain s'affiche s'il est de l'escadrille affichée et du pilote affiché (« Pilotes humains » en plus).
+function carteVolVisible(vol){
+  const e = carteEtat;
+  return e.humains && (!e.esc || carteVolDeEscadrille(vol, e.esc)) && (!e.pilote || carteVolsDuPilote(e.pilote).has(vol));
+}
 function carteNomVol(id){ const v = carteVolSession(id); return v ? flightLabelOf(v) : t("carte_ia"); }
 function carteNomIA(x){
   return carteFmt("carte_ia_nommee", {type:libType(x.type), camp:t("carte_camp_" + CARTE_CLE_CAMP[x.camp]), n:x.n});
@@ -10748,8 +10760,9 @@ function carteMemeType(a, b){
   return a === b || la === lb || a === lb || la === b;
 }
 // Les épaves que le pilote affiché a détruites : « cible|camp » de ses tirs (ses vols regroupés).
-function carteGroupesDuPilote(cle){
-  const vols = carteVolsDuPilote(cle), g = new Set();
+function carteGroupesDuPilote(cle){ return carteGroupesDesVols(carteVolsDuPilote(cle)); }
+function carteGroupesDesVols(vols){
+  const g = new Set();
   CARTE.tirs.forEach(k=>{ if(k.vol && vols.has(k.vol)) g.add(k.cible + "|" + k.cible_camp); });
   return g;
 }
@@ -10764,7 +10777,7 @@ function carteCampVisible(camp){ return !!carteEtat.camps[camp || "neutral"]; }
 // camp (`camp`, nul pour un coup au but : le type seul) sont ceux de l'IA affichée.
 function carteActeurVisible(vol, type, camp){
   const e = carteEtat;
-  if(vol) return e.humains && (!e.pilote || carteVolsDuPilote(e.pilote).has(vol));
+  if(vol) return carteVolVisible(vol);
   if(!e.ia || e.iaChoix === "aucune") return false;
   if(e.iaChoix === "toutes") return true;
   const ia = CARTE_DERIVE.iaParId.get(e.iaChoix);
@@ -10777,11 +10790,11 @@ function carteObjetVisible(o){
     // Une arme suit son tireur : un vol humain, les filtres des humains ; sans `vol`, la case IA (« Aucune IA » la cache ;
     // avec une IA choisie, rien ne rattache l'arme à une IA : elle reste).
     if(!e.couches.armes) return false;
-    if(o.vol) return e.humains && (!e.pilote || carteVolsDuPilote(e.pilote).has(o.vol));
+    if(o.vol) return carteVolVisible(o.vol);
     return e.ia && e.iaChoix !== "aucune";
   }
   if(!e.cats[o.categorie]) return false;
-  if(o.vol) return e.humains && (!e.pilote || carteVolsDuPilote(e.pilote).has(o.vol));
+  if(o.vol) return carteVolVisible(o.vol);
   return e.ia && e.iaChoix !== "aucune" && (e.iaChoix === "toutes" || e.iaChoix === o.id);
 }
 // « choisi » : l'escadrille en trait épais (ou le pilote affiché, ou le vol surligné) ; « humain » : les autres.
@@ -10865,7 +10878,7 @@ function cartePanneauHtml(){
   const optEsc = option("", t("carte_aucune_escadrille"), e.esc)
     + (CARTE.escadrilles || []).map(q=> option(q.id, q.designation, e.esc)).join("");
   const optPilote = option("", t("carte_tous_pilotes"), e.pilote)
-    + CARTE_DERIVE.pilotes.map(p=> option(p.cle, flightLabelOf(p.v0), e.pilote)).join("");
+    + carteListePilotes().map(p=> option(p.cle, flightLabelOf(p.v0), e.pilote)).join("");
   const optIA = option("toutes", t("carte_toutes_ia"), e.iaChoix) + option("aucune", t("carte_aucune_ia"), e.iaChoix)
     + CARTE_DERIVE.ia.map(x=> option(x.id, carteNomIA(x), e.iaChoix)).join("");
   let h = document.documentElement.dataset.layout === "compact"
@@ -10982,6 +10995,13 @@ function wireCarteMount(){
     if(choix){
       if(choix === "ia") e0.iaChoix = e.target.value;
       else e0[choix] = e.target.value;
+      if(choix === "esc"){
+        // « Pilote affiché » ne propose que l'escadrille choisie : un pilote qui n'en est pas revient à « Tous les pilotes ».
+        if(e0.pilote && !carteListePilotes().some(q=> q.cle === e0.pilote)) e0.pilote = "";
+        const sel = $("#carte-pilote");
+        if(sel) sel.innerHTML = [{cle:"", v0:null}, ...carteListePilotes()].map(q=>
+          `<option value="${escapeAttr(q.cle)}"${q.cle === e0.pilote ? " selected" : ""}>${escapeHtml(q.v0 ? flightLabelOf(q.v0) : t("carte_tous_pilotes"))}</option>`).join("");
+      }
       carteRafraichirMarques();
       if(carteMap) carteMap.fitBounds(carteBornes(), {padding:50, duration:0});
       return;
@@ -11102,7 +11122,9 @@ function carteGrille(){
 
 function carteGeoEpaves(){
   const e = carteEtat;
-  const g = e.pilote ? carteGroupesDuPilote(e.pilote) : null;
+  // Les épaves ressortent pour les pilotes affichés : le pilote choisi, sinon ceux de l'escadrille choisie.
+  const g = e.pilote ? carteGroupesDuPilote(e.pilote)
+    : e.esc ? carteGroupesDesVols(new Set(CARTE_DERIVE.pilotes.flatMap(q=> [...q.vols]).filter(v=> carteVolDeEscadrille(v, e.esc)))) : null;
   const f = [];
   if(!e.evts.destructions) return {type:"FeatureCollection", features:f};
   CARTE.epaves.forEach((p, i)=>{
