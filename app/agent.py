@@ -19,6 +19,7 @@ du jeton.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -411,17 +412,27 @@ async def lire_les_recus(fabrique=None) -> tuple[int, int, int]:
             ).all()
         ]
     lus = refuses = echecs = 0
+    en_attente: list[int] = []
     while ids:
-        en_attente: list[int] = []
+        en_attente = []
         lu_dans_le_passage = False
         maintenant = datetime.now(timezone.utc)
         for recu_id in ids:
+            try:
+                # Le test d'attente a sa propre session de base, fermée avant la lecture : sous le verrou de
+                # dépôt, `ingest_rrlog` ne voit pas un objet chargé avant lui.
+                async with fabrique() as db_attente:
+                    recu = await db_attente.get(AgentRrlog, recu_id)
+                    attendre = recu is not None and await _doit_attendre(db_attente, recu, maintenant)
+            except Exception as exc:
+                echecs += 1
+                logger.warning("Agent : lecture du reçu %s en échec : %r", recu_id, exc)
+                continue
+            if attendre:
+                en_attente.append(recu_id)
+                continue
             async with fabrique() as db:
                 try:
-                    recu = await db.get(AgentRrlog, recu_id)
-                    if recu is not None and await _doit_attendre(db, recu, maintenant):
-                        en_attente.append(recu_id)
-                        continue
                     etat = await debrief_engine.ingest_rrlog(db, recu_id)
                 except Exception as exc:
                     await db.rollback()
@@ -435,7 +446,46 @@ async def lire_les_recus(fabrique=None) -> tuple[int, int, int]:
                 refuses += 1
                 lu_dans_le_passage = True
         ids = en_attente if lu_dans_le_passage else []
+    if en_attente:
+        await _reprogrammer_la_lecture(fabrique, en_attente)
     return lus, refuses, echecs
+
+
+# Lot `rr-v1.2.0+5` : le réveil de l'attente. Une partie orpheline n'est lue qu'à la prochaine passe ;
+# sans réveil, la dernière partie d'une soirée resterait invisible jusqu'à la réception suivante.
+_REVEIL: "asyncio.Task | None" = None
+_MARGE_REVEIL_S = 60
+
+
+async def _reprogrammer_la_lecture(fabrique, en_attente: list[int]) -> None:
+    """Demande un réveil à la plus proche échéance (`recu_le + ATTENTE_PARTIE_S`, plus une minute)."""
+    async with fabrique() as db:
+        recus = [await db.get(AgentRrlog, i) for i in en_attente]
+    echeances = [
+        (r.recu_le if r.recu_le.tzinfo is not None else r.recu_le.replace(tzinfo=timezone.utc)).timestamp()
+        + ATTENTE_PARTIE_S
+        for r in recus
+        if r is not None and r.etat == "en_attente"
+    ]
+    if echeances:
+        delai = max(1.0, min(echeances) - datetime.now(timezone.utc).timestamp()) + _MARGE_REVEIL_S
+        _programmer_reveil(delai)
+
+
+def _programmer_reveil(delai_s: float) -> None:
+    """Une seule reprogrammation en cours à la fois : une passe lancée entre-temps par une réception ne
+    l'empêche pas et n'en crée pas une seconde."""
+    global _REVEIL
+    if _REVEIL is not None and not _REVEIL.done():
+        return
+    _REVEIL = taches.lancer(_reveiller_apres(delai_s))
+
+
+async def _reveiller_apres(delai_s: float) -> None:
+    global _REVEIL
+    await asyncio.sleep(delai_s)
+    _REVEIL = None
+    await _lire_en_tache()
 
 
 async def _lire_en_tache() -> None:

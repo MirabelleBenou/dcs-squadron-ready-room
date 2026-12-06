@@ -187,6 +187,15 @@ def _deux_parties(cause: str = "duree", t_coupe: float = T_COUPE) -> tuple[bytes
     return _texte(p1), _texte(p2)
 
 
+@pytest.fixture(autouse=True)
+def reveils(monkeypatch) -> list[float]:
+    """Le réveil de l'attente (`agent._programmer_reveil`) ne programme rien pendant ces tests : il note le délai
+    demandé."""
+    demandes: list[float] = []
+    monkeypatch.setattr(agent, "_programmer_reveil", demandes.append)
+    return demandes
+
+
 def _lire(db, stockage) -> tuple[int, int, int]:
     return asyncio.run(agent.lire_les_recus(Fabrique(db)))
 
@@ -328,15 +337,18 @@ def test_vide_deux_sessions(banc) -> None:
     assert (r1.fin_cause, r2.fin_cause) == ("vide", None)
 
 
-def test_orpheline_apres_attente(banc) -> None:
+def test_orpheline_apres_attente(banc, reveils) -> None:
     _p1, p2 = _deux_parties("duree")
     db = _base()
     r2 = recevoir(db, banc, p2, "rr_2.rrlog")
     _vieillir(r2, 5.9)
     assert _lire(db, banc) == (0, 0, 0) and r2.etat == "en_attente" and _sessions(db) == []
+    # Le réveil : demandé, à l'échéance de la partie (6 h après sa réception) plus une minute -- ici 0,1 h + 60 s.
+    assert len(reveils) == 1 and abs(reveils[0] - (0.1 * 3600 + 60)) < 30
     _vieillir(r2, 6.1)
     assert agent.ATTENTE_PARTIE_S == 21600
     assert _lire(db, banc) == (1, 0, 0)
+    assert len(reveils) == 1         # plus rien en attente : aucun réveil de plus
     assert r2.etat == "ingere" and r2.session_id is not None and len(_sessions(db)) == 1
     assert [u.rattachement for u in db.lignes[DebriefUpload]] == ["titre"]
 
@@ -457,10 +469,11 @@ def test_titre_de_la_plus_petite_partie(banc) -> None:
     asyncio.run(engine.recompute_session(db, sid))
     session = next(s for s in _sessions(db) if s.id == sid)
     lu1 = rrlog.lire(banc / r1.chemin)
-    assert session.title == engine._display_mission_name(lu1.mission) == "Mission Raid" or session.title
+    assert lu1.partie == 1 and rrlog.lire(banc / r2.chemin).partie == 2
+    assert session.title == engine._display_mission_name(lu1.mission)
     assert session.title != engine._display_mission_name("Mission_Suite")
     assert session.reference_time == lu1.depart_reel and session.mission_date == lu1.depart_reel.date()
-    assert session.jeu["theatre"] == "Syria" and session.horloge_mission_s == 36000
+    assert session.jeu["theatre"] == "Syria" and session.horloge_mission_s == lu1.heure_depart_s == 36000
     assert session.jeu == engine._jeu_rrlog(lu1)
 
 

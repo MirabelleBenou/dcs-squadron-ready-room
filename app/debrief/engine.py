@@ -774,6 +774,9 @@ async def _partie_precedente(db: AsyncSession, recu: AgentRrlog, lu) -> tuple[Ag
                 select(AgentRrlog)
                 .where(AgentRrlog.enregistrement == lu.enregistrement, AgentRrlog.partie == lu.partie - 1)
                 .order_by(AgentRrlog.recu_le, AgentRrlog.id)
+                # Sous le verrou de dépôt : l'état de la partie n - 1 est celui de la base, pas celui d'un
+                # objet chargé avant le verrou.
+                .execution_options(populate_existing=True)
             )
         ).scalars().all()
     )
@@ -2150,8 +2153,9 @@ def _equipages_rrlog(rrlog_pairs: list) -> dict[str, list[EquipierCalcule]]:
     foi ou non. Le profil reste à poser (`_rattacher_equipiers`). Pure."""
     equipiers: dict[str, list[EquipierCalcule]] = defaultdict(list)
     # Lot `rr-v1.2.0+5` : un vol à cheval sur une coupe a une vie dans chaque partie ; un membre n'y
-    # figure qu'une fois par siège -- sa ligne d'une partie rejoint celle d'une partie précédente (même
-    # `object_id`, même nom, même siège), la fenêtre réunie. Dans un même fichier, rien ne se réunit.
+    # figure qu'une fois -- sa ligne d'une partie rejoint celle d'une partie précédente (même `object_id`,
+    # même nom, comme `_equipages` le fait dans un fichier non coupé), la fenêtre réunie ; le siège de la
+    # ligne la plus ancienne est gardé. Dans un même fichier, rien ne se réunit.
     premieres: dict[tuple, tuple[EquipierCalcule, int]] = {}
     for rang, (_upload, lu) in enumerate(rrlog_pairs):
         for vie in getattr(lu, "vies", ()):
@@ -2161,7 +2165,7 @@ def _equipages_rrlog(rrlog_pairs: list) -> dict[str, list[EquipierCalcule]]:
                     siege=e.siege, profile_id=None, nom=e.nom, ucid=ucid,
                     t_debut=e.debut, t_fin=e.fin, source="rrlog",
                 )
-                cle = (vie.object_id, e.nom, e.siege)
+                cle = (vie.object_id, e.nom)
                 avant = premieres.get(cle)
                 if avant is not None and avant[1] < rang:
                     avant[0].t_debut = min(avant[0].t_debut, ligne.t_debut)
