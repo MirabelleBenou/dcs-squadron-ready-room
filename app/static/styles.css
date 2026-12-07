@@ -874,6 +874,7 @@ a{color:inherit;}
   letter-spacing:.03em;
   font-size:.92rem;
   cursor:pointer;
+  text-decoration:none;
   transition:background .15s, border-color .15s, transform .1s;
 }
 .btn:hover{border-color:var(--accent);}
@@ -4126,3 +4127,5 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .cart
   padding:0 1.1rem;font-weight:700;font-size:.95rem;letter-spacing:.06em;color:var(--ink);background:var(--panel-raised);
   border:2px solid var(--ink);border-radius:var(--radius);}
 html[data-layout="compact"] #screen-app[data-module="debrief"]:has(#view-carte:not(.hidden)) #debrief-deposer-btn{display:none;}
+/* Lot « Le dépôt par occurrence » : un nom de travail est souvent un nom de fichier, sans espace : il se coupe. */
+#modal-depots-section{overflow-wrap:anywhere;}

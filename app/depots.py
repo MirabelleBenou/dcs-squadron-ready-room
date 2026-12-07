@@ -177,8 +177,7 @@ async def lister_depots(
                 "kind": depot.kind,
                 "nom": depot.nom,
                 "format": depot.format,
-                # Comme au roster de la fiche (`get_occurrence_detail`) : l'identifiant en texte, le nom
-                # global sinon le nom d'utilisateur.
+                # Copie du roster de `get_occurrence_detail` (`app/events.py`) : à garder identiques.
                 "par": {"profile_id": str(depot.profile_id), "nom": global_name or username},
                 "le": depot.updated_at.isoformat(),
                 "taille": depot.taille,
