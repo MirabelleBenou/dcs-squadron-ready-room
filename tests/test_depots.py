@@ -13,8 +13,8 @@ le stockage va dans `tmp_path`. Aucun identifiant réel : des identifiants ficti
 5. `test_deposer_format_422` -- `format` absent, autre format, un tableau, du non-JSON : 422 ;
 6. `test_deposer_kind_nom_422` -- `kind=calque`, `nom` vide, `nom` de 121 caractères : 422 ;
 7. `test_deposer_trop_gros_413` -- 10 485 761 octets : 413 ; le plafond du chemin, celui d'un voisin ;
-8. `test_occurrence_annulee_404` -- le 404 de l'occurrence annulée, sur les quatre routes ;
-9. `test_evenement_prive_cache_404` -- le 404 de l'évènement absent ou privé caché, sur les quatre routes ;
+8. `test_occurrence_annulee_404` -- le 404 de l'occurrence annulée, sur les six routes ;
+9. `test_evenement_prive_cache_404` -- le 404 de l'évènement absent ou privé caché, sur les six routes ;
 10. `test_lister_maybe_lit` -- un `maybe` liste (sans contenu, `mien` faux) et lit ; un `absent` non ;
 11. `test_lire_etag_304` -- `ETag` = `sha256` entre guillemets, `If-None-Match` égal : 304 ;
 12. `test_retirer` -- le déposant seul, un autre `present` et un administrateur non inscrit : 403 ;
@@ -24,6 +24,23 @@ le stockage va dans `tmp_path`. Aucun identifiant réel : des identifiants ficti
 15. `test_depots_concurrents` -- deux dépôts du même pilote lancés ensemble, le premier renommage ralenti : une
     ligne, un fichier dont la décompression porte le `sha256` de la ligne ; un dépôt et un retrait simultanés : ni
     500, ni fichier sans ligne.
+
+Lot « Prévenir la mission » (rr-v1.2.0+13) -- les deux routes `GET` et `POST /api/depots/{id}/prevenir` ; Discord est
+la doublure de `discord_rsvp._bot_request` (`test_discord_droits.py`). Les tests 8 et 9 passent sur six routes.
+
+16. `test_prevenir_choix_et_defauts` -- le `GET` : la liste, le salon par défaut (public, puis privé), le rôle de
+    l'escadrille du déposant ; un rôle d'escadrille hors liste : `null` ;
+17. `test_prevenir_envoie` -- avec un rôle : un seul `POST /channels/<salon>/messages`, le corps exact ; sans rôle :
+    `{"parse": []}`, aucun `<@&` ;
+18. `test_prevenir_nettoie` -- un nom de travail `@everyone <@&1> **x**` sur deux lignes : rien de mentionné, rien
+    de mis en forme, une seule ligne ; la coupe à 120 caractères ;
+19. `test_prevenir_hors_liste_422` -- un salon, un rôle hors liste ; un rôle non mentionnable dans un salon où le bot
+    n'a pas `MENTION_EVERYONE` : 422 chacun, aucun envoi ;
+20. `test_prevenir_pas_deposant_403` -- un autre `present` et un administrateur non inscrit : 403 sur les deux routes ;
+21. `test_prevenir_delai_429` -- deux envois en moins de 900 s : 429, un seul message ; après 900 s : envoyé ; un envoi
+    refusé par Discord n'arme pas le délai ;
+22. `test_prevenir_discord_indisponible` -- sans jeton : 503 sur les deux routes ; Discord injoignable : 502 ; refus de
+    Discord : 502 avec la raison ; aucun délai armé.
 """
 from __future__ import annotations
 
@@ -50,9 +67,14 @@ from starlette.requests import Request
 
 import app.defense as defense
 import app.depots as depots
+import app.discord_droits as discord_droits
 from app.config import settings
-from app.models import Depot, Event, Presence
+from app.models import Depot, Event, Presence, Profile, Squadron
 from test_acces_invite import INVITE
+from test_discord_droits import (
+    BOT_ID, C_PRIVE, C_PUBLIC, C_SANS_TOUS, MENTION_EVERYONE, R_A, R_BOT, R_ESCADRILLE, R_FERME, R_GERE, Reponse,
+    SERVEUR_ID, membre, monde_discord, overwrite, role, salon, serveur,
+)
 
 # Des identifiants fictifs de 18 chiffres : deux présents, un peut-être, un absent, un inconnu de l'occurrence,
 # un administrateur qui n'y est pas inscrit.
@@ -115,6 +137,7 @@ class _Base:
         self.course = False
         self._course_insertion = False
         self.horloge = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+        self.role_escadrille = None   # le rôle Discord de l'escadrille ouverte et active du déposant
 
     def repondre(self, event, user, etat):
         self.reponses[(event.id, OCC, int(user["id"]))] = etat
@@ -124,6 +147,8 @@ class _Base:
             return self.events.get(cle)
         if modele is Depot:
             return self.depots.get(cle)
+        if modele is Profile:
+            return SimpleNamespace(username=NOMS[str(cle)][0], global_name=NOMS[str(cle)][1])
         raise AssertionError(f"lecture inattendue : {modele}")
 
     async def execute(self, stmt):
@@ -138,6 +163,8 @@ class _Base:
             return None
         desc = stmt.column_descriptions
         entite = desc[0]["entity"]
+        if entite is Squadron:   # le rôle de l'escadrille du déposant (« Prévenir la mission »)
+            return _Resultat([self.role_escadrille] if self.role_escadrille else [])
         if entite is Presence:
             ev = next(v for v in valeurs if isinstance(v, uuid.UUID))
             jour = next(v for v in valeurs if isinstance(v, date))
@@ -193,7 +220,7 @@ def _evenement(prive=False):
                  created_by=int(P1["id"]), created_at=debut, updated_at=debut)
 
 
-def _monde(monkeypatch, tmp_path, *, prive=False):
+def _monde(monkeypatch, tmp_path, *, prive=False, titre="Sortie"):
     """Une occurrence, ses inscrits et un stockage dans `tmp_path`. Rend (base, évènement, signaux,
     annulées) : `signaux` note chaque `publish_invalidate`, `annulées` les occurrences annulées."""
     monkeypatch.setattr(settings, "DEPOT_STORAGE_DIR", str(tmp_path / "depots"))
@@ -206,7 +233,8 @@ def _monde(monkeypatch, tmp_path, *, prive=False):
     annulees: set = set()
 
     async def effective(db, event, occ_date):
-        return (None if (event.id, occ_date) in annulees else SimpleNamespace()), None
+        occ = SimpleNamespace(title=titre, start_at_utc=datetime(2026, 12, 10, 19, 0, tzinfo=timezone.utc))
+        return (None if (event.id, occ_date) in annulees else occ), None
 
     monkeypatch.setattr(depots, "_effective_occurrence", effective)
     monkeypatch.setattr(
@@ -375,14 +403,36 @@ def test_deposer_trop_gros_413(monkeypatch, tmp_path):
     assert defense.plafond_du_corps("/api/depots/" + str(uuid.uuid4())) == 8_388_608
 
 
-# --- 8 et 9 : les deux 404 de la fiche, sur les quatre routes ----------------------------------
+def _choix(base, user, depot_id):
+    return asyncio.run(depots.choix_prevenir(depot_id, user, base))
+
+
+def _prevenir(base, user, depot_id, salon_id=C_PUBLIC, role_id=None):
+    corps = depots._PrevenirCorps(salon_id=salon_id, role_id=role_id)
+    return asyncio.run(depots.prevenir(depot_id, corps, user, base))
+
+
+@pytest.fixture(autouse=True)
+def _prevenir_propre():
+    """Le délai et le cache de Discord sont en mémoire du processus : ils ne passent pas d'un test à l'autre."""
+    depots._prevenus.clear()
+    discord_droits.vider_cache()
+    yield
+    depots._prevenus.clear()
+    discord_droits.vider_cache()
+
+
+# --- 8 et 9 : les deux 404 de la fiche, sur les six routes -------------------------------------
 
 
 def _quatre_routes(base, ev, user, depot_id, occ=OCC):
+    """Les quatre routes de `+12`, puis les deux de « Prévenir la mission » : six."""
     return [lambda: _lister(base, ev, user, occ),
             lambda: _deposer(base, ev, user, _travail(), occ=occ),
             lambda: _lire(base, depot_id, user),
-            lambda: _retirer(base, depot_id, user)]
+            lambda: _retirer(base, depot_id, user),
+            lambda: _choix(base, user, depot_id),
+            lambda: _prevenir(base, user, depot_id)]
 
 
 def test_occurrence_annulee_404(monkeypatch, tmp_path):
@@ -634,3 +684,218 @@ def test_depots_concurrents(monkeypatch, tmp_path):
 
     gagne, perd = asyncio.run(deux_retraits())
     assert gagne is None and isinstance(perd, HTTPException) and perd.status_code == 404
+
+
+# --- 16 à 22 : « Prévenir la mission » --------------------------------------------------------
+
+DEBUT = 1796929200   # le 10 décembre 2026, 19 h UTC : `<t:…:F>` du message
+R_INCONNU = "910000000000000099"
+SALON_INCONNU = "920000000000000099"
+
+
+def _monde_prevenir(monkeypatch, tmp_path, *, prive=False, titre="Sortie", nom="Sortie du soir", deposants=(P1,)):
+    """Le monde des dépôts, le bot configuré et un faux serveur Discord : trois salons (le troisième retire
+    `MENTION_EVERYONE` au bot), des rôles (un non mentionnable que seul `MENTION_EVERYONE` du bot rend proposé).
+    Rend (base, évènement, Discord, {pilote -> identifiant de son dépôt})."""
+    base, ev, _, _ = _monde(monkeypatch, tmp_path, prive=prive, titre=titre)
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "jeton-factice")
+    monkeypatch.setattr(settings, "BASE_URL", "https://rr.example.org/")
+    monkeypatch.setattr(settings, "DISCORD_NOTIFY_CHANNEL_ID", C_PUBLIC)
+    monkeypatch.setattr(settings, "DISCORD_PRIVATE_CHANNEL_ID", C_PRIVE)
+    s = serveur([
+        role(R_BOT, "Bot", MENTION_EVERYONE, managed=True),
+        role(R_GERE, "Integration", managed=True, mentionable=True),
+        role(R_A, "Alpha", mentionable=True),
+        role(R_FERME, "Officiers"),
+        role(R_ESCADRILLE, "Escadrille test", mentionable=True),
+    ])
+    salons = [
+        salon(C_PUBLIC, "general", position=0),
+        salon(C_PRIVE, "prive", position=1),
+        salon(C_SANS_TOUS, "sans-mention", position=2, overwrites=[overwrite(R_BOT, deny=MENTION_EVERYONE)]),
+    ]
+    membres = {BOT_ID: membre(BOT_ID, [R_BOT])}
+    membres.update({u["id"]: membre(u["id"]) for u in deposants})
+    faux = monde_discord(monkeypatch, s, salons, membres)
+    deposes = {}
+    for u in deposants:
+        _, rendu = _deposer(base, ev, u, _travail(), nom=nom)
+        deposes[u["id"]] = uuid.UUID(rendu["id"])
+    return base, ev, faux, deposes
+
+
+def test_prevenir_choix_et_defauts(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path)
+    depot_id = deposes[P1["id"]]
+    base.role_escadrille = R_ESCADRILLE
+    rendu = _choix(base, P1, depot_id)
+    assert set(rendu) == {"salons", "roles", "salon", "role"}
+    assert rendu["salons"] == [{"id": C_PUBLIC, "nom": "general"}, {"id": C_PRIVE, "nom": "prive"},
+                               {"id": C_SANS_TOUS, "nom": "sans-mention"}]
+    # Le bot a `MENTION_EVERYONE` : le rôle non mentionnable est proposé ; `@everyone` et le rôle géré non.
+    assert [r["nom"] for r in rendu["roles"]] == ["Alpha", "Escadrille test", "Officiers"]
+    assert rendu["salon"] == C_PUBLIC and rendu["role"] == R_ESCADRILLE
+    assert faux.messages == []                                   # lire ne poste rien
+
+    # Un rôle d'escadrille hors de la liste (un rôle géré, un inconnu, aucun) : `null`.
+    for hors in (R_GERE, R_INCONNU, SERVEUR_ID, None):
+        base.role_escadrille = hors
+        assert _choix(base, P1, depot_id)["role"] is None
+    # Un salon par défaut que le bot ne propose pas : `null`.
+    monkeypatch.setattr(settings, "DISCORD_NOTIFY_CHANNEL_ID", SALON_INCONNU)
+    assert _choix(base, P1, depot_id)["salon"] is None
+
+    # Un évènement privé : le salon des réponses privées.
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path / "prive", prive=True)
+    assert _choix(base, P1, deposes[P1["id"]])["salon"] == C_PRIVE
+
+
+def test_prevenir_envoie(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path, nom="Sortie du soir", titre="Sortie")
+    depot_id = deposes[P1["id"]]
+    assert _prevenir(base, P1, depot_id, C_PUBLIC, R_A) == {"message_id": "930000000000000001"}
+    (chemin, corps), = faux.messages
+    assert chemin == f"/channels/{C_PUBLIC}/messages"
+    assert corps == {
+        "content": (
+            f"<@&{R_A}> — **Kestrel** a partagé un travail Mission Plan pour **Sortie**, le <t:{DEBUT}:F> : "
+            "« Sortie du soir »\n"
+            f"https://rr.example.org/outils/mission-plan/?partage={depot_id}\n"
+            "-# Lien réservé aux inscrits de la mission, connectés à la Ready Room."),
+        "allowed_mentions": {"parse": [], "roles": [R_A]},
+        "flags": 4,
+    }
+    # Le message est le seul appel d'écriture ; rien n'a changé en base.
+    assert [m for m, _, _ in faux.appels if m != "GET"] == ["POST"] and base.commits == 1
+
+    # Sans rôle : aucune mention, le préfixe n'existe pas.
+    depots._prevenus.clear()
+    assert _prevenir(base, P1, depot_id, C_PRIVE, None) == {"message_id": "930000000000000001"}
+    chemin, corps = faux.messages[1]
+    assert chemin == f"/channels/{C_PRIVE}/messages"
+    assert corps["allowed_mentions"] == {"parse": []} and corps["flags"] == 4 and set(corps) == {
+        "content", "allowed_mentions", "flags"}
+    assert "<@&" not in corps["content"] and corps["content"].startswith("**Kestrel** a partagé")
+    assert len(faux.messages) == 2
+
+
+def test_prevenir_nettoie(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(
+        monkeypatch, tmp_path, nom="@everyone <@&1> **x**\nligne", titre="@here <#2> `y` ~z~ |w| _v_")
+    _prevenir(base, P1, deposes[P1["id"]])
+    contenu = faux.messages[0][1]["content"]
+    lignes = contenu.split("\n")
+    assert len(lignes) == 3 and lignes[1].startswith("https://") and lignes[2].startswith("-# ")
+    assert "ligne »" in lignes[0]                                  # le retour à la ligne est devenu une espace
+    assert "@everyone" not in contenu and "@​everyone" in contenu
+    assert "@here" not in contenu and "@​here" in contenu
+    assert "<@&1>" not in contenu and "<#2>" not in contenu
+    assert "‹@​&1›" in contenu                       # `<` et `>` remplacés
+    assert "**x**" not in contenu and "\\*\\*x\\*\\*" in contenu
+    assert "\\`y\\` \\~z\\~ \\|w\\| \\_v\\_" in contenu
+    # Seul le gras du message lui-même reste : celui du pilote et celui du titre.
+    assert lignes[0].count("**") == 4
+
+    # La coupe à 120 caractères, après nettoyage ; une barre inverse seule ne reste pas au bout de la coupe.
+    depots._prevenus.clear()
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path / "long", nom="a" + "*" * 119)
+    _prevenir(base, P1, deposes[P1["id"]])
+    nom = faux.messages[0][1]["content"].split("« ")[1].split(" »")[0]
+    assert nom == "a" + "\\*" * 59 and len(nom) <= 120
+    assert depots._texte_sur("x" * 300) == "x" * 120
+    assert depots._texte_sur("\\" * 121) == "\\" * 120
+
+
+def test_prevenir_hors_liste_422(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path)
+    depot_id = deposes[P1["id"]]
+    _refus(lambda: _prevenir(base, P1, depot_id, SALON_INCONNU), 422, "Salon non disponible")
+    _refus(lambda: _prevenir(base, P1, depot_id, C_PUBLIC, R_INCONNU), 422, "Rôle non disponible")
+    _refus(lambda: _prevenir(base, P1, depot_id, C_PUBLIC, R_GERE), 422, "Rôle non disponible")        # un rôle géré
+    _refus(lambda: _prevenir(base, P1, depot_id, C_PUBLIC, SERVEUR_ID), 422, "Rôle non disponible")    # `@everyone`
+    # Un rôle non mentionnable, dans un salon où le bot n'a pas `MENTION_EVERYONE` : refusé…
+    _refus(lambda: _prevenir(base, P1, depot_id, C_SANS_TOUS, R_FERME), 422, "Rôle non disponible")
+    assert faux.messages == [] and depots._prevenus == {}
+    # … et accepté dans un salon où il l'a ; un rôle mentionnable passe aussi dans le salon qui le lui retire.
+    _prevenir(base, P1, depot_id, C_PUBLIC, R_FERME)
+    depots._prevenus.clear()
+    _prevenir(base, P1, depot_id, C_SANS_TOUS, R_A)
+    assert [c for c, _ in faux.messages] == [f"/channels/{C_PUBLIC}/messages", f"/channels/{C_SANS_TOUS}/messages"]
+
+
+def test_prevenir_pas_deposant_403(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path, deposants=(P1, P2))
+    depot_id = deposes[P1["id"]]
+    texte = "Réservé à celui qui a déposé ce travail"
+    for autre in (P2, MAYBE, ADMIN):     # un autre présent, un peut-être, un administrateur non inscrit
+        _refus(lambda: _choix(base, autre, depot_id), 403, texte)
+        _refus(lambda: _prevenir(base, autre, depot_id), 403, texte)
+    assert faux.messages == [] and faux.appels == [] and depots._prevenus == {}
+    # Le déposant, lui, passe.
+    assert _choix(base, P1, depot_id)["salons"]
+
+
+def test_prevenir_delai_429(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path, deposants=(P1, P2))
+    horloge = {"t": 1000.0}
+    monkeypatch.setattr(depots, "time", SimpleNamespace(monotonic=lambda: horloge["t"], time=time.time))
+    depot_id = deposes[P1["id"]]
+    _prevenir(base, P1, depot_id)
+    assert len(faux.messages) == 1
+
+    # Moins de 900 s plus tard : 429, rien d'envoyé, et le délai se teste avant toute lecture de Discord.
+    horloge["t"] = 1899.0
+    lectures = len(faux.appels)
+    _refus(lambda: _prevenir(base, P1, depot_id), 429, "Mission déjà prévenue il y a moins de 15 minutes.")
+    assert len(faux.messages) == 1 and len(faux.appels) == lectures
+    # Le délai est celui du travail : le dépôt d'un autre pilote n'est pas retenu.
+    _prevenir(base, P2, deposes[P2["id"]])
+    assert len(faux.messages) == 2
+
+    # Après 900 s : envoyé.
+    horloge["t"] = 1900.0
+    _prevenir(base, P1, depot_id)
+    assert len(faux.messages) == 3
+
+    # Un envoi que Discord refuse n'arme pas le délai : le travail jamais prévenu se renvoie aussitôt.
+    base2, ev2, faux2, deposes2 = _monde_prevenir(monkeypatch, tmp_path / "refus", deposants=(P1,))
+    depots._prevenus.clear()
+    faux2.envoi = Reponse(403, {"code": 50013, "message": "Missing Permissions"})
+    depot2 = deposes2[P1["id"]]
+    with pytest.raises(HTTPException) as e:
+        _prevenir(base2, P1, depot2)
+    assert e.value.status_code == 502 and depots._prevenus == {}
+    faux2.envoi = Reponse(200, {"id": "930000000000000002"})
+    assert _prevenir(base2, P1, depot2) == {"message_id": "930000000000000002"}
+    assert len(faux2.messages) == 2 and depot2 in depots._prevenus
+
+
+def test_prevenir_discord_indisponible(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path)
+    depot_id = deposes[P1["id"]]
+
+    # Sans jeton : 503 sur les deux routes, aucun appel à Discord.
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "")
+    _refus(lambda: _choix(base, P1, depot_id), 503, "Le bot Discord n'est pas configuré.")
+    _refus(lambda: _prevenir(base, P1, depot_id), 503, "Le bot Discord n'est pas configuré.")
+    assert faux.appels == []
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "jeton-factice")
+
+    # `_bot_request` rend `None` : 502, sur la lecture comme sur l'envoi.
+    ne_repond_pas = "Discord ne répond pas, réessayez plus tard."
+    faux.indisponible = True
+    _refus(lambda: _choix(base, P1, depot_id), 502, ne_repond_pas)
+    _refus(lambda: _prevenir(base, P1, depot_id), 502, ne_repond_pas)
+    faux.indisponible = False
+    faux.envoi = None
+    _refus(lambda: _prevenir(base, P1, depot_id), 502, ne_repond_pas)
+
+    # Discord refuse le message : 502 avec sa raison.
+    faux.envoi = Reponse(403, {"code": 50013, "message": "Missing Permissions"})
+    _refus(lambda: _prevenir(base, P1, depot_id), 502,
+           "Discord a refusé le message (statut 403, code 50013 : Missing Permissions).")
+    faux.envoi = Reponse(500, ValueError("pas du JSON"))
+    _refus(lambda: _prevenir(base, P1, depot_id), 502, "Discord a refusé le message (statut 500).")
+
+    # Aucun délai armé, aucun message posté.
+    assert depots._prevenus == {}

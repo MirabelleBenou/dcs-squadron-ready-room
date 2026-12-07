@@ -498,6 +498,15 @@ const I18N = {
     depots_retirer_titre:"Retirer ce travail ?",
     depots_retirer_texte:"Les inscrits ne pourront plus l'ouvrir.",
     depots_retire:"Travail retiré",
+    depots_prevenir:"Prévenir la mission",
+    depots_prevenir_titre:"Prévenir la mission sur Discord",
+    depots_prevenir_texte:"Le bot poste le lien de ce travail dans le salon choisi.",
+    depots_prevenir_salon:"Salon",
+    depots_prevenir_role:"Rôle mentionné",
+    depots_prevenir_sans_mention:"Sans mention",
+    depots_prevenir_envoyer:"Envoyer",
+    depots_prevenir_ok:"Mission prévenue",
+    depots_prevenir_aucun_salon:"Aucun salon où le bot peut écrire et que vous voyez.",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"Sans ACMI",
@@ -1935,6 +1944,15 @@ const I18N = {
     depots_retirer_titre:"Remove this work?",
     depots_retirer_texte:"Sign-ups will no longer be able to open it.",
     depots_retire:"Work removed",
+    depots_prevenir:"Warn the mission",
+    depots_prevenir_titre:"Warn the mission on Discord",
+    depots_prevenir_texte:"The bot posts the link to this work in the chosen channel.",
+    depots_prevenir_salon:"Channel",
+    depots_prevenir_role:"Role to mention",
+    depots_prevenir_sans_mention:"No mention",
+    depots_prevenir_envoyer:"Send",
+    depots_prevenir_ok:"Mission warned",
+    depots_prevenir_aucun_salon:"No channel the bot can write to that you can see.",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"No ACMI",
@@ -5034,6 +5052,8 @@ function depotsDessiner(liste){
       + `<div class="muted">${escapeHtml(meta)}</div>`
       + `<div class="roster-avatars">`
       + `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>`
+      // Lot « Prévenir la mission » : sur son propre travail, avant « Retirer ».
+      + (d.mien ? `<button type="button" class="btn btn-sm" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>` : "")
       + (d.mien ? `<button type="button" class="btn btn-sm btn-ghost" data-depot-retirer="${escapeAttr(d.id)}">${escapeHtml(t("depots_retirer"))}</button>` : "")
       + `</div></div>`;
   }).join("");
@@ -5080,6 +5100,52 @@ async function depotsRetirer(bouton){
   } else if(differe && memeFiche && depotsFiche.liste){
     depotsDessiner(depotsFiche.liste);
   }
+}
+/* Lot « Prévenir la mission » (rr-v1.2.0+13) : sur son propre travail, le bot poste le lien dans un salon, avec ou sans
+   mention d'un rôle. `GET …/prevenir` donne les salons et les rôles proposés (et les défauts) ; la note commune
+   (`rrConfirmer`) porte les deux listes ; une erreur du serveur (429, 502…) reste dans la note. */
+async function depotsPrevenir(bouton){
+  const eventId = currentModalEventId, occDate = currentModalOccDate;
+  const ancre = bouton.closest(".roster-avatars");
+  const id = encodeURIComponent(bouton.dataset.depotPrevenir);
+  let choix;
+  try {
+    choix = await apiFetch(`/api/depots/${id}/prevenir`);
+  } catch(e){
+    showToast((e && e.message) || t("error_generic"), "erreur");
+    return;
+  }
+  if(!choix.salons.length){ showToast(t("depots_prevenir_aucun_salon"), "erreur"); return; }
+  if(!ancre.isConnected) return;   // la liste s'est redessinée, ou la fiche s'est fermée, pendant la lecture
+  const salons = choix.salons.map(x=>
+    `<option value="${escapeAttr(x.id)}"${x.id === choix.salon ? " selected" : ""}>#${escapeHtml(x.nom)}</option>`).join("");
+  const roles = `<option value="">${escapeHtml(t("depots_prevenir_sans_mention"))}</option>` + choix.roles.map(x=>
+    `<option value="${escapeAttr(x.id)}"${x.id === choix.role ? " selected" : ""}>${escapeHtml(x.nom)}</option>`).join("");
+  const texte = `${escapeHtml(t("depots_prevenir_texte"))}`
+    + `<div class="form-field"><label for="depots-prevenir-salon">${escapeHtml(t("depots_prevenir_salon"))}</label>`
+    + `<select id="depots-prevenir-salon" data-prevenir-salon>${salons}</select></div>`
+    + `<div class="form-field"><label for="depots-prevenir-role">${escapeHtml(t("depots_prevenir_role"))}</label>`
+    + `<select id="depots-prevenir-role" data-prevenir-role>${roles}</select></div>`;
+  const confirme = await rrConfirmer({
+    ancre, geste: bouton,
+    titre: t("depots_prevenir_titre"), texte,
+    libelle: t("depots_prevenir_envoyer"), danger: false,
+    action: async ()=>{
+      // La note est posée juste après l'ancre : les deux listes se lisent là, au moment de l'envoi.
+      const note = ancre.nextElementSibling;
+      const salon = note.querySelector("[data-prevenir-salon]").value;
+      const role = note.querySelector("[data-prevenir-role]").value;
+      await apiFetch(`/api/depots/${id}/prevenir`, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({salon_id: salon, role_id: role || null})
+      });
+    }
+  });
+  const differe = depotsFiche.aRedessiner;
+  depotsFiche.aRedessiner = false;
+  const memeFiche = currentModalMode === "view" && currentModalEventId === eventId && currentModalOccDate === occDate;
+  if(confirme) showToast(t("depots_prevenir_ok"));
+  if(differe && memeFiche && depotsFiche.liste) depotsDessiner(depotsFiche.liste);
 }
 
 function renderRsvpControl(selectedState){
@@ -18822,6 +18888,9 @@ function wireStaticUI(){
   $("#depots-liste").addEventListener("click", (e)=>{
     const b = e.target.closest("[data-depot-retirer]");
     if(b) depotsRetirer(b);
+    // Lot « Prévenir la mission » : « Prévenir la mission » d'une ligne.
+    const p = e.target.closest("[data-depot-prevenir]");
+    if(p) depotsPrevenir(p);
   });
   $("#modal-overlay").addEventListener("click", (e)=>{ if(e.target.id==="modal-overlay") closeModal(); });
   document.addEventListener("keydown",(e)=>{

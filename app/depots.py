@@ -9,7 +9,9 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
 - `POST   /api/events/{event_id}/occurrences/{occ_date}/depots?kind=travail&nom=…` -- le corps est le
   fichier lui-même ; un seul `travail` par pilote et par occurrence : un second dépôt remplace le
   premier, même `id` ;
-- `DELETE /api/depots/{depot_id}` -- le déposant seul.
+- `DELETE /api/depots/{depot_id}` -- le déposant seul ;
+- lot « Prévenir la mission » (rr-v1.2.0+13) : `GET` et `POST /api/depots/{depot_id}/prevenir` -- le déposant seul
+  choisit un salon et un rôle, et le bot y poste le lien du travail.
 
 Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt.
 Un administrateur qui n'est pas inscrit ne lit ni ne retire : aucune exception. Avant ces contrôles,
@@ -30,6 +32,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 import uuid
 import zlib
@@ -39,17 +42,19 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import discord_droits
 from app.auth import get_current_user
 from app.config import settings
 from app.crests import CrestTooLarge, read_bounded
 from app.db import get_db
 from app.defense import PLAFOND_DEPOT_TRAVAIL
 from app.events import _effective_occurrence, _prive_cache
-from app.models import Depot, Event, Presence, Profile
+from app.models import Depot, Event, Presence, Profile, Squadron, SquadronMembership
 from app.realtime import publish_invalidate
 
 router = APIRouter()
@@ -138,15 +143,17 @@ def _effacer_fichier(depot_id: UUID) -> bool:
 # --- Les gardes -----------------------------------------------------------------------------
 
 
-async def _occurrence_ou_404(db: AsyncSession, user: dict, event_id: UUID, occ_date: date) -> None:
+async def _occurrence_ou_404(db: AsyncSession, user: dict, event_id: UUID, occ_date: date) -> tuple:
     """Les deux 404 de la fiche de l'occurrence (`events.get_occurrence_detail`), dans le même ordre et
-    avec les mêmes textes : l'évènement absent ou privé caché, puis l'occurrence absente ou annulée."""
+    avec les mêmes textes : l'évènement absent ou privé caché, puis l'occurrence absente ou annulée.
+    Rend (évènement, occurrence) ; les routes de `+12` l'ignorent."""
     event = await db.get(Event, event_id)
     if event is None or (event.prive and await _prive_cache(db, user)):
         raise HTTPException(status_code=404, detail="Événement introuvable")
     occ, _ = await _effective_occurrence(db, event, occ_date)
     if occ is None:
         raise HTTPException(status_code=404, detail="Occurrence introuvable ou annulée")
+    return event, occ
 
 
 async def _etat_de(db: AsyncSession, user: dict, event_id: UUID, occ_date: date) -> str | None:
@@ -389,6 +396,156 @@ async def retirer_depot(
         await asyncio.to_thread(_effacer_fichier, depot_id)
     publish_invalidate("depots", str(event_id), occ_date.isoformat())
     return None
+
+
+# --- Lot « Prévenir la mission » : le bot poste le lien d'un travail partagé ------------------
+
+# Au plus un envoi réussi par travail et par quart d'heure : `depot_id -> time.monotonic()` du dernier envoi
+# réussi. En mémoire du processus (l'App tourne en UN SEUL processus) : ni migration, ni trace sur la fiche.
+DELAI_PREVENIR_S = 900.0
+_prevenus: dict[UUID, float] = {}
+
+_TEXTE_MAX = 120
+_SAUTS_DE_LIGNE = re.compile("[\r\n\u2028\u2029\x85]+")
+_MARKDOWN = re.compile(r"([\\*_~|`])")
+
+
+class _PrevenirCorps(BaseModel):
+    salon_id: str
+    role_id: str | None = None
+
+
+def _texte_sur(valeur: str) -> str:
+    """Un texte libre (pilote, titre, nom du travail) posé dans le message du bot : sur une seule ligne, sans
+    mention (`@` suivi d'une espace sans largeur, `<` et `>` remplacés par `‹` et `›`), sans mise en forme (les
+    caractères `\\ * _ ~ |` et l'accent grave échappés), coupé à 120 caractères."""
+    texte = _SAUTS_DE_LIGNE.sub(" ", str(valeur))
+    texte = texte.replace("@", "@\u200b").replace("<", "\u2039").replace(">", "\u203a")
+    texte = _MARKDOWN.sub(r"\\\1", texte)[:_TEXTE_MAX]
+    # Une coupe ne laisse pas une barre inverse seule : elle échapperait le gras qui suit.
+    barres = len(texte) - len(texte.rstrip("\\"))
+    return texte[:-1] if barres % 2 else texte
+
+
+async def _exiger_deposant(db: AsyncSession, user: dict, depot_id: UUID) -> tuple:
+    """L'ordre de `retirer_depot` : le dépôt, les deux 404 de l'occurrence, puis le déposant (403, le même texte,
+    même pour un administrateur). Rend (dépôt, évènement, occurrence)."""
+    depot = await _depot_ou_404(db, depot_id)
+    event, occ = await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
+    if depot.profile_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Réservé à celui qui a déposé ce travail")
+    return depot, event, occ
+
+
+def _bot_prevu() -> None:
+    if not settings.bot_token_present:
+        raise HTTPException(status_code=503, detail="Le bot Discord n'est pas configuré.")
+
+
+async def _choix_ou_502(profile_id: int) -> dict:
+    try:
+        return await discord_droits.choix_pour(profile_id)
+    except discord_droits.DiscordIndisponible:
+        logger.warning("Prévenir la mission : lecture de Discord impossible")
+        raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
+
+
+@router.get("/depots/{depot_id}/prevenir")
+async def choix_prevenir(
+    depot_id: UUID,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
+
+    depot, event, _occ = await _exiger_deposant(db, user, depot_id)
+    _bot_prevu()
+    choix = await _choix_ou_502(depot.profile_id)
+    salon = discord_rsvp.salon_voulu(event)
+    role = (
+        await db.execute(
+            select(Squadron.discord_role_id)
+            .join(SquadronMembership, SquadronMembership.squadron_id == Squadron.id)
+            .where(
+                SquadronMembership.profile_id == depot.profile_id,
+                SquadronMembership.ended_at.is_(None),
+                Squadron.status == "actif",
+            )
+        )
+    ).scalar_one_or_none()
+    return {
+        "salons": choix["salons"],
+        "roles": choix["roles"],
+        "salon": salon if salon in {s["id"] for s in choix["salons"]} else None,
+        "role": role if role in {r["id"] for r in choix["roles"]} else None,
+    }
+
+
+@router.post("/depots/{depot_id}/prevenir")
+async def prevenir(
+    depot_id: UUID,
+    corps: _PrevenirCorps,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
+
+    depot, _event, occ = await _exiger_deposant(db, user, depot_id)
+    _bot_prevu()
+    dernier = _prevenus.get(depot_id)
+    if dernier is not None and time.monotonic() - dernier < DELAI_PREVENIR_S:
+        raise HTTPException(status_code=429, detail="Mission déjà prévenue il y a moins de 15 minutes.")
+
+    choix = await _choix_ou_502(depot.profile_id)
+    if corps.salon_id not in {s["id"] for s in choix["salons"]}:
+        raise HTTPException(status_code=422, detail="Salon non disponible")
+    if corps.role_id is not None:
+        if corps.role_id not in {r["id"] for r in choix["roles"]}:
+            raise HTTPException(status_code=422, detail="Rôle non disponible")
+        try:
+            mentionnable = await discord_droits.role_mentionnable_dans(corps.role_id, corps.salon_id)
+        except discord_droits.DiscordIndisponible:
+            logger.warning("Prévenir la mission : lecture de Discord impossible")
+            raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
+        if not mentionnable:
+            raise HTTPException(status_code=422, detail="Rôle non disponible")
+
+    profil = await db.get(Profile, depot.profile_id)
+    pilote = _texte_sur(profil.global_name or profil.username)
+    lien = f"{settings.BASE_URL.rstrip('/')}/outils/mission-plan/?partage={depot.id}"
+    debut = int(occ.start_at_utc.timestamp())
+    mention = f"<@&{corps.role_id}> — " if corps.role_id is not None else ""
+    contenu = (
+        f"{mention}**{pilote}** a partagé un travail Mission Plan pour **{_texte_sur(occ.title)}**, "
+        f"le <t:{debut}:F> : « {_texte_sur(depot.nom)} »\n"
+        f"{lien}\n"
+        "-# Lien réservé aux inscrits de la mission, connectés à la Ready Room."
+    )
+    autorises = {"parse": []} if corps.role_id is None else {"parse": [], "roles": [corps.role_id]}
+    reponse = await discord_rsvp._bot_request(
+        "POST", f"/channels/{corps.salon_id}/messages",
+        json_body={"content": contenu, "allowed_mentions": autorises, "flags": 4},   # 4 : sans aperçu du lien
+    )
+    if reponse is None:
+        logger.warning("Prévenir la mission : Discord injoignable à l'envoi")
+        raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
+    if not 200 <= reponse.status_code < 300:
+        raison = discord_rsvp._raison_discord(reponse)
+        logger.warning("Prévenir la mission : message refusé (statut %s%s)", reponse.status_code, raison)
+        raise HTTPException(
+            status_code=502, detail=f"Discord a refusé le message (statut {reponse.status_code}{raison})."
+        )
+    # Le délai ne s'arme qu'après un envoi réussi ; les entrées échues s'oublient au passage.
+    maintenant = time.monotonic()
+    for ancien in [d for d, t in _prevenus.items() if maintenant - t >= DELAI_PREVENIR_S]:
+        del _prevenus[ancien]
+    _prevenus[depot_id] = maintenant
+    try:
+        message_id = str(reponse.json()["id"])
+    except (ValueError, KeyError, TypeError):
+        message_id = ""
+    logger.info("Prévenir la mission : message posté (rôle mentionné : %s)", "oui" if corps.role_id else "non")
+    return {"message_id": message_id}
 
 
 # --- La purge -------------------------------------------------------------------------------
