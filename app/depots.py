@@ -404,10 +404,12 @@ async def retirer_depot(
 # réussi. En mémoire du processus (l'App tourne en UN SEUL processus) : ni migration, ni trace sur la fiche.
 DELAI_PREVENIR_S = 900.0
 _prevenus: dict[UUID, float] = {}
+# Les travaux dont un envoi court : un second `POST` n'attend pas, il reçoit le même 429.
+_en_cours: set[UUID] = set()
 
 _TEXTE_MAX = 120
 _SAUTS_DE_LIGNE = re.compile("[\r\n\u2028\u2029\x85]+")
-_MARKDOWN = re.compile(r"([\\*_~|`])")
+_MARKDOWN = re.compile(r"([\\*_~|`\[\]()])")
 
 
 class _PrevenirCorps(BaseModel):
@@ -415,11 +417,11 @@ class _PrevenirCorps(BaseModel):
     role_id: str | None = None
 
 
-def _texte_sur(valeur: str) -> str:
+def _texte_sur(valeur: str | None) -> str:
     """Un texte libre (pilote, titre, nom du travail) posé dans le message du bot : sur une seule ligne, sans
-    mention (`@` suivi d'une espace sans largeur, `<` et `>` remplacés par `‹` et `›`), sans mise en forme (les
-    caractères `\\ * _ ~ |` et l'accent grave échappés), coupé à 120 caractères."""
-    texte = _SAUTS_DE_LIGNE.sub(" ", str(valeur))
+    mention (`@` suivi d'une espace sans largeur, `<` et `>` remplacés par `‹` et `›`), sans mise en forme ni lien
+    masqué (les caractères `\\ * _ ~ | [ ] ( )` et l'accent grave échappés), coupé à 120 caractères. `None` : vide."""
+    texte = _SAUTS_DE_LIGNE.sub(" ", "" if valeur is None else str(valeur))
     texte = texte.replace("@", "@\u200b").replace("<", "\u2039").replace(">", "\u203a")
     texte = _MARKDOWN.sub(r"\\\1", texte)[:_TEXTE_MAX]
     # Une coupe ne laisse pas une barre inverse seule : elle échapperait le gras qui suit.
@@ -488,14 +490,24 @@ async def prevenir(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
-
     depot, _event, occ = await _exiger_deposant(db, user, depot_id)
     _bot_prevu()
     dernier = _prevenus.get(depot_id)
-    if dernier is not None and time.monotonic() - dernier < DELAI_PREVENIR_S:
+    if (dernier is not None and time.monotonic() - dernier < DELAI_PREVENIR_S) or depot_id in _en_cours:
         raise HTTPException(status_code=429, detail="Mission déjà prévenue il y a moins de 15 minutes.")
+    # Un envoi à la fois par travail : posé juste après le test (aucun `await` entre les deux), retiré quoi qu'il arrive.
+    _en_cours.add(depot_id)
+    try:
+        return await _envoyer_prevenir(db, depot, occ, corps)
+    finally:
+        _en_cours.discard(depot_id)
 
+
+async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _PrevenirCorps) -> dict:
+    """Les contrôles de Discord, le message, puis l'armement du délai (sur succès seul)."""
+    from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
+
+    depot_id = depot.id
     choix = await _choix_ou_502(depot.profile_id)
     if corps.salon_id not in {s["id"] for s in choix["salons"]}:
         raise HTTPException(status_code=422, detail="Salon non disponible")

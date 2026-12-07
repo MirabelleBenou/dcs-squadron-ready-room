@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -155,6 +156,7 @@ class FauxDiscord:
         self.messages: list = []
         self.envoi = Reponse(200, {"id": "930000000000000001"})
         self.indisponible = False
+        self.code_404 = 10007   # le 404 d'un membre : 10007 = membre inconnu
 
     async def __call__(self, methode, chemin, *, json_body=None):
         self.appels.append((methode, chemin, json_body))
@@ -169,7 +171,7 @@ class FauxDiscord:
             return Reponse(200, {"id": BOT_ID})
         if methode == "GET" and chemin.startswith(f"{g}/members/"):
             m = self.membres.get(chemin.rsplit("/", 1)[1])
-            return Reponse(200, m) if m is not None else Reponse(404, {"code": 10007})
+            return Reponse(200, m) if m is not None else Reponse(404, {"code": self.code_404})
         if methode == "POST" and chemin.startswith("/channels/") and chemin.endswith("/messages"):
             self.messages.append((chemin, json_body))
             return self.envoi
@@ -221,9 +223,15 @@ def test_choix_salons(monkeypatch):
     assert [x["nom"] for x in choix["salons"]] == ["salon-z", "salon-a", "salon-b", "annonces"]
     assert choix["salons"][0] == {"id": "920000000000000013", "nom": "salon-z"}
 
-    # Un déposant qui n'est pas membre du serveur (404) : aucun salon.
+    # Un déposant qui n'est pas membre du serveur (404, code 10007) : ni salon ni rôle.
     del faux.membres[MEMBRE_ID]
-    assert asyncio.run(dd.choix_pour(int(MEMBRE_ID)))["salons"] == []
+    hors = asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
+    assert hors["salons"] == [] and hors["roles"] == []
+    # Tout autre 404 (ici « serveur inconnu », 10004) est une lecture qui échoue, jamais « hors serveur ».
+    faux.code_404 = 10004
+    with pytest.raises(dd.DiscordIndisponible):
+        asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
+    faux.code_404 = 10007
 
     # Une lecture qui échoue est une exception, jamais une liste vide.
     faux.indisponible = True
@@ -247,6 +255,11 @@ def test_choix_roles_et_cache(monkeypatch):
     ])
     faux = monde_discord(monkeypatch, s, [salon(C_PUBLIC, "general")],
                          {BOT_ID: membre(BOT_ID, [R_BOT]), MEMBRE_ID: membre()})
+    # L'horloge du cache : celle du module, patchée (pas `time.monotonic` du processus, que `asyncio` lit aussi).
+    horloge = {"t": 1000.0}
+    monkeypatch.setattr(dd, "time", SimpleNamespace(monotonic=lambda: horloge["t"]))
+    dd.vider_cache()
+
     # `@everyone`, le rôle géré et le rôle non mentionnable sont écartés ; le tri ignore la casse.
     choix = asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
     assert [r["nom"] for r in choix["roles"]] == ["Alpha", "bravo", "charlie"]
@@ -258,6 +271,27 @@ def test_choix_roles_et_cache(monkeypatch):
     assert faux.lectures(g) == 1 and faux.lectures(f"{g}/channels") == 1
     assert faux.lectures("/users/@me") == 1 and faux.lectures(f"{g}/members/{BOT_ID}") == 1
     assert faux.lectures(f"{g}/members/{MEMBRE_ID}") == 2
+
+    # Le cache vaut 60 s : à +59 s il tient encore, à +61 s le serveur, les salons et le membre du bot se relisent
+    # (l'identifiant du bot, non : il vit autant que le processus).
+    horloge["t"] = 1059.0
+    asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
+    assert faux.lectures(g) == 1 and faux.lectures(f"{g}/channels") == 1
+    horloge["t"] = 1061.0
+    asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
+    assert faux.lectures(g) == 2 and faux.lectures(f"{g}/channels") == 2
+    assert faux.lectures(f"{g}/members/{BOT_ID}") == 2 and faux.lectures("/users/@me") == 1
+    # Une lecture qui échoue (`None`) ne laisse rien en cache : la suivante relit, puis le cache reprend.
+    horloge["t"] = 1200.0
+    faux.indisponible = True
+    with pytest.raises(dd.DiscordIndisponible):
+        asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
+    faux.indisponible = False
+    avant = faux.lectures(g)
+    asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
+    assert faux.lectures(g) == avant + 1
+    asyncio.run(dd.choix_pour(int(MEMBRE_ID)))
+    assert faux.lectures(g) == avant + 1
 
     # Le bot reçoit `MENTION_EVERYONE` au niveau du serveur : le rôle non mentionnable est gardé (le cache vidé).
     s["roles"].append(role(R_MENTION, "Mention", MENTION_EVERYONE))

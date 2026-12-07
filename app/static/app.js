@@ -5131,10 +5131,13 @@ async function depotsPrevenir(bouton){
     titre: t("depots_prevenir_titre"), texte,
     libelle: t("depots_prevenir_envoyer"), danger: false,
     action: async ()=>{
-      // La note est posée juste après l'ancre : les deux listes se lisent là, au moment de l'envoi.
-      const note = ancre.nextElementSibling;
-      const salon = note.querySelector("[data-prevenir-salon]").value;
-      const role = note.querySelector("[data-prevenir-role]").value;
+      // Les deux listes se lisent dans la note ouverte, au moment de l'envoi (la note est une sœur de l'ancre).
+      const parent = ancre.parentElement;
+      const selSalon = parent && parent.querySelector(".rr-confirm [data-prevenir-salon]");
+      const selRole = parent && parent.querySelector(".rr-confirm [data-prevenir-role]");
+      if(!selSalon || !selRole) throw new Error(t("depots_prevenir_aucun_salon"));
+      const salon = selSalon.value;
+      const role = selRole.value;
       await apiFetch(`/api/depots/${id}/prevenir`, {
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({salon_id: salon, role_id: role || null})

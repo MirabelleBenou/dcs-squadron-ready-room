@@ -167,11 +167,23 @@ async def _membre_du_bot() -> dict:
     return await _en_cache(f"/guilds/{settings.DISCORD_GUILD_ID}/members/{await _identifiant_du_bot()}", dict)
 
 
-async def _membre_du_deposant(profile_id: int) -> dict | None:
-    """Le membre du déposant, toujours relu ; `None` quand il n'est pas membre du serveur (404)."""
-    reponse = await _lire(f"/guilds/{settings.DISCORD_GUILD_ID}/members/{profile_id}")
-    if reponse.status_code == 404:
+# Le code de Discord d'un membre inconnu du serveur : seul ce 404 vaut « hors serveur ».
+_MEMBRE_INCONNU = 10007
+
+
+def _code_404(reponse) -> int | None:
+    try:
+        corps = reponse.json()
+    except ValueError:
         return None
+    return corps.get("code") if isinstance(corps, dict) else None
+
+
+async def _membre_du_deposant(profile_id: int) -> dict | None:
+    """Le membre du déposant, toujours relu ; `None` quand il n'est pas membre du serveur (404, code 10007)."""
+    reponse = await _lire(f"/guilds/{settings.DISCORD_GUILD_ID}/members/{profile_id}")
+    if reponse.status_code == 404 and _code_404(reponse) == _MEMBRE_INCONNU:
+        return None   # tout autre 404 (serveur inconnu, 10004…) est une lecture qui échoue, via `_corps`
     membre = dict(_corps(reponse, dict))
     membre.setdefault("user", {"id": str(profile_id)})
     return membre
@@ -186,7 +198,7 @@ async def choix_pour(profile_id: int) -> dict:
     Salons : texte (0) ou annonces (5), où le bot a `VIEW_CHANNEL` et `SEND_MESSAGES` et que le déposant voit ;
     triés par `position` puis nom ; vides quand le déposant n'est pas membre du serveur. Rôles : hors `@everyone`
     et hors rôles gérés (bots, intégrations), `mentionable` ou le bot a `MENTION_EVERYONE` au niveau du serveur ;
-    triés par nom, sans tenir compte de la casse."""
+    triés par nom, sans tenir compte de la casse. Un déposant hors du serveur : ni salon ni rôle."""
     serveur = await _serveur()
     salons = await _salons()
     bot = await _membre_du_bot()
@@ -207,7 +219,7 @@ async def choix_pour(profile_id: int) -> dict:
 
     id_serveur = str(serveur.get("id", ""))
     bot_mentionne_tout = bool(permissions(serveur, bot) & MENTION_EVERYONE)
-    roles = [
+    roles = [] if deposant is None else [   # un déposant hors du serveur ne reçoit rien
         r for r in serveur.get("roles") or []
         if str(r.get("id")) != id_serveur and not r.get("managed")
         and (r.get("mentionable") or bot_mentionne_tout)

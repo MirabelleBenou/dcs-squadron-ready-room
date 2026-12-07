@@ -803,6 +803,14 @@ def test_prevenir_nettoie(monkeypatch, tmp_path):
     nom = faux.messages[0][1]["content"].split("« ")[1].split(" »")[0]
     assert nom == "a" + "\\*" * 59 and len(nom) <= 120
     assert depots._texte_sur("x" * 300) == "x" * 120
+    assert depots._texte_sur(None) == ""
+
+    # Un nom qui ressemble à un lien masqué ressort échappé : Discord n'en fait pas un lien.
+    depots._prevenus.clear()
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path / "lien", nom="[x](https://exemple.invalid)")
+    _prevenir(base, P1, deposes[P1["id"]])
+    contenu = faux.messages[0][1]["content"]
+    assert "\\[x\\]\\(https://exemple.invalid\\)" in contenu and "[x](" not in contenu
     assert depots._texte_sur("\\" * 121) == "\\" * 120
 
 
@@ -857,6 +865,17 @@ def test_prevenir_delai_429(monkeypatch, tmp_path):
     _prevenir(base, P1, depot_id)
     assert len(faux.messages) == 3
 
+    # Un envoi à la fois par travail : un travail « en cours » reçoit le même 429, sans envoi ni lecture de Discord.
+    depots._en_cours.add(depot_id)
+    lectures = len(faux.appels)
+    _refus(lambda: _prevenir(base, P1, deposes[P1["id"]]), 429, "Mission déjà prévenue il y a moins de 15 minutes.")
+    assert len(faux.messages) == 3 and len(faux.appels) == lectures
+    depots._en_cours.discard(depot_id)
+    assert depots._en_cours == set()                       # vide après un envoi réussi…
+    horloge["t"] = 2800.0
+    _prevenir(base, P1, depot_id)
+    assert depots._en_cours == set() and len(faux.messages) == 4
+
     # Un envoi que Discord refuse n'arme pas le délai : le travail jamais prévenu se renvoie aussitôt.
     base2, ev2, faux2, deposes2 = _monde_prevenir(monkeypatch, tmp_path / "refus", deposants=(P1,))
     depots._prevenus.clear()
@@ -864,7 +883,7 @@ def test_prevenir_delai_429(monkeypatch, tmp_path):
     depot2 = deposes2[P1["id"]]
     with pytest.raises(HTTPException) as e:
         _prevenir(base2, P1, depot2)
-    assert e.value.status_code == 502 and depots._prevenus == {}
+    assert e.value.status_code == 502 and depots._prevenus == {} and depots._en_cours == set()   # … et après un refus
     faux2.envoi = Reponse(200, {"id": "930000000000000002"})
     assert _prevenir(base2, P1, depot2) == {"message_id": "930000000000000002"}
     assert len(faux2.messages) == 2 and depot2 in depots._prevenus
