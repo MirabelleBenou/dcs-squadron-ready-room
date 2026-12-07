@@ -720,3 +720,54 @@ class Reglage(Base):
     maj_par: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("profiles.id"), nullable=True
     )
+
+
+class Depot(Base):
+    """Lot « Le dépôt par occurrence » (rr-v1.2.0+12, migration 0059) -- un fichier que le membre
+    d'une occurrence de mission donne aux inscrits de cette occurrence. La table ne porte que les
+    métadonnées : le contenu vit sur disque, compressé (`app/depots.py`, `DEPOT_STORAGE_DIR`),
+    jamais en base. `kind` : la nature du dépôt (`travail`, le fichier de travail de Mission Plan ;
+    d'autres viendront par un lot qui élargit `ck_depot_kind`) ; `nom` : le nom que le déposant
+    donne à son travail ; `format` : l'identifiant de format lu dans le fichier ; `taille` : les
+    octets reçus ; `sha256` : leur empreinte. Un seul `travail` par pilote et par occurrence
+    (`ux_depot_travail_pilote`). La ligne tombe avec l'évènement (`ON DELETE CASCADE`) ; son
+    fichier, que la cascade ne voit pas, est effacé par la purge quotidienne."""
+
+    __tablename__ = "depot"
+    __table_args__ = (
+        CheckConstraint("kind IN ('travail')", name="ck_depot_kind"),
+        Index("ix_depot_event_occ", "event_id", "occ_date"),
+        Index(
+            "ux_depot_travail_pilote",
+            "event_id",
+            "occ_date",
+            "profile_id",
+            unique=True,
+            postgresql_where=text("kind = 'travail'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    occ_date: Mapped[date] = mapped_column(Date, nullable=False)
+    profile_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("profiles.id"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    nom: Mapped[str] = mapped_column(Text, nullable=False)
+    format: Mapped[str] = mapped_column(Text, nullable=False)
+    taille: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )

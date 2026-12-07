@@ -1,0 +1,403 @@
+"""Lot « Le dépôt par occurrence » (rr-v1.2.0+12) : le travail qu'un pilote prépare dans Mission Plan
+et donne aux inscrits d'une occurrence de mission.
+
+Quatre routes, montées sous `/api` à côté de celles des évènements (`app/api.py`) :
+
+- `GET    /api/events/{event_id}/occurrences/{occ_date}/depots` -- la liste, sans contenu ;
+- `GET    /api/depots/{depot_id}` -- le contenu, `ETag` = le `sha256` entre guillemets (304 sur
+  `If-None-Match` égal) ;
+- `POST   /api/events/{event_id}/occurrences/{occ_date}/depots?kind=travail&nom=…` -- le corps est le
+  fichier lui-même ; un seul `travail` par pilote et par occurrence : un second dépôt remplace le
+  premier, même `id` ;
+- `DELETE /api/depots/{depot_id}` -- le déposant seul.
+
+Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt.
+Un administrateur qui n'est pas inscrit ne lit ni ne retire : aucune exception. Avant ces contrôles,
+les deux 404 de la fiche de l'occurrence, dans le même ordre et avec les mêmes textes (évènement absent
+ou privé caché ; occurrence absente ou annulée). L'invité est déjà arrêté en écriture par le mur
+(`MurInvite`) ; en lecture, il n'a pas de réponse, donc pas de droit.
+
+Le contenu ne vit jamais en base : les octets reçus, tels quels, compressés en gzip dans
+`DEPOT_STORAGE_DIR/<id>.json.gz` (écrits dans `_tmp/` puis renommés, jamais réécrits par le serveur).
+Le serveur ne lit dans le fichier que `format`. Le temps réel ne porte qu'un signal (`depots`), jamais un
+contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus et les fichiers sans ligne ; elle
+est jouée par la boucle quotidienne (`app/discord_rsvp.py`)."""
+from __future__ import annotations
+
+import asyncio
+import gzip
+import hashlib
+import json
+import logging
+import os
+import uuid
+from datetime import date, timedelta
+from pathlib import Path
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import get_current_user
+from app.config import settings
+from app.crests import CrestTooLarge, read_bounded
+from app.db import get_db
+from app.defense import PLAFOND_DEPOT_TRAVAIL
+from app.events import _effective_occurrence, _prive_cache
+from app.models import Depot, Event, Presence, Profile
+from app.realtime import publish_invalidate
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+# Le format que le serveur exige pour chaque `kind` : un seul pour l'instant, le fichier de travail
+# de Mission Plan.
+FORMAT_TRAVAIL = "dcs-mission-plan-work-v1"
+FORMATS = {"travail": FORMAT_TRAVAIL}
+NOM_MAX = 120
+# Un dépôt s'efface 30 jours après l'occurrence : `occ_date` plus ancienne que `aujourd'hui − 30`.
+JOURS_DE_GARDE = 30
+
+_SUFFIXE = ".json.gz"
+
+
+# --- Le stockage ----------------------------------------------------------------------------
+
+
+def _depot_dir() -> Path:
+    """Patron de `app.crests._storage_dir()` : le répertoire des dépôts, créé à la demande."""
+    d = Path(settings.DEPOT_STORAGE_DIR)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _chemin(depot_id: UUID) -> Path:
+    return _depot_dir() / f"{depot_id}{_SUFFIXE}"
+
+
+def _ecrire_temp(compresse: bytes) -> Path:
+    """Les octets compressés dans `_tmp/`, sous un nom propre à cette écriture : deux dépôts concurrents
+    ne se marchent pas dessus. Rien n'est lisible tant que `_finaliser` ne l'a pas renommé."""
+    tmp_dir = _depot_dir() / "_tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = tmp_dir / f"{uuid.uuid4().hex}.tmp"
+    tmp.write_bytes(compresse)
+    return tmp
+
+
+def _finaliser(tmp: Path, depot_id: UUID) -> None:
+    """Le renommage atomique (même volume), APRÈS le commit en base : un échec du commit ne laisse
+    qu'un temporaire, jamais un fichier sans sa ligne."""
+    os.replace(tmp, _chemin(depot_id))
+
+
+def _lire_fichier(depot_id: UUID) -> bytes | None:
+    """Les octets d'origine du dépôt, décompressés ; `None` quand le fichier manque."""
+    try:
+        compresse = _chemin(depot_id).read_bytes()
+    except FileNotFoundError:
+        return None
+    return gzip.decompress(compresse)
+
+
+def _effacer_fichier(depot_id: UUID) -> bool:
+    """Efface le fichier d'un dépôt ; faux quand il ne s'efface pas (un fichier déjà absent compte
+    pour effacé)."""
+    try:
+        _chemin(depot_id).unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
+# --- Les gardes -----------------------------------------------------------------------------
+
+
+async def _occurrence_ou_404(db: AsyncSession, user: dict, event_id: UUID, occ_date: date) -> None:
+    """Les deux 404 de la fiche de l'occurrence (`events.get_occurrence_detail`), dans le même ordre et
+    avec les mêmes textes : l'évènement absent ou privé caché, puis l'occurrence absente ou annulée."""
+    event = await db.get(Event, event_id)
+    if event is None or (event.prive and await _prive_cache(db, user)):
+        raise HTTPException(status_code=404, detail="Événement introuvable")
+    occ, _ = await _effective_occurrence(db, event, occ_date)
+    if occ is None:
+        raise HTTPException(status_code=404, detail="Occurrence introuvable ou annulée")
+
+
+async def _etat_de(db: AsyncSession, user: dict, event_id: UUID, occ_date: date) -> str | None:
+    """La réponse de l'agissant à l'occurrence : `present`, `maybe`, `absent`, ou rien."""
+    result = await db.execute(
+        select(Presence.state).where(
+            Presence.event_id == event_id,
+            Presence.occ_date == occ_date,
+            Presence.profile_id == int(user["id"]),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def _exiger_lecteur(db: AsyncSession, user: dict, event_id: UUID, occ_date: date) -> None:
+    if await _etat_de(db, user, event_id, occ_date) not in ("present", "maybe"):
+        raise HTTPException(status_code=403, detail="Réservé aux inscrits de la mission")
+
+
+async def _depot_ou_404(db: AsyncSession, depot_id: UUID) -> Depot:
+    depot = await db.get(Depot, depot_id)
+    if depot is None:
+        raise HTTPException(status_code=404, detail="Dépôt introuvable")
+    return depot
+
+
+# --- GET : la liste -------------------------------------------------------------------------
+
+
+@router.get("/events/{event_id}/occurrences/{occ_date}/depots")
+async def lister_depots(
+    event_id: UUID,
+    occ_date: date,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _occurrence_ou_404(db, user, event_id, occ_date)
+    await _exiger_lecteur(db, user, event_id, occ_date)
+    lignes = await db.execute(
+        select(Depot, Profile.username, Profile.global_name)
+        .join(Profile, Profile.id == Depot.profile_id)
+        .where(Depot.event_id == event_id, Depot.occ_date == occ_date)
+        .order_by(Depot.updated_at.desc(), Depot.id)
+    )
+    moi = int(user["id"])
+    return {
+        "depots": [
+            {
+                "id": str(depot.id),
+                "kind": depot.kind,
+                "nom": depot.nom,
+                "format": depot.format,
+                # Comme au roster de la fiche (`get_occurrence_detail`) : l'identifiant en texte, le nom
+                # global sinon le nom d'utilisateur.
+                "par": {"profile_id": str(depot.profile_id), "nom": global_name or username},
+                "le": depot.updated_at.isoformat(),
+                "taille": depot.taille,
+                "sha256": depot.sha256,
+                "mien": depot.profile_id == moi,
+            }
+            for depot, username, global_name in lignes.all()
+        ]
+    }
+
+
+# --- GET : le contenu -----------------------------------------------------------------------
+
+
+def _correspond(si_none_match: str | None, etag: str) -> bool:
+    """`If-None-Match` désigne-t-il cet `ETag` ? Une liste, une forme faible (`W/`) et `*` sont admises."""
+    if not si_none_match:
+        return False
+    for candidat in si_none_match.split(","):
+        candidat = candidat.strip()
+        if candidat == "*" or candidat.removeprefix("W/") == etag:
+            return True
+    return False
+
+
+@router.get("/depots/{depot_id}")
+async def lire_depot(
+    depot_id: UUID,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    depot = await _depot_ou_404(db, depot_id)
+    await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
+    await _exiger_lecteur(db, user, depot.event_id, depot.occ_date)
+    etag = f'"{depot.sha256}"'
+    entetes = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    if _correspond(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=entetes)
+    octets = await asyncio.to_thread(_lire_fichier, depot.id)
+    if octets is None:
+        logger.warning("Dépôt : la ligne existe, son fichier manque")
+        raise HTTPException(status_code=404, detail="Dépôt introuvable")
+    return Response(content=octets, media_type="application/json", headers=entetes)
+
+
+# --- POST : le dépôt ------------------------------------------------------------------------
+
+
+class _Flux:
+    """Ce que `crests.read_bounded` attend d'un téléversement (`read(n)`), posé sur le corps brut de la
+    requête : le fichier est le corps, il n'y a pas de formulaire."""
+
+    def __init__(self, request: Request):
+        self._morceaux = request.stream().__aiter__()
+
+    async def read(self, _n: int = -1) -> bytes:
+        try:
+            return await self._morceaux.__anext__()
+        except StopAsyncIteration:
+            return b""
+
+
+def _preparer(octets: bytes, kind: str) -> tuple[bytes, str]:
+    """Hors de la boucle d'évènements : la seule lecture du contenu (un objet JSON dont `format` est
+    celui du `kind`), puis le gzip et l'empreinte des octets reçus. Rend (compressé, sha256)."""
+    try:
+        contenu = json.loads(octets)
+    except (ValueError, RecursionError):
+        raise HTTPException(status_code=422, detail="Le fichier n'est pas du JSON valide")
+    if not isinstance(contenu, dict):
+        raise HTTPException(status_code=422, detail="Le fichier doit être un objet JSON")
+    if contenu.get("format") != FORMATS[kind]:
+        raise HTTPException(status_code=422, detail="Format de fichier non reconnu")
+    return gzip.compress(octets, compresslevel=6, mtime=0), hashlib.sha256(octets).hexdigest()
+
+
+async def _enregistrer(
+    db: AsyncSession, event_id: UUID, occ_date: date, profile_id: int,
+    kind: str, nom: str, taille: int, sha256: str,
+) -> tuple[UUID, bool]:
+    """La ligne : remplacée (même `id`) quand le pilote a déjà son dépôt sur l'occurrence, créée sinon.
+    Rend (id, créée). Deux dépôts simultanés du même pilote : l'index unique refuse le second ; il se
+    reprend alors comme un remplacement."""
+    for _ in range(2):
+        existant = (
+            await db.execute(
+                select(Depot).where(
+                    Depot.event_id == event_id,
+                    Depot.occ_date == occ_date,
+                    Depot.profile_id == profile_id,
+                    Depot.kind == kind,
+                )
+            )
+        ).scalar_one_or_none()
+        if existant is not None:
+            existant.nom, existant.format = nom, FORMATS[kind]
+            existant.taille, existant.sha256 = taille, sha256
+            existant.updated_at = func.now()
+            await db.commit()
+            return existant.id, False
+        depot = Depot(
+            id=uuid.uuid4(), event_id=event_id, occ_date=occ_date, profile_id=profile_id,
+            kind=kind, nom=nom, format=FORMATS[kind], taille=taille, sha256=sha256,
+        )
+        db.add(depot)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            continue
+        return depot.id, True
+    # L'évènement a disparu entre le contrôle et l'écriture : la clé étrangère refuse la ligne.
+    raise HTTPException(status_code=404, detail="Événement introuvable")
+
+
+@router.post("/events/{event_id}/occurrences/{occ_date}/depots")
+async def deposer(
+    request: Request,
+    event_id: UUID,
+    occ_date: date,
+    kind: str = Query(...),
+    nom: str = Query(...),
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _occurrence_ou_404(db, user, event_id, occ_date)
+    if await _etat_de(db, user, event_id, occ_date) != "present":
+        raise HTTPException(status_code=403, detail="Réservé aux présents de la mission")
+    if kind not in FORMATS:
+        raise HTTPException(status_code=422, detail="Type de dépôt inconnu")
+    nom = nom.strip()
+    if not nom or len(nom) > NOM_MAX:
+        raise HTTPException(status_code=422, detail=f"Le nom doit faire de 1 à {NOM_MAX} caractères")
+    try:
+        octets = await read_bounded(_Flux(request), PLAFOND_DEPOT_TRAVAIL)
+    except CrestTooLarge:
+        raise HTTPException(status_code=413, detail="Fichier de plus de 10 Mio")
+    compresse, sha256 = await asyncio.to_thread(_preparer, octets, kind)
+
+    tmp = await asyncio.to_thread(_ecrire_temp, compresse)
+    try:
+        depot_id, creee = await _enregistrer(
+            db, event_id, occ_date, int(user["id"]), kind, nom, len(octets), sha256
+        )
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    await asyncio.to_thread(_finaliser, tmp, depot_id)
+    publish_invalidate("depots", str(event_id), occ_date.isoformat())
+    return JSONResponse({"id": str(depot_id), "sha256": sha256}, status_code=201 if creee else 200)
+
+
+# --- DELETE : le retrait --------------------------------------------------------------------
+
+
+@router.delete("/depots/{depot_id}", status_code=204)
+async def retirer_depot(
+    depot_id: UUID,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    depot = await _depot_ou_404(db, depot_id)
+    await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
+    # Le déposant seul : pas d'exception pour un administrateur (aucun retrait par un tiers).
+    if depot.profile_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Réservé à celui qui a déposé ce travail")
+    event_id, occ_date = depot.event_id, depot.occ_date
+    await db.execute(delete(Depot).where(Depot.id == depot_id))
+    await db.commit()
+    await asyncio.to_thread(_effacer_fichier, depot_id)
+    publish_invalidate("depots", str(event_id), occ_date.isoformat())
+    return None
+
+
+# --- La purge -------------------------------------------------------------------------------
+
+
+def _fichiers_des_depots() -> list[tuple[UUID, Path]]:
+    """Les fichiers `<uuid>.json.gz` du répertoire ; `_tmp/` et tout ce qui n'a pas ce nom sont ignorés."""
+    trouves = []
+    for chemin in _depot_dir().iterdir():
+        if not chemin.is_file() or not chemin.name.endswith(_SUFFIXE):
+            continue
+        try:
+            trouves.append((UUID(chemin.name[: -len(_SUFFIXE)]), chemin))
+        except ValueError:
+            continue
+    return trouves
+
+
+async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
+    """Efface les lignes dont `occ_date` précède de plus de 30 jours `aujourd_hui` (un dépôt à J−30 est
+    gardé, à J−31 effacé) avec leurs fichiers, puis les fichiers sans ligne (la cascade d'un évènement
+    supprimé ne les voit pas). `_tmp/` n'est pas touché. Rend (lignes effacées, fichiers sans ligne
+    effacés) ; ne journalise qu'un compte, jamais un nom."""
+    limite = aujourd_hui - timedelta(days=JOURS_DE_GARDE)
+    echus = list(
+        (await db.execute(select(Depot.id).where(Depot.occ_date < limite))).scalars().all()
+    )
+    if echus:
+        await db.execute(delete(Depot).where(Depot.id.in_(echus)))
+        await db.commit()
+    non_effaces = sum(1 for depot_id in echus if not _effacer_fichier(depot_id))
+    # Le répertoire se lit AVANT la base : un fichier n'existe qu'après le commit de sa ligne, donc un
+    # fichier lu ici dont l'identifiant manque à la base lue ensuite est bien sans ligne.
+    fichiers = _fichiers_des_depots()
+    connus = set((await db.execute(select(Depot.id))).scalars().all())
+    sans_ligne = 0
+    for depot_id, _chemin_du_fichier in fichiers:
+        if depot_id in connus:
+            continue
+        if _effacer_fichier(depot_id):
+            sans_ligne += 1
+        else:
+            non_effaces += 1
+    logger.info(
+        "Purge des dépôts : %d ligne(s) échue(s) effacée(s), %d fichier(s) sans ligne effacé(s), "
+        "%d fichier(s) non effacé(s)",
+        len(echus), sans_ligne, non_effaces,
+    )
+    return len(echus), sans_ligne

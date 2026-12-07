@@ -173,5 +173,15 @@
   "json": {
    "token": "jeton-faux"
   }
+ },
+ "POST /api/events/{event_id}/occurrences/{occ_date}/depots": {
+  "json": {
+   "format": "dcs-mission-plan-work-v1",
+   "createdAt": "2026-12-01T00:00:00.000Z",
+   "version": 1,
+   "theatre": "caucasus",
+   "keys": {}
+  },
+  "query": "kind=travail&nom=essai"
  }
 }

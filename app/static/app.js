@@ -491,6 +491,13 @@ const I18N = {
     soiree_titre:"Débrief de la soirée",
     soiree_aucune:"Aucune session déposée ce jour-là.",
     soiree_planifiee:"Soirée planifiée",
+    depots_titre:"Travaux partagés",
+    depots_meta:"Par {nom} · {date} · {taille}",
+    depots_ouvrir:"Ouvrir dans Mission Plan",
+    depots_retirer:"Retirer",
+    depots_retirer_titre:"Retirer ce travail ?",
+    depots_retirer_texte:"Les inscrits ne pourront plus l'ouvrir.",
+    depots_retire:"Travail retiré",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"Sans ACMI",
@@ -1921,6 +1928,13 @@ const I18N = {
     soiree_titre:"The evening's debrief",
     soiree_aucune:"No session filed that day.",
     soiree_planifiee:"Planned evening",
+    depots_titre:"Shared work",
+    depots_meta:"By {nom} · {date} · {taille}",
+    depots_ouvrir:"Open in Mission Plan",
+    depots_retirer:"Remove",
+    depots_retirer_titre:"Remove this work?",
+    depots_retirer_texte:"Sign-ups will no longer be able to open it.",
+    depots_retire:"Work removed",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"No ACMI",
@@ -3122,7 +3136,7 @@ let pendingEditScope = "series";
 let currentDayDate = null;           // Lot C : date affichée par la modale "day" (garde anti-course)
 
 let eventSource = null;
-let pendingRefetch = { events:false, presences:false, lastEventId:null, lastOccDate:null, report:false, lastReportSessionId:null };
+let pendingRefetch = { events:false, presences:false, lastEventId:null, lastOccDate:null, report:false, lastReportSessionId:null, depots:false, lastDepotsEventId:null, lastDepotsOccDate:null };
 let refetchTimer = null;
 const DEBOUNCE_MS = 350;
 
@@ -4003,6 +4017,11 @@ function connectSSE(){
       // partagée avec huit sites du calendrier, sa signature ne bouge pas.
       pendingRefetch.report = true;
       pendingRefetch.lastReportSessionId = msg.event_id;
+    } else if(msg.scope === "depots"){
+      // Lot « Le dépôt par occurrence » : un signal, jamais un contenu ; la fiche ouverte de cette occurrence relit sa liste.
+      pendingRefetch.depots = true;
+      pendingRefetch.lastDepotsEventId = msg.event_id;
+      pendingRefetch.lastDepotsOccDate = msg.occ_date;
     }
     scheduleRefetch();
   };
@@ -4059,7 +4078,10 @@ async function flushRefetch(){
   const targetOccDate = pendingRefetch.lastOccDate;
   const doReport = pendingRefetch.report;
   const targetReportSessionId = pendingRefetch.lastReportSessionId;
-  pendingRefetch = { events:false, presences:false, lastEventId:null, lastOccDate:null, report:false, lastReportSessionId:null };
+  const doDepots = pendingRefetch.depots;
+  const targetDepotsEventId = pendingRefetch.lastDepotsEventId;
+  const targetDepotsOccDate = pendingRefetch.lastDepotsOccDate;
+  pendingRefetch = { events:false, presences:false, lastEventId:null, lastOccDate:null, report:false, lastReportSessionId:null, depots:false, lastDepotsEventId:null, lastDepotsOccDate:null };
 
   const appVisible = !$("#screen-app").classList.contains("hidden");
   if(appVisible && (doEvents || doPresences)){
@@ -4079,6 +4101,11 @@ async function flushRefetch(){
   if(doPresences && currentModalMode === "view" && currentModalEventId
      && currentModalEventId === targetEventId && currentModalOccDate === targetOccDate){
     await refreshOpenDetail();
+  }
+  // Lot « Le dépôt par occurrence » : le signal parle à tous, la fiche ouverte de cette occurrence relit sa liste.
+  if(doDepots && currentModalMode === "view" && currentModalEventId
+     && currentModalEventId === targetDepotsEventId && currentModalOccDate === targetDepotsOccDate){
+    await depotsCharger(currentModalEventId, currentModalOccDate);
   }
   // Lot R6 §5① -- le canal parle à tous, chaque client ignore ce qui ne le
   // concerne pas : re-fetch seulement si la modale Rapport est ouverte ET
@@ -4825,6 +4852,7 @@ async function openEventModal(eventId, occDate, opts){
   $("#modal-creator").textContent = "";
   $("#modal-presence-summary").innerHTML = ""; // Lot R3 §A2 : repeuplé par renderModalView()
   ficheSoireeNeuve();   // Lot « Les liens de la soirée » (v1.0107) : une fiche ouverte, une lecture
+  depotsNeuf();   // Lot « Le dépôt par occurrence » : une fiche ouverte, une liste neuve (lue par renderModalView)
   $("#modal-accent-bar").style.setProperty("--modal-accent", "var(--accent)"); // Lot R3 §A1 : neutre le temps du fetch
   $("#rsvp-control").innerHTML = "";
   $("#roster-groups").innerHTML = "";
@@ -4911,6 +4939,7 @@ function renderModalView(occ){
   if(occ.recurring) $("#scope-select").value = "occurrence";
   updateRsvpSeriesVisibility();
   ficheSoireeRendre(occ);   // Lot « Les liens de la soirée » (v1.0107)
+  depotsRendre(occ, yourState);   // Lot « Le dépôt par occurrence »
 }
 
 /* ---------- Lot « Les liens de la soirée » (v1.0107) : la fiche d'un évènement passé montre les sessions du même jour ----------
@@ -4967,6 +4996,90 @@ function ficheSoireeRendre(occ){
   }, ()=>{
     if(ficheSoiree === f) f.etat = "echec";
   });
+}
+
+/* ---------- Lot « Le dépôt par occurrence » : les travaux partagés d'une occurrence ----------
+   Sous le roster de la fiche, la liste de `GET /api/events/<id>/occurrences/<date>/depots`. Elle se lit à l'ouverture de
+   la fiche, quand la réponse de l'utilisateur change (le serveur ne la montre qu'aux inscrits `present` ou `maybe`) et à
+   chaque signal `depots` de l'occurrence. Elle reste cachée quand elle est vide ou que le serveur la refuse (4xx) ; un
+   autre échec laisse l'écran tel quel. `seq` écarte la réponse en retard d'une autre fiche, ou d'une lecture plus récente.
+   Les noms, les dates et les tailles viennent du serveur ; le contenu d'un travail ne passe jamais par cet écran :
+   « Ouvrir dans Mission Plan » est un lien, Mission Plan le lit lui-même. */
+let depotsFiche = {cle:null, etat:null, liste:null, seq:0, aRedessiner:false};
+
+function depotsCacher(){
+  $("#modal-depots-section").classList.add("hidden");
+  $("#depots-liste").innerHTML = "";
+}
+function depotsNeuf(){
+  depotsFiche = {cle:null, etat:null, liste:null, seq:depotsFiche.seq + 1, aRedessiner:false};
+  depotsCacher();
+}
+function fmtTailleDepot(octets){
+  const loc = currentLang === "fr" ? "fr-FR" : "en-GB";
+  const un = {minimumFractionDigits:1, maximumFractionDigits:1};
+  if(octets >= 1048576) return (octets/1048576).toLocaleString(loc, un) + (currentLang === "fr" ? " Mo" : " MB");
+  return (octets/1024).toLocaleString(loc, un) + (currentLang === "fr" ? " Ko" : " KB");
+}
+function depotsDessiner(liste){
+  depotsFiche.liste = liste;
+  if(!liste.length){ depotsCacher(); return; }
+  // Une note de retrait ouverte sous une ligne ne se défait pas sous les doigts : le dessin attend qu'elle se ferme.
+  if(rrConfirmCourante && $("#modal-depots-section").querySelector(".rr-confirm")){ depotsFiche.aRedessiner = true; return; }
+  depotsFiche.aRedessiner = false;
+  $("#depots-liste").innerHTML = liste.map(d=>{
+    const meta = escFill(t("depots_meta"), {nom: callsign(d.par.nom), date: fmtLocalDate(d.le), taille: fmtTailleDepot(d.taille)});
+    return `<div class="roster-entry">`
+      + `<div><strong>${escapeHtml(d.nom)}</strong></div>`
+      + `<div class="muted">${escapeHtml(meta)}</div>`
+      + `<div class="roster-avatars">`
+      + `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>`
+      + (d.mien ? `<button type="button" class="btn btn-sm btn-ghost" data-depot-retirer="${escapeAttr(d.id)}">${escapeHtml(t("depots_retirer"))}</button>` : "")
+      + `</div></div>`;
+  }).join("");
+  $("#modal-depots-section").classList.remove("hidden");
+}
+async function depotsCharger(eventId, occDate){
+  const seq = ++depotsFiche.seq;
+  depotsFiche.cle = occKey(eventId, occDate);
+  let rep;
+  try {
+    rep = await apiFetch(`/api/events/${eventId}/occurrences/${occDate}/depots`);
+  } catch(e){
+    // Le serveur refuse la liste (403 : ni `present` ni `maybe` ; 404 : occurrence disparue) : cachée, rien n'est gardé.
+    if(depotsFiche.seq === seq && e && e.status >= 400 && e.status < 500){ depotsFiche.liste = null; depotsCacher(); }
+    return;
+  }
+  if(depotsFiche.seq !== seq) return;   // une autre fiche, fermée, ou une lecture plus récente
+  depotsDessiner((rep && rep.depots) || []);
+}
+function depotsRendre(occ, reponse){
+  const cle = occKey(occ.event_id, occ.occ_date);
+  if(depotsFiche.cle === cle && depotsFiche.etat === reponse){
+    // La même occurrence, la même réponse : la liste lue est à jour ; au retour de l'édition, qui l'a cachée, elle reparaît.
+    if(depotsFiche.liste && depotsFiche.liste.length && $("#modal-depots-section").classList.contains("hidden")) depotsDessiner(depotsFiche.liste);
+    return;
+  }
+  depotsFiche.etat = reponse;
+  depotsCharger(occ.event_id, occ.occ_date);
+}
+async function depotsRetirer(bouton){
+  const eventId = currentModalEventId, occDate = currentModalOccDate;
+  const confirme = await rrConfirmer({
+    ancre: bouton.closest(".roster-avatars"), geste: bouton,
+    titre: t("depots_retirer_titre"), texte: escapeHtml(t("depots_retirer_texte")),
+    libelle: t("depots_retirer"), danger: true,
+    action: async ()=>{ await apiFetch(`/api/depots/${encodeURIComponent(bouton.dataset.depotRetirer)}`, {method:"DELETE"}); }
+  });
+  const differe = depotsFiche.aRedessiner;
+  depotsFiche.aRedessiner = false;
+  const memeFiche = currentModalMode === "view" && currentModalEventId === eventId && currentModalOccDate === occDate;
+  if(confirme){
+    showToast(t("depots_retire"));
+    if(memeFiche) await depotsCharger(eventId, occDate);
+  } else if(differe && memeFiche && depotsFiche.liste){
+    depotsDessiner(depotsFiche.liste);
+  }
 }
 
 function renderRsvpControl(selectedState){
@@ -5319,6 +5432,7 @@ function closeModal(){
   currentDayDate = null;
   pendingEditScope = "series";
   ficheSoireeNeuve();   // Lot « Les liens de la soirée » (v1.0107) : la fiche fermée, une réponse en retard est ignorée
+  depotsNeuf();   // Lot « Le dépôt par occurrence » : idem
   marquerOuverte();   // Lot « La Planification en grand écran » (v1.0077) : plus rien n'est cerclé
   rrFenetreFermee("overlay");   // Lot « Le retour et l'adresse » (v1.0101) : la fermer, par n'importe quel chemin, consomme son entrée
 }
@@ -5430,6 +5544,7 @@ async function openDayModal(dateStr){
   $("#modal-datetime").innerHTML = "";
   $("#modal-presence-summary").innerHTML = ""; // Lot R3 §A2 -- hors périmètre en vue Jour
   ficheSoireeNeuve();   // Lot « Les liens de la soirée » (v1.0107)
+  depotsNeuf();   // Lot « Le dépôt par occurrence »
   $("#modal-creator").textContent = "";
   $("#modal-rsvp-section").classList.add("hidden");
   $("#modal-roster-section").classList.add("hidden");
@@ -5680,6 +5795,7 @@ function openCreateModal(prefillDate){
   $("#modal-datetime").innerHTML = "";
   $("#modal-presence-summary").innerHTML = ""; // Lot R3 §A2 -- hors périmètre en création
   ficheSoireeNeuve();   // Lot « Les liens de la soirée » (v1.0107)
+  depotsNeuf();   // Lot « Le dépôt par occurrence »
   // Lot 4 §3 : date pré-remplie quand la modale est ouverte depuis un clic
   // sur une case-date du calendrier (sinon champ vide, comportement inchangé).
   editPrefillAmies = [];   // lot « Les escadrilles amies » : une création n'a aucune admission à garder
@@ -5711,6 +5827,7 @@ async function openEditModal(scope){
   $("#modal-datetime").innerHTML = "";
   $("#modal-presence-summary").innerHTML = ""; // Lot R3 §A2 -- hors périmètre en édition
   ficheSoireeCacher();   // Lot « Les liens de la soirée » (v1.0107) : cachée en édition, la lecture faite reste à la fiche
+  depotsCacher();   // Lot « Le dépôt par occurrence » : cachée en édition, la liste lue reste à la fiche
   $("#modal-creator").textContent = "";
   $("#modal-rsvp-section").classList.add("hidden");
   $("#rsvp-prefs").classList.add("hidden"); // Correctif R6 §1 : fuite fix R3.1
@@ -18701,6 +18818,11 @@ function wireStaticUI(){
   $("#add-event-btn").addEventListener("click", openCreateModal);
   $("#modal-close").addEventListener("click", closeModal);
   $("#modal-secondary-close").addEventListener("click", closeModal);
+  // Lot « Le dépôt par occurrence » : « Retirer » d'une ligne de la liste, par délégation (la liste se redessine).
+  $("#depots-liste").addEventListener("click", (e)=>{
+    const b = e.target.closest("[data-depot-retirer]");
+    if(b) depotsRetirer(b);
+  });
   $("#modal-overlay").addEventListener("click", (e)=>{ if(e.target.id==="modal-overlay") closeModal(); });
   document.addEventListener("keydown",(e)=>{
     if(e.key==="Escape" && !$("#modal-overlay").classList.contains("hidden")) closeModal();

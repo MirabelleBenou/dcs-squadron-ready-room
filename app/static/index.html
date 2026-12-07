@@ -1260,6 +1260,14 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="modal-section-title" data-i18n="roster">Roster</div>
         <div id="roster-groups" class="roster-groups"></div>
       </div>
+
+      <!-- Lot « Le dépôt par occurrence » : les travaux que les inscrits ont partagés à cette occurrence, peuplés par
+           depotsDessiner() ; caché tant que la liste est vide ou que le serveur la refuse (403). Composants communs :
+           `.roster-groups`, `.roster-entry`, `.roster-avatars`, `.btn-sm`. -->
+      <div id="modal-depots-section" class="hidden">
+        <div class="modal-section-title" data-i18n="depots_titre">Travaux partagés</div>
+        <div id="depots-liste" class="roster-groups"></div>
+      </div>
     </div>
     <!-- Lot 4 (refonte) : footer figé -- portée de série et actions. La réponse
          est en tête du corps depuis v1.0074 (la fiche qui répond). -->

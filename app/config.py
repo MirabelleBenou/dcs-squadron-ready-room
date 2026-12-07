@@ -187,6 +187,13 @@ class Settings(BaseSettings):
     # Plus lue du `.env` (rr-env-epure) : valeur fixe.
     CREST_STORAGE_DIR: str = "/data/crests"
 
+    # Lot « Le dépôt par occurrence » : répertoire des fichiers que les membres d'une
+    # occurrence de mission se partagent (`app/depots.py`), un fichier gzip par dépôt
+    # (`{id}.json.gz`). Volume Docker nommé DÉDIÉ (cf. docker-compose.yml) : le contenu ne
+    # vit jamais en base, et la purge quotidienne l'efface 30 jours après l'occurrence.
+    # Plus lue du `.env` : valeur fixe.
+    DEPOT_STORAGE_DIR: str = "/data/depots"
+
     # Lot « L'écran Archives du Centre » : répertoire des sauvegardes. C'est le
     # montage `./backups` de docker-compose.yml, où `entrypoint.sh` écrit en
     # dur (`/backups`) ; en production, il ne change pas. L'écran Archives y

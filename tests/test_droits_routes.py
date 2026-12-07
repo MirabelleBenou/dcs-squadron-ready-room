@@ -282,8 +282,8 @@ def test_droits_sur_postgresql(monkeypatch, tmp_path):
         monkeypatch.setattr(appdb, "engine", moteur)
         appdb.AsyncSessionLocal.configure(bind=moteur)
         monkeypatch.setattr(settings, "ADMIN_IDS", str(ADM))
-        for nom in ("DEBRIEF_STORAGE_DIR", "CREST_STORAGE_DIR", "BACKUP_DIR", "SUITES_DIR", "TILES_DIR",
-                    "TILES_CACHE_DIR"):
+        for nom in ("DEBRIEF_STORAGE_DIR", "CREST_STORAGE_DIR", "DEPOT_STORAGE_DIR", "BACKUP_DIR", "SUITES_DIR",
+                    "TILES_DIR", "TILES_CACHE_DIR"):
             monkeypatch.setattr(settings, nom, str(tmp_path / nom))
         monkeypatch.setattr(settings, "TILES_UPSTREAM", "http://127.0.0.1:9")
         # Lot « rr-tuiles-adresse-publique » : le service partagé éteint, aucun réseau.

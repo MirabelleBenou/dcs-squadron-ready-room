@@ -26,6 +26,7 @@ from app.config import settings
 from app.db import get_db
 from app.debrief import referentiel
 from app.debrief.api import router as debrief_router
+from app.depots import router as depots_router
 from app.events import router as events_router
 from app.models import Profile, Squadron, SquadronMembership, Wing
 from app.realtime import router as realtime_router
@@ -33,6 +34,8 @@ from app.squadron import get_name_strip_tokens
 
 router = APIRouter(prefix="/api")
 router.include_router(events_router)
+# Lot « Le dépôt par occurrence » : les travaux partagés à une occurrence (`app/depots.py`).
+router.include_router(depots_router)
 router.include_router(realtime_router)
 # Lot D1 -- module Debriefing (backend seul, cf. BRIEF_SONNET_ReadyRoom_
 # Debrief_D1_data_engine) : monté sous /api/debrief, aucune route existante

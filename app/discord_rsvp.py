@@ -44,6 +44,7 @@ from app.capabilities import has_capability
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.defense import jeton_valide
+from app.depots import purger_depots
 from app.events import (
     _effective_occurrence,
     _load_events_and_overrides,
@@ -1003,6 +1004,12 @@ async def boucle_quotidienne() -> None:
                 await reconcile_discord_surface(db)
         except Exception:
             logger.exception("Passage quotidien Discord : erreur non bloquante")
+        # Lot « Le dépôt par occurrence » : la purge des dépôts échus, sa propre session, son propre `try`.
+        try:
+            async with AsyncSessionLocal() as db:
+                await purger_depots(db, datetime.now(fuseau_reference()).date())
+        except Exception:
+            logger.exception("Purge des dépôts : erreur non bloquante")
 
 
 # --- 7e. Routeur interactions + trigger de test -----------------------------

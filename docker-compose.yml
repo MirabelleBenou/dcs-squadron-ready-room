@@ -47,6 +47,11 @@ services:
       # pas (addendum CC v1.2 §10.4). Cohérent avec CREST_STORAGE_DIR
       # (app/config.py, défaut identique).
       - crests:/data/crests
+      # Lot « Le dépôt par occurrence » : les fichiers que les inscrits d'une mission se
+      # partagent (gzip, `{id}.json.gz`), conservés à travers les redéploiements, même raison
+      # que `debrief_raw` et `crests` ci-dessus. Volume DÉDIÉ : la purge quotidienne n'y efface
+      # que ses propres fichiers. Cohérent avec DEPOT_STORAGE_DIR (app/config.py, défaut identique).
+      - depots:/data/depots
       # Lot 2.2a -- sauvegardes pg_dump prises avant chaque migration en
       # attente (entrypoint.sh §3). Montage lié (pas volume nommé) : le
       # fichier est récupérable directement sur l'hôte, sans `docker cp`.
@@ -74,3 +79,4 @@ volumes:
   pgdata:
   debrief_raw:
   crests:
+  depots:

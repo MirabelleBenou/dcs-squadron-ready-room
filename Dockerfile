@@ -43,6 +43,11 @@ RUN mkdir -p /data/debrief_raw
 # nécessaire, même raison que le volume ci-dessus.
 RUN mkdir -p /data/crests
 
+# Lot « Le dépôt par occurrence » : point de montage du volume nommé `depots` (cf.
+# docker-compose.yml), les fichiers partagés à une mission. Conteneur en root -> pas de
+# chown/chmod nécessaire, même raison que les volumes ci-dessus.
+RUN mkdir -p /data/depots
+
 EXPOSE 8000
 
 ENTRYPOINT ["./entrypoint.sh"]

@@ -1,0 +1,533 @@
+"""Lot « Le dépôt par occurrence » (rr-v1.2.0+12) : le travail que le membre d'une occurrence de mission
+donne à ses inscrits -- la liste, la lecture, le dépôt, le retrait, le plafond du corps, le signal
+temps réel et la purge. Hors ligne -- ni base, ni réseau : la base est une doublure en mémoire qui lit
+les requêtes de l'application (patron de `test_planif_prive.py`), les routes s'appellent directement,
+le stockage va dans `tmp_path`. Aucun identifiant réel : des identifiants fictifs de 18 chiffres.
+
+1. `test_deposer_present_201` -- un `present` dépose : 201, la ligne, le `.json.gz` qui se décompresse
+   en les octets envoyés, le `sha256` ;
+2. `test_deposer_remplace_le_sien` -- un second dépôt du même pilote : 200, même `id`, une seule ligne,
+   le contenu et le `sha256` neufs ; deux dépôts simultanés se reprennent en remplacement ;
+3. `test_deposer_maybe_403` -- un `maybe` : 403, rien d'écrit ;
+4. `test_deposer_non_inscrit_403` -- `absent`, puis sans réponse : 403 ;
+5. `test_deposer_format_422` -- `format` absent, autre format, un tableau, du non-JSON : 422 ;
+6. `test_deposer_kind_nom_422` -- `kind=calque`, `nom` vide, `nom` de 121 caractères : 422 ;
+7. `test_deposer_trop_gros_413` -- 10 485 761 octets : 413 ; le plafond du chemin, celui d'un voisin ;
+8. `test_occurrence_annulee_404` -- le 404 de l'occurrence annulée, sur les quatre routes ;
+9. `test_evenement_prive_cache_404` -- le 404 de l'évènement absent ou privé caché, sur les quatre routes ;
+10. `test_lister_maybe_lit` -- un `maybe` liste (sans contenu, `mien` faux) et lit ; un `absent` non ;
+11. `test_lire_etag_304` -- `ETag` = `sha256` entre guillemets, `If-None-Match` égal : 304 ;
+12. `test_retirer` -- le déposant seul, un autre `present` et un administrateur non inscrit : 403 ;
+13. `test_invalidate_sans_contenu` -- dépôt, remplacement, retrait : trois signaux après commit ;
+14. `test_purge` -- J−31 effacé avec son fichier, J−30 gardé, un fichier orphelin effacé, `_tmp/` intact.
+"""
+from __future__ import annotations
+
+import asyncio
+import gzip
+import hashlib
+import json
+import sys
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.sql.dml import Delete
+from starlette.requests import Request
+
+import app.defense as defense
+import app.depots as depots
+from app.config import settings
+from app.models import Depot, Event, Presence
+from test_acces_invite import INVITE
+
+# Des identifiants fictifs de 18 chiffres : deux présents, un peut-être, un absent, un inconnu de l'occurrence,
+# un administrateur qui n'y est pas inscrit.
+P1 = {"id": "800000000000000001", "roles": []}
+P2 = {"id": "800000000000000002", "roles": []}
+MAYBE = {"id": "800000000000000003", "roles": []}
+ABSENT = {"id": "800000000000000004", "roles": []}
+SANS = {"id": "800000000000000005", "roles": []}
+ADMIN = {"id": "800000000000000900", "roles": []}
+# username, global_name : P2 n'a pas de nom global, le nom d'utilisateur sert.
+NOMS = {P1["id"]: ("kestrel", "Kestrel"), P2["id"]: ("ghost", None), MAYBE["id"]: ("odin", "Odin"),
+        ABSENT["id"]: ("fog", "Fog"), SANS["id"]: ("thorn", "Thorn"), ADMIN["id"]: ("chef", "Chef")}
+OCC = date(2026, 12, 10)
+AUJOURDHUI = date(2026, 12, 7)
+FORMAT = "dcs-mission-plan-work-v1"
+
+
+def _travail(nom="Sortie du soir", **plus) -> bytes:
+    """Un fichier de travail minimal, tel que Mission Plan l'écrit (accents compris : les octets se
+    gardent tels quels)."""
+    corps = {"format": FORMAT, "createdAt": "2026-12-07T10:00:00.000Z", "version": 1, "theatre": "caucasus",
+             "keys": {"titre": nom}}
+    corps.update(plus)
+    return json.dumps(corps, ensure_ascii=False).encode("utf-8")
+
+
+# --- La base en mémoire ------------------------------------------------------------------------
+
+
+class _Resultat:
+    def __init__(self, valeurs):
+        self._valeurs = list(valeurs)
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return self._valeurs
+
+    def scalar_one_or_none(self):
+        return self._valeurs[0] if self._valeurs else None
+
+
+def _params(stmt) -> dict:
+    return stmt.compile(dialect=postgresql.dialect()).params
+
+
+class _Base:
+    """Une base en mémoire : évènements, réponses `(event_id, occ_date, profile_id) -> état`, noms
+    `id -> (username, global_name)`, dépôts. Elle lit les requêtes que l'application lui passe ; `ajouts`
+    garde ce qu'un `add` attend du `commit`. `course` rejoue deux dépôts simultanés : la lecture du dépôt
+    existant ne le voit pas, puis l'index unique refuse l'insertion."""
+
+    def __init__(self, evenements=(), reponses=None):
+        self.events = {e.id: e for e in evenements}
+        self.reponses = dict(reponses or {})
+        self.depots: dict[uuid.UUID, Depot] = {}
+        self.ajouts: list = []
+        self.commits = 0
+        self.course = False
+        self._course_insertion = False
+        self.horloge = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+
+    def repondre(self, event, user, etat):
+        self.reponses[(event.id, OCC, int(user["id"]))] = etat
+
+    async def get(self, modele, cle, **_kw):
+        if modele is Event:
+            return self.events.get(cle)
+        if modele is Depot:
+            return self.depots.get(cle)
+        raise AssertionError(f"lecture inattendue : {modele}")
+
+    async def execute(self, stmt):
+        valeurs = list(_params(stmt).values())
+        if isinstance(stmt, Delete):
+            assert stmt.table.name == "depot", stmt.table.name
+            ids = next((v for v in valeurs if isinstance(v, list)), None)
+            if ids is None:   # `Depot.id == …`
+                ids = [next(v for v in valeurs if isinstance(v, uuid.UUID))]
+            for i in ids:
+                self.depots.pop(i, None)
+            return None
+        desc = stmt.column_descriptions
+        entite = desc[0]["entity"]
+        if entite is Presence:
+            ev = next(v for v in valeurs if isinstance(v, uuid.UUID))
+            jour = next(v for v in valeurs if isinstance(v, date))
+            pid = next(v for v in valeurs if isinstance(v, int))
+            etat = self.reponses.get((ev, jour, pid))
+            return _Resultat([etat] if etat else [])
+        assert entite is Depot, entite
+        if desc[0]["name"] == "id":   # la purge : les identifiants, échus ou tous
+            limite = next((v for v in valeurs if isinstance(v, date)), None)
+            return _Resultat(d.id for d in self.depots.values() if limite is None or d.occ_date < limite)
+        ev = next(v for v in valeurs if isinstance(v, uuid.UUID))
+        jour = next(v for v in valeurs if isinstance(v, date))
+        meme = [d for d in self.depots.values() if d.event_id == ev and d.occ_date == jour]
+        if len(desc) == 3:   # la liste : (dépôt, username, global_name), le plus récent d'abord
+            meme.sort(key=lambda d: (d.updated_at, d.id), reverse=True)
+            return _Resultat((d, *NOMS[str(d.profile_id)]) for d in meme)
+        pid = next(v for v in valeurs if isinstance(v, int))
+        kind = next(v for v in valeurs if isinstance(v, str))
+        if self.course and not self._course_insertion:   # l'autre requête n'a pas encore commité
+            self._course_insertion = True
+            return _Resultat([])
+        return _Resultat(d for d in meme if d.profile_id == pid and d.kind == kind)
+
+    def add(self, objet):
+        self.ajouts.append(objet)
+
+    async def commit(self):
+        if self.course and any(isinstance(o, Depot) for o in self.ajouts):
+            self.course = False
+            raise IntegrityError("INSERT INTO depot", {}, Exception("ux_depot_travail_pilote"))
+        for objet in self.ajouts:
+            self.depots[objet.id] = objet
+        self.ajouts.clear()
+        for d in self.depots.values():   # les `now()` du serveur
+            if not isinstance(d.created_at, datetime):
+                d.created_at = self._poste_le()
+            if not isinstance(d.updated_at, datetime):
+                d.updated_at = self._poste_le()
+        self.commits += 1
+
+    async def rollback(self):
+        self.ajouts.clear()
+
+    def _poste_le(self):
+        self.horloge += timedelta(minutes=1)
+        return self.horloge
+
+
+def _evenement(prive=False):
+    debut = datetime(2026, 12, 10, 19, 0, tzinfo=timezone.utc)
+    return Event(id=uuid.uuid4(), type="mission", game_label="DCS", map_name=None, title="Sortie",
+                 description="", start_at=debut, duration_min=None, recurrence=None, prive=prive,
+                 created_by=int(P1["id"]), created_at=debut, updated_at=debut)
+
+
+def _monde(monkeypatch, tmp_path, *, prive=False):
+    """Une occurrence, ses inscrits et un stockage dans `tmp_path`. Rend (base, évènement, signaux,
+    annulées) : `signaux` note chaque `publish_invalidate`, `annulées` les occurrences annulées."""
+    monkeypatch.setattr(settings, "DEPOT_STORAGE_DIR", str(tmp_path / "depots"))
+    monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])
+    evenement = _evenement(prive)
+    base = _Base([evenement])
+    for user, etat in ((P1, "present"), (P2, "present"), (MAYBE, "maybe"), (ABSENT, "absent")):
+        base.repondre(evenement, user, etat)
+    signaux: list = []
+    annulees: set = set()
+
+    async def effective(db, event, occ_date):
+        return (None if (event.id, occ_date) in annulees else SimpleNamespace()), None
+
+    monkeypatch.setattr(depots, "_effective_occurrence", effective)
+    monkeypatch.setattr(
+        depots, "publish_invalidate",
+        lambda *a, **k: signaux.append((a, k, base.commits, set(base.depots), len(base.ajouts))),
+    )
+    return base, evenement, signaux, annulees
+
+
+def _requete(corps: bytes = b"", entetes=()) -> Request:
+    """Une vraie `Request` Starlette dont le corps arrive par morceaux de 64 Kio, comme d'un client."""
+    morceaux = [corps[i:i + 65536] for i in range(0, len(corps), 65536)] or [b""]
+    messages = [{"type": "http.request", "body": m, "more_body": i < len(morceaux) - 1}
+                for i, m in enumerate(morceaux)]
+
+    async def recevoir():
+        return messages.pop(0) if messages else {"type": "http.disconnect"}
+
+    scope = {"type": "http", "method": "POST", "path": "/", "query_string": b"",
+             "headers": [(k.lower().encode(), v.encode()) for k, v in entetes]}
+    return Request(scope, recevoir)
+
+
+def _deposer(base, ev, user, corps, kind="travail", nom="Sortie du soir", occ=OCC):
+    rep = asyncio.run(depots.deposer(_requete(corps), ev.id, occ, kind, nom, user, base))
+    return rep.status_code, json.loads(rep.body)
+
+
+def _lister(base, ev, user, occ=OCC):
+    return asyncio.run(depots.lister_depots(ev.id, occ, user, base))["depots"]
+
+
+def _lire(base, depot_id, user, entetes=()):
+    return asyncio.run(depots.lire_depot(depot_id, _requete(entetes=entetes), user, base))
+
+
+def _retirer(base, depot_id, user):
+    return asyncio.run(depots.retirer_depot(depot_id, user, base))
+
+
+def _refus(appel, statut, detail):
+    with pytest.raises(HTTPException) as e:
+        appel()
+    assert e.value.status_code == statut and e.value.detail == detail, (e.value.status_code, e.value.detail)
+
+
+def _fichiers(tmp_path) -> list[Path]:
+    return sorted((tmp_path / "depots").glob("*.json.gz")) if (tmp_path / "depots").exists() else []
+
+
+def _temporaires(tmp_path) -> list[Path]:
+    return sorted((tmp_path / "depots" / "_tmp").glob("*")) if (tmp_path / "depots" / "_tmp").exists() else []
+
+
+# --- 1 à 7 : le dépôt --------------------------------------------------------------------------
+
+
+def test_deposer_present_201(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    corps = _travail("Sortie du soir — Mi-24P")
+    statut, rendu = _deposer(base, ev, P1, corps)
+    assert statut == 201 and set(rendu) == {"id", "sha256"}
+    assert rendu["sha256"] == hashlib.sha256(corps).hexdigest()
+
+    (ligne,) = base.depots.values()
+    assert str(ligne.id) == rendu["id"] and ligne.sha256 == rendu["sha256"]
+    assert (ligne.event_id, ligne.occ_date, ligne.profile_id) == (ev.id, OCC, int(P1["id"]))
+    assert (ligne.kind, ligne.nom, ligne.format, ligne.taille) == ("travail", "Sortie du soir", FORMAT, len(corps))
+
+    # Le fichier : `<id>.json.gz`, les octets reçus tels quels une fois décompressés ; rien ne traîne dans `_tmp/`.
+    (fichier,) = _fichiers(tmp_path)
+    assert fichier.name == f"{ligne.id}.json.gz"
+    assert gzip.decompress(fichier.read_bytes()) == corps
+    assert _temporaires(tmp_path) == []
+
+    # Un dépôt exactement au plafond passe ; le nom de 120 caractères aussi.
+    plein = _travail(rempli="")
+    plein = plein[:-2] + b"x" * (10_485_760 - len(plein)) + plein[-2:]
+    assert len(plein) == 10_485_760
+    assert _deposer(base, ev, P2, plein, nom="n" * 120)[0] == 201
+
+
+def test_deposer_remplace_le_sien(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    _, premier = _deposer(base, ev, P1, _travail("v1"), nom="Premier jet")
+    _, autre = _deposer(base, ev, P2, _travail("celui de P2"))
+    avant = base.depots[uuid.UUID(premier["id"])].updated_at
+
+    nouveau = _travail("v2", keys={"x": [1, 2, 3]})
+    statut, rendu = _deposer(base, ev, P1, nouveau, nom="Second jet")
+    assert statut == 200 and rendu["id"] == premier["id"]
+    assert rendu["sha256"] == hashlib.sha256(nouveau).hexdigest() != premier["sha256"]
+    # Une ligne par pilote : le sien remplacé, celui de P2 intact.
+    assert len(base.depots) == 2 and rendu["id"] != autre["id"]
+    ligne = base.depots[uuid.UUID(rendu["id"])]
+    assert (ligne.nom, ligne.taille, ligne.sha256) == ("Second jet", len(nouveau), rendu["sha256"])
+    assert ligne.updated_at > avant
+    assert gzip.decompress((tmp_path / "depots" / f"{rendu['id']}.json.gz").read_bytes()) == nouveau
+    assert len(_fichiers(tmp_path)) == 2 and _temporaires(tmp_path) == []
+
+    # Deux dépôts simultanés du même pilote : l'index unique refuse l'insertion du second, qui se reprend
+    # comme un remplacement -- même `id`, une seule ligne.
+    base.course = True
+    simultane = _travail("v3")
+    statut, rendu3 = _deposer(base, ev, P1, simultane)
+    assert statut == 200 and rendu3["id"] == premier["id"] and len(base.depots) == 2
+    assert gzip.decompress((tmp_path / "depots" / f"{premier['id']}.json.gz").read_bytes()) == simultane
+
+
+def test_deposer_maybe_403(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    _refus(lambda: _deposer(base, ev, MAYBE, _travail()), 403, "Réservé aux présents de la mission")
+    assert base.depots == {} and _fichiers(tmp_path) == [] and _temporaires(tmp_path) == [] and signaux == []
+
+
+def test_deposer_non_inscrit_403(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    for user in (ABSENT, SANS):
+        _refus(lambda: _deposer(base, ev, user, _travail()), 403, "Réservé aux présents de la mission")
+    assert base.depots == {} and _fichiers(tmp_path) == [] and signaux == []
+
+
+def test_deposer_format_422(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    sans_format = json.dumps({"createdAt": "x", "keys": {}}).encode()
+    autre_format = json.dumps({"format": "dcs-mission-map-v1", "keys": {}}).encode()
+    for corps, detail in ((sans_format, "Format de fichier non reconnu"),
+                          (autre_format, "Format de fichier non reconnu"),
+                          (b'[{"format": "%s"}]' % FORMAT.encode(), "Le fichier doit être un objet JSON"),
+                          (b"ceci n'est pas du JSON", "Le fichier n'est pas du JSON valide"),
+                          (b"", "Le fichier n'est pas du JSON valide"),
+                          (b"[" * 100_000, "Le fichier n'est pas du JSON valide")):
+        _refus(lambda: _deposer(base, ev, P1, corps), 422, detail)
+    assert base.depots == {} and _fichiers(tmp_path) == [] and _temporaires(tmp_path) == [] and signaux == []
+
+
+def test_deposer_kind_nom_422(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    _refus(lambda: _deposer(base, ev, P1, _travail(), kind="calque"), 422, "Type de dépôt inconnu")
+    for nom in ("", "   ", "n" * 121):
+        _refus(lambda: _deposer(base, ev, P1, _travail(), nom=nom), 422, "Le nom doit faire de 1 à 120 caractères")
+    assert base.depots == {} and _fichiers(tmp_path) == [] and signaux == []
+
+
+def test_deposer_trop_gros_413(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    _refus(lambda: _deposer(base, ev, P1, b"x" * 10_485_761), 413, "Fichier de plus de 10 Mio")
+    assert base.depots == {} and _fichiers(tmp_path) == [] and _temporaires(tmp_path) == [] and signaux == []
+
+    # Le plafond du corps (la garde, avant toute lecture) : 10 Mio au chemin du dépôt, quelle que soit
+    # l'occurrence ; un chemin voisin garde les 8 Mio de défaut.
+    chemin = f"/api/events/{ev.id}/occurrences/{OCC.isoformat()}/depots"
+    assert defense.plafond_du_corps(chemin) == 10_485_760 == defense.PLAFOND_DEPOT_TRAVAIL
+    assert defense.plafond_du_corps(f"/api/events/{ev.id}") == 8_388_608
+    assert defense.plafond_du_corps(f"/api/events/{ev.id}/occurrences/{OCC.isoformat()}") == 8_388_608
+    assert defense.plafond_du_corps(chemin + "/x") == 8_388_608
+    assert defense.plafond_du_corps("/api/depots/" + str(uuid.uuid4())) == 8_388_608
+
+
+# --- 8 et 9 : les deux 404 de la fiche, sur les quatre routes ----------------------------------
+
+
+def _quatre_routes(base, ev, user, depot_id, occ=OCC):
+    return [lambda: _lister(base, ev, user, occ),
+            lambda: _deposer(base, ev, user, _travail(), occ=occ),
+            lambda: _lire(base, depot_id, user),
+            lambda: _retirer(base, depot_id, user)]
+
+
+def test_occurrence_annulee_404(monkeypatch, tmp_path):
+    base, ev, signaux, annulees = _monde(monkeypatch, tmp_path)
+    _, rendu = _deposer(base, ev, P1, _travail())
+    depot_id = uuid.UUID(rendu["id"])
+    signaux.clear()
+    annulees.add((ev.id, OCC))
+    for geste in _quatre_routes(base, ev, P1, depot_id):
+        _refus(geste, 404, "Occurrence introuvable ou annulée")
+    # Rien n'a bougé : le dépôt est là, aucun signal.
+    assert list(base.depots) == [depot_id] and len(_fichiers(tmp_path)) == 1 and signaux == []
+
+
+def test_evenement_prive_cache_404(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path, prive=True)
+    _, rendu = _deposer(base, ev, P1, _travail())   # le membre voit le privé et y dépose
+    depot_id = uuid.UUID(rendu["id"])
+    signaux.clear()
+    # L'invité (qui n'a pas de réponse) le voit caché : le même 404, avant le droit de lire ou d'écrire.
+    for geste in _quatre_routes(base, ev, INVITE, depot_id):
+        _refus(geste, 404, "Événement introuvable")
+    # L'évènement absent : le même texte (liste et dépôt par son identifiant ; les routes par `depot_id`
+    # lisent l'évènement du dépôt).
+    del base.events[ev.id]
+    for geste in _quatre_routes(base, ev, P1, depot_id):
+        _refus(geste, 404, "Événement introuvable")
+    assert list(base.depots) == [depot_id] and signaux == []
+    # Un dépôt qui n'existe pas : 404 « Dépôt introuvable », avant les contrôles de l'occurrence.
+    _refus(lambda: _lire(base, uuid.uuid4(), P1), 404, "Dépôt introuvable")
+    _refus(lambda: _retirer(base, uuid.uuid4(), P1), 404, "Dépôt introuvable")
+
+
+# --- 10 et 11 : la liste et la lecture ---------------------------------------------------------
+
+
+def test_lister_maybe_lit(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    corps = _travail("lu par un maybe")
+    _, premier = _deposer(base, ev, P1, corps, nom="Premier")
+    _, second = _deposer(base, ev, P2, _travail("deuxième"), nom="Second")
+
+    # Un `maybe` liste : le plus récent d'abord, sans contenu, `mien` faux, `par` comme au roster.
+    liste = _lister(base, ev, MAYBE)
+    assert [d["id"] for d in liste] == [second["id"], premier["id"]]
+    assert set(liste[0]) == {"id", "kind", "nom", "format", "par", "le", "taille", "sha256", "mien"}
+    assert liste[1]["par"] == {"profile_id": P1["id"], "nom": "Kestrel"}
+    assert liste[0]["par"] == {"profile_id": P2["id"], "nom": "ghost"}   # sans nom global : le nom d'utilisateur
+    assert [d["mien"] for d in liste] == [False, False]
+    assert (liste[1]["kind"], liste[1]["nom"], liste[1]["format"]) == ("travail", "Premier", FORMAT)
+    assert liste[1]["taille"] == len(corps) and liste[1]["sha256"] == premier["sha256"]
+    assert datetime.fromisoformat(liste[1]["le"]) == base.depots[uuid.UUID(premier["id"])].updated_at
+    assert "keys" not in json.dumps(liste)
+    # Le déposant se reconnaît.
+    assert [d["mien"] for d in _lister(base, ev, P1)] == [False, True]
+
+    # Il lit aussi le contenu : les octets d'origine, en `application/json`.
+    lu = _lire(base, uuid.UUID(premier["id"]), MAYBE)
+    assert lu.status_code == 200 and lu.body == corps and lu.media_type == "application/json"
+
+    # Un `absent`, une personne sans réponse, un administrateur non inscrit : ni liste ni contenu.
+    for user in (ABSENT, SANS, ADMIN):
+        _refus(lambda: _lister(base, ev, user), 403, "Réservé aux inscrits de la mission")
+        _refus(lambda: _lire(base, uuid.UUID(premier["id"]), user), 403, "Réservé aux inscrits de la mission")
+
+
+def test_lire_etag_304(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    corps = _travail("avec ETag")
+    _, rendu = _deposer(base, ev, P1, corps)
+    depot_id, etag = uuid.UUID(rendu["id"]), f'"{rendu["sha256"]}"'
+
+    lu = _lire(base, depot_id, P2)
+    assert lu.status_code == 200 and lu.body == corps
+    assert lu.headers["etag"] == etag == f'"{hashlib.sha256(corps).hexdigest()}"'
+    assert lu.headers["cache-control"] == "private, no-cache"
+
+    # `If-None-Match` égal : 304, sans corps, avec le même `ETag` ; une liste et la forme faible passent aussi.
+    for valeur in (etag, f'W/{etag}', f'"autre", {etag}', "*"):
+        conditionnel = _lire(base, depot_id, P2, entetes=[("If-None-Match", valeur)])
+        assert conditionnel.status_code == 304 and conditionnel.body == b""
+        assert conditionnel.headers["etag"] == etag and conditionnel.headers["cache-control"] == "private, no-cache"
+    # Un autre `ETag` : le contenu entier ; et le droit se contrôle avant l'`ETag`.
+    assert _lire(base, depot_id, P2, entetes=[("If-None-Match", '"autre"')]).status_code == 200
+    _refus(lambda: _lire(base, depot_id, SANS, entetes=[("If-None-Match", etag)]), 403,
+           "Réservé aux inscrits de la mission")
+    # Le dépôt remplacé change d'`ETag`.
+    _, remplace = _deposer(base, ev, P1, _travail("changé"))
+    assert _lire(base, depot_id, P2).headers["etag"] == f'"{remplace["sha256"]}"' != etag
+
+
+# --- 12 à 14 : le retrait, le signal, la purge -------------------------------------------------
+
+
+def test_retirer(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    _, rendu = _deposer(base, ev, P1, _travail())
+    depot_id = uuid.UUID(rendu["id"])
+
+    # Un autre `present` et un administrateur non inscrit : 403, rien ne bouge.
+    for user in (P2, ADMIN, MAYBE, SANS):
+        _refus(lambda: _retirer(base, depot_id, user), 403, "Réservé à celui qui a déposé ce travail")
+    assert list(base.depots) == [depot_id] and len(_fichiers(tmp_path)) == 1
+
+    # Le déposant : 204 (aucun corps), la ligne et le fichier partis.
+    assert _retirer(base, depot_id, P1) is None
+    assert base.depots == {} and _fichiers(tmp_path) == []
+    _refus(lambda: _retirer(base, depot_id, P1), 404, "Dépôt introuvable")
+    # Le pilote peut redéposer : un dépôt neuf (201), pas un remplacement.
+    assert _deposer(base, ev, P1, _travail())[0] == 201
+
+
+def test_invalidate_sans_contenu(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    _, rendu = _deposer(base, ev, P1, _travail("secret du pilote"), nom="Nom du travail")
+    depot_id = uuid.UUID(rendu["id"])
+    _deposer(base, ev, P1, _travail("secret remplacé"), nom="Nom remplacé")
+    _retirer(base, depot_id, P1)
+
+    attendu = ("depots", str(ev.id), OCC.isoformat())
+    assert [s[0] for s in signaux] == [attendu] * 3 and all(s[1] == {} for s in signaux)
+    # Après le commit : rien n'attend plus d'être écrit, et la base est dans son état final.
+    assert [(s[2], s[4]) for s in signaux] == [(1, 0), (2, 0), (3, 0)]
+    assert [s[3] for s in signaux] == [{depot_id}, {depot_id}, set()]
+    # Un signal, jamais un nom ni un contenu.
+    texte = json.dumps(signaux, default=str)
+    for interdit in ("secret", "Nom du travail", "Nom remplacé", FORMAT, "Kestrel", rendu["sha256"]):
+        assert interdit not in texte
+
+
+def test_purge(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    dossier = tmp_path / "depots"
+
+    def pose(jour):
+        ligne = Depot(id=uuid.uuid4(), event_id=ev.id, occ_date=jour, profile_id=int(P1["id"]), kind="travail",
+                      nom="x", format=FORMAT, taille=1, sha256="0" * 64)
+        base.depots[ligne.id] = ligne
+        ecrire(dossier / f"{ligne.id}.json.gz")
+        return ligne
+
+    def ecrire(chemin):
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        chemin.write_bytes(gzip.compress(b"{}"))
+
+    echu, limite, hier, futur = (pose(AUJOURDHUI - timedelta(days=n)) for n in (31, 30, 1, -3))
+    orphelin = dossier / f"{uuid.uuid4()}.json.gz"        # la cascade d'un évènement supprimé : sa ligne n'est plus
+    ecrire(orphelin)
+    temporaire = dossier / "_tmp" / f"{uuid.uuid4().hex}.tmp"   # un dépôt en cours : `_tmp/` ne se touche pas
+    ecrire(temporaire)
+    etranger = dossier / "notes.txt"                      # ce qui n'est pas un fichier de dépôt reste
+    etranger.write_text("à moi")
+
+    assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 1)
+    assert set(base.depots) == {limite.id, hier.id, futur.id}   # J−31 effacé, J−30 gardé
+    assert not (dossier / f"{echu.id}.json.gz").exists() and not orphelin.exists()
+    assert all((dossier / f"{d.id}.json.gz").exists() for d in (limite, hier, futur))
+    assert temporaire.exists() and etranger.exists()
+    # Rejouée le lendemain : J−30 est devenu J−31.
+    assert asyncio.run(depots.purger_depots(base, AUJOURDHUI + timedelta(days=1))) == (1, 0)
+    assert set(base.depots) == {hier.id, futur.id} and not (dossier / f"{limite.id}.json.gz").exists()
+    # Rejouée sans rien à faire.
+    assert asyncio.run(depots.purger_depots(base, AUJOURDHUI + timedelta(days=1))) == (0, 0)

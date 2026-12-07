@@ -237,15 +237,24 @@ PLAFOND_DEPOT_DEBRIEF = 268_435_456  # 256 Mio
 PLAFOND_DEFAUT = 8_388_608  # 8 Mio
 # Lot « La réception du .rrlog de l'agent » (R1) : le corps gzip de l'agent du serveur DCS.
 PLAFOND_AGENT = 33_554_432  # 32 Mio
+# Lot « Le dépôt par occurrence » : le fichier de travail qu'un inscrit donne à une mission (10 Mio).
+PLAFOND_DEPOT_TRAVAIL = 10 * 1024 * 1024
 _CHEMIN_DEPOT_DEBRIEF = "/api/debrief/upload"
 _CHEMIN_AGENT = "/api/agent/rrlog"
+# `POST /api/events/<uuid>/occurrences/<date>/depots` : le chemin seul, sans la requête.
+_MOTIF_DEPOT_TRAVAIL = re.compile(
+    r"/api/events/[0-9a-fA-F-]{32,36}/occurrences/[0-9]{4}-[0-9]{2}-[0-9]{2}/depots"
+)
 _METHODES_SANS_CORPS = ("GET", "HEAD", "OPTIONS")
 
 
 def plafond_du_corps(chemin: str) -> int:
-    """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 8 Mio ailleurs."""
+    """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 10 Mio au dépôt d'un travail à
+    une occurrence (un motif : l'évènement et la date varient), 8 Mio ailleurs."""
     if chemin == _CHEMIN_AGENT:
         return PLAFOND_AGENT
+    if _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin):
+        return PLAFOND_DEPOT_TRAVAIL
     return PLAFOND_DEPOT_DEBRIEF if chemin == _CHEMIN_DEPOT_DEBRIEF else PLAFOND_DEFAUT
 
 
