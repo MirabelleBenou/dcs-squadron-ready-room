@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Ready Room reads the next server agent's recordings**
+- Recordings from the coming server agent 1.2.0 (log format 6) are accepted and read as today. The scenery objects hit and the height above ground that it adds will be used by later updates; nothing changes on screen.
+
 **The operations map shows the flights' tracks**
 - The session map now draws every flight's track over the base map, with 5-minute marks, direction chevrons and callsigns, and the shots, hits, kills, ejections and airfield movements along them. The legend is the filter: who (all squadrons or one, all pilots or one, all AI, none or one), what, and when, with a time slider over the density of events that draws tracks and marks from the start up to it. Hits by the same shooter on the same target within 10 seconds show as one mark with their count. A flight's page opens the map on its pilot. On a phone, the time slider stays under the map, the credits fold into an “i” and the legend closes from a visible button; each track ends in a top-view silhouette of its aircraft, faded once the flight is over, and shots, hits, kills and ejections are drawn in their own colours.
 

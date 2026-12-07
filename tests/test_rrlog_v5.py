@@ -12,7 +12,6 @@ coup ou d'une victoire, ou initiateurs d'une mort.
 1. `test_v5_se_lit_comme_v4` -- la v5 construite depuis la v4 (une `O` `decor` juste avant le
    premier `E` qui cite l'objet, au même `t`) : évènements, cimetière, vies et joueurs égaux.
 2. `test_v5_fait_foi` -- un `.rrlog` v5 sans `Z` fait foi ; sa version se lit.
-3. `test_v6_refuse` -- une version 6 lève `version`.
 """
 from __future__ import annotations
 
@@ -20,8 +19,6 @@ import dataclasses
 import gzip
 import sys
 from pathlib import Path
-
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -95,13 +92,3 @@ def test_v5_fait_foi(tmp_path) -> None:
     v5 = _ecrire(tmp_path, texte, "v5.rrlog.gz")
     assert rrlog.version_du_fichier(v5) == 5
     assert rrlog.fait_foi(v5) is True
-
-
-def test_v6_refuse(tmp_path) -> None:
-    texte, _ = _en_v5(_v4())
-    v6 = _ecrire(tmp_path, texte.replace("H\trrlog\t5\t", "H\trrlog\t6\t", 1), "v6.rrlog.gz")
-    with pytest.raises(rrlog.RrlogErreur) as err:
-        rrlog.lire(v6)
-    assert err.value.code == "version"
-    assert rrlog.version_du_fichier(v6) == 6
-    assert rrlog.fait_foi(v6) is False

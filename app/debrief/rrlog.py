@@ -1,6 +1,7 @@
 """Lot « Le moteur du Débrief lit le journal du serveur DCS » (`rr-v1.1.0+13`, R1) -- le
 lecteur du `.rrlog`, le journal que l'agent du serveur DCS envoie (format v4,
-`FORMAT_RRLOG_v4.md` ; la v5, `FORMAT_RRLOG_v5.md`, depuis le lot `rr-v1.1.0+24`).
+`FORMAT_RRLOG_v4.md` ; la v5, `FORMAT_RRLOG_v5.md`, depuis le lot `rr-v1.1.0+24` ; la v6, depuis le lot
+`rr-v1.2.0+11`).
 
 Module PUR : ni base, ni réseau. Il lit un `.rrlog` (gzip ou non) EN FLUX, ligne par
 ligne -- les relevés `P` ne sont pas gardés : seuls le dernier de chaque objet (le
@@ -9,7 +10,7 @@ et rend la forme de `debriefer.parse_debrief_log` (`DebriefLogData` :
 en-tête, évènements, cimetière), plus la liste des joueurs des lignes `J` (nom, ucid,
 côté, slot) pour le lot suivant, et les vies des joueurs (R5, la durée de la session).
 
-Versions lues : 2, 3, 4 et 5 (2ᵉ champ de `H`). Toute autre version lève `RrlogErreur`
+Versions lues : 2, 3, 4, 5 et 6 (2ᵉ champ de `H`). Toute autre version lève `RrlogErreur`
 (`version`) ; un fichier illisible (gzip, absent, sans ligne `H`) lève `RrlogErreur`
 (`lecture`). Un fichier sans `F` (serveur arrêté sans fermer la mission) se lit.
 
@@ -83,7 +84,7 @@ pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie
 
 Addendum 1 (A4), règle neuve du lot « Un vol tiré du journal du serveur DCS est complet »
 (`rr-v1.1.0+16`, R1030) : un `.rrlog` fait foi seul (R4) s'il n'a pas de ligne `Z` (l'agent
-ne s'est pas endormi), **quelle que soit sa version** (2, 3 ou 4) -- `fait_foi`, la seule
+ne s'est pas endormi), **quelle que soit sa version** (2 à 6) -- `fait_foi`, la seule
 règle, pour le calcul comme pour la réponse d'un dépôt. `RrlogData.t_sommeil` garde le `t` de
 la première ligne `Z` : un journal endormi seul sur sa session tient pour complets les vols
 terminés avant (R1031).
@@ -93,6 +94,9 @@ n'ajoute que la catégorie `decor` au champ 4 des lignes `O` -- un objet de la c
 bâtiment) qu'un évènement cite, jamais suivi (ni `P`, ni `D`, ni `A`). Une `O` `decor`
 n'entre pas dans les objets : l'objet reste une cible sans `O` (A1), comme en v4 -- ni
 évènement, ni cimetière -- tant que `rr-rrlog-batiments` n'a pas tranché.
+
+Lot « Le lecteur .rrlog lit la version 6 » (`rr-v1.2.0+11`) : la v6 (agent 1.2.0) ajoute l'`agl` en 9ᵉ
+champ de `P`, qui n'est pas lu, et des `O` `decor` lues comme en v5 ; elle se lit comme le même journal en v5.
 
 Lot « Les parties d'un enregistrement coupé complètent la session » (`rr-v1.2.0+5`) : un `.rrlog` v5
 peut n'être qu'une partie d'un enregistrement (`H` champs 10 et 11 : `enregistrement`, `partie`) ;
@@ -122,7 +126,9 @@ from app.debrief.debriefer import (
 )
 
 # Les versions du format que ce lecteur lit (R1).
-VERSIONS = (2, 3, 4, 5)
+# Lot `rr-v1.2.0+11` : la v6 (agent 1.2.0) ajoute l'`agl` en 9ᵉ champ de `P`, qui n'est pas lu,
+# et des `O` `decor` lues comme en v5 ; elle se lit comme le même journal en v5.
+VERSIONS = (2, 3, 4, 5, 6)
 
 # Les deux codes d'un refus (`agent_rrlog.raison`, migration 0048).
 VERSION, LECTURE = "version", "lecture"
@@ -324,7 +330,7 @@ def _entete(ligne: str) -> list[str]:
 
 def fait_foi(source: Union[str, Path, "RrlogData"]) -> bool:
     """Addendum 1 (A4) : le `.rrlog` fait foi seul pour sa session -- aucune ligne `Z`,
-    quelle que soit sa version (2, 3 ou 4 ; une autre est refusée à la lecture). Lot « Un
+    quelle que soit sa version (2 à 6 ; une autre est refusée à la lecture). Lot « Un
     vol tiré du journal du serveur DCS est complet » (R1030) : la règle ne demande plus la
     version 4. `source` : un journal déjà lu, ou un chemin (lu en flux jusqu'au premier
     `Z` ; illisible ou d'une autre version -> `False`). La seule règle, pour
