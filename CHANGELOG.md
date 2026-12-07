@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Remove any shared work**
+- The event's creator, anyone who can edit every event, squadron leaders and deputies, and administrators now see a mission's shared works and can remove any of them, even when they are not signed up; they still cannot open them. Removing a work, or its automatic deletion 30 days after the mission, also deletes the "Warn the mission" messages posted for it on Discord.
+
 **Warn the mission on Discord**
 - On your own shared work, "Warn the mission" has the bot post its link in the Discord channel you choose, mentioning the role you choose or none. Only channels the bot can write to and that you can see are offered, and only roles the bot can mention. A given work can be announced at most once every 15 minutes.
 
