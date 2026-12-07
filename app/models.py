@@ -771,3 +771,28 @@ class Depot(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+
+class DepotMessage(Base):
+    """Lot « Supprimer un partage » (rr-v1.2.0+14, migration 0060) -- un message que « Prévenir la mission »
+    a posté sur Discord pour un travail partagé (`Depot`) : le salon et l'identifiant du message, gardés pour
+    l'effacer quand le travail est retiré (par le déposant ou un responsable) ou purgé 30 jours après la
+    mission. Un travail peut avoir plusieurs messages (un envoi par quart d'heure, dans des salons
+    différents) ; un remplacement du travail garde son `id`, donc ses messages. La ligne tombe avec le
+    travail (`ON DELETE CASCADE`) : l'appelant en lit les paires `(salon_id, message_id)` AVANT de
+    supprimer le travail."""
+
+    __tablename__ = "depot_message"
+    __table_args__ = (Index("ix_depot_message_depot", "depot_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    depot_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("depot.id", ondelete="CASCADE"), nullable=False
+    )
+    salon_id: Mapped[str] = mapped_column(Text, nullable=False)
+    message_id: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

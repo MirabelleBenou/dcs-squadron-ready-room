@@ -496,7 +496,7 @@ const I18N = {
     depots_ouvrir:"Ouvrir dans Mission Plan",
     depots_retirer:"Retirer",
     depots_retirer_titre:"Retirer ce travail ?",
-    depots_retirer_texte:"Les inscrits ne pourront plus l'ouvrir.",
+    depots_retirer_texte:"Les inscrits ne pourront plus l'ouvrir. S'il a été annoncé sur Discord, le message est effacé.",
     depots_retire:"Travail retiré",
     depots_prevenir:"Prévenir la mission",
     depots_prevenir_titre:"Prévenir la mission sur Discord",
@@ -1942,7 +1942,7 @@ const I18N = {
     depots_ouvrir:"Open in Mission Plan",
     depots_retirer:"Remove",
     depots_retirer_titre:"Remove this work?",
-    depots_retirer_texte:"Sign-ups will no longer be able to open it.",
+    depots_retirer_texte:"Sign-ups will no longer be able to open it. If it was announced on Discord, the message is deleted.",
     depots_retire:"Work removed",
     depots_prevenir:"Warn the mission",
     depots_prevenir_titre:"Warn the mission on Discord",
@@ -5023,14 +5023,14 @@ function ficheSoireeRendre(occ){
    autre échec laisse l'écran tel quel. `seq` écarte la réponse en retard d'une autre fiche, ou d'une lecture plus récente.
    Les noms, les dates et les tailles viennent du serveur ; le contenu d'un travail ne passe jamais par cet écran :
    « Ouvrir dans Mission Plan » est un lien, Mission Plan le lit lui-même. */
-let depotsFiche = {cle:null, etat:null, liste:null, seq:0, aRedessiner:false};
+let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:0, aRedessiner:false};
 
 function depotsCacher(){
   $("#modal-depots-section").classList.add("hidden");
   $("#depots-liste").innerHTML = "";
 }
 function depotsNeuf(){
-  depotsFiche = {cle:null, etat:null, liste:null, seq:depotsFiche.seq + 1, aRedessiner:false};
+  depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:depotsFiche.seq + 1, aRedessiner:false};
   depotsCacher();
 }
 function fmtTailleDepot(octets){
@@ -5051,10 +5051,12 @@ function depotsDessiner(liste){
       + `<div><strong>${escapeHtml(d.nom)}</strong></div>`
       + `<div class="muted">${escapeHtml(meta)}</div>`
       + `<div class="roster-avatars">`
-      + `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>`
+      // Lot « Supprimer un partage » : un responsable non inscrit voit la liste sans pouvoir ouvrir le travail.
+      + (depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>` : "")
       // Lot « Prévenir la mission » : sur son propre travail, avant « Retirer ».
       + (d.mien ? `<button type="button" class="btn btn-sm" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>` : "")
-      + (d.mien ? `<button type="button" class="btn btn-sm btn-ghost" data-depot-retirer="${escapeAttr(d.id)}">${escapeHtml(t("depots_retirer"))}</button>` : "")
+      // « Retirer » : sur son propre travail, ou sur tout travail pour un responsable (`peut_retirer`, rendu par le serveur).
+      + (d.peut_retirer ? `<button type="button" class="btn btn-sm btn-ghost" data-depot-retirer="${escapeAttr(d.id)}">${escapeHtml(t("depots_retirer"))}</button>` : "")
       + `</div></div>`;
   }).join("");
   $("#modal-depots-section").classList.remove("hidden");
@@ -5071,6 +5073,7 @@ async function depotsCharger(eventId, occDate){
     return;
   }
   if(depotsFiche.seq !== seq) return;   // une autre fiche, fermée, ou une lecture plus récente
+  depotsFiche.lecteur = !!(rep && rep.lecteur);   // faux : un responsable non inscrit, qui ne peut pas ouvrir le travail
   depotsDessiner((rep && rep.depots) || []);
 }
 function depotsRendre(occ, reponse){

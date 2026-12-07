@@ -9,12 +9,15 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
 - `POST   /api/events/{event_id}/occurrences/{occ_date}/depots?kind=travail&nom=…` -- le corps est le
   fichier lui-même ; un seul `travail` par pilote et par occurrence : un second dépôt remplace le
   premier, même `id` ;
-- `DELETE /api/depots/{depot_id}` -- le déposant seul ;
+- `DELETE /api/depots/{depot_id}` -- le déposant, ou un responsable de la mission (lot « Supprimer un partage »,
+  rr-v1.2.0+14) ; le retrait efface aussi, sur Discord, les messages que « Prévenir la mission » a postés pour ce travail ;
 - lot « Prévenir la mission » (rr-v1.2.0+13) : `GET` et `POST /api/depots/{depot_id}/prevenir` -- le déposant seul
   choisit un salon et un rôle, et le bot y poste le lien du travail.
 
-Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt.
-Un administrateur qui n'est pas inscrit ne lit ni ne retire : aucune exception. Avant ces contrôles,
+Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt, ou, s'il
+est responsable, celui de n'importe qui. Les responsables (`_est_responsable`) : le créateur de l'évènement, qui peut
+modifier tout évènement, le chef ou l'adjoint d'une escadrille active, un administrateur -- jamais un invité. Un
+responsable non inscrit voit la liste des travaux (sans contenu) et peut les retirer, mais ne lit aucun contenu. Avant ces contrôles,
 les deux 404 de la fiche de l'occurrence, dans le même ordre et avec les mêmes textes (évènement absent
 ou privé caché ; occurrence absente ou annulée). L'invité est déjà arrêté en écriture par le mur
 (`MurInvite`) ; en lecture, il n'a pas de réponse, donc pas de droit.
@@ -22,8 +25,8 @@ ou privé caché ; occurrence absente ou annulée). L'invité est déjà arrêt�
 Le contenu ne vit jamais en base : les octets reçus, tels quels, compressés en gzip dans
 `DEPOT_STORAGE_DIR/<id>.json.gz` (écrits dans `_tmp/` puis renommés, jamais réécrits par le serveur).
 Le serveur ne lit dans le fichier que `format`. Le temps réel ne porte qu'un signal (`depots`), jamais un
-contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus et les fichiers sans ligne ; elle
-est jouée par la boucle quotidienne (`app/discord_rsvp.py`)."""
+contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus, les messages Discord de « Prévenir la mission »
+qu'ils avaient et les fichiers sans ligne ; elle est jouée par la boucle quotidienne (`app/discord_rsvp.py`)."""
 from __future__ import annotations
 
 import asyncio
@@ -47,14 +50,15 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import discord_droits
+from app import discord_droits, taches
 from app.auth import get_current_user
+from app.capabilities import can_edit_event, est_invite
 from app.config import settings
 from app.crests import CrestTooLarge, read_bounded
 from app.db import get_db
 from app.defense import PLAFOND_DEPOT_TRAVAIL
 from app.events import _effective_occurrence, _prive_cache
-from app.models import Depot, Event, Presence, Profile, Squadron, SquadronMembership
+from app.models import Depot, DepotMessage, Event, Presence, Profile, Squadron, SquadronMembership
 from app.realtime import publish_invalidate
 
 router = APIRouter()
@@ -173,6 +177,30 @@ async def _exiger_lecteur(db: AsyncSession, user: dict, event_id: UUID, occ_date
         raise HTTPException(status_code=403, detail="Réservé aux inscrits de la mission")
 
 
+async def _est_responsable(db: AsyncSession, user: dict, event: Event) -> bool:
+    """Lot « Supprimer un partage » : un responsable de la mission voit la liste des travaux et retire n'importe lequel
+    (jamais il n'en lit le contenu). Les responsables : qui peut modifier l'évènement (administrateur, créateur,
+    capacité `event.edit_any`, `can_edit_event`), ou le chef (`leader`) ou l'adjoint (`deputy`) d'une escadrille
+    active, quelle qu'elle soit, par son appartenance ouverte (un évènement n'a pas d'escadrille). Un invité n'est
+    jamais responsable : il se teste avant toute lecture."""
+    if est_invite(user):
+        return False
+    if await can_edit_event(db, user, event.created_by):
+        return True
+    ligne = await db.execute(
+        select(SquadronMembership.id)
+        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        .where(
+            SquadronMembership.profile_id == int(user["id"]),
+            SquadronMembership.role.in_(("leader", "deputy")),
+            SquadronMembership.ended_at.is_(None),
+            Squadron.status == "actif",
+        )
+        .limit(1)
+    )
+    return ligne.first() is not None
+
+
 async def _depot_ou_404(db: AsyncSession, depot_id: UUID, frais: bool = False) -> Depot:
     """La ligne du dépôt, ou 404 ; `frais` la relit en base (sans lui, la session rend son exemplaire déjà lu)."""
     depot = await db.get(Depot, depot_id, populate_existing=frais)
@@ -191,8 +219,14 @@ async def lister_depots(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await _occurrence_ou_404(db, user, event_id, occ_date)
-    await _exiger_lecteur(db, user, event_id, occ_date)
+    event, _occ = await _occurrence_ou_404(db, user, event_id, occ_date)
+    lecteur = await _etat_de(db, user, event_id, occ_date) in ("present", "maybe")
+    # Ni lecteur ni responsable : 403. Un inscrit qui ne voit que ses travaux ne lit aucun droit de plus.
+    responsable = None
+    if not lecteur:
+        responsable = await _est_responsable(db, user, event)
+        if not responsable:
+            raise HTTPException(status_code=403, detail="Réservé aux inscrits de la mission")
     lignes = await db.execute(
         select(Depot, Profile.username, Profile.global_name)
         .join(Profile, Profile.id == Depot.profile_id)
@@ -200,6 +234,9 @@ async def lister_depots(
         .order_by(Depot.updated_at.desc(), Depot.id)
     )
     moi = int(user["id"])
+    lignes = lignes.all()
+    if responsable is None and any(depot.profile_id != moi for depot, _u, _g in lignes):
+        responsable = await _est_responsable(db, user, event)
     return {
         "depots": [
             {
@@ -213,9 +250,11 @@ async def lister_depots(
                 "taille": depot.taille,
                 "sha256": depot.sha256,
                 "mien": depot.profile_id == moi,
+                "peut_retirer": depot.profile_id == moi or bool(responsable),
             }
-            for depot, username, global_name in lignes.all()
-        ]
+            for depot, username, global_name in lignes
+        ],
+        "lecteur": lecteur,
     }
 
 
@@ -383,19 +422,49 @@ async def retirer_depot(
     db: AsyncSession = Depends(get_db),
 ):
     depot = await _depot_ou_404(db, depot_id)
-    await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
-    # Le déposant seul : pas d'exception pour un administrateur (aucun retrait par un tiers).
-    if depot.profile_id != int(user["id"]):
-        raise HTTPException(status_code=403, detail="Réservé à celui qui a déposé ce travail")
+    event, _occ = await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
+    # Le déposant, ou un responsable de la mission (lot « Supprimer un partage »).
+    if depot.profile_id != int(user["id"]) and not await _est_responsable(db, user, event):
+        raise HTTPException(status_code=403, detail="Réservé au déposant et aux responsables de la mission")
     event_id, occ_date = depot.event_id, depot.occ_date
+    # Le verrou reste celui du déposant, quel que soit celui qui retire.
     async with _verrou(event_id, occ_date, depot.profile_id):
         # Un remplacement ou un autre retrait a pu passer pendant l'attente du verrou : la ligne se relit.
         await _depot_ou_404(db, depot_id, frais=True)
+        # Les messages Discord du travail se lisent avant le `delete` : la cascade les emporte.
+        paires = await _paires_des_messages(db, [depot_id])
         await db.execute(delete(Depot).where(Depot.id == depot_id))
         await db.commit()
         await asyncio.to_thread(_effacer_fichier, depot_id)
     publish_invalidate("depots", str(event_id), occ_date.isoformat())
+    _planifier_effacement(paires)
     return None
+
+
+async def _paires_des_messages(db: AsyncSession, depot_ids: list[UUID]) -> list[tuple[str, str]]:
+    """Les messages « Prévenir la mission » de ces travaux, `(salon_id, message_id)`, dans l'ordre où ils ont été postés."""
+    lignes = await db.execute(
+        select(DepotMessage.salon_id, DepotMessage.message_id)
+        .where(DepotMessage.depot_id.in_(depot_ids))
+        .order_by(DepotMessage.created_at, DepotMessage.id)
+    )
+    return [(salon_id, message_id) for salon_id, message_id in lignes.all()]
+
+
+def _planifier_effacement(paires: list[tuple[str, str]]) -> None:
+    """Efface ces messages sur Discord, en tâche de fond : le retrait ne dépend jamais de Discord. Rien sans message ni
+    sans jeton du bot ; sans boucle d'évènements, un avertissement et rien de plus. Un message que Discord refuse
+    d'effacer est abandonné. Aucun nom ni contenu au journal."""
+    from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
+
+    if not paires or not settings.bot_token_present:
+        return
+    coroutine = discord_rsvp._delete_event_messages(list(paires))
+    try:
+        taches.lancer(coroutine)
+    except RuntimeError:
+        coroutine.close()
+        logger.warning("Dépôt : impossible de programmer l'effacement des messages Discord (pas de boucle)")
 
 
 # --- Lot « Prévenir la mission » : le bot poste le lien d'un travail partagé ------------------
@@ -553,9 +622,19 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
         del _prevenus[ancien]
     _prevenus[depot_id] = maintenant
     try:
-        message_id = str(reponse.json()["id"])
+        identifiant = reponse.json()["id"]
+        message_id = "" if identifiant is None else str(identifiant)
     except (ValueError, KeyError, TypeError):
         message_id = ""
+    if message_id:
+        # Le message se garde pour l'effacer au retrait du travail ou à sa purge.
+        db.add(DepotMessage(depot_id=depot_id, salon_id=corps.salon_id, message_id=message_id))
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Le travail a été retiré entre l'envoi et l'écriture : le message qu'on vient de poster n'a plus de travail.
+            await db.rollback()
+            _planifier_effacement([(corps.salon_id, message_id)])
     logger.info("Prévenir la mission : message posté (rôle mentionné : %s)", "oui" if corps.role_id else "non")
     return {"message_id": message_id}
 
@@ -603,10 +682,18 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
     echus = list(
         (await db.execute(select(Depot.id).where(Depot.occ_date < limite))).scalars().all()
     )
+    paires: list[tuple[str, str]] = []
     if echus:
+        # Les messages Discord des travaux échus se lisent avant le `delete` : la cascade les emporte.
+        paires = await _paires_des_messages(db, echus)
         await db.execute(delete(Depot).where(Depot.id.in_(echus)))
         await db.commit()
     non_effaces = sum(1 for depot_id in echus if not _effacer_fichier(depot_id))
+    if paires and settings.bot_token_present:
+        # On est déjà dans la boucle quotidienne : pas de tâche de fond. Une erreur n'arrête pas la purge.
+        from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
+
+        await discord_rsvp._delete_event_messages(paires)
     # Le répertoire se lit AVANT la base : un fichier n'existe qu'après le commit de sa ligne, donc un
     # fichier lu ici dont l'identifiant manque à la base lue ensuite est bien sans ligne.
     fichiers = _fichiers_des_depots()
@@ -622,7 +709,7 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
     temporaires = _purger_temporaires()
     logger.info(
         "Purge des dépôts : %d ligne(s) échue(s) effacée(s), %d fichier(s) sans ligne effacé(s), "
-        "%d temporaire(s) périmé(s) effacé(s), %d fichier(s) non effacé(s)",
-        len(echus), sans_ligne, temporaires, non_effaces,
+        "%d temporaire(s) périmé(s) effacé(s), %d fichier(s) non effacé(s), %d message(s) Discord à effacer",
+        len(echus), sans_ligne, temporaires, non_effaces, len(paires),
     )
     return len(echus), sans_ligne

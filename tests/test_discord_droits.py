@@ -148,13 +148,16 @@ class Reponse:
 
 class FauxDiscord:
     """Doublure de `discord_rsvp._bot_request` : le serveur, ses salons, ses membres (par identifiant ; un identifiant
-    absent est un 404) et ce que rend l'envoi. `appels` note chaque requête ; `messages`, les corps envoyés."""
+    absent est un 404) et ce que rend l'envoi. `appels` note chaque requête ; `messages`, les corps envoyés ;
+    `effaces`, les chemins des messages effacés (lot « Supprimer un partage »), que rend `effacement`."""
 
     def __init__(self, serveur_, salons, membres):
         self.serveur, self.salons, self.membres = serveur_, salons, membres
         self.appels: list = []
         self.messages: list = []
         self.envoi = Reponse(200, {"id": "930000000000000001"})
+        self.effaces: list = []
+        self.effacement = Reponse(204)
         self.indisponible = False
         self.code_404 = 10007   # le 404 d'un membre : 10007 = membre inconnu
 
@@ -175,6 +178,9 @@ class FauxDiscord:
         if methode == "POST" and chemin.startswith("/channels/") and chemin.endswith("/messages"):
             self.messages.append((chemin, json_body))
             return self.envoi
+        if methode == "DELETE" and chemin.startswith("/channels/") and "/messages/" in chemin:
+            self.effaces.append(chemin)
+            return self.effacement
         raise AssertionError(f"requête inattendue : {methode} {chemin}")
 
     def lectures(self, chemin) -> int:

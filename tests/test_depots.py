@@ -15,9 +15,10 @@ le stockage va dans `tmp_path`. Aucun identifiant réel : des identifiants ficti
 7. `test_deposer_trop_gros_413` -- 10 485 761 octets : 413 ; le plafond du chemin, celui d'un voisin ;
 8. `test_occurrence_annulee_404` -- le 404 de l'occurrence annulée, sur les six routes ;
 9. `test_evenement_prive_cache_404` -- le 404 de l'évènement absent ou privé caché, sur les six routes ;
-10. `test_lister_maybe_lit` -- un `maybe` liste (sans contenu, `mien` faux) et lit ; un `absent` non ;
+10. `test_lister_maybe_lit` -- un `maybe` liste (sans contenu, `mien` et `peut_retirer` faux) et lit ; un `absent` non ;
+    un administrateur non inscrit liste (`lecteur` faux), sans lire ;
 11. `test_lire_etag_304` -- `ETag` = `sha256` entre guillemets, `If-None-Match` égal : 304 ;
-12. `test_retirer` -- le déposant seul, un autre `present` et un administrateur non inscrit : 403 ;
+12. `test_retirer` -- le déposant ; un autre `present` non responsable, un `maybe`, une personne sans réponse : 403 ;
 13. `test_invalidate_sans_contenu` -- dépôt, remplacement, retrait : trois signaux après commit ;
 14. `test_purge` -- J−31 effacé avec son fichier, J−30 gardé, un fichier orphelin effacé, `_tmp/` : le récent intact,
     celui de plus de 24 h effacé ;
@@ -41,6 +42,22 @@ la doublure de `discord_rsvp._bot_request` (`test_discord_droits.py`). Les tests
     refusé par Discord n'arme pas le délai ;
 22. `test_prevenir_discord_indisponible` -- sans jeton : 503 sur les deux routes ; Discord injoignable : 502 ; refus de
     Discord : 502 avec la raison ; aucun délai armé.
+
+Lot « Supprimer un partage » (rr-v1.2.0+14) -- un responsable voit la liste et retire n'importe quel travail, sans
+l'ouvrir ; les messages de « Prévenir la mission » se gardent (`DepotMessage`) et s'effacent au retrait et à la purge.
+
+23. `test_responsable_liste_sans_ouvrir` -- un administrateur non inscrit : liste 200, `lecteur` faux, tout `peut_retirer`
+    vrai, aucun `mien`, contenu 403 ; le créateur inscrit retire tout, un inscrit non responsable le sien seul ; un
+    non-inscrit non responsable : 403 ;
+24. `test_responsable_retire` -- le créateur non inscrit, un profil à `event.edit_any`, un chef et un adjoint d'escadrille
+    active, un administrateur retirent le travail de P2 (204) ; refusés : un `present` non responsable, un simple
+    membre, un chef d'escadrille non active, un adjoint à l'appartenance close, un invité ;
+25. `test_retrait_efface_messages` -- deux envois, deux lignes ; le retrait par un responsable : 204 puis exactement deux
+    `DELETE`, les bonnes paires ; refus de Discord : 204 quand même ; sans jeton : 204, aucun `DELETE` ;
+26. `test_prevenir_garde_message` -- un envoi réussi : une ligne ; réponse sans `id`, envoi refusé : aucune ; la course
+    avec un retrait (`IntegrityError`) : 200, et le message posté s'efface ;
+27. `test_purge_efface_messages` -- les deux messages du travail échu s'effacent, pas celui du travail gardé ; Discord
+    qui ne répond pas : la purge va au bout ; sans jeton : aucun `DELETE`.
 """
 from __future__ import annotations
 
@@ -68,8 +85,9 @@ from starlette.requests import Request
 import app.defense as defense
 import app.depots as depots
 import app.discord_droits as discord_droits
+from app import discord_rsvp, taches
 from app.config import settings
-from app.models import Depot, Event, Presence, Profile, Squadron
+from app.models import Depot, DepotMessage, Event, Presence, Profile, RoleCapability, Squadron, SquadronMembership
 from test_acces_invite import INVITE
 from test_discord_droits import (
     BOT_ID, C_PRIVE, C_PUBLIC, C_SANS_TOUS, MENTION_EVERYONE, R_A, R_BOT, R_ESCADRILLE, R_FERME, R_GERE, Reponse,
@@ -84,6 +102,18 @@ MAYBE = {"id": "800000000000000003", "roles": []}
 ABSENT = {"id": "800000000000000004", "roles": []}
 SANS = {"id": "800000000000000005", "roles": []}
 ADMIN = {"id": "800000000000000900", "roles": []}
+# Lot « Supprimer un partage » : le créateur d'un évènement qui n'y est pas inscrit, un profil à `event.edit_any` par son
+# rôle, un chef, un adjoint, un chef d'escadrille non active, un adjoint dont l'appartenance est close, un simple
+# membre d'escadrille, un troisième inscrit `present`.
+R_EDIT = "910000000000000050"
+P3 = {"id": "800000000000000006", "roles": []}
+CREATEUR = {"id": "800000000000000010", "roles": []}
+EDITEUR = {"id": "800000000000000011", "roles": [R_EDIT]}
+CHEF = {"id": "800000000000000012", "roles": []}
+ADJOINT = {"id": "800000000000000013", "roles": []}
+CHEF_INACTIF = {"id": "800000000000000014", "roles": []}
+ADJOINT_CLOS = {"id": "800000000000000015", "roles": []}
+MEMBRE_ESC = {"id": "800000000000000016", "roles": []}
 # username, global_name : P2 n'a pas de nom global, le nom d'utilisateur sert.
 NOMS = {P1["id"]: ("kestrel", "Kestrel"), P2["id"]: ("ghost", None), MAYBE["id"]: ("odin", "Odin"),
         ABSENT["id"]: ("fog", "Fog"), SANS["id"]: ("thorn", "Thorn"), ADMIN["id"]: ("chef", "Chef")}
@@ -117,6 +147,9 @@ class _Resultat:
     def scalar_one_or_none(self):
         return self._valeurs[0] if self._valeurs else None
 
+    def first(self):
+        return self._valeurs[0] if self._valeurs else None
+
 
 def _params(stmt) -> dict:
     return stmt.compile(dialect=postgresql.dialect()).params
@@ -138,9 +171,18 @@ class _Base:
         self._course_insertion = False
         self.horloge = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
         self.role_escadrille = None   # le rôle Discord de l'escadrille ouverte et active du déposant
+        # Lot « Supprimer un partage » : les rôles Discord qui portent `event.edit_any`, les appartenances
+        # `(profile_id, rôle, close, statut de l'escadrille)` et les messages « Prévenir la mission » gardés.
+        self.roles_edit_any: set[str] = set()
+        self.appartenances: list[tuple[int, str, bool, str]] = []
+        self.messages: list[DepotMessage] = []
+        self.fk_refuse = False   # le travail a disparu : la clé étrangère refuse la ligne `DepotMessage`
 
     def repondre(self, event, user, etat):
         self.reponses[(event.id, OCC, int(user["id"]))] = etat
+
+    def appartient(self, user, role, *, close=False, statut="actif"):
+        self.appartenances.append((int(user["id"]), role, close, statut))
 
     async def get(self, modele, cle, **_kw):
         if modele is Event:
@@ -160,9 +202,28 @@ class _Base:
                 ids = [next(v for v in valeurs if isinstance(v, uuid.UUID))]
             for i in ids:
                 self.depots.pop(i, None)
+                # `ON DELETE CASCADE` : les messages de « Prévenir la mission » partent avec leur travail.
+                self.messages = [m for m in self.messages if m.depot_id != i]
             return None
         desc = stmt.column_descriptions
         entite = desc[0]["entity"]
+        if entite is RoleCapability:   # `has_capability` : un des rôles porte-t-il la capacité ?
+            params = _params(stmt)
+            assert params["capability_1"] == "event.edit_any", params
+            return _Resultat(["x"] if self.roles_edit_any & set(params["role_id_1"]) else [])
+        if entite is SquadronMembership:   # `_est_responsable` : chef ou adjoint ouvert d'une escadrille active
+            sql, params = str(stmt.compile(dialect=postgresql.dialect())), _params(stmt)
+            assert "ended_at IS NULL" in sql and "LIMIT" in sql and "actif" in params.values(), sql
+            roles = next(v for v in params.values() if isinstance(v, list))
+            assert sorted(roles) == ["deputy", "leader"], roles
+            pid = params["profile_id_1"]
+            return _Resultat(
+                ["x"] for (p, r, close, statut) in self.appartenances
+                if p == pid and r in roles and not close and statut == "actif"
+            )
+        if entite is DepotMessage:   # les paires `(salon, message)` des travaux nommés, dans l'ordre d'envoi
+            ids = next(v for v in valeurs if isinstance(v, list))
+            return _Resultat((m.salon_id, m.message_id) for m in self.messages if m.depot_id in ids)
         if entite is Squadron:   # le rôle de l'escadrille du déposant (« Prévenir la mission »)
             return _Resultat([self.role_escadrille] if self.role_escadrille else [])
         if entite is Presence:
@@ -196,7 +257,16 @@ class _Base:
             self.course = False
             raise IntegrityError("INSERT INTO depot", {}, Exception("ux_depot_travail_pilote"))
         for objet in self.ajouts:
-            self.depots[objet.id] = objet
+            if isinstance(objet, DepotMessage):
+                # La clé étrangère : le travail doit exister encore (sinon `IntegrityError`, la ligne n'entre pas).
+                if self.fk_refuse or objet.depot_id not in self.depots:
+                    raise IntegrityError("INSERT INTO depot_message", {}, Exception("depot_message_depot_id_fkey"))
+        for objet in self.ajouts:
+            if isinstance(objet, DepotMessage):
+                objet.id = objet.id or uuid.uuid4()
+                self.messages.append(objet)
+            else:
+                self.depots[objet.id] = objet
         self.ajouts.clear()
         for d in self.depots.values():   # les `now()` du serveur
             if not isinstance(d.created_at, datetime):
@@ -213,19 +283,19 @@ class _Base:
         return self.horloge
 
 
-def _evenement(prive=False):
+def _evenement(prive=False, createur=P1):
     debut = datetime(2026, 12, 10, 19, 0, tzinfo=timezone.utc)
     return Event(id=uuid.uuid4(), type="mission", game_label="DCS", map_name=None, title="Sortie",
                  description="", start_at=debut, duration_min=None, recurrence=None, prive=prive,
-                 created_by=int(P1["id"]), created_at=debut, updated_at=debut)
+                 created_by=int(createur["id"]), created_at=debut, updated_at=debut)
 
 
-def _monde(monkeypatch, tmp_path, *, prive=False, titre="Sortie"):
+def _monde(monkeypatch, tmp_path, *, prive=False, titre="Sortie", createur=P1):
     """Une occurrence, ses inscrits et un stockage dans `tmp_path`. Rend (base, évènement, signaux,
     annulées) : `signaux` note chaque `publish_invalidate`, `annulées` les occurrences annulées."""
     monkeypatch.setattr(settings, "DEPOT_STORAGE_DIR", str(tmp_path / "depots"))
     monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])
-    evenement = _evenement(prive)
+    evenement = _evenement(prive, createur)
     base = _Base([evenement])
     for user, etat in ((P1, "present"), (P2, "present"), (MAYBE, "maybe"), (ABSENT, "absent")):
         base.repondre(evenement, user, etat)
@@ -263,8 +333,13 @@ def _deposer(base, ev, user, corps, kind="travail", nom="Sortie du soir", occ=OC
     return rep.status_code, json.loads(rep.body)
 
 
+def _liste(base, ev, user, occ=OCC) -> dict:
+    """La réponse entière de la liste : `depots` et `lecteur`."""
+    return asyncio.run(depots.lister_depots(ev.id, occ, user, base))
+
+
 def _lister(base, ev, user, occ=OCC):
-    return asyncio.run(depots.lister_depots(ev.id, occ, user, base))["depots"]
+    return _liste(base, ev, user, occ)["depots"]
 
 
 def _lire(base, depot_id, user, entetes=()):
@@ -478,10 +553,12 @@ def test_lister_maybe_lit(monkeypatch, tmp_path):
     # Un `maybe` liste : le plus récent d'abord, sans contenu, `mien` faux, `par` comme au roster.
     liste = _lister(base, ev, MAYBE)
     assert [d["id"] for d in liste] == [second["id"], premier["id"]]
-    assert set(liste[0]) == {"id", "kind", "nom", "format", "par", "le", "taille", "sha256", "mien"}
+    assert set(liste[0]) == {"id", "kind", "nom", "format", "par", "le", "taille", "sha256", "mien", "peut_retirer"}
     assert liste[1]["par"] == {"profile_id": P1["id"], "nom": "Kestrel"}
     assert liste[0]["par"] == {"profile_id": P2["id"], "nom": "ghost"}   # sans nom global : le nom d'utilisateur
     assert [d["mien"] for d in liste] == [False, False]
+    assert [d["peut_retirer"] for d in liste] == [False, False]   # un inscrit non responsable ne retire que le sien
+    assert _liste(base, ev, MAYBE)["lecteur"] is True
     assert (liste[1]["kind"], liste[1]["nom"], liste[1]["format"]) == ("travail", "Premier", FORMAT)
     assert liste[1]["taille"] == len(corps) and liste[1]["sha256"] == premier["sha256"]
     assert datetime.fromisoformat(liste[1]["le"]) == base.depots[uuid.UUID(premier["id"])].updated_at
@@ -493,10 +570,13 @@ def test_lister_maybe_lit(monkeypatch, tmp_path):
     lu = _lire(base, uuid.UUID(premier["id"]), MAYBE)
     assert lu.status_code == 200 and lu.body == corps and lu.media_type == "application/json"
 
-    # Un `absent`, une personne sans réponse, un administrateur non inscrit : ni liste ni contenu.
-    for user in (ABSENT, SANS, ADMIN):
+    # Un `absent`, une personne sans réponse : ni liste ni contenu.
+    for user in (ABSENT, SANS):
         _refus(lambda: _lister(base, ev, user), 403, "Réservé aux inscrits de la mission")
         _refus(lambda: _lire(base, uuid.UUID(premier["id"]), user), 403, "Réservé aux inscrits de la mission")
+    # Un administrateur non inscrit (responsable) : la liste, avec `lecteur` faux ; jamais le contenu.
+    assert _liste(base, ev, ADMIN)["lecteur"] is False and len(_lister(base, ev, ADMIN)) == 2
+    _refus(lambda: _lire(base, uuid.UUID(premier["id"]), ADMIN), 403, "Réservé aux inscrits de la mission")
 
 
 def test_lire_etag_304(monkeypatch, tmp_path):
@@ -548,9 +628,10 @@ def test_retirer(monkeypatch, tmp_path):
     _, rendu = _deposer(base, ev, P1, _travail())
     depot_id = uuid.UUID(rendu["id"])
 
-    # Un autre `present` et un administrateur non inscrit : 403, rien ne bouge.
-    for user in (P2, ADMIN, MAYBE, SANS):
-        _refus(lambda: _retirer(base, depot_id, user), 403, "Réservé à celui qui a déposé ce travail")
+    # Un autre `present` (P2 n'est pas responsable), un `maybe`, une personne sans réponse : 403, rien ne bouge.
+    # (L'administrateur non inscrit, lui, retire : `test_responsable_retire`.)
+    for user in (P2, MAYBE, SANS):
+        _refus(lambda: _retirer(base, depot_id, user), 403, "Réservé au déposant et aux responsables de la mission")
     assert list(base.depots) == [depot_id] and len(_fichiers(tmp_path)) == 1
 
     # Le déposant : 204 (aucun corps), la ligne et le fichier partis.
@@ -765,8 +846,10 @@ def test_prevenir_envoie(monkeypatch, tmp_path):
         "allowed_mentions": {"parse": [], "roles": [R_A]},
         "flags": 4,
     }
-    # Le message est le seul appel d'écriture ; rien n'a changé en base.
-    assert [m for m, _, _ in faux.appels if m != "GET"] == ["POST"] and base.commits == 1
+    # Le message est le seul appel d'écriture ; en base, seule la ligne qui le garde s'ajoute (le dépôt, puis elle).
+    assert [m for m, _, _ in faux.appels if m != "GET"] == ["POST"] and base.commits == 2
+    assert [(m.depot_id, m.salon_id, m.message_id) for m in base.messages] == [
+        (depot_id, C_PUBLIC, "930000000000000001")]
 
     # Sans rôle : aucune mention, le préfixe n'existe pas.
     depots._prevenus.clear()
@@ -918,3 +1001,252 @@ def test_prevenir_discord_indisponible(monkeypatch, tmp_path):
 
     # Aucun délai armé, aucun message posté.
     assert depots._prevenus == {}
+
+
+# --- 23 à 27 : « Supprimer un partage » ------------------------------------------------------
+
+
+def _suivre_taches(monkeypatch) -> list:
+    """Les tâches de fond que `taches.lancer` crée pendant le test : `asyncio.run` annule celles qui restent à la fin de
+    son appel, donc `_jouer` les attend."""
+    lancees: list = []
+    reel = taches.lancer
+
+    def lancer(coroutine):
+        tache = reel(coroutine)
+        lancees.append(tache)
+        return tache
+
+    monkeypatch.setattr(taches, "lancer", lancer)
+    return lancees
+
+
+def _jouer(coroutine, lancees):
+    """Joue la coroutine, puis attend les tâches de fond qu'elle a lancées (l'effacement des messages sur Discord)."""
+    async def geste():
+        debut = len(lancees)   # les tâches d'un appel précédent appartiennent à une boucle déjà fermée
+        resultat = await coroutine
+        if lancees[debut:]:
+            await asyncio.gather(*lancees[debut:])
+        return resultat
+
+    return asyncio.run(geste())
+
+
+def _effaces(faux) -> list:
+    return [a for a in faux.appels if a[0] == "DELETE"]
+
+
+def test_responsable_liste_sans_ouvrir(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    _, d1 = _deposer(base, ev, P1, _travail("celui du créateur"), nom="Premier")
+    _, d2 = _deposer(base, ev, P2, _travail("celui de P2"), nom="Second")
+
+    # Un administrateur non inscrit : la liste en 200, `lecteur` faux, il retire tout, rien n'est à lui, jamais le contenu.
+    rendu = _liste(base, ev, ADMIN)
+    assert set(rendu) == {"depots", "lecteur"} and rendu["lecteur"] is False
+    assert [d["id"] for d in rendu["depots"]] == [d2["id"], d1["id"]]
+    assert [d["peut_retirer"] for d in rendu["depots"]] == [True, True]
+    assert [d["mien"] for d in rendu["depots"]] == [False, False]
+    assert "keys" not in json.dumps(rendu)
+    for depot in (d1, d2):
+        _refus(lambda: _lire(base, uuid.UUID(depot["id"]), ADMIN), 403, "Réservé aux inscrits de la mission")
+
+    # P1, inscrit et créateur de l'évènement : `lecteur` vrai, il retire le sien et celui de P2.
+    rendu = _liste(base, ev, P1)
+    assert rendu["lecteur"] is True
+    assert {d["id"]: (d["mien"], d["peut_retirer"]) for d in rendu["depots"]} == {
+        d1["id"]: (True, True), d2["id"]: (False, True)}
+
+    # P2, inscrit et non responsable : le sien seul.
+    rendu = _liste(base, ev, P2)
+    assert rendu["lecteur"] is True
+    assert {d["id"]: (d["mien"], d["peut_retirer"]) for d in rendu["depots"]} == {
+        d1["id"]: (False, False), d2["id"]: (True, True)}
+
+    # Un non-inscrit qui n'est pas responsable : 403, comme avant ; un invité aussi, sans lire aucun droit.
+    for user in (SANS, ABSENT, INVITE):
+        _refus(lambda: _lister(base, ev, user), 403, "Réservé aux inscrits de la mission")
+    # Un chef d'escadrille non inscrit voit la liste, lui aussi.
+    base.appartient(CHEF, "leader")
+    assert _liste(base, ev, CHEF)["lecteur"] is False and len(_lister(base, ev, CHEF)) == 2
+
+
+def test_responsable_retire(monkeypatch, tmp_path):
+    texte = "Réservé au déposant et aux responsables de la mission"
+
+    # Les responsables : chacun retire le travail de P2 (204), sur un évènement neuf.
+    cas = [
+        ("createur", CREATEUR, CREATEUR, lambda b: None),                      # le créateur de l'évènement, non inscrit
+        ("editeur", EDITEUR, P1, lambda b: b.roles_edit_any.add(R_EDIT)),      # `event.edit_any` par son rôle
+        ("chef", CHEF, P1, lambda b: b.appartient(CHEF, "leader")),
+        ("adjoint", ADJOINT, P1, lambda b: b.appartient(ADJOINT, "deputy")),
+        ("admin", ADMIN, P1, lambda b: None),
+    ]
+    for nom, agissant, createur, pose in cas:
+        base, ev, signaux, _ = _monde(monkeypatch, tmp_path / nom, createur=createur)
+        pose(base)
+        assert base.reponses.get((ev.id, OCC, int(agissant["id"]))) is None     # il n'est pas inscrit
+        _, rendu = _deposer(base, ev, P2, _travail(nom), nom=nom)
+        depot_id = uuid.UUID(rendu["id"])
+        signaux.clear()
+        assert _retirer(base, depot_id, agissant) is None, nom
+        assert base.depots == {} and _fichiers(tmp_path / nom) == [] and len(signaux) == 1, nom
+
+    # Les refus : rien ne bouge.
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path / "refus")
+    base.repondre(ev, P3, "present")
+    base.appartient(MEMBRE_ESC, "member")
+    base.appartient(CHEF_INACTIF, "leader", statut="archive")
+    base.appartient(ADJOINT_CLOS, "deputy", close=True)
+    _, rendu = _deposer(base, ev, P2, _travail("celui de P2"))
+    depot_id = uuid.UUID(rendu["id"])
+    signaux.clear()
+    for refuse in (P3, MEMBRE_ESC, CHEF_INACTIF, ADJOINT_CLOS, INVITE):
+        _refus(lambda: _retirer(base, depot_id, refuse), 403, texte)
+    assert list(base.depots) == [depot_id] and len(_fichiers(tmp_path / "refus")) == 1 and signaux == []
+    # Un travail introuvable : le 404 passe avant le droit, pour un responsable aussi.
+    _refus(lambda: _retirer(base, uuid.uuid4(), ADMIN), 404, "Dépôt introuvable")
+    assert _retirer(base, depot_id, P2) is None   # le déposant retire toujours le sien
+
+
+def test_retrait_efface_messages(monkeypatch, tmp_path):
+    lancees = _suivre_taches(monkeypatch)
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path, deposants=(P1, P2))
+    horloge = {"t": 1000.0}
+    monkeypatch.setattr(depots, "time", SimpleNamespace(monotonic=lambda: horloge["t"], time=time.time))
+
+    def envoyer(user, depot_id, salon, message_id):
+        faux.envoi = Reponse(200, {"id": message_id})
+        horloge["t"] += depots.DELAI_PREVENIR_S
+        _prevenir(base, user, depot_id, salon)
+
+    dep2, dep1 = deposes[P2["id"]], deposes[P1["id"]]
+    envoyer(P2, dep2, C_PUBLIC, "930000000000000011")
+    envoyer(P2, dep2, C_PRIVE, "930000000000000012")
+    envoyer(P1, dep1, C_PUBLIC, "930000000000000013")
+    assert [(m.depot_id, m.salon_id, m.message_id) for m in base.messages] == [
+        (dep2, C_PUBLIC, "930000000000000011"), (dep2, C_PRIVE, "930000000000000012"),
+        (dep1, C_PUBLIC, "930000000000000013")]
+
+    # Un responsable non inscrit retire le travail de P2 : 204, puis exactement deux `DELETE`, les bonnes paires.
+    assert _jouer(depots.retirer_depot(dep2, ADMIN, base), lancees) is None
+    assert faux.effaces == [f"/channels/{C_PUBLIC}/messages/930000000000000011",
+                            f"/channels/{C_PRIVE}/messages/930000000000000012"]
+    assert len(_effaces(faux)) == 2
+    # Le travail de P1 et son message ne sont pas touchés.
+    assert list(base.depots) == [dep1] and [m.message_id for m in base.messages] == ["930000000000000013"]
+
+    # Discord refuse d'effacer (403) : le retrait rend 204 quand même, le travail est parti.
+    _, rendu = _deposer(base, ev, P2, _travail("à retirer sous refus"))
+    dep3 = uuid.UUID(rendu["id"])
+    envoyer(P2, dep3, C_PUBLIC, "930000000000000021")
+    faux.effacement = Reponse(403, {"code": 50013, "message": "Missing Permissions"})
+    avant = len(_effaces(faux))
+    assert _jouer(depots.retirer_depot(dep3, ADMIN, base), lancees) is None
+    assert len(_effaces(faux)) == avant + 1 and dep3 not in base.depots
+    assert [m.message_id for m in base.messages] == ["930000000000000013"]
+
+    # Le déposant retire aussi le sien, et efface le sien (Discord de nouveau d'accord).
+    faux.effacement = Reponse(204)
+    assert _jouer(depots.retirer_depot(dep1, P1, base), lancees) is None
+    assert faux.effaces[-1] == f"/channels/{C_PUBLIC}/messages/930000000000000013" and base.messages == []
+
+    # Un retrait sans message ne touche pas Discord.
+    _, rendu = _deposer(base, ev, P2, _travail("sans message"))
+    avant = len(_effaces(faux))
+    assert _jouer(depots.retirer_depot(uuid.UUID(rendu["id"]), ADMIN, base), lancees) is None
+    assert len(_effaces(faux)) == avant
+
+    # Sans jeton : 204, aucun `DELETE` tenté.
+    _, rendu = _deposer(base, ev, P2, _travail("sans jeton"))
+    dep4 = uuid.UUID(rendu["id"])
+    envoyer(P2, dep4, C_PUBLIC, "930000000000000031")
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "")
+    avant = len(_effaces(faux))
+    assert _jouer(depots.retirer_depot(dep4, ADMIN, base), lancees) is None
+    assert len(_effaces(faux)) == avant and dep4 not in base.depots
+
+
+def test_prevenir_garde_message(monkeypatch, tmp_path):
+    lancees = _suivre_taches(monkeypatch)
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path)
+    depot_id = deposes[P1["id"]]
+
+    def prevenir():
+        depots._prevenus.clear()
+        corps = depots._PrevenirCorps(salon_id=C_PUBLIC, role_id=None)
+        return _jouer(depots.prevenir(depot_id, corps, P1, base), lancees)
+
+    # Un envoi réussi : une ligne, le travail, le salon, le message que Discord a rendu.
+    assert prevenir() == {"message_id": "930000000000000001"}
+    assert [(m.depot_id, m.salon_id, m.message_id) for m in base.messages] == [
+        (depot_id, C_PUBLIC, "930000000000000001")]
+
+    # Une réponse de Discord sans `id` : aucune ligne de plus (le message part quand même).
+    for sans_id in (Reponse(200, {}), Reponse(200, {"id": None}), Reponse(200, ValueError("pas du JSON"))):
+        faux.envoi = sans_id
+        assert prevenir() == {"message_id": ""}
+    assert len(base.messages) == 1 and len(faux.messages) == 4
+
+    # Un envoi refusé (403) : 502, aucune ligne.
+    faux.envoi = Reponse(403, {"code": 50013, "message": "Missing Permissions"})
+    with pytest.raises(HTTPException) as e:
+        prevenir()
+    assert e.value.status_code == 502 and len(base.messages) == 1
+
+    # La course : le travail a été retiré entre l'envoi et l'écriture (la clé étrangère refuse la ligne). La route rend
+    # 200 avec le `message_id`, aucune ligne ne reste, et le message qu'on vient de poster est effacé.
+    faux.envoi = Reponse(200, {"id": "930000000000000041"})
+    base.fk_refuse = True
+    assert prevenir() == {"message_id": "930000000000000041"}
+    assert len(base.messages) == 1 and base.ajouts == []
+    assert faux.effaces == [f"/channels/{C_PUBLIC}/messages/930000000000000041"]
+
+
+def test_purge_efface_messages(monkeypatch, tmp_path):
+    base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path, deposants=())
+    dossier = tmp_path / "depots"
+
+    def pose(jour, *messages):
+        ligne = Depot(id=uuid.uuid4(), event_id=ev.id, occ_date=jour, profile_id=int(P1["id"]), kind="travail",
+                      nom="x", format=FORMAT, taille=1, sha256="0" * 64)
+        base.depots[ligne.id] = ligne
+        dossier.mkdir(parents=True, exist_ok=True)
+        (dossier / f"{ligne.id}.json.gz").write_bytes(gzip.compress(b"{}"))
+        for salon_id, message_id in messages:
+            base.messages.append(DepotMessage(id=uuid.uuid4(), depot_id=ligne.id, salon_id=salon_id,
+                                              message_id=message_id))
+        return ligne
+
+    echu = pose(AUJOURDHUI - timedelta(days=31), (C_PUBLIC, "930000000000000051"), (C_PRIVE, "930000000000000052"))
+    garde = pose(AUJOURDHUI - timedelta(days=30), (C_PUBLIC, "930000000000000053"))
+
+    # Les deux messages du travail échu s'effacent, pas celui du travail gardé ; la valeur de retour ne change pas.
+    assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 0)
+    assert faux.effaces == [f"/channels/{C_PUBLIC}/messages/930000000000000051",
+                            f"/channels/{C_PRIVE}/messages/930000000000000052"]
+    assert set(base.depots) == {garde.id} and [m.message_id for m in base.messages] == ["930000000000000053"]
+    assert not (dossier / f"{echu.id}.json.gz").exists() and (dossier / f"{garde.id}.json.gz").exists()
+
+    # Discord ne répond pas (`_bot_request` rend `None`) : la purge va au bout et rend ses comptes.
+    faux.indisponible = True
+    pose(AUJOURDHUI - timedelta(days=40), (C_PUBLIC, "930000000000000061"))
+    avant = len(_effaces(faux))
+    assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 0)
+    assert len(_effaces(faux)) == avant + 1 and set(base.depots) == {garde.id}
+    faux.indisponible = False
+
+    # Discord refuse d'effacer : la purge va au bout aussi.
+    faux.effacement = Reponse(403, {"code": 50013, "message": "Missing Permissions"})
+    pose(AUJOURDHUI - timedelta(days=40), (C_PUBLIC, "930000000000000062"))
+    assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 0)
+    assert faux.effaces[-1] == f"/channels/{C_PUBLIC}/messages/930000000000000062"
+    faux.effacement = Reponse(204)
+
+    # Sans jeton : le travail s'efface, aucun `DELETE`.
+    pose(AUJOURDHUI - timedelta(days=40), (C_PUBLIC, "930000000000000071"))
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "")
+    avant = len(_effaces(faux))
+    assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 0)
+    assert len(_effaces(faux)) == avant and set(base.depots) == {garde.id}
