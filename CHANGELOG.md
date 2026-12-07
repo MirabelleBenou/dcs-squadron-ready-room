@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Mission Plan work shared with the mission**
+- The mission card gains a "Shared work" list: pilots attending (or maybe attending) can open in Mission Plan the work that attending pilots have shared, and remove their own. Sharing itself comes with the next Mission Plan update. Shared work is deleted 30 days after the mission.
+
 **The Ready Room reads the next server agent's recordings**
 - Recordings from the coming server agent 1.2.0 (log format 6) are accepted and read as today. The scenery objects hit and the height above ground that it adds will be used by later updates; nothing changes on screen.
 

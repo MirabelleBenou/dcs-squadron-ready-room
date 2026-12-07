@@ -200,6 +200,12 @@ async def _semer(url: str) -> dict[str, str]:
             "RETURNING id", AUTRE))
         ids["occ_date"] = "2026-12-01"
         ids["profile_id"] = str(AUTRE)
+        # Un dépôt sur cette occurrence, de ce profil neutre (aucun des dix rôles, et personne n'est inscrit : la garde
+        # répond avant tout fichier). Les chemins `{depot_id}` visent une vraie ligne.
+        ids["depot_id"] = str(await c.fetchval(
+            "INSERT INTO depot(id, event_id, occ_date, profile_id, kind, nom, format, taille, sha256) "
+            "VALUES(gen_random_uuid(), $1::uuid, '2026-12-01'::date, $2, 'travail', 'Travail carte', "
+            "'dcs-mission-plan-work-v1', 2, 'carte-sha256') RETURNING id", ids["event_id"], AUTRE))
         # Une campagne, une session de Débrief avec un vol, un dépôt.
         ids["campaign_id"] = str(await c.fetchval(
             "INSERT INTO campaign(id, name, status) VALUES(gen_random_uuid(), 'Campagne carte', 'en_cours') "

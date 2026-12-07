@@ -30,7 +30,9 @@ import hashlib
 import json
 import logging
 import os
+import time
 import uuid
+import zlib
 from datetime import date, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -62,6 +64,16 @@ NOM_MAX = 120
 JOURS_DE_GARDE = 30
 
 _SUFFIXE = ".json.gz"
+# Un temporaire de `_tmp/` plus vieux que cela est un reste (processus tombé en route) : la purge l'efface.
+AGE_TEMPORAIRE_S = 24 * 3600
+
+# Un verrou par (évènement, date, pilote) : l'App tourne en UN SEUL processus (`uvicorn` sans `--workers`, `entrypoint.sh`),
+# un verrou en mémoire suffit ; une entrée qui reste est sans conséquence.
+_verrous: dict[tuple, asyncio.Lock] = {}
+
+
+def _verrou(event_id: UUID, occ_date: date, profile_id: int) -> asyncio.Lock:
+    return _verrous.setdefault((event_id, occ_date, profile_id), asyncio.Lock())
 
 
 # --- Le stockage ----------------------------------------------------------------------------
@@ -94,13 +106,23 @@ def _finaliser(tmp: Path, depot_id: UUID) -> None:
     os.replace(tmp, _chemin(depot_id))
 
 
-def _lire_fichier(depot_id: UUID) -> bytes | None:
-    """Les octets d'origine du dépôt, décompressés ; `None` quand le fichier manque."""
+def _lire_fichier(depot_id: UUID) -> tuple[bytes, str] | None:
+    """Les octets d'origine du dépôt, décompressés, et leur `sha256` ; `None` quand le fichier manque ou ne
+    se lit pas (gzip corrompu, erreur de disque) : le journal le dit, sans nom."""
     try:
         compresse = _chemin(depot_id).read_bytes()
     except FileNotFoundError:
+        logger.warning("Dépôt : la ligne existe, son fichier manque")
         return None
-    return gzip.decompress(compresse)
+    except OSError:
+        logger.warning("Dépôt : son fichier ne se lit pas")
+        return None
+    try:
+        octets = gzip.decompress(compresse)
+    except (gzip.BadGzipFile, EOFError, OSError, zlib.error):
+        logger.warning("Dépôt : son fichier est illisible")
+        return None
+    return octets, hashlib.sha256(octets).hexdigest()
 
 
 def _effacer_fichier(depot_id: UUID) -> bool:
@@ -144,8 +166,9 @@ async def _exiger_lecteur(db: AsyncSession, user: dict, event_id: UUID, occ_date
         raise HTTPException(status_code=403, detail="Réservé aux inscrits de la mission")
 
 
-async def _depot_ou_404(db: AsyncSession, depot_id: UUID) -> Depot:
-    depot = await db.get(Depot, depot_id)
+async def _depot_ou_404(db: AsyncSession, depot_id: UUID, frais: bool = False) -> Depot:
+    """La ligne du dépôt, ou 404 ; `frais` la relit en base (sans lui, la session rend son exemplaire déjà lu)."""
+    depot = await db.get(Depot, depot_id, populate_existing=frais)
     if depot is None:
         raise HTTPException(status_code=404, detail="Dépôt introuvable")
     return depot
@@ -217,10 +240,15 @@ async def lire_depot(
     entetes = {"ETag": etag, "Cache-Control": "private, no-cache"}
     if _correspond(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=entetes)
-    octets = await asyncio.to_thread(_lire_fichier, depot.id)
-    if octets is None:
-        logger.warning("Dépôt : la ligne existe, son fichier manque")
+    lu = await asyncio.to_thread(_lire_fichier, depot.id)
+    if lu is None:
         raise HTTPException(status_code=404, detail="Dépôt introuvable")
+    octets, sha_servi = lu
+    # L'`ETag` du 200 est celui des octets servis, non celui de la ligne : un lecteur pris entre le commit et le
+    # renommage d'un remplacement garde une paire juste (le 304, lui, se décide plus haut, contre la ligne).
+    if sha_servi != depot.sha256:
+        logger.info("Dépôt : l'empreinte du fichier diffère de celle de sa ligne (remplacement en cours ?)")
+    entetes["ETag"] = f'"{sha_servi}"'
     return Response(content=octets, media_type="application/json", headers=entetes)
 
 
@@ -319,14 +347,21 @@ async def deposer(
     compresse, sha256 = await asyncio.to_thread(_preparer, octets, kind)
 
     tmp = await asyncio.to_thread(_ecrire_temp, compresse)
-    try:
-        depot_id, creee = await _enregistrer(
-            db, event_id, occ_date, int(user["id"]), kind, nom, len(octets), sha256
-        )
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-    await asyncio.to_thread(_finaliser, tmp, depot_id)
+    # Deux dépôts du même pilote, ou un dépôt et un retrait, ne s'entrelacent pas : le `SELECT`, le commit et le renommage
+    # se font sous le verrou de (évènement, date, pilote).
+    async with _verrou(event_id, occ_date, int(user["id"])):
+        try:
+            depot_id, creee = await _enregistrer(
+                db, event_id, occ_date, int(user["id"]), kind, nom, len(octets), sha256
+            )
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        try:
+            await asyncio.to_thread(_finaliser, tmp, depot_id)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
     publish_invalidate("depots", str(event_id), occ_date.isoformat())
     return JSONResponse({"id": str(depot_id), "sha256": sha256}, status_code=201 if creee else 200)
 
@@ -346,9 +381,12 @@ async def retirer_depot(
     if depot.profile_id != int(user["id"]):
         raise HTTPException(status_code=403, detail="Réservé à celui qui a déposé ce travail")
     event_id, occ_date = depot.event_id, depot.occ_date
-    await db.execute(delete(Depot).where(Depot.id == depot_id))
-    await db.commit()
-    await asyncio.to_thread(_effacer_fichier, depot_id)
+    async with _verrou(event_id, occ_date, depot.profile_id):
+        # Un remplacement ou un autre retrait a pu passer pendant l'attente du verrou : la ligne se relit.
+        await _depot_ou_404(db, depot_id, frais=True)
+        await db.execute(delete(Depot).where(Depot.id == depot_id))
+        await db.commit()
+        await asyncio.to_thread(_effacer_fichier, depot_id)
     publish_invalidate("depots", str(event_id), occ_date.isoformat())
     return None
 
@@ -369,10 +407,28 @@ def _fichiers_des_depots() -> list[tuple[UUID, Path]]:
     return trouves
 
 
+def _purger_temporaires() -> int:
+    """Efface les fichiers de `_tmp/` de plus de 24 h (date de modification) ; les plus récents, peut-être un dépôt en
+    cours, restent. Rend le compte effacé."""
+    dossier = _depot_dir() / "_tmp"
+    if not dossier.is_dir():
+        return 0
+    limite = time.time() - AGE_TEMPORAIRE_S
+    efface = 0
+    for chemin in dossier.iterdir():
+        try:
+            if chemin.is_file() and chemin.stat().st_mtime < limite:
+                chemin.unlink()
+                efface += 1
+        except OSError:
+            continue
+    return efface
+
+
 async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
     """Efface les lignes dont `occ_date` précède de plus de 30 jours `aujourd_hui` (un dépôt à J−30 est
     gardé, à J−31 effacé) avec leurs fichiers, puis les fichiers sans ligne (la cascade d'un évènement
-    supprimé ne les voit pas). `_tmp/` n'est pas touché. Rend (lignes effacées, fichiers sans ligne
+    supprimé ne les voit pas), enfin les temporaires de `_tmp/` de plus de 24 h. Rend (lignes effacées, fichiers sans ligne
     effacés) ; ne journalise qu'un compte, jamais un nom."""
     limite = aujourd_hui - timedelta(days=JOURS_DE_GARDE)
     echus = list(
@@ -394,9 +450,10 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
             sans_ligne += 1
         else:
             non_effaces += 1
+    temporaires = _purger_temporaires()
     logger.info(
         "Purge des dépôts : %d ligne(s) échue(s) effacée(s), %d fichier(s) sans ligne effacé(s), "
-        "%d fichier(s) non effacé(s)",
-        len(echus), sans_ligne, non_effaces,
+        "%d temporaire(s) périmé(s) effacé(s), %d fichier(s) non effacé(s)",
+        len(echus), sans_ligne, temporaires, non_effaces,
     )
     return len(echus), sans_ligne

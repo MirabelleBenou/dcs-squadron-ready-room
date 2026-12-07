@@ -19,12 +19,18 @@ le stockage va dans `tmp_path`. Aucun identifiant réel : des identifiants ficti
 11. `test_lire_etag_304` -- `ETag` = `sha256` entre guillemets, `If-None-Match` égal : 304 ;
 12. `test_retirer` -- le déposant seul, un autre `present` et un administrateur non inscrit : 403 ;
 13. `test_invalidate_sans_contenu` -- dépôt, remplacement, retrait : trois signaux après commit ;
-14. `test_purge` -- J−31 effacé avec son fichier, J−30 gardé, un fichier orphelin effacé, `_tmp/` intact.
+14. `test_purge` -- J−31 effacé avec son fichier, J−30 gardé, un fichier orphelin effacé, `_tmp/` : le récent intact,
+    celui de plus de 24 h effacé ;
+15. `test_depots_concurrents` -- deux dépôts du même pilote lancés ensemble, le premier renommage ralenti : une
+    ligne, un fichier dont la décompression porte le `sha256` de la ligne ; un dépôt et un retrait simultanés : ni
+    500, ni fichier sans ligne.
 """
 from __future__ import annotations
 
 import asyncio
 import gzip
+import os
+import time
 import hashlib
 import json
 import sys
@@ -309,6 +315,15 @@ def test_deposer_remplace_le_sien(monkeypatch, tmp_path):
     assert statut == 200 and rendu3["id"] == premier["id"] and len(base.depots) == 2
     assert gzip.decompress((tmp_path / "depots" / f"{premier['id']}.json.gz").read_bytes()) == simultane
 
+    # Un renommage qui échoue ne laisse aucun temporaire.
+    def en_echec(tmp, depot_id):
+        raise OSError("disque plein")
+
+    monkeypatch.setattr(depots, "_finaliser", en_echec)
+    with pytest.raises(OSError):
+        _deposer(base, ev, P1, _travail("v4"))
+    assert _temporaires(tmp_path) == []
+
 
 def test_deposer_maybe_403(monkeypatch, tmp_path):
     base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
@@ -458,6 +473,22 @@ def test_lire_etag_304(monkeypatch, tmp_path):
     _, remplace = _deposer(base, ev, P1, _travail("changé"))
     assert _lire(base, depot_id, P2).headers["etag"] == f'"{remplace["sha256"]}"' != etag
 
+    # L'`ETag` du 200 est celui des octets servis, pas celui de la ligne (un renommage en retard) ; le 304 se décide
+    # contre la ligne.
+    autre = _travail("fichier en avance sur sa ligne")
+    (tmp_path / "depots" / f"{depot_id}.json.gz").write_bytes(gzip.compress(autre))
+    lu = _lire(base, depot_id, P2)
+    assert lu.body == autre and lu.headers["etag"] == f'"{hashlib.sha256(autre).hexdigest()}"'
+    assert _lire(base, depot_id, P2, entetes=[("If-None-Match", f'"{remplace["sha256"]}"')]).status_code == 304
+
+    # Un fichier illisible, ou absent : 404 « Dépôt introuvable », jamais 500.
+    (tmp_path / "depots" / f"{depot_id}.json.gz").write_bytes(b"ceci n'est pas du gzip")
+    _refus(lambda: _lire(base, depot_id, P2), 404, "Dépôt introuvable")
+    (tmp_path / "depots" / f"{depot_id}.json.gz").write_bytes(gzip.compress(autre)[:-9])
+    _refus(lambda: _lire(base, depot_id, P2), 404, "Dépôt introuvable")
+    (tmp_path / "depots" / f"{depot_id}.json.gz").unlink()
+    _refus(lambda: _lire(base, depot_id, P2), 404, "Dépôt introuvable")
+
 
 # --- 12 à 14 : le retrait, le signal, la purge -------------------------------------------------
 
@@ -516,8 +547,12 @@ def test_purge(monkeypatch, tmp_path):
     echu, limite, hier, futur = (pose(AUJOURDHUI - timedelta(days=n)) for n in (31, 30, 1, -3))
     orphelin = dossier / f"{uuid.uuid4()}.json.gz"        # la cascade d'un évènement supprimé : sa ligne n'est plus
     ecrire(orphelin)
-    temporaire = dossier / "_tmp" / f"{uuid.uuid4().hex}.tmp"   # un dépôt en cours : `_tmp/` ne se touche pas
+    temporaire = dossier / "_tmp" / f"{uuid.uuid4().hex}.tmp"   # un dépôt en cours : le récent ne se touche pas
     ecrire(temporaire)
+    reste = dossier / "_tmp" / f"{uuid.uuid4().hex}.tmp"        # un reste de plus de 24 h : effacé
+    ecrire(reste)
+    vieux = time.time() - 25 * 3600
+    os.utime(reste, (vieux, vieux))
     etranger = dossier / "notes.txt"                      # ce qui n'est pas un fichier de dépôt reste
     etranger.write_text("à moi")
 
@@ -525,9 +560,77 @@ def test_purge(monkeypatch, tmp_path):
     assert set(base.depots) == {limite.id, hier.id, futur.id}   # J−31 effacé, J−30 gardé
     assert not (dossier / f"{echu.id}.json.gz").exists() and not orphelin.exists()
     assert all((dossier / f"{d.id}.json.gz").exists() for d in (limite, hier, futur))
-    assert temporaire.exists() and etranger.exists()
+    assert temporaire.exists() and etranger.exists() and not reste.exists()
     # Rejouée le lendemain : J−30 est devenu J−31.
     assert asyncio.run(depots.purger_depots(base, AUJOURDHUI + timedelta(days=1))) == (1, 0)
     assert set(base.depots) == {hier.id, futur.id} and not (dossier / f"{limite.id}.json.gz").exists()
     # Rejouée sans rien à faire.
     assert asyncio.run(depots.purger_depots(base, AUJOURDHUI + timedelta(days=1))) == (0, 0)
+
+
+# --- 15 : les dépôts simultanés ---------------------------------------------------------------
+
+
+def _ralentir_premier_renommage(monkeypatch):
+    """Une doublure de `_finaliser` : le premier renommage attend 0,3 s (dans son fil) avant de s'exécuter, après le commit
+    de sa ligne -- le temps à un second dépôt de passer, s'il n'est pas retenu. Le code livré n'est pas touché."""
+    reel, appels = depots._finaliser, []
+
+    def lent(tmp, depot_id):
+        appels.append(depot_id)
+        if len(appels) == 1:
+            time.sleep(0.3)
+        return reel(tmp, depot_id)
+
+    monkeypatch.setattr(depots, "_finaliser", lent)
+
+
+def _requete_de(base, ev, corps):
+    return depots.deposer(_requete(corps), ev.id, OCC, "travail", "Sortie du soir", P1, base)
+
+
+def test_depots_concurrents(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    _ralentir_premier_renommage(monkeypatch)
+    a, b = _travail("premier"), _travail("second")
+
+    async def deux_depots():
+        return await asyncio.gather(_requete_de(base, ev, a), _requete_de(base, ev, b))
+
+    reponses = asyncio.run(deux_depots())
+    assert sorted(r.status_code for r in reponses) == [200, 201]
+    (ligne,) = base.depots.values()
+    (fichier,) = _fichiers(tmp_path)
+    assert fichier.name == f"{ligne.id}.json.gz" and _temporaires(tmp_path) == []
+    # Le fichier est celui dont la ligne porte l'empreinte (sans le verrou, le renommage ralenti l'écrasait).
+    assert hashlib.sha256(gzip.decompress(fichier.read_bytes())).hexdigest() == ligne.sha256
+
+    # Un dépôt et un retrait simultanés du même pilote : ni 500, ni fichier sans ligne.
+    for premier_le_depot in (True, False):
+        monkeypatch.undo()
+        base, ev, _, _ = _monde(monkeypatch, tmp_path / ("x" if premier_le_depot else "y"))
+        _, rendu = _deposer(base, ev, P1, _travail("initial"))
+        _ralentir_premier_renommage(monkeypatch)
+        depot_id = uuid.UUID(rendu["id"])
+
+        async def depot_et_retrait():
+            gestes = [_requete_de(base, ev, _travail("remplace")), depots.retirer_depot(depot_id, P1, base)]
+            return await asyncio.gather(*(gestes if premier_le_depot else gestes[::-1]), return_exceptions=True)
+
+        for r in asyncio.run(depot_et_retrait()):
+            assert not isinstance(r, BaseException) or (isinstance(r, HTTPException) and r.status_code == 404), r
+        dossier = tmp_path / ("x" if premier_le_depot else "y")
+        sur_disque = {f.name[: -len(".json.gz")] for f in (dossier / "depots").glob("*.json.gz")}
+        assert sur_disque == {str(i) for i in base.depots}
+        assert not list((dossier / "depots" / "_tmp").glob("*"))
+
+    # Deux retraits simultanés : l'un efface, l'autre relit la ligne sous le verrou et trouve « introuvable ».
+    _, rendu = _deposer(base, ev, P1, _travail("à retirer deux fois"))
+    depot_id = uuid.UUID(rendu["id"])
+
+    async def deux_retraits():
+        return await asyncio.gather(depots.retirer_depot(depot_id, P1, base),
+                                    depots.retirer_depot(depot_id, P1, base), return_exceptions=True)
+
+    gagne, perd = asyncio.run(deux_retraits())
+    assert gagne is None and isinstance(perd, HTTPException) and perd.status_code == 404

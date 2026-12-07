@@ -21,6 +21,7 @@ In `/opt/readyroom` ([§4.1](04-get-the-ready-room.md#folder)), next to the rele
 | `readyroom_pgdata` | the database: members, squadrons, schedule, reports, settings | **yes** | the Ready Room's backups (`.dump`) |
 | `readyroom_crests` | the squadrons' crests and the wing's emblem | **yes** | the Ready Room's backups (`_ecussons.tar.gz`) |
 | `readyroom_debrief_raw` | the raw uploads of the Wing module and the agent's files | **yes**: nothing guarantees they exist elsewhere | the archive of [§11.2](11-backup-and-restore.md#raw-deposits) |
+| `readyroom_depots` | the Mission Plan work shared with missions | no: deleted 30 days after the mission; each pilot keeps their file | — |
 | `readyroom_caddy_data` | option A: Caddy's certificates | no: Caddy requests them again | — |
 | `readyroom_caddy_config` | option A: Caddy's configuration | no: Caddy rewrites it | — |
 
