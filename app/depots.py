@@ -576,7 +576,8 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
     """Les contrôles de Discord, le message, puis l'armement du délai (sur succès seul)."""
     from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
 
-    depot_id = depot.id
+    # Capturés avant l'envoi : l'insertion du message se fait sous le verrou du déposant, et la session peut avoir expiré.
+    depot_id, event_id, occ_date, profile_id = depot.id, depot.event_id, depot.occ_date, depot.profile_id
     choix = await _choix_ou_502(depot.profile_id)
     if corps.salon_id not in {s["id"] for s in choix["salons"]}:
         raise HTTPException(status_code=422, detail="Salon non disponible")
@@ -627,14 +628,16 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
     except (ValueError, KeyError, TypeError):
         message_id = ""
     if message_id:
-        # Le message se garde pour l'effacer au retrait du travail ou à sa purge.
-        db.add(DepotMessage(depot_id=depot_id, salon_id=corps.salon_id, message_id=message_id))
-        try:
-            await db.commit()
-        except IntegrityError:
-            # Le travail a été retiré entre l'envoi et l'écriture : le message qu'on vient de poster n'a plus de travail.
-            await db.rollback()
-            _planifier_effacement([(corps.salon_id, message_id)])
+        # Le message se garde pour l'effacer au retrait du travail ou à sa purge. Le retrait tient le verrou du déposant
+        # de la lecture des paires au commit : l'insertion passe avant (il la lit) ou après (la clé étrangère la refuse,
+        # et le message qu'on vient de poster s'efface). L'envoi à Discord, lui, reste hors du verrou.
+        async with _verrou(event_id, occ_date, profile_id):
+            db.add(DepotMessage(depot_id=depot_id, salon_id=corps.salon_id, message_id=message_id))
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+                _planifier_effacement([(corps.salon_id, message_id)])
     logger.info("Prévenir la mission : message posté (rôle mentionné : %s)", "oui" if corps.role_id else "non")
     return {"message_id": message_id}
 
@@ -689,6 +692,7 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
         await db.execute(delete(Depot).where(Depot.id.in_(echus)))
         await db.commit()
     non_effaces = sum(1 for depot_id in echus if not _effacer_fichier(depot_id))
+    a_effacer = len(paires) if settings.bot_token_present else 0   # ce que la purge soumet vraiment à Discord
     if paires and settings.bot_token_present:
         # On est déjà dans la boucle quotidienne : pas de tâche de fond. Une erreur n'arrête pas la purge.
         from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
@@ -709,7 +713,7 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
     temporaires = _purger_temporaires()
     logger.info(
         "Purge des dépôts : %d ligne(s) échue(s) effacée(s), %d fichier(s) sans ligne effacé(s), "
-        "%d temporaire(s) périmé(s) effacé(s), %d fichier(s) non effacé(s), %d message(s) Discord à effacer",
-        len(echus), sans_ligne, temporaires, non_effaces, len(paires),
+        "%d temporaire(s) périmé(s) effacé(s), %d fichier(s) non effacé(s), %d message(s) Discord soumis à l'effacement",
+        len(echus), sans_ligne, temporaires, non_effaces, a_effacer,
     )
     return len(echus), sans_ligne

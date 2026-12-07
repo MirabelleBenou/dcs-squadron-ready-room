@@ -67,6 +67,7 @@ import os
 import time
 import hashlib
 import json
+import logging
 import sys
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -1102,7 +1103,12 @@ def test_responsable_retire(monkeypatch, tmp_path):
     _, rendu = _deposer(base, ev, P2, _travail("celui de P2"))
     depot_id = uuid.UUID(rendu["id"])
     signaux.clear()
-    for refuse in (P3, MEMBRE_ESC, CHEF_INACTIF, ADJOINT_CLOS, INVITE):
+    # Un invité n'est jamais responsable, même si son identifiant est celui d'un administrateur ou d'un chef : la garde
+    # `est_invite` passe avant tout (sans elle, ces deux cas retireraient).
+    invite_admin = {**INVITE, "id": ADMIN["id"]}
+    invite_chef = {**INVITE, "id": CHEF["id"]}
+    base.appartient(CHEF, "leader")
+    for refuse in (P3, MEMBRE_ESC, CHEF_INACTIF, ADJOINT_CLOS, INVITE, invite_admin, invite_chef):
         _refus(lambda: _retirer(base, depot_id, refuse), 403, texte)
     assert list(base.depots) == [depot_id] and len(_fichiers(tmp_path / "refus")) == 1 and signaux == []
     # Un travail introuvable : le 404 passe avant le droit, pour un responsable aussi.
@@ -1195,16 +1201,36 @@ def test_prevenir_garde_message(monkeypatch, tmp_path):
         prevenir()
     assert e.value.status_code == 502 and len(base.messages) == 1
 
+    # L'insertion du message se fait sous le verrou du déposant (celui que le retrait tient de la lecture des paires au
+    # commit) : verrou tenu, Discord reçoit le message mais la ligne attend ; le verrou relâché, la ligne est posée.
+    faux.envoi = Reponse(200, {"id": "930000000000000042"})
+    avant_lignes, avant_envois = len(base.messages), len(faux.messages)
+
+    async def sous_verrou():
+        depots._prevenus.clear()
+        corps = depots._PrevenirCorps(salon_id=C_PUBLIC, role_id=None)
+        async with depots._verrou(ev.id, OCC, int(P1["id"])):
+            tache = asyncio.ensure_future(depots.prevenir(depot_id, corps, P1, base))
+            for _ in range(200):
+                await asyncio.sleep(0)
+            assert not tache.done() and len(faux.messages) == avant_envois + 1   # envoyé, hors du verrou
+            assert len(base.messages) == avant_lignes                               # mais pas encore écrit
+        return await tache
+
+    assert asyncio.run(sous_verrou()) == {"message_id": "930000000000000042"}
+    assert len(base.messages) == avant_lignes + 1 and base.messages[-1].message_id == "930000000000000042"
+
     # La course : le travail a été retiré entre l'envoi et l'écriture (la clé étrangère refuse la ligne). La route rend
     # 200 avec le `message_id`, aucune ligne ne reste, et le message qu'on vient de poster est effacé.
     faux.envoi = Reponse(200, {"id": "930000000000000041"})
     base.fk_refuse = True
     assert prevenir() == {"message_id": "930000000000000041"}
-    assert len(base.messages) == 1 and base.ajouts == []
+    assert len(base.messages) == avant_lignes + 1 and base.ajouts == []
     assert faux.effaces == [f"/channels/{C_PUBLIC}/messages/930000000000000041"]
 
 
-def test_purge_efface_messages(monkeypatch, tmp_path):
+def test_purge_efface_messages(monkeypatch, tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="app.depots")
     base, ev, faux, deposes = _monde_prevenir(monkeypatch, tmp_path, deposants=())
     dossier = tmp_path / "depots"
 
@@ -1224,6 +1250,7 @@ def test_purge_efface_messages(monkeypatch, tmp_path):
 
     # Les deux messages du travail échu s'effacent, pas celui du travail gardé ; la valeur de retour ne change pas.
     assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 0)
+    assert "2 message(s) Discord soumis à l'effacement" in caplog.messages[-1]   # le compte du journal
     assert faux.effaces == [f"/channels/{C_PUBLIC}/messages/930000000000000051",
                             f"/channels/{C_PRIVE}/messages/930000000000000052"]
     assert set(base.depots) == {garde.id} and [m.message_id for m in base.messages] == ["930000000000000053"]
@@ -1250,3 +1277,4 @@ def test_purge_efface_messages(monkeypatch, tmp_path):
     avant = len(_effaces(faux))
     assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 0)
     assert len(_effaces(faux)) == avant and set(base.depots) == {garde.id}
+    assert "0 message(s) Discord soumis à l'effacement" in caplog.messages[-1]   # rien n'est soumis sans jeton
