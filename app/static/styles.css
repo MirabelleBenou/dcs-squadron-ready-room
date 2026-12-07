@@ -4113,3 +4113,16 @@ html[data-layout="compact"] #view-carte .carte-panneau{display:none;}
 html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{display:block;position:fixed;left:0;right:0;bottom:var(--bottom-tabs-h);z-index:1000;max-height:70vh;padding-bottom:1.5rem;overflow:auto;
   background:var(--panel-raised);border-top:3px double var(--ink);box-shadow:0 -6px 18px rgba(0,0,0,.3);}
 #view-carte .carte-tiroir-tete{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:.2rem 0 .5rem;background:var(--panel-raised);}
+
+/* Lot « carte-ecran-ajustements » (RR-V1.2.0+10, R1202) : au téléphone, la barre du temps sous la carte, le bouton du
+   tiroir en haut à droite, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte. */
+html[data-layout="compact"] #view-carte .carte-quand-bas{padding:.3rem .15rem .1rem;}
+html[data-layout="compact"] #view-carte .carte-quand-bas .carte-quand{margin:0;}
+html[data-layout="compact"] #view-carte .carte-quand-bas .carte-densite{height:30px;}
+html[data-layout="compact"] #view-carte .carte-carte{height:min(62vh, calc(100svh - 63px - var(--bottom-tabs-h) - 112px));min-height:240px;}
+html[data-layout="compact"] #view-carte .carte-zone .carte-tiroir-btn{top:.6rem;right:.6rem;bottom:auto;min-height:44px;padding:0 .9rem;
+  background:var(--panel-raised);border:1.5px solid var(--ink);}
+html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .carte-tiroir-tete .btn.carte-fermer{min-height:44px;min-width:44px;
+  padding:0 1.1rem;font-weight:700;font-size:.95rem;letter-spacing:.06em;color:var(--ink);background:var(--panel-raised);
+  border:2px solid var(--ink);border-radius:var(--radius);}
+html[data-layout="compact"] #screen-app[data-module="debrief"]:has(#view-carte:not(.hidden)) #debrief-deposer-btn{display:none;}

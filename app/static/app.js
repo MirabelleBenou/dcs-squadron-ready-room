@@ -426,32 +426,18 @@ const I18N = {
     jeu_theatre_Iraq:"Irak",
     cart_title_carte:"CARTE",
     cart_sub_carte:"Carte d'opérations",
-    carte_epaves:"épaves",
     theatre_syria:"Syrie",
     theatre_germanycw:"Allemagne (guerre froide)",
     theatre_caucasus:"Caucase",
-    carte_pilote_titre:"Pilote",
-    carte_pilote_label:"Afficher les destructions d'un pilote",
     carte_tous_pilotes:"Tous les pilotes",
-    carte_bilan_aide:"Choisis un pilote pour afficher ses cibles ; le reste s'estompe. Une épave ne lui est attribuée que si elle est la seule de son type ; sinon, tout le groupe s'affiche, avec son compte.",
-    carte_epave_identifiee:"ÉPAVE IDENTIFIÉE",
-    carte_de_ces:"{n} de ces {N}",
-    carte_tir_fratricide:"TIR FRATRICIDE",
-    carte_legende_titre:"Légende — décocher pour masquer",
     carte_camp_bleu:"Camp bleu",
     carte_camp_rouge:"Camp rouge",
     carte_camp_neutre:"Camp neutre",
-    carte_pertes_bleu:"Pertes du camp bleu (avions, hélicoptères)",
-    carte_pertes_rouge:"Pertes du camp rouge (avions, hélicoptères)",
-    carte_aerodromes_legende:"Aérodromes, décollages ↑ et atterrissages ↓",
     carte_chutes_titre:"Éjections et pilotes tués",
-    carte_chutes_note:"Le journal ne donne pas leur position : une marque se pose sur l'épave de l'appareil quand elle est la seule de son type ({n} sur {N} ici).",
     carte_ejection:"Éjection",
     carte_pilote_tue:"Pilote tué",
     carte_ia:"IA",
     carte_ia_type:"IA ({type})",
-    carte_aerodromes_titre:"Aérodromes",
-    carte_sans_lieu:"{n} décollages ou atterrissages sans lieu nommé ne sont pas posés.",
     carte_detruit_par:"Détruit par",
     carte_touche_par:"Touché par",
     carte_fond_absent:"Le fond de carte n'est pas disponible : les marques sont posées sur une grille.",
@@ -482,7 +468,6 @@ const I18N = {
     carte_fond:"Fond de carte",
     carte_grille:"Grille",
     carte_reperes:"Repères de 5 minutes",
-    carte_debut_fenetre:"Début de la fenêtre",
     carte_fin_fenetre:"Jusqu'à",
     carte_tir:"Tir",
     carte_touche:"Coup au but",
@@ -1871,32 +1856,18 @@ const I18N = {
     jeu_theatre_Iraq:"Iraq",
     cart_title_carte:"MAP",
     cart_sub_carte:"Operations map",
-    carte_epaves:"wrecks",
     theatre_syria:"Syria",
     theatre_germanycw:"Germany (Cold War)",
     theatre_caucasus:"Caucasus",
-    carte_pilote_titre:"Pilot",
-    carte_pilote_label:"Show a pilot's kills",
     carte_tous_pilotes:"All pilots",
-    carte_bilan_aide:"Pick a pilot to show their targets; everything else fades. A wreck is credited to them only if it is the only one of its type; otherwise the whole group is shown, with its count.",
-    carte_epave_identifiee:"WRECK IDENTIFIED",
-    carte_de_ces:"{n} of these {N}",
-    carte_tir_fratricide:"FRIENDLY FIRE",
-    carte_legende_titre:"Legend — untick to hide",
     carte_camp_bleu:"Blue side",
     carte_camp_rouge:"Red side",
     carte_camp_neutre:"Neutral side",
-    carte_pertes_bleu:"Blue side losses (aircraft, helicopters)",
-    carte_pertes_rouge:"Red side losses (aircraft, helicopters)",
-    carte_aerodromes_legende:"Airfields, take-offs ↑ and landings ↓",
     carte_chutes_titre:"Ejections and pilots killed",
-    carte_chutes_note:"The log does not give their position: a mark is placed on the aircraft's wreck when it is the only one of its type ({n} of {N} here).",
     carte_ejection:"Ejection",
     carte_pilote_tue:"Pilot killed",
     carte_ia:"AI",
     carte_ia_type:"AI ({type})",
-    carte_aerodromes_titre:"Airfields",
-    carte_sans_lieu:"{n} take-offs or landings without a named place are not shown.",
     carte_detruit_par:"Destroyed by",
     carte_touche_par:"Hit by",
     carte_fond_absent:"The base map is not available: the marks are placed on a grid.",
@@ -1927,7 +1898,6 @@ const I18N = {
     carte_fond:"Base map",
     carte_grille:"Grid",
     carte_reperes:"5-minute marks",
-    carte_debut_fenetre:"Window start",
     carte_fin_fenetre:"Up to",
     carte_tir:"Shot",
     carte_touche:"Hit",
@@ -10533,7 +10503,7 @@ let carteSombreDessine = false;   // le thème effectif du dernier dessin : l'ob
 let carteLayoutDessine = "";      // le palier du dernier dessin : un changement de palier redessine l'écran (le tiroir du téléphone)
 const CARTE_AERONEFS = new Set(["Avion", "Hélicoptère"]);
 const CARTE_CAMPS = ["blue", "red", "neutral"];
-const CARTE_CLE_CAMP = {blue:"bleu", red:"rouge", neutral:"neutre"};   // `carte_camp_<…>`, `carte_pertes_<…>`
+const CARTE_CLE_CAMP = {blue:"bleu", red:"rouge", neutral:"neutre"};   // `carte_camp_<…>`
 // Si la session n'a ni épave ni aérodrome, la vue de repli de chaque théâtre : [[ouest, sud], [est, nord]].
 const CARTE_EMPRISES = {syria:[[35, 32], [42.5, 37.5]], germanycw:[[5.5, 47], [14, 55]], caucasus:[[36, 40], [48, 46]]};
 const CARTE_COALITION = {"1":"red", "2":"blue"};   // la coalition d'une piste ; toute autre : neutre
@@ -10828,6 +10798,43 @@ function carteSvgTir(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M
 function carteSvgCroix(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M5 5 L15 15 M15 5 L5 15" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`; }
 function carteSvgPara(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M2.5 9 A7.5 6.5 0 0 1 17.5 9 Z" fill="${c}"/><path d="M3 9 L10 16 M17 9 L10 16 M10 9 L10 16" stroke="${c}" stroke-width="1.3" fill="none"/><circle cx="10" cy="17" r="1.6" fill="${c}"/></svg>`; }
 function carteSvgTue(c){ return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="7.5" fill="none" stroke="${c}" stroke-width="1.8"/><path d="M10 5 V15 M6.5 8.5 H13.5" stroke="${c}" stroke-width="2.2"/></svg>`; }
+// Lot « carte-ecran-ajustements » : les marques sur une pastille ronde --paper, aux couleurs de la palette de sévérité.
+// Le glyphe de la base (viewBox 20) est posé au centre d'une pastille de rayon 13,5 (viewBox 28).
+function carteSvgPastille(glyphe, papier){
+  const g = glyphe.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+  return `<svg viewBox="0 0 28 28" class="ico"><circle cx="14" cy="14" r="13.5" fill="${papier}" fill-opacity=".85"/><g transform="translate(14 14) scale(.95) translate(-10 -10)">${g}</g></svg>`;
+}
+function carteCouleursMarques(){
+  return {papier:carteCouleur("--paper"), tir:carteCouleur("--sev-aimed"), croix:carteCouleur("--sev-hit"),
+    tue:carteCouleur("--sev-down"), para:carteCouleur("--ink")};
+}
+// Les types d'avion « transport » (gros porteurs, ravitailleurs, veille, bombardiers lourds) ; tout autre avion est « combat ».
+const CARTE_TRANSPORTS = new Set(["C-130", "KC130", "An-26B", "An-30M", "IL-76MD", "IL-78M", "C-17A", "KC-135", "KC135MPRS",
+  "E-3A", "A-50", "E-2C", "Yak-40", "Tu-95MS", "Tu-142", "B-52H", "Tu-22M3", "Tu-160", "B-1B", "S-3B Tanker"]);
+function carteCategorieAvion(o){
+  if(o.categorie === "helico") return "helico";
+  return CARTE_TRANSPORTS.has(o.type) ? "transport" : "combat";
+}
+// Les trois silhouettes, vues de dessus, nez en haut (viewBox 24 × 24).
+const CARTE_SILHOUETTES = {
+  helico: (st)=>
+    `<circle cx="12" cy="10.5" r="8.6" ${st.disque}/>` +
+    `<path d="M5.9 4.4 L18.1 16.6 M18.1 4.4 L5.9 16.6" ${st.pale}/>` +
+    `<g ${st.plein}><ellipse cx="12" cy="10.5" rx="2.7" ry="4.4"/><rect x="11.2" y="13.5" width="1.6" height="8.2" rx=".5"/><rect x="8.8" y="20.2" width="6.4" height="1.7" rx=".6"/></g>`,
+  combat: (st)=>
+    `<path ${st.plein} d="M12 1.2 L13.5 7.6 L22 16.6 L22 18.7 L13.7 16.9 L13.3 20.3 L16.9 22.3 L16.9 23.3 L12 22.4 L7.1 23.3 L7.1 22.3 L10.7 20.3 L10.3 16.9 L2 18.7 L2 16.6 L10.5 7.6 Z"/>`,
+  transport: (st)=>
+    `<path ${st.plein} d="M12 .8 C14.1 .8 14.8 2.9 14.8 5.6 L14.8 8.2 L23.2 9.2 L23.2 12.5 L14.8 12.6 L14.8 18.7 L18.8 20.1 L18.8 22.7 L14.3 22.2 L12 23.3 L9.7 22.2 L5.2 22.7 L5.2 20.1 L9.2 18.7 L9.2 12.6 L.8 12.5 L.8 9.2 L9.2 8.2 L9.2 5.6 C9.2 2.9 9.9 .8 12 .8 Z"/>`,
+};
+// Le liseré --paper se pose DESSOUS : la forme entière, en --paper, plus large ; puis la forme à la couleur du camp.
+function carteSvgSilhouette(cat, couleur, papier){
+  const sous = {plein:`fill="${papier}" stroke="${papier}" stroke-width="3.6" stroke-linejoin="round"`,
+    disque:`fill="${papier}" fill-opacity=".35" stroke="${papier}" stroke-width="3.6"`, pale:`fill="none" stroke="${papier}" stroke-width="2.8" stroke-linecap="round"`};
+  const dessus = {plein:`fill="${couleur}" stroke="${couleur}" stroke-width=".7" stroke-linejoin="round"`,
+    disque:`fill="${couleur}" fill-opacity=".08" stroke="${couleur}" stroke-width="1.2"`, pale:`fill="none" stroke="${couleur}" stroke-width="1" stroke-linecap="round" opacity=".7"`};
+  const f = CARTE_SILHOUETTES[cat];
+  return `<svg viewBox="0 0 24 24" class="ico">${f(sous)}${f(dessus)}</svg>`;
+}
 function carteSvgTrait(c, genre){
   const w = genre === "choisi" ? 5 : genre === "humain" ? 3 : 1.6;
   const d = genre === "ia" ? ` stroke-dasharray="3 2.5"` : genre === "arme" ? ` stroke-dasharray="1 2" opacity=".7"` : "";
@@ -10880,9 +10887,11 @@ function cartePanneauHtml(){
     + carteListePilotes().map(p=> option(p.cle, flightLabelOf(p.v0), e.pilote)).join("");
   const optIA = option("toutes", t("carte_toutes_ia"), e.iaChoix) + option("aucune", t("carte_aucune_ia"), e.iaChoix)
     + CARTE_DERIVE.ia.map(x=> option(x.id, carteNomIA(x), e.iaChoix)).join("");
-  let h = document.documentElement.dataset.layout === "compact"
-    ? `<div class="carte-tiroir-tete"><button type="button" class="btn btn-sm" data-carte-tiroir>${escapeHtml(t("close"))}</button></div>` : "";
-  h += `<div class="sec ink">${escapeHtml(t("carte_quand"))}</div>${carteQuandHtml()}`;
+  const compact = document.documentElement.dataset.layout === "compact";
+  // Lot « carte-ecran-ajustements » : au téléphone, « Fermer » est un bouton visible et la barre du temps (« Quand ») vit sous la carte.
+  let h = compact
+    ? `<div class="carte-tiroir-tete"><button type="button" class="btn btn-sm carte-fermer" data-carte-tiroir>${escapeHtml(t("close"))} <span aria-hidden="true">✕</span></button></div>` : "";
+  if(!compact) h += `<div class="sec ink">${escapeHtml(t("carte_quand"))}</div>${carteQuandHtml()}`;
   h += `<div class="sec ink">${escapeHtml(t("carte_qui"))}</div>`;
   h += `<label class="carte-champ" for="carte-esc">${escapeHtml(t("carte_escadrille_epais"))}</label><span class="chip simsw"><select id="carte-esc" data-carte-sel="esc">${optEsc}</select></span>`;
   h += `<label class="carte-champ carte-champ2" for="carte-pilote">${escapeHtml(t("carte_pilote_affiche"))}</label><span class="chip simsw"><select id="carte-pilote" data-carte-sel="pilote">${optPilote}</select></span>`;
@@ -10899,7 +10908,7 @@ function cartePanneauHtml(){
   h += carteLigne("couche:armes", carteSvgTrait(ink, "arme"), t("carte_armes"), nb(o=> o.categorie === "arme"), e.couches.armes);
   h += `<div class="sec ink">${escapeHtml(t("carte_evenements"))}</div>`;
   const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
-  const icoEvt = {tirs:carteSvgTir(ink), touches:carteSvgCroix(ink), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
+  const icoEvt = {tirs:carteSvgTir(carteCouleur("--sev-aimed")), touches:carteSvgCroix(carteCouleur("--sev-hit")), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
   CARTE_EVENEMENTS.forEach(([k, cle])=>{ h += carteLigne("evt:" + k, icoEvt[k], t(cle), nEvt[k], e.evts[k]); });
   h += `<div class="sec ink">${escapeHtml(t("carte_couches"))}</div>`;
   h += carteLigne("couche:fond", "", t("carte_fond"), null, e.couches.fond);
@@ -10956,6 +10965,7 @@ function renderCarte(garderVue){
       <div class="carte-zone">
         ${compact ? `<button type="button" class="btn btn-sm carte-tiroir-btn" data-carte-tiroir aria-expanded="${vue.classList.contains("carte-tiroir-ouvert") ? "true" : "false"}">${escapeHtml(t("carte_legende_filtres"))}</button>` : ""}
         <div id="carte-carte" class="carte-carte" role="img" aria-label="${escapeAttr(t("carte_aria"))}"></div>
+        ${compact ? `<div class="carte-quand-bas">${carteQuandHtml()}</div>` : ""}
         <p class="note" id="carte-fond-note" hidden>${escapeHtml(t("carte_fond_absent"))}</p>
       </div>
       <aside class="carte-panneau" id="carte-panneau">${cartePanneauHtml()}</aside>
@@ -11186,6 +11196,36 @@ function carteGeoPistes(){
   });
   return {lignes:{type:"FeatureCollection", features:lignes}, reperes:{type:"FeatureCollection", features:reperes}, bouts};
 }
+// Les têtes de trace : au dernier point dessiné de chaque piste d'aéronef, une silhouette orientée selon son cap.
+function carteCap(lon, lat){   // cap en degrés, sens horaire depuis le nord, sur les deux derniers points distincts
+  for(let k = lon.length - 1; k > 0; k--){
+    const dx = (lon[k] - lon[k - 1]) * Math.cos(lat[k] * Math.PI / 180), dy = lat[k] - lat[k - 1];
+    if(Math.abs(dx) + Math.abs(dy) > 1e-7) return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+  }
+  return 0;
+}
+function carteGeoTetes(){
+  const feats = [];
+  if(!carteEtat) return {type:"FeatureCollection", features:feats};
+  carteObjets().forEach(o=>{
+    if(!carteObjetVisible(o) || (o.categorie !== "avion" && o.categorie !== "helico")) return;
+    let dernier = null;
+    o.morceaux.forEach(m0=>{ const m = carteTranche(m0); if(m.t.length >= 2) dernier = m; });
+    if(!dernier) return;
+    const n = dernier.lon.length - 1, genre = carteGenre(o), camp = carteCampDe(o.coalition);
+    const focus = !!(carteEtat.esc || carteEtat.pilote || carteEtat.surligne);
+    let op = genre === "humain" ? (focus ? 0.4 : 1) : genre === "ia" ? (focus && carteEtat.iaChoix === "toutes" ? 0.3 : 0.9) : 1;
+    // Un vol terminé (son dernier point, non tranché, est passé et avant la fin de l'enregistrement) a une silhouette pâlie.
+    const fin = o.morceaux.length ? o.morceaux[o.morceaux.length - 1].t : [];
+    const dernierT = fin.length ? fin[fin.length - 1] : null;
+    if(dernierT != null && dernierT <= carteEtat.t && dernierT < carteEtat.tmax - 30) op *= 0.5;
+    feats.push({type:"Feature", properties:{ico:"sil-" + carteCategorieAvion(o) + "-" + camp, genre, camp, vol:o.vol || "", cap:carteCap(dernier.lon, dernier.lat), op,
+      rang:genre === "choisi" ? 2 : genre === "humain" ? 1 : 0},
+      geometry:{type:"Point", coordinates:[dernier.lon[n], dernier.lat[n]]}});
+  });
+  feats.sort((a, b)=> a.properties.rang - b.properties.rang);   // l'IA dessous, le vol choisi dessus
+  return {type:"FeatureCollection", features:feats};
+}
 // Les marques du journal : les tirs, les coups au but regroupés, les éjections et pilotes tués ; le trait d'un tir à sa cible.
 function carteGeoMarques(){
   const pts = [], traits = [];
@@ -11220,6 +11260,7 @@ function carteRafraichirMarques(){
   carteMap.getSource("reperes").setData(g.reperes);
   carteMap.getSource("traits").setData(m.traits);
   carteMap.getSource("marques").setData(m.pts);
+  if(carteMap.getSource("tetes")) carteMap.getSource("tetes").setData(carteGeoTetes());
   carteMap.getSource("epaves").setData(carteGeoEpaves());
   carteMap.getSource("aeros").setData(carteGeoAeros());
   carteAppliquerCouches();
@@ -11271,7 +11312,8 @@ function carteIndicatifsPoser(bouts){
     const noms = [...new Set(g.noms.map(n=> n.nom))];
     const liste = noms.length > 3 ? noms.slice(0, 3).join(", ") + " +" + (noms.length - 3) : noms.join(", ");
     el.textContent = (g.q === "dep" ? "↑ " : "↓ ") + liste + " · " + carteHeure(g.noms[0].t);
-    carteIndicatifs.push(new carteML.Marker({element:el, anchor:g.q === "dep" ? "bottom-left" : "top-left", offset:g.q === "dep" ? [8, -6] : [8, 6]})
+    const r = g.choisi ? 13 : 11;   // rayon de la silhouette : l'étiquette se pose au-delà, en diagonale
+    carteIndicatifs.push(new carteML.Marker({element:el, anchor:g.q === "dep" ? "bottom-left" : "top-left", offset:g.q === "dep" ? [r, -(r - 2)] : [r + 2, r - 2]})
       .setLngLat([g.p[0], g.p[1]]).addTo(carteMap));
   });
 }
@@ -11284,6 +11326,7 @@ function carteSources(){
     reperes:{type:"geojson", data:g.reperes},
     traits:{type:"geojson", data:m.traits},
     marques:{type:"geojson", data:m.pts},
+    tetes:{type:"geojson", data:carteGeoTetes()},
     ops_grille:{type:"geojson", data:carteGrille()},
     epaves:{type:"geojson", data:carteGeoEpaves(), cluster:true, clusterRadius:14, clusterMaxZoom:10, clusterProperties:{vus:["+", ["get", "vu"]]}},
     aeros:{type:"geojson", data:carteGeoAeros()},
@@ -11310,10 +11353,19 @@ function carteCouches(){
       paint:{"circle-radius":["case", ["==", ["get", "quart"], 1], 4.2, 2.8], "circle-color":carteCouleur("--paper"),
         "circle-stroke-color":camp, "circle-stroke-width":["case", ["==", ["get", "quart"], 1], 2.2, 1.6],
         "circle-opacity":["get", "op"], "circle-stroke-opacity":["get", "op"]}},
-    {id:"ops-traits", type:"line", source:"traits", paint:{"line-color":camp, "line-width":1, "line-opacity":0.8}},
+    // La ligne de tir : un halo --paper dessous, un trait plein --sev-aimed de 1,4 px.
+    {id:"ops-traits-halo", type:"line", source:"traits", layout:{"line-cap":"round"}, paint:{"line-color":carteCouleur("--paper"), "line-width":3.8, "line-opacity":0.8}},
+    {id:"ops-traits", type:"line", source:"traits", layout:{"line-cap":"round"}, paint:{"line-color":carteCouleur("--sev-aimed"), "line-width":1.4, "line-opacity":1}},
+    // La silhouette de tête : 26 px le vol choisi, 22 px un autre vol humain, 18 px l'IA (images de 52 px × 0,5 / 0,42 / 0,35).
+    {id:"ops-tetes", type:"symbol", source:"tetes",
+      layout:{"icon-image":["get", "ico"], "icon-rotate":["get", "cap"], "icon-rotation-alignment":"map", "icon-pitch-alignment":"map",
+        "icon-allow-overlap":true, "icon-ignore-placement":true, "symbol-z-order":"source",
+        "icon-size":["match", ["get", "genre"], "choisi", 0.5, "humain", 0.42, 0.35]},
+      paint:{"icon-opacity":["get", "op"]}},
     {id:"aeros", type:"symbol", source:"aeros", layout:{"icon-image":"piste", "icon-size":1, "icon-allow-overlap":true}},
+    // Les marques d'évènement, sur pastille (images de 56 px × 0,4 ; la croix de coup au but, plus petite, × 0,32).
     {id:"ops-marques", type:"symbol", source:"marques",
-      layout:{"icon-image":["get", "ico"], "icon-allow-overlap":true, "icon-size":["match", ["get", "q"], "touche", 0.55, 0.8]}},
+      layout:{"icon-image":["get", "ico"], "icon-allow-overlap":true, "icon-size":["match", ["get", "q"], "touche", 0.32, 0.4]}},
   ];
   couches.push(
     {id:"amas", type:"circle", source:"epaves", filter:["has", "point_count"],
@@ -11343,15 +11395,19 @@ async function carteDemarrer(cadrage){
   } catch(e){ fond = null; }
   if(jeton !== carteJeton || !$("#carte-carte")) return;   // un redessin plus récent a pris la main
   const images = {};
+  const K = carteCouleursMarques();
   for(const c of CARTE_CAMPS){
     const col = carteCouleurCamp(c);
     images["eclat-" + c] = await carteImage(carteSvgEclat(col, false), 22);
     images["eclat-" + c + "-c"] = await carteImage(carteSvgEclat(col, true), 24);
     images["chev-" + c] = await carteImage(carteSvgChevron(col), 18);
-    images["tir-" + c] = await carteImage(carteSvgTir(col), 20);
-    images["croix-" + c] = await carteImage(carteSvgCroix(col), 18);
-    images["para-" + c] = await carteImage(carteSvgPara(col), 24);
-    images["tue-" + c] = await carteImage(carteSvgTue(col), 22);
+    // Lot « carte-ecran-ajustements » : les marques sur pastille, à la couleur de la palette de sévérité (la même pour les trois camps).
+    images["tir-" + c] = await carteImage(carteSvgPastille(carteSvgTir(K.tir), K.papier), 56);
+    images["croix-" + c] = await carteImage(carteSvgPastille(carteSvgCroix(K.croix), K.papier), 56);
+    images["para-" + c] = await carteImage(carteSvgPastille(carteSvgPara(K.para), K.papier), 56);
+    images["tue-" + c] = await carteImage(carteSvgPastille(carteSvgTue(K.tue), K.papier), 56);
+    for(const cat of ["helico", "combat", "transport"])
+      images["sil-" + cat + "-" + c] = await carteImage(carteSvgSilhouette(cat, col, K.papier), 52);
   }
   images.piste = await carteImage(carteSvgPiste(carteCouleur("--ink")), 22);
   if(jeton !== carteJeton || !$("#carte-carte")) return;
@@ -11406,6 +11462,14 @@ function carteCreer(ml, fond, images, cadrage, jeton){
 
 // Les gestes de la carte : le compte des amas et les noms des aérodromes (en HTML, sans police distante), le clic.
 function carteBrancher(ml, carte){
+  // Lot « carte-ecran-ajustements » : au téléphone, les crédits restent repliés en un bouton « i » (MapLibre les ouvre par défaut).
+  const replierCredits = ()=>{
+    if(document.documentElement.dataset.layout !== "compact") return;
+    const a = carte.getContainer().querySelector(".maplibregl-ctrl-attrib");
+    if(a) a.classList.remove("maplibregl-compact-show");
+  };
+  replierCredits();
+  carte.once("load", replierCredits);
   carte.on("load", ()=>{
     carteAppliquerCouches();
     carteIndicatifsPoser(carteGeoPistes().bouts);
