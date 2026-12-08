@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map on every theatre**
+- The operations map now opens on Kola, Afghanistan, Sinai, the Mariana Islands, the Persian Gulf, Nevada, the South Atlantic, Normandy and The Channel, as well as Syria, Cold War Germany and the Caucasus; until a theatre's base map is built, the map is drawn on its grid. Iraq still has no map.
+
 **"Warn the mission" is now "Post on Discord"**
 - The button that has the bot post a shared work's link in a Discord channel is now called "Post on Discord", and so is every text that names it, in the app and in the installation guide.
 

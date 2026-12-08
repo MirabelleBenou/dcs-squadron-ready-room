@@ -86,7 +86,10 @@ def test_seance_jeu_rrlog(banc) -> None:
     assert session.jeu == {"theatre": "Syria", "date": "1989-06-12", "meteo": METEO_LATTAQUIE}
     assert carte.theatre_connu("Syria") == "syria"
     assert carte.theatre_connu("GermanyCW") == "germanycw"
-    assert carte.theatre_connu("Nevada") is None
+    assert carte.theatre_connu("Iraq") is None
+    assert carte.theatre_connu("Kola") == "kola"
+    assert carte.theatre_connu("SinaiMap") == "sinai"
+    assert carte.theatre_connu("Nevada") == "nevada"
     assert carte.theatre_connu(None) is None
     assert carte.theatre_connu("") is None
     # Une date impossible ou en chiffres non ASCII ne passe pas : l'écran la découpe telle quelle.

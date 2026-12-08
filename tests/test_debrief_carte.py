@@ -2,7 +2,7 @@
 déterministes sur des entrées synthétiques (la route est appelée avec une base factice, même patron que
 `test_debrief_charge_fenetre.py`).
 
-1. `test_projection` -- sept points de référence, projetés à 1e-7 degré près ;
+1. `test_projection` -- seize points de référence, projetés à 1e-7 degré près ;
 2. `test_theatre_de` -- le théâtre se reconnaît aux noms d'aérodrome ; la table est saine ;
 3. `test_fusion_lieu_et_camp_initiateur` -- `_merge_events` garde le lieu et le camp de l'initiateur ;
 4. `test_construire_carte` -- la fonction pure : épaves, camps, chutes, aérodromes, camp ami, vols cités ;
@@ -28,7 +28,7 @@ from app.debrief import api, carte, engine
 from app.debrief.debriefer import DebriefEvent, DebriefHeader, DebriefLogData
 from app.debrief_models import DebriefUpload
 
-# Les sept points de référence : (théâtre, nom, x DCS, y DCS, lon, lat).
+# Les seize points de référence : (théâtre, nom, x DCS, y DCS, lon, lat).
 POINTS = [
     ("syria", "Bassel Al-Assad", 42236.566406, 5836.231689, 35.95023987, 35.4038483),
     ("syria", "Damascus", -178652.320313, 52081.296875, 36.5185125, 33.42550826),
@@ -37,6 +37,15 @@ POINTS = [
     ("caucasus", "Batumi", -355810.703125, 617386.1875, 41.60023692, 41.60959685),
     ("caucasus", "Mineralnye Vody", -51259.983985, 705734.026899, 43.08119174, 44.2278526),
     ("germanycw", "(cimetière du banc, MiG-21Bis)", -463457.46875, -907635.5, 7.87870321, 49.78784583),
+    ("kola", "Banak", 234846.247614, 88378.912238, 24.97351083, 70.06878427),
+    ("afghanistan", "Herat", 25820.932617, -371274.640625, 62.22794059, 34.20790549),
+    ("sinai", "Difarsuwar Airfield", 40837.050781, 105395.976563, 32.33538373, 30.42574228),
+    ("marianaislands", "Rota Intl", 75884.859375, 48589.876953, 145.2410924, 14.17437267),
+    ("persiangulf", "Abu Musa Island", -31505.274308, -121335.307759, 55.03291835, 25.87599147),
+    ("nevada", "Creech", -360507.203125, -75590.070313, -115.67644249, 36.58381897),
+    ("falklands", "Port Stanley", 89025.222656, 93868.265625, -57.77784098, -51.68591194),
+    ("normandy", "Saint Pierre du Mont", -11938.039063, -47277.675781, -0.95707413, 49.39050758),
+    ("thechannel", "Abbeville Drucat", -81655.472418, 15915.37745, 1.83194627, 50.14345085),
 ]
 
 
@@ -67,10 +76,11 @@ def test_theatre_de() -> None:
     assert carte.theatre_de(["Damascus", "Frankfurt"]) is None          # un lieu de chacun de deux théâtres : égalité
     assert carte.theatre_de(["Damascus", "Frankfurt", "Frankfurt"]) == "germanycw"
     assert carte.theatre_de([None, "", "Damascus"]) == "syria"
-    # La table : Frankfurt et Mendig en Allemagne, et aucun nom dans deux théâtres.
+    # La table : Frankfurt et Mendig en Allemagne, les douze théâtres de la projection, et aucun nom
+    # dans deux des trois théâtres que reconnaît `theatre_de` (les autres en partagent).
     assert "Frankfurt" in table["germanycw"] and "Mendig" in table["germanycw"]
-    assert set(table) == {"syria", "germanycw", "caucasus"}
-    tous = [nom for noms in table.values() for nom in noms]
+    assert set(table) == set(carte._PROJECTION)
+    tous = [nom for t in carte._THEATRES_PAR_AERODROMES for nom in table[t]]
     assert len(tous) == len(set(tous))
 
 

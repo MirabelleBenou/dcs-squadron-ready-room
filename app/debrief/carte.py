@@ -37,11 +37,30 @@ _N = _F / (2.0 - _F)
 
 # Par théâtre : (méridien central, faux est, faux nord). `x` DCS = nord, `y` DCS = est :
 # nord = x − faux nord, est = y − faux est.
+# Source : pydcs 1.0.0, `dcs/terrain/<théâtre>/projection.py`.
 _PROJECTION: dict[str, tuple[float, float, float]] = {
     "syria": (39.0, 282801.00000003993, -3879865.9999999935),
     "germanycw": (21.0, 35427.619999985734, -6061633.128000011),
     "caucasus": (33.0, -99516.9999999732, -4998114.999999984),
+    "kola": (21.0, -62702.00000000087, -7543624.999999979),
+    "afghanistan": (63.0, -300150.0, -3759657.0),
+    "sinai": (33.0, 169221.9999999585, -3325312.9999999693),
+    "marianaislands": (147.0, 238417.99999989968, -1491840.000000048),
+    "persiangulf": (57.0, 75755.99999999645, -2894933.0000000377),
+    "nevada": (-117.0, -193996.80999964548, -4410028.063999966),
+    "falklands": (-57.0, 147639.99999997593, 5815417.000000032),
+    "normandy": (-3.0, -195526.00000000204, -5484812.999999951),
+    "thechannel": (3.0, 99376.00000000288, -5636889.00000001),
 }
+
+# Lot « La carte d'opérations sur tous les théâtres » : le nom que donne le jeu (ligne `H`) quand
+# il diffère de la clé de `_PROJECTION`, en minuscules. Aucun autre alias.
+_ALIAS_JEU = {"sinaimap": "sinai"}
+
+# La reconnaissance par les noms d'aérodrome ne porte que sur ces trois théâtres : huit
+# aérodromes israéliens sont communs à `syria` et `sinai`, dix à `normandy` et `thechannel`, et
+# une session sans ligne `H` (avant les `.rrlog`) n'a été volée que sur ces trois-là.
+_THEATRES_PAR_AERODROMES = ("syria", "germanycw", "caucasus")
 
 # Rayon rectifiant et coefficients β de Karney (2011, éq. 35), jusqu'à n^6.
 _RAYON = _A / (1.0 + _N) * (1.0 + _N**2 / 4.0 + _N**4 / 64.0 + _N**6 / 256.0)
@@ -102,23 +121,28 @@ def aerodromes_par_theatre() -> dict[str, dict[str, tuple[float, float]]]:
 def theatre_connu(nom: str | None) -> str | None:
     """Lot `rr-v1.1.0+33` : le théâtre que nomme le journal du serveur DCS (ligne `H`), s'il a
     une projection ici -- `nom` en minuscules si c'est une clé de `_PROJECTION`, sinon `None`
-    (`None` ou vide compris). Pure."""
+    (`None` ou vide compris). Le seul alias est `SinaiMap` → `sinai` (`_ALIAS_JEU`). Pure."""
     if not nom:
         return None
     cle = nom.lower()
+    cle = _ALIAS_JEU.get(cle, cle)
     return cle if cle in _PROJECTION else None
 
 
 def theatre_de(lieux) -> str | None:
     """Le théâtre d'une session : celui dont la table nomme le plus des `lieux` (un par
     évènement, compte d'évènements). Aucun lieu reconnu, ou une égalité au premier rang :
-    `None`. Aucune autre source."""
+    `None`. Aucune autre source. Seuls les théâtres de `_THEATRES_PAR_AERODROMES` comptent :
+    des noms d'aérodrome sont partagés entre d'autres théâtres, et une session sans ligne `H`
+    n'a été volée que sur ces trois-là."""
     table = aerodromes_par_theatre()
     compte: Counter = Counter()
     for lieu in lieux:
         if not lieu:
             continue
         for theatre, noms in table.items():
+            if theatre not in _THEATRES_PAR_AERODROMES:
+                continue
             if lieu in noms:
                 compte[theatre] += 1
     if not compte:

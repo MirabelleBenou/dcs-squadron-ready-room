@@ -365,7 +365,7 @@ def test_route_sans_pistes(banc) -> None:
     db = _base()
     recu = lire_rrlog(db, banc, "rrlog_pistes.rrlog.gz")
     asyncio.run(engine.recompute_session(db, recu.session_id))
-    _session(db, recu.session_id).jeu = {"theatre": "Nevada", "date": None, "meteo": None}
+    _session(db, recu.session_id).jeu = {"theatre": "Iraq", "date": None, "meteo": None}
     _, corps = _route(db, recu.session_id)
     assert (corps["theatre"], corps["objets"]) == (None, [])
 
