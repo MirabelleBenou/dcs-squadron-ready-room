@@ -774,7 +774,7 @@ class Depot(Base):
 
 
 class DepotMessage(Base):
-    """Lot « Supprimer un partage » (rr-v1.2.0+14, migration 0060) -- un message que « Prévenir la mission »
+    """Lot « Supprimer un partage » (rr-v1.2.0+14, migration 0060) -- un message que « Poster sur Discord »
     a posté sur Discord pour un travail partagé (`Depot`) : le salon et l'identifiant du message, gardés pour
     l'effacer quand le travail est retiré (par le déposant ou un responsable) ou purgé 30 jours après la
     mission. Un travail peut avoir plusieurs messages (un envoi par quart d'heure, dans des salons

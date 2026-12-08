@@ -97,7 +97,7 @@ def test_seance_jeu_rrlog(banc) -> None:
     }
 
 
-def test_debrief_log_sans_jeu() -> None:
+def test_debrief_log_sans_jeu(banc) -> None:
     db = _base()
     resume = deposer(db, "debrief_v4.log.gz")
     session_id = uuid.UUID(resume["session_id"])

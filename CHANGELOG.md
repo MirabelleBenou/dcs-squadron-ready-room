@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**"Warn the mission" is now "Post on Discord"**
+- The button that has the bot post a shared work's link in a Discord channel is now called "Post on Discord", and so is every text that names it, in the app and in the installation guide.
+
 **Remove any shared work**
 - The event's creator, anyone who can edit every event, squadron leaders and deputies, and administrators now see a mission's shared works and can remove any of them, even when they are not signed up; they still cannot open them. Removing a work, or its automatic deletion 30 days after the mission, also deletes the "Warn the mission" messages posted for it on Discord.
 

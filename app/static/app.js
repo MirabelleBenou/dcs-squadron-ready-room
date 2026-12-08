@@ -498,14 +498,14 @@ const I18N = {
     depots_retirer_titre:"Retirer ce travail ?",
     depots_retirer_texte:"Les inscrits ne pourront plus l'ouvrir. S'il a été annoncé sur Discord, le message est effacé.",
     depots_retire:"Travail retiré",
-    depots_prevenir:"Prévenir la mission",
-    depots_prevenir_titre:"Prévenir la mission sur Discord",
+    depots_prevenir:"Poster sur Discord",
+    depots_prevenir_titre:"Poster sur Discord",
     depots_prevenir_texte:"Le bot poste le lien de ce travail dans le salon choisi.",
     depots_prevenir_salon:"Salon",
     depots_prevenir_role:"Rôle mentionné",
     depots_prevenir_sans_mention:"Sans mention",
     depots_prevenir_envoyer:"Envoyer",
-    depots_prevenir_ok:"Mission prévenue",
+    depots_prevenir_ok:"Posté sur Discord",
     depots_prevenir_aucun_salon:"Aucun salon où le bot peut écrire et que vous voyez.",
     meta_kills:"kills",
     acmi_on:"ACMI",
@@ -1944,14 +1944,14 @@ const I18N = {
     depots_retirer_titre:"Remove this work?",
     depots_retirer_texte:"Sign-ups will no longer be able to open it. If it was announced on Discord, the message is deleted.",
     depots_retire:"Work removed",
-    depots_prevenir:"Warn the mission",
-    depots_prevenir_titre:"Warn the mission on Discord",
+    depots_prevenir:"Post on Discord",
+    depots_prevenir_titre:"Post on Discord",
     depots_prevenir_texte:"The bot posts the link to this work in the chosen channel.",
     depots_prevenir_salon:"Channel",
     depots_prevenir_role:"Role to mention",
     depots_prevenir_sans_mention:"No mention",
     depots_prevenir_envoyer:"Send",
-    depots_prevenir_ok:"Mission warned",
+    depots_prevenir_ok:"Posted on Discord",
     depots_prevenir_aucun_salon:"No channel the bot can write to that you can see.",
     meta_kills:"kills",
     acmi_on:"ACMI",
@@ -5053,7 +5053,7 @@ function depotsDessiner(liste){
       + `<div class="roster-avatars">`
       // Lot « Supprimer un partage » : un responsable non inscrit voit la liste sans pouvoir ouvrir le travail.
       + (depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>` : "")
-      // Lot « Prévenir la mission » : sur son propre travail, avant « Retirer ».
+      // Lot « Poster sur Discord » : sur son propre travail, avant « Retirer ».
       + (d.mien ? `<button type="button" class="btn btn-sm" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>` : "")
       // « Retirer » : sur son propre travail, ou sur tout travail pour un responsable (`peut_retirer`, rendu par le serveur).
       + (d.peut_retirer ? `<button type="button" class="btn btn-sm btn-ghost" data-depot-retirer="${escapeAttr(d.id)}">${escapeHtml(t("depots_retirer"))}</button>` : "")
@@ -5104,7 +5104,7 @@ async function depotsRetirer(bouton){
     depotsDessiner(depotsFiche.liste);
   }
 }
-/* Lot « Prévenir la mission » (rr-v1.2.0+13) : sur son propre travail, le bot poste le lien dans un salon, avec ou sans
+/* Lot « Poster sur Discord » (rr-v1.2.0+13) : sur son propre travail, le bot poste le lien dans un salon, avec ou sans
    mention d'un rôle. `GET …/prevenir` donne les salons et les rôles proposés (et les défauts) ; la note commune
    (`rrConfirmer`) porte les deux listes ; une erreur du serveur (429, 502…) reste dans la note. */
 async function depotsPrevenir(bouton){
@@ -18894,7 +18894,7 @@ function wireStaticUI(){
   $("#depots-liste").addEventListener("click", (e)=>{
     const b = e.target.closest("[data-depot-retirer]");
     if(b) depotsRetirer(b);
-    // Lot « Prévenir la mission » : « Prévenir la mission » d'une ligne.
+    // Lot « Poster sur Discord » : « Poster sur Discord » d'une ligne.
     const p = e.target.closest("[data-depot-prevenir]");
     if(p) depotsPrevenir(p);
   });

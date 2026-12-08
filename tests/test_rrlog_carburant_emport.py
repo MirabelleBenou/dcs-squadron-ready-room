@@ -134,7 +134,7 @@ def test_stats_rrlog_vol(banc) -> None:
         _verifie(vols[oid].stats["rrlog_vol"], oid)
 
 
-def test_debrief_log_sans_rrlog_vol() -> None:
+def test_debrief_log_sans_rrlog_vol(banc) -> None:
     db = _base()
     resume = deposer(db, "debrief_v4.log.gz")
     vols = _vols(db, uuid.UUID(resume["session_id"]))

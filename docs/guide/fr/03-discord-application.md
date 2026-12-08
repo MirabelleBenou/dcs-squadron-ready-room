@@ -82,7 +82,7 @@ Page **OAuth2** › **Générateur d'URL OAuth2** (*URL Generator*) : cochez les
 **View Channels**, **Send Messages**, **Embed Links** et **Read Message History**. Ouvrez l'adresse générée en bas de
 page, choisissez votre serveur, **Autoriser**.
 
-Facultatif : la permission « Mentionner @everyone, @here et tous les rôles » permet à « Prévenir la mission » de proposer aussi les rôles que Discord ne laisse pas mentionner ; sans elle, seuls les rôles mentionnables sont proposés, et le bot ne mentionne jamais `@everyone` ni `@here`.
+Facultatif : la permission « Mentionner @everyone, @here et tous les rôles » permet à « Poster sur Discord » de proposer aussi les rôles que Discord ne laisse pas mentionner ; sans elle, seuls les rôles mentionnables sont proposés, et le bot ne mentionne jamais `@everyone` ni `@here`.
 
 ![Générateur d'URL OAuth2 : les portées](../images/discord-url-generator-scopes-fr.png)
 

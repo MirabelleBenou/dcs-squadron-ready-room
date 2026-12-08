@@ -1,4 +1,4 @@
-"""Lot « Prévenir la mission » (rr-v1.2.0+13) : les permissions Discord et les lectures qui disent où le bot peut
+"""Lot « Poster sur Discord » (rr-v1.2.0+13) : les permissions Discord et les lectures qui disent où le bot peut
 écrire, qui peut le voir et quel rôle il peut mentionner. Aucune route ici : `app/depots.py` s'en sert.
 
 - `permissions(serveur, membre, salon=None)` : pure, l'algorithme de Discord (permissions de base du membre, puis

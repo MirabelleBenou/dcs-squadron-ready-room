@@ -26,7 +26,7 @@ le stockage va dans `tmp_path`. Aucun identifiant réel : des identifiants ficti
     ligne, un fichier dont la décompression porte le `sha256` de la ligne ; un dépôt et un retrait simultanés : ni
     500, ni fichier sans ligne.
 
-Lot « Prévenir la mission » (rr-v1.2.0+13) -- les deux routes `GET` et `POST /api/depots/{id}/prevenir` ; Discord est
+Lot « Poster sur Discord » (rr-v1.2.0+13) -- les deux routes `GET` et `POST /api/depots/{id}/prevenir` ; Discord est
 la doublure de `discord_rsvp._bot_request` (`test_discord_droits.py`). Les tests 8 et 9 passent sur six routes.
 
 16. `test_prevenir_choix_et_defauts` -- le `GET` : la liste, le salon par défaut (public, puis privé), le rôle de
@@ -44,7 +44,7 @@ la doublure de `discord_rsvp._bot_request` (`test_discord_droits.py`). Les tests
     Discord : 502 avec la raison ; aucun délai armé.
 
 Lot « Supprimer un partage » (rr-v1.2.0+14) -- un responsable voit la liste et retire n'importe quel travail, sans
-l'ouvrir ; les messages de « Prévenir la mission » se gardent (`DepotMessage`) et s'effacent au retrait et à la purge.
+l'ouvrir ; les messages de « Poster sur Discord » se gardent (`DepotMessage`) et s'effacent au retrait et à la purge.
 
 23. `test_responsable_liste_sans_ouvrir` -- un administrateur non inscrit : liste 200, `lecteur` faux, tout `peut_retirer`
     vrai, aucun `mien`, contenu 403 ; le créateur inscrit retire tout, un inscrit non responsable le sien seul ; un
@@ -173,7 +173,7 @@ class _Base:
         self.horloge = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
         self.role_escadrille = None   # le rôle Discord de l'escadrille ouverte et active du déposant
         # Lot « Supprimer un partage » : les rôles Discord qui portent `event.edit_any`, les appartenances
-        # `(profile_id, rôle, close, statut de l'escadrille)` et les messages « Prévenir la mission » gardés.
+        # `(profile_id, rôle, close, statut de l'escadrille)` et les messages « Poster sur Discord » gardés.
         self.roles_edit_any: set[str] = set()
         self.appartenances: list[tuple[int, str, bool, str]] = []
         self.messages: list[DepotMessage] = []
@@ -203,7 +203,7 @@ class _Base:
                 ids = [next(v for v in valeurs if isinstance(v, uuid.UUID))]
             for i in ids:
                 self.depots.pop(i, None)
-                # `ON DELETE CASCADE` : les messages de « Prévenir la mission » partent avec leur travail.
+                # `ON DELETE CASCADE` : les messages de « Poster sur Discord » partent avec leur travail.
                 self.messages = [m for m in self.messages if m.depot_id != i]
             return None
         desc = stmt.column_descriptions
@@ -225,7 +225,7 @@ class _Base:
         if entite is DepotMessage:   # les paires `(salon, message)` des travaux nommés, dans l'ordre d'envoi
             ids = next(v for v in valeurs if isinstance(v, list))
             return _Resultat((m.salon_id, m.message_id) for m in self.messages if m.depot_id in ids)
-        if entite is Squadron:   # le rôle de l'escadrille du déposant (« Prévenir la mission »)
+        if entite is Squadron:   # le rôle de l'escadrille du déposant (« Poster sur Discord »)
             return _Resultat([self.role_escadrille] if self.role_escadrille else [])
         if entite is Presence:
             ev = next(v for v in valeurs if isinstance(v, uuid.UUID))
@@ -502,7 +502,7 @@ def _prevenir_propre():
 
 
 def _quatre_routes(base, ev, user, depot_id, occ=OCC):
-    """Les quatre routes de `+12`, puis les deux de « Prévenir la mission » : six."""
+    """Les quatre routes de `+12`, puis les deux de « Poster sur Discord » : six."""
     return [lambda: _lister(base, ev, user, occ),
             lambda: _deposer(base, ev, user, _travail(), occ=occ),
             lambda: _lire(base, depot_id, user),
@@ -768,7 +768,7 @@ def test_depots_concurrents(monkeypatch, tmp_path):
     assert gagne is None and isinstance(perd, HTTPException) and perd.status_code == 404
 
 
-# --- 16 à 22 : « Prévenir la mission » --------------------------------------------------------
+# --- 16 à 22 : « Poster sur Discord » --------------------------------------------------------
 
 DEBUT = 1796929200   # le 10 décembre 2026, 19 h UTC : `<t:…:F>` du message
 R_INCONNU = "910000000000000099"
@@ -938,7 +938,7 @@ def test_prevenir_delai_429(monkeypatch, tmp_path):
     # Moins de 900 s plus tard : 429, rien d'envoyé, et le délai se teste avant toute lecture de Discord.
     horloge["t"] = 1899.0
     lectures = len(faux.appels)
-    _refus(lambda: _prevenir(base, P1, depot_id), 429, "Mission déjà prévenue il y a moins de 15 minutes.")
+    _refus(lambda: _prevenir(base, P1, depot_id), 429, "Déjà posté sur Discord il y a moins de 15 minutes.")
     assert len(faux.messages) == 1 and len(faux.appels) == lectures
     # Le délai est celui du travail : le dépôt d'un autre pilote n'est pas retenu.
     _prevenir(base, P2, deposes[P2["id"]])
@@ -952,7 +952,7 @@ def test_prevenir_delai_429(monkeypatch, tmp_path):
     # Un envoi à la fois par travail : un travail « en cours » reçoit le même 429, sans envoi ni lecture de Discord.
     depots._en_cours.add(depot_id)
     lectures = len(faux.appels)
-    _refus(lambda: _prevenir(base, P1, deposes[P1["id"]]), 429, "Mission déjà prévenue il y a moins de 15 minutes.")
+    _refus(lambda: _prevenir(base, P1, deposes[P1["id"]]), 429, "Déjà posté sur Discord il y a moins de 15 minutes.")
     assert len(faux.messages) == 3 and len(faux.appels) == lectures
     depots._en_cours.discard(depot_id)
     assert depots._en_cours == set()                       # vide après un envoi réussi…
@@ -960,7 +960,7 @@ def test_prevenir_delai_429(monkeypatch, tmp_path):
     _prevenir(base, P1, depot_id)
     assert depots._en_cours == set() and len(faux.messages) == 4
 
-    # Un envoi que Discord refuse n'arme pas le délai : le travail jamais prévenu se renvoie aussitôt.
+    # Un envoi que Discord refuse n'arme pas le délai : le travail jamais posté se renvoie aussitôt.
     base2, ev2, faux2, deposes2 = _monde_prevenir(monkeypatch, tmp_path / "refus", deposants=(P1,))
     depots._prevenus.clear()
     faux2.envoi = Reponse(403, {"code": 50013, "message": "Missing Permissions"})

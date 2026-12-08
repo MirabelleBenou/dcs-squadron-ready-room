@@ -1,4 +1,4 @@
-"""Lot « Prévenir la mission » (rr-v1.2.0+13) : les permissions Discord et les choix du bouton
+"""Lot « Poster sur Discord » (rr-v1.2.0+13) : les permissions Discord et les choix du bouton
 (`app/discord_droits.py`), hors ligne -- ni base, ni réseau. Discord est une doublure de
 `discord_rsvp._bot_request`, le seul point que le module lit. Aucun identifiant réel : des identifiants
 fictifs de 18 chiffres.
@@ -15,7 +15,7 @@ fictifs de 18 chiffres.
    quand le bot a `MENTION_EVERYONE` ; le tri par nom ; deux appels en moins de 60 s : une seule lecture du serveur,
    des salons et du membre du bot, deux du membre du déposant.
 
-`FauxDiscord` et `monde_discord` servent aussi `test_depots.py` (les routes « Prévenir la mission »).
+`FauxDiscord` et `monde_discord` servent aussi `test_depots.py` (les routes « Poster sur Discord »).
 """
 from __future__ import annotations
 

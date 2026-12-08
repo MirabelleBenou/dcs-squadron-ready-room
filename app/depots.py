@@ -10,8 +10,8 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
   fichier lui-même ; un seul `travail` par pilote et par occurrence : un second dépôt remplace le
   premier, même `id` ;
 - `DELETE /api/depots/{depot_id}` -- le déposant, ou un responsable de la mission (lot « Supprimer un partage »,
-  rr-v1.2.0+14) ; le retrait efface aussi, sur Discord, les messages que « Prévenir la mission » a postés pour ce travail ;
-- lot « Prévenir la mission » (rr-v1.2.0+13) : `GET` et `POST /api/depots/{depot_id}/prevenir` -- le déposant seul
+  rr-v1.2.0+14) ; le retrait efface aussi, sur Discord, les messages que « Poster sur Discord » a postés pour ce travail ;
+- lot « Poster sur Discord » (rr-v1.2.0+13) : `GET` et `POST /api/depots/{depot_id}/prevenir` -- le déposant seul
   choisit un salon et un rôle, et le bot y poste le lien du travail.
 
 Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt, ou, s'il
@@ -25,7 +25,7 @@ ou privé caché ; occurrence absente ou annulée). L'invité est déjà arrêt�
 Le contenu ne vit jamais en base : les octets reçus, tels quels, compressés en gzip dans
 `DEPOT_STORAGE_DIR/<id>.json.gz` (écrits dans `_tmp/` puis renommés, jamais réécrits par le serveur).
 Le serveur ne lit dans le fichier que `format`. Le temps réel ne porte qu'un signal (`depots`), jamais un
-contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus, les messages Discord de « Prévenir la mission »
+contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus, les messages Discord de « Poster sur Discord »
 qu'ils avaient et les fichiers sans ligne ; elle est jouée par la boucle quotidienne (`app/discord_rsvp.py`)."""
 from __future__ import annotations
 
@@ -442,7 +442,7 @@ async def retirer_depot(
 
 
 async def _paires_des_messages(db: AsyncSession, depot_ids: list[UUID]) -> list[tuple[str, str]]:
-    """Les messages « Prévenir la mission » de ces travaux, `(salon_id, message_id)`, dans l'ordre où ils ont été postés."""
+    """Les messages « Poster sur Discord » de ces travaux, `(salon_id, message_id)`, dans l'ordre où ils ont été postés."""
     lignes = await db.execute(
         select(DepotMessage.salon_id, DepotMessage.message_id)
         .where(DepotMessage.depot_id.in_(depot_ids))
@@ -467,7 +467,7 @@ def _planifier_effacement(paires: list[tuple[str, str]]) -> None:
         logger.warning("Dépôt : impossible de programmer l'effacement des messages Discord (pas de boucle)")
 
 
-# --- Lot « Prévenir la mission » : le bot poste le lien d'un travail partagé ------------------
+# --- Lot « Poster sur Discord » : le bot poste le lien d'un travail partagé ------------------
 
 # Au plus un envoi réussi par travail et par quart d'heure : `depot_id -> time.monotonic()` du dernier envoi
 # réussi. En mémoire du processus (l'App tourne en UN SEUL processus) : ni migration, ni trace sur la fiche.
@@ -517,7 +517,7 @@ async def _choix_ou_502(profile_id: int) -> dict:
     try:
         return await discord_droits.choix_pour(profile_id)
     except discord_droits.DiscordIndisponible:
-        logger.warning("Prévenir la mission : lecture de Discord impossible")
+        logger.warning("Poster sur Discord : lecture de Discord impossible")
         raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
 
 
@@ -563,7 +563,7 @@ async def prevenir(
     _bot_prevu()
     dernier = _prevenus.get(depot_id)
     if (dernier is not None and time.monotonic() - dernier < DELAI_PREVENIR_S) or depot_id in _en_cours:
-        raise HTTPException(status_code=429, detail="Mission déjà prévenue il y a moins de 15 minutes.")
+        raise HTTPException(status_code=429, detail="Déjà posté sur Discord il y a moins de 15 minutes.")
     # Un envoi à la fois par travail : posé juste après le test (aucun `await` entre les deux), retiré quoi qu'il arrive.
     _en_cours.add(depot_id)
     try:
@@ -587,7 +587,7 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
         try:
             mentionnable = await discord_droits.role_mentionnable_dans(corps.role_id, corps.salon_id)
         except discord_droits.DiscordIndisponible:
-            logger.warning("Prévenir la mission : lecture de Discord impossible")
+            logger.warning("Poster sur Discord : lecture de Discord impossible")
             raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
         if not mentionnable:
             raise HTTPException(status_code=422, detail="Rôle non disponible")
@@ -609,11 +609,11 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
         json_body={"content": contenu, "allowed_mentions": autorises, "flags": 4},   # 4 : sans aperçu du lien
     )
     if reponse is None:
-        logger.warning("Prévenir la mission : Discord injoignable à l'envoi")
+        logger.warning("Poster sur Discord : Discord injoignable à l'envoi")
         raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
     if not 200 <= reponse.status_code < 300:
         raison = discord_rsvp._raison_discord(reponse)
-        logger.warning("Prévenir la mission : message refusé (statut %s%s)", reponse.status_code, raison)
+        logger.warning("Poster sur Discord : message refusé (statut %s%s)", reponse.status_code, raison)
         raise HTTPException(
             status_code=502, detail=f"Discord a refusé le message (statut {reponse.status_code}{raison})."
         )
@@ -638,7 +638,7 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
             except IntegrityError:
                 await db.rollback()
                 _planifier_effacement([(corps.salon_id, message_id)])
-    logger.info("Prévenir la mission : message posté (rôle mentionné : %s)", "oui" if corps.role_id else "non")
+    logger.info("Poster sur Discord : message posté (rôle mentionné : %s)", "oui" if corps.role_id else "non")
     return {"message_id": message_id}
 
 
