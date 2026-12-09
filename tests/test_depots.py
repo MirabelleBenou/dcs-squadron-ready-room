@@ -523,7 +523,7 @@ def test_deposer_trop_gros_413(monkeypatch, tmp_path):
     assert defense.plafond_du_corps(f"/api/events/{ev.id}") == 8_388_608
     assert defense.plafond_du_corps(f"/api/events/{ev.id}/occurrences/{OCC.isoformat()}") == 8_388_608
     assert defense.plafond_du_corps(chemin + "/x") == 8_388_608
-    assert defense.plafond_du_corps("/api/depots/" + str(uuid.uuid4())) == 8_388_608
+    assert defense.plafond_du_corps("/api/depots/" + str(uuid.uuid4())) == 10_485_760
 
 
 def _choix(base, user, depot_id):
