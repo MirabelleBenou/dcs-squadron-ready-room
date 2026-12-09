@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Demo mode: a read-only visit without signing in**
+- A Ready Room started with MODE_DEMO=1 lets any visitor in as a read-only guest, without signing in: every change is refused, Discord sign-in is closed, and nothing is sent out (no Discord messages, no AI writing, no server agent uploads). A banner says it is a demonstration with fictional data. Without the variable, nothing changes.
+
 **Ready for Mission Map: shared flight packages and drawn layers**
 - The Ready Room can now keep the flight packages and drawn layers that attending pilots share with a mission, for the coming Mission Map: sign-ups (and maybes) see them, each pilot can update or remove their own, and mission leads can remove any. Up to 30 per mission; they are deleted 30 days after it. Nothing changes on screen yet: shared work stays the only list on the mission card.
 
