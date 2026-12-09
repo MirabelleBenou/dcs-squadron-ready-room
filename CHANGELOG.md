@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**A sharing annex in the Pilot Manual**
+- The Pilot Manual has a new annex, “Sharing between the tools”: what passes between Mission Plan, the Ready Room, Mission Map and Discord, who can see it and how long it stays, with a diagram and answers to the most common difficulties.
+
 **Mission Map in the Ready Room**
 - Mission Map, the map to keep open while flying, has its tile on the home page. On an event's page, pilots signed up as present or maybe get a "Mission map" line that opens the map of that occurrence in a new tab and shows how many flight packages and layers have been shared for it.
 

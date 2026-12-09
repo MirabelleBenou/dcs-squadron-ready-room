@@ -36,7 +36,7 @@ High-resolution Geography Database, P. Wessel and W. H. F. Smith), distributed u
 
 ## Pilot's Manual figures — `manuel/contenu/figures/`
 
-`fig_0-1.svg`, `fig_1-1.svg`, `fig_1-2.svg`, `fig_1-3.svg`, `fig_1-4.svg`, `fig_2-1.svg`, `fig_2-2.svg`, `fig_2-3.svg`, `fig_2-4.svg`, `fig_2-5.svg`, `fig_2-6.svg`, `fig_2-7.svg`, `fig_3-1.svg`, `fig_3-2.svg`, `fig_3-3.svg`, `fig_3-4.svg`, `fig_A-1.svg`
+`fig_0-1.svg`, `fig_1-1.svg`, `fig_1-2.svg`, `fig_1-3.svg`, `fig_1-4.svg`, `fig_2-1.svg`, `fig_2-2.svg`, `fig_2-3.svg`, `fig_2-4.svg`, `fig_2-5.svg`, `fig_2-6.svg`, `fig_2-7.svg`, `fig_3-1.svg`, `fig_3-2.svg`, `fig_3-3.svg`, `fig_3-4.svg`, `fig_A-1.svg`, `fig_C-1.svg`
 
 Drawings of the application's screens made by the project, on fictional data (the squadrons of the
 “Example Air Wing”).
