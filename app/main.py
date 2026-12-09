@@ -172,21 +172,34 @@ async def lifespan(app: FastAPI):
     `settings` -- ; le passage quotidien de 6 h (Paris) est une tâche de l'App, comme la
     boucle des sauvegardes."""
     await reglages.charger_au_demarrage()
-    taches.lancer(_startup_reconcile_discord_surface())
+    # Lot « Le mode démo » : une instance de démonstration ne lance rien de ce qui parle à Discord
+    # (la surface des RSVP, la commande `/readyroom`, la boucle de l'appel, le passage quotidien et
+    # sa purge des dépôts) ; ses données restent telles quelles. Le reste démarre comme d'habitude.
+    demo = settings.MODE_DEMO
+    if demo:
+        _main_logger.info(
+            "Mode démo : lecture seule, rien ne sort -- surface Discord, commande, appel et passage quotidien non lancés (lifespan)"
+        )
+    else:
+        taches.lancer(_startup_reconcile_discord_surface())
     taches.lancer(_startup_reconcile_squadrons())
     taches.lancer(_startup_recompute_stale_sessions())
     taches.lancer(_startup_charger_referentiel())
-    taches.lancer(_startup_enregistrer_commande())
-    tache_appel = taches.lancer(appel.boucle_appel())
+    if not demo:
+        taches.lancer(_startup_enregistrer_commande())
+    tache_appel = None if demo else taches.lancer(appel.boucle_appel())
     # Lot « Les sauvegardes automatiques » : la boucle des sauvegardes, à côté
     # de celle de l'appel, annulée de la même façon.
     tache_sauvegardes = taches.lancer(sauvegardes_auto.boucle())
     # Lot « rr-env-epure » : le passage quotidien de 6 h (Paris), annulé de la même façon.
-    tache_quotidienne = taches.lancer(discord_rsvp.boucle_quotidienne())
+    tache_quotidienne = None if demo else taches.lancer(discord_rsvp.boucle_quotidienne())
     yield
-    tache_appel.cancel()
+    # Lot « Le mode démo » : les tâches non lancées en mode démo ne s'annulent pas.
+    if tache_appel is not None:
+        tache_appel.cancel()
     tache_sauvegardes.cancel()
-    tache_quotidienne.cancel()
+    if tache_quotidienne is not None:
+        tache_quotidienne.cancel()
 
 
 class _Application(FastAPI):
@@ -251,6 +264,42 @@ class MurInvite:
         await self.app(scope, receive, send)
 
 
+# Lot « Le mode démo » -- le mur de la démo : une instance de démonstration (`MODE_DEMO`) ne fait
+# que lire, sur TOUS les chemins. Toute méthode autre que GET, HEAD ou OPTIONS reçoit 403 -- les
+# chemins machine, `/auth/logout` et `/auth/lien` compris --, et la connexion Discord (`GET
+# /auth/login`, `GET /auth/callback`) est fermée. La décision est une fonction pure.
+_MUR_DEMO_DETAIL = "Démonstration : lecture seule."
+_CHEMINS_CONNEXION = ("/auth/login", "/auth/callback")
+
+
+def demo_refuse(methode: str, chemin: str, demo: bool) -> bool:
+    """Vrai en mode démo pour toute méthode autre que GET, HEAD, OPTIONS, sur tout chemin, et pour
+    `GET /auth/login` et `GET /auth/callback` (la connexion est fermée). Hors du mode démo, ne
+    refuse rien."""
+    if not demo:
+        return False
+    methode = methode.upper()
+    if methode not in _METHODES_LECTURE:
+        return True
+    return methode == "GET" and chemin in _CHEMINS_CONNEXION
+
+
+class MurDemo:
+    """Middleware ASGI du mur de la démo. Posé À L'EXTÉRIEUR de `GardeDuCorps` et de
+    `SessionMiddleware` : il passe avant eux et ne lit pas la session. Toujours installé ; il lit
+    `settings.MODE_DEMO` à chaque requête (les tests le basculent). Sans le mode : aucun effet."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and demo_refuse(scope["method"], scope["path"], settings.MODE_DEMO):
+            reponse = JSONResponse({"detail": _MUR_DEMO_DETAIL}, status_code=403)
+            await reponse(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 # Le mur d'abord (le plus profond), puis la garde du corps (R8), puis la session
 # (au-dessus, qui les précède à l'entrée d'une requête).
 app.add_middleware(MurInvite)
@@ -269,6 +318,8 @@ app.add_middleware(
     same_site="lax",
     max_age=settings.session_max_age_seconds,
 )
+# Lot « Le mode démo » : le mur de la démo, à l'extérieur de la session et de la garde du corps.
+app.add_middleware(MurDemo)
 # Lot « La défense de l'App exposée » (R9) : gzip des réponses de plus de 1 000 octets,
 # sauf le flux SSE, les images (hors SVG), les polices et les archives.
 app.add_middleware(defense.CompressionSelective)

@@ -32,6 +32,7 @@ _AMORCAGE = frozenset(
         "POSTGRES_USER",
         "POSTGRES_PASSWORD",
         "POSTGRES_DB",
+        "MODE_DEMO",
     }
 )
 
@@ -115,6 +116,10 @@ class Settings(BaseSettings):
     # en base. Vide ou invalide : l'entrée du conteneur refuse de démarrer
     # (`python -B -m app.reglages`).
     CONFIG_KEY: str = ""
+    # Lot « Le mode démo » : une visite sans connexion, en invité, où rien n'écrit ni ne sort.
+    # Facultative, absente partout sauf sur une instance de démonstration aux données fictives ;
+    # `MurDemo` (app/main.py) et `get_current_user` (app/auth.py) la lisent à chaque requête.
+    MODE_DEMO: bool = False
     # Lot « rr-env-epure » : les administrateurs nommés dans l'application (lignes
     # `account_capability` de capacité `admin`), posés par `charger_au_demarrage` et par
     # les routes de `app/command/api.py` ; jamais lus de l'environnement.
@@ -292,7 +297,12 @@ class Settings(BaseSettings):
         volontairement PAS inclus ici : la vérification de signature (7a)
         se fait indépendamment, avant même de consulter ce garde-fou (une
         interaction mal signée doit toujours renvoyer 401, même si le bot
-        n'est pas prêt par ailleurs)."""
+        n'est pas prêt par ailleurs).
+
+        Lot « Le mode démo » : toujours faux en mode démo, même si la base restaurée porte un
+        jeton (rien ne sort d'une instance de démonstration)."""
+        if self.MODE_DEMO:
+            return False
         return bool(
             self.DISCORD_RSVP_ENABLED
             and self.DISCORD_BOT_TOKEN
@@ -308,7 +318,11 @@ class Settings(BaseSettings):
         uniquement à la garde de `delete_message` (cutover 2b-3, sens
         `false`) -- `post_message`/`edit_message` restent gardées par
         `rsvp_bot_ready` (on ne PROJETTE la surface 2b que si elle est
-        active ; on peut la NETTOYER dès que le token est là)."""
+        active ; on peut la NETTOYER dès que le token est là).
+
+        Lot « Le mode démo » : toujours faux en mode démo."""
+        if self.MODE_DEMO:
+            return False
         return bool(self.DISCORD_BOT_TOKEN)
 
     @property

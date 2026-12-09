@@ -459,7 +459,9 @@ async def _appeler_modele(
     api_key = settings.ANTHROPIC_API_KEY
     model = settings.ANTHROPIC_MODEL
 
-    if not api_key or not model:
+    # Lot « Le mode démo » : en mode démo, la porte est fermée même si la base restaurée porte une
+    # clé -- le chemin existant d'une clé absente, sans appel réseau.
+    if settings.MODE_DEMO or not api_key or not model:
         # Porte fermée (brief §3, lot R2) : « Absente => la porte est
         # fermée et le dit ; elle ne tente pas l'appel. » Même traitement
         # pour le nom du modèle : sans lui, on ne sait littéralement pas

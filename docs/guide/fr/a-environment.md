@@ -20,6 +20,7 @@ Lues au **démarrage** du conteneur `app`. Après une modification : `docker com
 | `POSTGRES_PASSWORD` | oui¹ | son mot de passe | `openssl rand -hex 24` |
 | `POSTGRES_DB` | oui¹ | le nom de la base | `readyroom` |
 | `DATABASE_URL` | non | l'adresse complète de la base, si vous ne voulez pas qu'elle soit composée des trois précédentes | `postgresql+asyncpg://readyroom:<mot de passe>@db:5432/readyroom` |
+| `MODE_DEMO` | non | le mode démonstration : toute visite entre en invité, en lecture seule, sans connexion ; rien n'est envoyé à Discord ni à l'IA ; réservé à une instance de démonstration aux données fictives | `1` |
 
 ¹ Sauf si `DATABASE_URL` est posée ; même alors, `db` a besoin des trois pour créer la base.
 

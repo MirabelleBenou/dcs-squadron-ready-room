@@ -373,6 +373,23 @@ async def get_current_user(
     (« Le remettre la fait rentrer aussitôt »). La session non vidée n'est
     pas un trou : elle ne donne accès à rien tant que le contrôle refuse,
     elle redevient simplement valide dès que le rôle revient."""
+    # Lot « Le mode démo » : une instance de démonstration reçoit TOUTE visite en invité synthétique --
+    # les droits de l'invité, aucun profil réel, ni la base ni le cookie lus (un cookie présent, membre
+    # ou invité, est ignoré ; seule la langue choisie est reprise). `id` « 0 » : numérique (`/api/me`
+    # fait `int(user["id"])`) et jamais l'id d'un profil. Sans le mode, rien ne change.
+    if settings.MODE_DEMO:
+        return {
+            "id": "0",
+            "name": "Démo",
+            "roles": [],
+            "lang": request.session.get("lang", "fr"),
+            "avatar": None,
+            "squadron": None,
+            "invite": True,
+            "invite_jusqua": None,
+            "demo": True,
+        }
+
     session_id = request.session.get("id")
     if session_id is None:
         raise HTTPException(status_code=401, detail="Non authentifié")

@@ -20,6 +20,7 @@ Read when the `app` container **starts**. After a change: `docker compose up -d 
 | `POSTGRES_PASSWORD` | yes¹ | its password | `openssl rand -hex 24` |
 | `POSTGRES_DB` | yes¹ | the database name | `readyroom` |
 | `DATABASE_URL` | no | the full database address, if you do not want it built from the three above | `postgresql+asyncpg://readyroom:<password>@db:5432/readyroom` |
+| `MODE_DEMO` | no | the demonstration mode: every visit enters as a read-only guest, without signing in; nothing is sent to Discord or to the AI; reserved for a demonstration instance with fictional data | `1` |
 
 ¹ Unless `DATABASE_URL` is set; even then, `db` needs all three to create the database.
 

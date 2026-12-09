@@ -421,7 +421,13 @@ async def post_digest(db: AsyncSession, anchor: Optional[date] = None) -> None:
     anciens messages connus (file `pending_delete` + ancien `message_id` +
     backlog `DISCORD_DIGEST_CLEANUP_IDS`), avec retry des échecs. Ne lève
     jamais : toute erreur est journalisée, pas de crash (cf. checklist
-    d'acceptation brief)."""
+    d'acceptation brief).
+
+    Lot « Le mode démo » : en mode démo, revient aussitôt sans rien poster, même si la base
+    restaurée porte un webhook (rien ne sort d'une instance de démonstration)."""
+    if settings.MODE_DEMO:
+        logger.info("Digest Discord : mode démo, digest non posté")
+        return
     if anchor is None:
         anchor = datetime.now(fuseau_reference()).date()
 

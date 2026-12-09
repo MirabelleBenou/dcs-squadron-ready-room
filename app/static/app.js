@@ -1404,6 +1404,7 @@ const I18N = {
     cc_jr_a_agent_jeton_revoque:"Jeton du serveur DCS révoqué",
     // Lot « L'accès invité » (v1.0070) : le bandeau, le mur, le bloc de l'écran Droits et le journal.
     invite_bandeau:"Accès invité · démonstration en lecture seule — jusqu'au {date}",
+    demo_bandeau:"Démonstration — données fictives, lecture seule",
     invite_lecture_seule:"Accès invité : lecture seule.",
     cc_inv_title:"Invités — démonstration",
     cc_inv_hint:"Une personne hors du serveur Discord de l'escadre, autorisée par son identifiant Discord, pour lui montrer la Ready Room. Elle voit tout ce qu'un chef voit, <b>strictement en lecture seule</b>, et n'apparaît dans aucun tableau. Elle entre par « Se connecter avec Discord ».",
@@ -2853,6 +2854,7 @@ const I18N = {
     cc_jr_a_agent_jeton_revoque:"DCS server token revoked",
     // Lot « L'accès invité » (v1.0070): the strip, the wall, the Rights-screen block and the journal.
     invite_bandeau:"Guest access · read-only demonstration — until {date}",
+    demo_bandeau:"Demonstration — fictional data, read-only",
     invite_lecture_seule:"Guest access: read only.",
     cc_inv_title:"Guests — demonstration",
     cc_inv_hint:"Someone outside the wing's Discord server, allowed in by their Discord ID, to show them the Ready Room. They see everything a leader sees, <b>strictly read-only</b>, and appear in no table. They sign in with \"Sign in with Discord\".",
@@ -3575,9 +3577,16 @@ function ccSyncAdmin(){
 // avec `{date}` = l'échéance en date longue de la langue. Posé par `setLang`, donc à chaque changement de langue.
 function renderGuestStrip(){
   const inv = ME && ME.invite;
+  // Lot « Le mode démo » : `ME.invite.demo` -- le bandeau dit `demo_bandeau` (sans échéance) au lieu de
+  // `invite_bandeau`, et l'accueil n'offre pas « Se déconnecter » (la démonstration n'a pas de session à fermer).
+  const demo = !!(inv && inv.demo);
+  const deco = $("#landing-logout");
+  if(deco) deco.classList.toggle("hidden", demo);
   $$(".guest-strip").forEach(el=>{
     el.classList.toggle("hidden", !inv);
-    if(inv){
+    if(demo){
+      el.textContent = t("demo_bandeau");
+    } else if(inv){
       const date = new Date(inv.jusqua).toLocaleDateString(
         currentLang==="fr" ? "fr-FR" : "en-US", {day:"numeric", month:"long", year:"numeric", timeZone: fuseauEscadre()});
       el.textContent = t("invite_bandeau").split("{date}").join(date);
