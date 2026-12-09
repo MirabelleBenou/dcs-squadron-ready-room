@@ -73,6 +73,7 @@ def test_demo_refuse_pure():
         ("POST", "/api/seen"), ("DELETE", "/api/events/1"), ("PUT", "/api/command/wing"),
         ("PATCH", "/api/events/1"), ("POST", "/auth/logout"), ("POST", "/auth/lien"),
         ("POST", "/api/agent/rrlog"), ("GET", "/auth/login"), ("GET", "/auth/callback"),
+        ("HEAD", "/auth/login"), ("HEAD", "/auth/callback"),
     ):
         assert demo_refuse(methode, chemin, True) is True, (methode, chemin)
     for methode, chemin in (
@@ -83,7 +84,8 @@ def test_demo_refuse_pure():
     # Hors démo, rien n'est refusé : ni une écriture, ni la connexion.
     for methode, chemin in (
         ("POST", "/api/seen"), ("DELETE", "/api/events/1"), ("GET", "/auth/login"),
-        ("GET", "/auth/callback"), ("GET", "/api/me"), ("HEAD", "/"), ("OPTIONS", "/api/events"),
+        ("GET", "/auth/callback"), ("HEAD", "/auth/login"), ("HEAD", "/auth/callback"),
+        ("GET", "/api/me"), ("HEAD", "/"), ("OPTIONS", "/api/events"),
     ):
         assert demo_refuse(methode, chemin, False) is False, (methode, chemin)
 
@@ -117,6 +119,9 @@ def test_demo_connexion_fermee(monkeypatch):
         reponse = client.get(chemin)
         assert reponse.status_code == 403, chemin
         assert reponse.json() == MUR_DEMO, chemin
+        # `HEAD` aussi : il n'atteint pas la route (le callback écrit un profil ou une invitation).
+        reponse = client.head(chemin)
+        assert reponse.status_code == 403, ("HEAD", chemin)
 
 
 def test_demo_session_synthetique(monkeypatch):

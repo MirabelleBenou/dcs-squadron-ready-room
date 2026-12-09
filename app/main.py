@@ -266,22 +266,24 @@ class MurInvite:
 
 # Lot « Le mode démo » -- le mur de la démo : une instance de démonstration (`MODE_DEMO`) ne fait
 # que lire, sur TOUS les chemins. Toute méthode autre que GET, HEAD ou OPTIONS reçoit 403 -- les
-# chemins machine, `/auth/logout` et `/auth/lien` compris --, et la connexion Discord (`GET
-# /auth/login`, `GET /auth/callback`) est fermée. La décision est une fonction pure.
+# chemins machine, `/auth/logout` et `/auth/lien` compris --, et la connexion Discord (`GET`
+# et `HEAD` sur `/auth/login` et `/auth/callback`) est fermée. La décision est une fonction pure.
 _MUR_DEMO_DETAIL = "Démonstration : lecture seule."
 _CHEMINS_CONNEXION = ("/auth/login", "/auth/callback")
 
 
 def demo_refuse(methode: str, chemin: str, demo: bool) -> bool:
     """Vrai en mode démo pour toute méthode autre que GET, HEAD, OPTIONS, sur tout chemin, et pour
-    `GET /auth/login` et `GET /auth/callback` (la connexion est fermée). Hors du mode démo, ne
+    `GET` et `HEAD` sur `/auth/login` et `/auth/callback` (la connexion est fermée : un `HEAD` qui
+    atteindrait le callback l'exécuterait, et il écrit un profil ou une invitation ; `HEAD /auth/login`
+    pose le `state` en session). `HEAD /` et tout autre `HEAD` restent permis. Hors du mode démo, ne
     refuse rien."""
     if not demo:
         return False
     methode = methode.upper()
     if methode not in _METHODES_LECTURE:
         return True
-    return methode == "GET" and chemin in _CHEMINS_CONNEXION
+    return methode in ("GET", "HEAD") and chemin in _CHEMINS_CONNEXION
 
 
 class MurDemo:
