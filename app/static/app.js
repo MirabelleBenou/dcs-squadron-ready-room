@@ -5098,7 +5098,9 @@ async function depotsCharger(eventId, occDate){
   }
   if(depotsFiche.seq !== seq) return;   // une autre fiche, fermée, ou une lecture plus récente
   depotsFiche.lecteur = !!(rep && rep.lecteur);   // faux : un responsable non inscrit, qui ne peut pas ouvrir le travail
-  depotsDessiner((rep && rep.depots) || []);
+  // Lot « Le partage de Mission Map, côté serveur » : la liste du serveur porte aussi les paquets et les calques de Mission Map ;
+  // la fiche ne montre que les travaux (`kind` `travail`), et reste cachée quand il n'y en a aucun.
+  depotsDessiner(((rep && rep.depots) || []).filter(d=>d.kind === "travail"));
 }
 function depotsRendre(occ, reponse){
   const cle = occKey(occ.event_id, occ.occ_date);

@@ -11,7 +11,7 @@ le stockage va dans `tmp_path`. Aucun identifiant réel : des identifiants ficti
 3. `test_deposer_maybe_403` -- un `maybe` : 403, rien d'écrit ;
 4. `test_deposer_non_inscrit_403` -- `absent`, puis sans réponse : 403 ;
 5. `test_deposer_format_422` -- `format` absent, autre format, un tableau, du non-JSON : 422 ;
-6. `test_deposer_kind_nom_422` -- `kind=calque`, `nom` vide, `nom` de 121 caractères : 422 ;
+6. `test_deposer_kind_nom_422` -- `kind=inconnu`, `nom` vide, `nom` de 121 caractères : 422 ;
 7. `test_deposer_trop_gros_413` -- 10 485 761 octets : 413 ; le plafond du chemin, celui d'un voisin ;
 8. `test_occurrence_annulee_404` -- le 404 de l'occurrence annulée, sur les six routes ;
 9. `test_evenement_prive_cache_404` -- le 404 de l'évènement absent ou privé caché, sur les six routes ;
@@ -58,6 +58,29 @@ l'ouvrir ; les messages de « Poster sur Discord » se gardent (`DepotMessage`) 
     avec un retrait (`IntegrityError`) : 200, et le message posté s'efface ;
 27. `test_purge_efface_messages` -- les deux messages du travail échu s'effacent, pas celui du travail gardé ; Discord
     qui ne répond pas : la purge va au bout ; sans jeton : aucun `DELETE`.
+
+Lot « Le partage de Mission Map, côté serveur » (rr-v1.2.0+17) -- les `kind` `paquet` et `calque`, plusieurs par pilote,
+le plafond de 30 par occurrence, `PUT /api/depots/{id}` (remplacer le sien) et `GET /api/missions/miennes`.
+
+28. `test_deposer_paquet_v1_v2_201` -- un `present` dépose un paquet v1 puis un paquet v2 : 201 chacun, deux lignes,
+    `format` = celui reçu ;
+29. `test_plusieurs_paquets_calques` -- le même pilote : deux paquets et un calque, trois `id` distincts ; son `travail`
+    reste unique (un second le remplace) ;
+30. `test_formats_par_kind_422` -- un calque au format paquet, un paquet au format des calques, un paquet au format du
+    travail : 422 chacun ;
+31. `test_plafond_30_par_occurrence` -- 30 paquets et calques de deux pilotes, le 31e : 409, rien d'écrit ; un `travail`
+    passe encore ;
+32. `test_remplacer_le_sien_200` -- `PUT` sur son calque : 200, même `id`, `sha256` et fichier neufs, `nom` gardé sans
+    `nom=`, changé avec ;
+33. `test_remplacer_autrui_403` -- un autre `present`, un responsable, un administrateur non inscrit : « Réservé au
+    déposant » ; le déposant passé `maybe` : « Réservé aux présents de la mission » ;
+34. `test_remplacer_422_413` -- mauvais format pour son `kind` : 422 ; 10 485 761 octets : 413 ; les plafonds du corps ;
+35. `test_remplacer_404` -- dépôt absent : « Dépôt introuvable » ; puis les deux 404 de la fiche ;
+36. `test_remplacer_invalidate` -- un `PUT` : un signal `depots` après le commit, sans nom ni contenu ;
+37. `test_mes_missions` -- la fenêtre de − 12 h à + 7 jours, `present` seul, l'annulée et le privé caché en moins, l'ordre,
+    les comptes `paquets` et `calques` ;
+38. `test_mes_missions_invite_403` -- un invité : 403, sans lire la base ;
+39. `test_prevenir_travail_seul` -- `GET` et `POST …/prevenir` sur un paquet ou un calque : 422.
 """
 from __future__ import annotations
 
@@ -148,6 +171,10 @@ class _Resultat:
     def scalar_one_or_none(self):
         return self._valeurs[0] if self._valeurs else None
 
+    def scalar_one(self):
+        (valeur,) = self._valeurs
+        return valeur
+
     def first(self):
         return self._valeurs[0] if self._valeurs else None
 
@@ -227,6 +254,12 @@ class _Base:
             return _Resultat((m.salon_id, m.message_id) for m in self.messages if m.depot_id in ids)
         if entite is Squadron:   # le rôle de l'escadrille du déposant (« Poster sur Discord »)
             return _Resultat([self.role_escadrille] if self.role_escadrille else [])
+        if entite is Presence and len(desc) == 2:   # `mes_missions` : (évènement, date) où je suis `present`, dans la fenêtre
+            p = _params(stmt)
+            return _Resultat(
+                (ev, jour) for (ev, jour, pid), etat in self.reponses.items()
+                if pid == p["profile_id_1"] and etat == p["state_1"] and p["occ_date_1"] <= jour <= p["occ_date_2"]
+            )
         if entite is Presence:
             ev = next(v for v in valeurs if isinstance(v, uuid.UUID))
             jour = next(v for v in valeurs if isinstance(v, date))
@@ -234,6 +267,20 @@ class _Base:
             etat = self.reponses.get((ev, jour, pid))
             return _Resultat([etat] if etat else [])
         assert entite is Depot, entite
+        if desc[0]["name"] == "count":   # `_compter_multiples` : les paquets et calques d'une occurrence
+            p = _params(stmt)
+            return _Resultat([sum(
+                1 for d in self.depots.values()
+                if d.event_id == p["event_id_1"] and d.occ_date == p["occ_date_1"] and d.kind in p["kind_1"]
+            )])
+        if len(desc) == 4:   # `mes_missions` : (évènement, date, kind, compte) groupés
+            p = _params(stmt)
+            comptes: dict = {}
+            for d in self.depots.values():
+                if d.event_id in p["event_id_1"] and d.occ_date in p["occ_date_1"] and d.kind in p["kind_1"]:
+                    cle = (d.event_id, d.occ_date, d.kind)
+                    comptes[cle] = comptes.get(cle, 0) + 1
+            return _Resultat((*cle, n) for cle, n in comptes.items())
         if desc[0]["name"] == "id":   # la purge : les identifiants, échus ou tous
             limite = next((v for v in valeurs if isinstance(v, date)), None)
             return _Resultat(d.id for d in self.depots.values() if limite is None or d.occ_date < limite)
@@ -458,7 +505,7 @@ def test_deposer_format_422(monkeypatch, tmp_path):
 
 def test_deposer_kind_nom_422(monkeypatch, tmp_path):
     base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
-    _refus(lambda: _deposer(base, ev, P1, _travail(), kind="calque"), 422, "Type de dépôt inconnu")
+    _refus(lambda: _deposer(base, ev, P1, _travail(), kind="inconnu"), 422, "Type de dépôt inconnu")
     for nom in ("", "   ", "n" * 121):
         _refus(lambda: _deposer(base, ev, P1, _travail(), nom=nom), 422, "Le nom doit faire de 1 à 120 caractères")
     assert base.depots == {} and _fichiers(tmp_path) == [] and signaux == []
@@ -1278,3 +1325,420 @@ def test_purge_efface_messages(monkeypatch, tmp_path, caplog):
     assert asyncio.run(depots.purger_depots(base, AUJOURDHUI)) == (1, 0)
     assert len(_effaces(faux)) == avant and set(base.depots) == {garde.id}
     assert "0 message(s) Discord soumis à l'effacement" in caplog.messages[-1]   # rien n'est soumis sans jeton
+
+
+# --- Lot « Le partage de Mission Map, côté serveur » (rr-v1.2.0+17) -----------------------------
+
+FORMAT_PAQUET_V1 = "dcs-flight-package-v1"
+FORMAT_PAQUET_V2 = "dcs-flight-package-v2"
+FORMAT_CALQUE = "dcs-layers-v1"
+
+
+def _fichier(format_, marque="x", **plus) -> bytes:
+    """Un fichier minimal de ce format : le serveur ne lit que `format`, le reste est opaque."""
+    corps = {"format": format_, "marque": marque}
+    corps.update(plus)
+    return json.dumps(corps, ensure_ascii=False).encode("utf-8")
+
+
+def _paquet(version=1, marque="paquet") -> bytes:
+    return _fichier(FORMAT_PAQUET_V1 if version == 1 else FORMAT_PAQUET_V2, marque)
+
+
+def _calque(marque="calque") -> bytes:
+    return _fichier(FORMAT_CALQUE, marque)
+
+
+def _remplacer(base, depot_id, user, corps, nom=None):
+    rep = asyncio.run(depots.remplacer_depot(_requete(corps), depot_id, nom, user, base))
+    return rep.status_code, json.loads(rep.body)
+
+
+def test_deposer_paquet_v1_v2_201(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    v1, v2 = _paquet(1, "un"), _paquet(2, "deux")
+    statut1, rendu1 = _deposer(base, ev, P1, v1, kind="paquet", nom="Paquet un")
+    statut2, rendu2 = _deposer(base, ev, P1, v2, kind="paquet", nom="Paquet deux")
+    assert (statut1, statut2) == (201, 201) and set(rendu1) == {"id", "sha256"}
+    assert rendu1["id"] != rendu2["id"]
+    assert rendu1["sha256"] == hashlib.sha256(v1).hexdigest() and rendu2["sha256"] == hashlib.sha256(v2).hexdigest()
+
+    # Deux lignes : la ligne garde le format reçu (v1, puis v2), le `kind`, le nom, la taille.
+    lignes = {str(d.id): d for d in base.depots.values()}
+    assert len(lignes) == 2
+    assert (lignes[rendu1["id"]].kind, lignes[rendu1["id"]].format, lignes[rendu1["id"]].nom) == \
+        ("paquet", FORMAT_PAQUET_V1, "Paquet un")
+    assert (lignes[rendu2["id"]].kind, lignes[rendu2["id"]].format, lignes[rendu2["id"]].taille) == \
+        ("paquet", FORMAT_PAQUET_V2, len(v2))
+    # Le fichier de chacun : les octets reçus tels quels.
+    for rendu, corps in ((rendu1, v1), (rendu2, v2)):
+        assert gzip.decompress((tmp_path / "depots" / f"{rendu['id']}.json.gz").read_bytes()) == corps
+    assert _temporaires(tmp_path) == []
+    # La liste rend les deux, avec leur `kind` et leur `format`.
+    assert sorted((d["kind"], d["format"]) for d in _lister(base, ev, P2)) == \
+        [("paquet", FORMAT_PAQUET_V1), ("paquet", FORMAT_PAQUET_V2)]
+
+
+def test_plusieurs_paquets_calques(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    rendus = [
+        _deposer(base, ev, P1, _paquet(1, "a"), kind="paquet", nom="A"),
+        _deposer(base, ev, P1, _paquet(2, "b"), kind="paquet", nom="B"),
+        _deposer(base, ev, P1, _calque("c"), kind="calque", nom="C"),
+    ]
+    assert [r[0] for r in rendus] == [201, 201, 201]
+    assert len({r[1]["id"] for r in rendus}) == 3 and len(base.depots) == 3 and len(_fichiers(tmp_path)) == 3
+    # Même nom, même contenu : toujours une ligne neuve (aucun remplacement hors du `travail`).
+    assert _deposer(base, ev, P1, _calque("c"), kind="calque", nom="C")[0] == 201 and len(base.depots) == 4
+
+    # Son `travail` reste unique : le second remplace le premier (même `id`, 200), à côté des autres.
+    statut1, travail1 = _deposer(base, ev, P1, _travail("un"))
+    statut2, travail2 = _deposer(base, ev, P1, _travail("deux"))
+    assert (statut1, statut2) == (201, 200) and travail1["id"] == travail2["id"]
+    assert sorted(d.kind for d in base.depots.values()) == ["calque", "calque", "paquet", "paquet", "travail"]
+
+
+def test_formats_par_kind_422(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    for kind, corps in (("calque", _paquet(1)), ("calque", _paquet(2)), ("calque", _travail()),
+                        ("paquet", _calque()), ("paquet", _travail()),
+                        ("travail", _paquet(1)), ("travail", _calque())):
+        _refus(lambda: _deposer(base, ev, P1, corps, kind=kind), 422, "Format de fichier non reconnu")
+    # Un `format` qui n'est pas du texte : refusé de même, jamais une erreur.
+    for format_ in (["dcs-layers-v1"], {"a": 1}, 1, None):
+        _refus(lambda: _deposer(base, ev, P1, json.dumps({"format": format_}).encode(), kind="calque"),
+               422, "Format de fichier non reconnu")
+    assert base.depots == {} and _fichiers(tmp_path) == [] and _temporaires(tmp_path) == [] and signaux == []
+
+
+def test_plafond_30_par_occurrence(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    # 30 paquets et calques de deux pilotes, mêlés.
+    for i in range(30):
+        pilote = P1 if i % 2 == 0 else P2
+        if i % 3 == 0:
+            statut, _ = _deposer(base, ev, pilote, _calque(str(i)), kind="calque", nom=f"c{i}")
+        else:
+            statut, _ = _deposer(base, ev, pilote, _paquet(1 + i % 2, str(i)), kind="paquet", nom=f"p{i}")
+        assert statut == 201, i
+    assert len(base.depots) == 30 and len(_fichiers(tmp_path)) == 30
+    signaux.clear()
+
+    # Le 31e, d'un pilote ou de l'autre, paquet ou calque : 409, rien d'écrit, aucun signal, aucun temporaire.
+    for pilote, kind, corps in ((P1, "paquet", _paquet(1)), (P2, "calque", _calque()), (P1, "calque", _calque())):
+        _refus(lambda: _deposer(base, ev, pilote, corps, kind=kind), 409, "La mission a déjà 30 paquets et calques")
+    assert len(base.depots) == 30 and len(_fichiers(tmp_path)) == 30 and _temporaires(tmp_path) == [] and signaux == []
+
+    # Un `travail` n'entre pas dans le compte et n'y est pas soumis : 201, puis son remplacement 200.
+    assert _deposer(base, ev, P1, _travail())[0] == 201
+    assert _deposer(base, ev, P1, _travail("v2"))[0] == 200
+    assert len(base.depots) == 31
+    # Retirer un des 30 libère une place ; un autre jour de la même série n'est pas compté.
+    un = next(d for d in base.depots.values() if d.kind in ("paquet", "calque"))
+    _retirer(base, un.id, P1 if un.profile_id == int(P1["id"]) else P2)
+    assert _deposer(base, ev, P1, _calque("de nouveau"), kind="calque")[0] == 201
+    _refus(lambda: _deposer(base, ev, P1, _calque(), kind="calque"), 409, "La mission a déjà 30 paquets et calques")
+    autre_jour = date(2026, 12, 17)
+    base.reponses[(ev.id, autre_jour, int(P1["id"]))] = "present"
+    assert _deposer(base, ev, P1, _calque(), kind="calque", occ=autre_jour)[0] == 201
+
+
+def test_remplacer_le_sien_200(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    ancien = _calque("v1")
+    _, rendu = _deposer(base, ev, P1, ancien, kind="calque", nom="Mes calques")
+    _, autre = _deposer(base, ev, P2, _calque("celui de P2"), kind="calque", nom="Ceux de P2")
+    depot_id = uuid.UUID(rendu["id"])
+    avant = base.depots[depot_id].updated_at
+
+    # Sans `nom=` : le nom est gardé.
+    nouveau = _calque("v2")
+    statut, rep = _remplacer(base, depot_id, P1, nouveau)
+    assert statut == 200 and set(rep) == {"id", "sha256"} and rep["id"] == rendu["id"]
+    assert rep["sha256"] == hashlib.sha256(nouveau).hexdigest() != rendu["sha256"]
+    ligne = base.depots[depot_id]
+    assert (ligne.nom, ligne.kind, ligne.format, ligne.taille, ligne.sha256) == \
+        ("Mes calques", "calque", FORMAT_CALQUE, len(nouveau), rep["sha256"])
+    assert ligne.updated_at > avant and len(base.depots) == 2
+    # Le fichier est remplacé sous le même nom, rien ne traîne dans `_tmp/` ; celui de P2 est intact.
+    assert gzip.decompress((tmp_path / "depots" / f"{rendu['id']}.json.gz").read_bytes()) == nouveau
+    assert len(_fichiers(tmp_path)) == 2 and _temporaires(tmp_path) == []
+    assert base.depots[uuid.UUID(autre["id"])].sha256 == autre["sha256"]
+    assert _lire(base, depot_id, P2).body == nouveau
+
+    # Avec `nom=` : le nom change (rogné), le reste suit.
+    encore = _calque("v3")
+    statut, rep = _remplacer(base, depot_id, P1, encore, nom="  Calques v3  ")
+    assert statut == 200 and rep["id"] == rendu["id"]
+    assert (base.depots[depot_id].nom, base.depots[depot_id].sha256) == ("Calques v3", hashlib.sha256(encore).hexdigest())
+    assert gzip.decompress((tmp_path / "depots" / f"{rendu['id']}.json.gz").read_bytes()) == encore
+
+    # Un paquet v1 remplacé par un v2 : la ligne garde le format reçu. Un `travail` se remplace aussi.
+    _, p = _deposer(base, ev, P1, _paquet(1), kind="paquet", nom="Paquet")
+    assert _remplacer(base, uuid.UUID(p["id"]), P1, _paquet(2))[0] == 200
+    assert base.depots[uuid.UUID(p["id"])].format == FORMAT_PAQUET_V2
+    _, t = _deposer(base, ev, P1, _travail("avant"))
+    assert _remplacer(base, uuid.UUID(t["id"]), P1, _travail("après"))[0] == 200
+    assert gzip.decompress((tmp_path / "depots" / f"{t['id']}.json.gz").read_bytes()) == _travail("après")
+
+
+def test_remplacer_autrui_403(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path, createur=CREATEUR)
+    origine = _calque("à moi")
+    _, rendu = _deposer(base, ev, P1, origine, kind="calque", nom="Les miens")
+    depot_id = uuid.UUID(rendu["id"])
+    signaux.clear()
+
+    # Un autre `present`, le créateur de l'évènement (responsable, non inscrit), un administrateur non inscrit : aucun
+    # ne remplace le dépôt d'un autre.
+    for autre in (P2, CREATEUR, ADMIN):
+        _refus(lambda: _remplacer(base, depot_id, autre, _calque("volé")), 403, "Réservé au déposant")
+    assert base.depots[depot_id].sha256 == rendu["sha256"] and signaux == []
+    assert gzip.decompress((tmp_path / "depots" / f"{rendu['id']}.json.gz").read_bytes()) == origine
+
+    # Le déposant devenu `maybe`, ou `absent` : plus présent, plus de remplacement.
+    for etat in ("maybe", "absent"):
+        base.repondre(ev, P1, etat)
+        _refus(lambda: _remplacer(base, depot_id, P1, _calque("trop tard")), 403, "Réservé aux présents de la mission")
+    assert base.depots[depot_id].sha256 == rendu["sha256"] and signaux == []
+    assert gzip.decompress((tmp_path / "depots" / f"{rendu['id']}.json.gz").read_bytes()) == origine
+    assert _temporaires(tmp_path) == []
+    # Redevenu `present`, il remplace.
+    base.repondre(ev, P1, "present")
+    assert _remplacer(base, depot_id, P1, _calque("de nouveau"))[0] == 200
+
+
+def test_remplacer_422_413(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    _, calque = _deposer(base, ev, P1, _calque(), kind="calque", nom="Calques")
+    _, paquet = _deposer(base, ev, P1, _paquet(1), kind="paquet", nom="Paquet")
+    _, travail = _deposer(base, ev, P1, _travail())
+    avant = {d.id: d.sha256 for d in base.depots.values()}
+    signaux.clear()
+
+    # Le format se contrôle selon le `kind` du dépôt, comme au dépôt.
+    for rendu, corps in ((calque, _paquet(1)), (calque, _travail()), (paquet, _calque()), (paquet, _travail()),
+                         (travail, _paquet(2)), (travail, _calque())):
+        _refus(lambda: _remplacer(base, uuid.UUID(rendu["id"]), P1, corps), 422, "Format de fichier non reconnu")
+    for corps, detail in ((b"ceci n'est pas du JSON", "Le fichier n'est pas du JSON valide"),
+                          (b'["dcs-layers-v1"]', "Le fichier doit être un objet JSON")):
+        _refus(lambda: _remplacer(base, uuid.UUID(calque["id"]), P1, corps), 422, detail)
+    # Le nom, s'il est donné, se contrôle comme au dépôt ; absent, il n'est pas exigé.
+    for nom in ("", "   ", "n" * 121):
+        _refus(lambda: _remplacer(base, uuid.UUID(calque["id"]), P1, _calque("n"), nom=nom), 422,
+               "Le nom doit faire de 1 à 120 caractères")
+    # 10 485 761 octets : 413 ; exactement 10 Mio : passe.
+    _refus(lambda: _remplacer(base, uuid.UUID(calque["id"]), P1, b"x" * 10_485_761), 413, "Fichier de plus de 10 Mio")
+    assert {d.id: d.sha256 for d in base.depots.values()} == avant and signaux == [] and _temporaires(tmp_path) == []
+    plein = _fichier(FORMAT_CALQUE, rempli="")
+    plein = plein[:-2] + b"x" * (10_485_760 - len(plein)) + plein[-2:]
+    assert len(plein) == 10_485_760
+    assert _remplacer(base, uuid.UUID(calque["id"]), P1, plein, nom="n" * 120)[0] == 200
+
+    # Le plafond du corps : 10 Mio à `/api/depots/<uuid>`, 8 Mio à `…/prevenir` et à tout autre chemin voisin.
+    identifiant = str(uuid.uuid4())
+    assert defense.plafond_du_corps(f"/api/depots/{identifiant}") == 10_485_760 == defense.PLAFOND_DEPOT_TRAVAIL
+    assert defense.plafond_du_corps(f"/api/depots/{identifiant}/prevenir") == 8_388_608
+    assert defense.plafond_du_corps(f"/api/depots/{identifiant}/x") == 8_388_608
+    assert defense.plafond_du_corps("/api/depots/") == 8_388_608
+    assert defense.plafond_du_corps("/api/depots") == 8_388_608
+
+
+def test_remplacer_404(monkeypatch, tmp_path):
+    base, ev, signaux, annulees = _monde(monkeypatch, tmp_path, prive=True)
+    _, rendu = _deposer(base, ev, P1, _calque(), kind="calque")
+    depot_id = uuid.UUID(rendu["id"])
+    signaux.clear()
+
+    # Un dépôt absent : 404 « Dépôt introuvable », avant tout contrôle de l'occurrence et du droit.
+    _refus(lambda: _remplacer(base, uuid.uuid4(), P1, _calque()), 404, "Dépôt introuvable")
+    _refus(lambda: _remplacer(base, uuid.uuid4(), SANS, _calque()), 404, "Dépôt introuvable")
+    # Puis les deux 404 de la fiche : l'évènement privé caché à un invité, l'évènement absent, l'occurrence annulée.
+    _refus(lambda: _remplacer(base, depot_id, INVITE, _calque()), 404, "Événement introuvable")
+    annulees.add((ev.id, OCC))
+    _refus(lambda: _remplacer(base, depot_id, P1, _calque()), 404, "Occurrence introuvable ou annulée")
+    annulees.clear()
+    del base.events[ev.id]
+    _refus(lambda: _remplacer(base, depot_id, P1, _calque()), 404, "Événement introuvable")
+    assert list(base.depots) == [depot_id] and base.depots[depot_id].sha256 == rendu["sha256"] and signaux == []
+    assert _temporaires(tmp_path) == []
+
+    # Un retrait qui passe pendant l'attente du verrou : la ligne relue manque, 404, aucun temporaire.
+    base.events[ev.id] = ev
+    relue = depots._depot_ou_404
+
+    async def retire_avant(db, depot_id_, frais=False):
+        if frais:
+            base.depots.pop(depot_id_, None)
+        return await relue(db, depot_id_, frais)
+
+    monkeypatch.setattr(depots, "_depot_ou_404", retire_avant)
+    _refus(lambda: _remplacer(base, depot_id, P1, _calque("trop tard")), 404, "Dépôt introuvable")
+    assert _temporaires(tmp_path) == [] and signaux == []
+
+
+def test_remplacer_invalidate(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde(monkeypatch, tmp_path)
+    _, rendu = _deposer(base, ev, P1, _calque("secret du pilote"), kind="calque", nom="Nom d'origine")
+    depot_id = uuid.UUID(rendu["id"])
+    signaux.clear()
+    commits = base.commits
+
+    _remplacer(base, depot_id, P1, _calque("secret remplacé"), nom="Nom remplacé")
+    assert len(signaux) == 1
+    (args, kwargs, commits_au_signal, lignes_au_signal, ajouts_au_signal) = signaux[0]
+    assert args == ("depots", str(ev.id), OCC.isoformat()) and kwargs == {}
+    # Après le commit : le remplacement est commité, rien n'attend plus d'être écrit.
+    assert commits_au_signal == commits + 1 and lignes_au_signal == {depot_id} and ajouts_au_signal == 0
+    # Un signal, jamais un nom ni un contenu.
+    texte = json.dumps(signaux, default=str)
+    for interdit in ("secret", "Nom d'origine", "Nom remplacé", FORMAT_CALQUE, "Kestrel", rendu["sha256"]):
+        assert interdit not in texte
+    # Un remplacement refusé n'envoie rien.
+    _refus(lambda: _remplacer(base, depot_id, P2, _calque()), 403, "Réservé au déposant")
+    assert len(signaux) == 1
+
+
+def _monde_missions(monkeypatch, tmp_path, maintenant):
+    """Des occurrences à diverses heures, pour `P1` : (base, {nom -> évènement}, occurrences annulées). Chaque
+    occurrence a son évènement ; l'heure effective vient d'une table, `depots._maintenant` est figée."""
+    base, _ev, _signaux, _annulees = _monde(monkeypatch, tmp_path)
+    base.events.clear()
+    base.reponses.clear()
+    monkeypatch.setattr(depots, "_maintenant", lambda: maintenant)
+
+    async def pas_de_prive(db, user):
+        return False
+
+    monkeypatch.setattr(depots, "_prive_cache", pas_de_prive)
+    table: dict = {}
+
+    async def effective(db, event, occ_date):
+        debut = table.get((event.id, occ_date))
+        if debut is None:   # annulée, ou absente
+            return None, None
+        return SimpleNamespace(title=event.title, map_name=event.map_name, start_at_utc=debut), None
+
+    monkeypatch.setattr(depots, "_effective_occurrence", effective)
+
+    def occurrence(nom, debut, etat="present", pilote=P1, *, carte="Caucasus", annulee=False, prive=False):
+        evenement = _evenement(prive=prive)
+        evenement.title, evenement.map_name = nom, carte
+        base.events[evenement.id] = evenement
+        jour = debut.astimezone(depots.fuseau_reference()).date()
+        if not annulee:
+            table[(evenement.id, jour)] = debut
+        if etat is not None:
+            base.reponses[(evenement.id, jour, int(pilote["id"]))] = etat
+        return evenement, jour
+
+    return base, occurrence
+
+
+def test_mes_missions(monkeypatch, tmp_path):
+    maintenant = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    base, occurrence = _monde_missions(monkeypatch, tmp_path, maintenant)
+
+    def h(**delta):
+        return maintenant + timedelta(**delta)
+
+    ev_plus_2h, j_plus_2h = occurrence("Dans deux heures", h(hours=2))
+    ev_demain, j_demain = occurrence("Demain", h(days=1, hours=7), carte="Syria")
+    ev_en_cours, j_en_cours = occurrence("Commencée", h(hours=-11), carte=None)
+    ev_limite_basse, _ = occurrence("Il y a 12 h pile", h(hours=-12))
+    ev_limite_haute, _ = occurrence("Dans 7 jours pile", h(days=7))
+    # Dehors : −13 h, +8 jours, `maybe`, `absent`, sans réponse, annulée, celle d'un autre pilote.
+    occurrence("Trop tôt", h(hours=-13))
+    occurrence("Trop tard", h(days=8))
+    occurrence("Peut-être", h(hours=3), etat="maybe")
+    occurrence("Absent", h(hours=3), etat="absent")
+    occurrence("Sans réponse", h(hours=3), etat=None)
+    occurrence("Annulée", h(hours=3), annulee=True)
+    occurrence("De P2", h(hours=3), pilote=P2)
+
+    # Les dépôts : paquets et calques de plusieurs pilotes ; un `travail` ne compte pas ; ceux d'une autre date non plus.
+    def pose(ev, jour, kind, pilote=P1):
+        ligne = Depot(id=uuid.uuid4(), event_id=ev.id, occ_date=jour, profile_id=int(pilote["id"]), kind=kind,
+                      nom="x", format={"travail": FORMAT, "paquet": FORMAT_PAQUET_V1, "calque": FORMAT_CALQUE}[kind],
+                      taille=1, sha256="0" * 64)
+        base.depots[ligne.id] = ligne
+
+    for kind, pilote in (("paquet", P1), ("paquet", P2), ("calque", P2), ("travail", P1)):
+        pose(ev_demain, j_demain, kind, pilote)
+    pose(ev_plus_2h, j_plus_2h, "calque", P2)
+    pose(ev_plus_2h, j_plus_2h, "travail", P2)
+    pose(ev_plus_2h, j_demain, "paquet")   # une autre date du même évènement : ne se mêle pas
+    pose(ev_en_cours, j_demain, "calque")   # la date d'une autre occurrence, d'un autre évènement : idem
+
+    rep = asyncio.run(depots.mes_missions(P1, base))
+    assert set(rep) == {"missions"}
+    attendu = [
+        ("Il y a 12 h pile", h(hours=-12), "Caucasus", 0, 0),
+        ("Commencée", h(hours=-11), None, 0, 0),
+        ("Dans deux heures", h(hours=2), "Caucasus", 0, 1),
+        ("Demain", h(days=1, hours=7), "Syria", 2, 1),
+        ("Dans 7 jours pile", h(days=7), "Caucasus", 0, 0),
+    ]
+    # La plus proche en tête ; `debut` en ISO UTC ; la forme exacte de chaque entrée.
+    assert [(m["titre"], m["debut"], m["map_name"], m["paquets"], m["calques"]) for m in rep["missions"]] == \
+        [(t, d.isoformat(), c, p, k) for t, d, c, p, k in attendu]
+    assert all(set(m) == {"event_id", "occ_date", "titre", "debut", "map_name", "paquets", "calques"}
+               for m in rep["missions"])
+    assert rep["missions"][0]["debut"] == "2026-12-09T00:00:00+00:00"
+    par_titre = {m["titre"]: m for m in rep["missions"]}
+    assert par_titre["Demain"]["event_id"] == str(ev_demain.id) and par_titre["Demain"]["occ_date"] == j_demain.isoformat()
+    assert par_titre["Il y a 12 h pile"]["event_id"] == str(ev_limite_basse.id)
+    assert par_titre["Dans 7 jours pile"]["event_id"] == str(ev_limite_haute.id)
+
+    # P2 ne voit que ce qui est à lui. Un privé visible y est ; caché à l'agissant, il n'y est pas.
+    assert [m["titre"] for m in asyncio.run(depots.mes_missions(P2, base))["missions"]] == ["De P2"]
+    occurrence("Privé", h(hours=3), prive=True)
+    assert "Privé" in [m["titre"] for m in asyncio.run(depots.mes_missions(P1, base))["missions"]]
+
+    async def prive_cache(db, user):
+        return True
+
+    monkeypatch.setattr(depots, "_prive_cache", prive_cache)
+    assert "Privé" not in [m["titre"] for m in asyncio.run(depots.mes_missions(P1, base))["missions"]]
+
+    # Rien à venir : une liste vide, pas d'erreur ; l'heure se lit à chaque appel.
+    monkeypatch.setattr(depots, "_maintenant", lambda: maintenant + timedelta(days=60))
+    assert asyncio.run(depots.mes_missions(P1, base)) == {"missions": []}
+
+
+def test_mes_missions_invite_403(monkeypatch, tmp_path):
+    class _BaseInterdite:
+        """Aucune lecture : l'invité n'a pas de profil, son identifiant est celui d'une invitation."""
+
+        async def execute(self, *_a, **_k):
+            raise AssertionError("la base ne se lit pas pour un invité")
+
+        get = execute
+
+    _monde(monkeypatch, tmp_path)
+    _refus(lambda: asyncio.run(depots.mes_missions(INVITE, _BaseInterdite())), 403, "Réservé aux membres")
+    # Même avec l'identifiant d'un profil qui est `present` quelque part : un invité n'est pas un membre.
+    invite_p1 = {**INVITE, "id": P1["id"]}
+    _refus(lambda: asyncio.run(depots.mes_missions(invite_p1, _BaseInterdite())), 403, "Réservé aux membres")
+
+
+def test_prevenir_travail_seul(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde(monkeypatch, tmp_path)
+    _, paquet = _deposer(base, ev, P1, _paquet(2), kind="paquet", nom="Paquet")
+    _, calque = _deposer(base, ev, P1, _calque(), kind="calque", nom="Calques")
+    _, travail = _deposer(base, ev, P1, _travail())
+
+    # Un paquet, un calque : 422 sur les deux routes (le bot n'est pas configuré ici : le 422 passe avant le 503).
+    texte = "Seul un travail se poste sur Discord"
+    for rendu in (paquet, calque):
+        depot_id = uuid.UUID(rendu["id"])
+        _refus(lambda: _choix(base, P1, depot_id), 422, texte)
+        _refus(lambda: _prevenir(base, P1, depot_id), 422, texte)
+        # Après les contrôles existants du déposant : un autre `present`, un administrateur non inscrit : 403 d'abord.
+        for autre in (P2, ADMIN):
+            _refus(lambda: _choix(base, autre, depot_id), 403, "Réservé à celui qui a déposé ce travail")
+            _refus(lambda: _prevenir(base, autre, depot_id), 403, "Réservé à celui qui a déposé ce travail")
+    # Un travail, lui, suit son chemin : ici, 503 sans bot.
+    _refus(lambda: _choix(base, P1, uuid.UUID(travail["id"])), 503, "Le bot Discord n'est pas configuré.")
+    _refus(lambda: _prevenir(base, P1, uuid.UUID(travail["id"])), 503, "Le bot Discord n'est pas configuré.")
+    assert depots._prevenus == {}

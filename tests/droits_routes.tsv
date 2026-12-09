@@ -11,9 +11,11 @@ GET	/api/events/{event_id}/occurrences/{occ_date}	401	L	L	L	L	L	L	L	L	L
 GET	/api/events/{event_id}/occurrences/{occ_date}/depots	401	403	403	403	L	403	403	L	403	L
 GET	/api/depots/{depot_id}	401	403	403	403	403	403	403	403	403	403
 POST	/api/events/{event_id}/occurrences/{occ_date}/depots	401	403	403	403	403	403	403	403	403	403
+PUT	/api/depots/{depot_id}	401	403	403	403	403	403	403	403	403	403
 DELETE	/api/depots/{depot_id}	401	403	403	403	E	403	403	E	403	E
 GET	/api/depots/{depot_id}/prevenir	401	403	403	403	403	403	403	403	403	403
 POST	/api/depots/{depot_id}/prevenir	401	403	403	403	403	403	403	403	403	403
+GET	/api/missions/miennes	401	403	L	L	L	L	L	L	L	L
 PUT	/api/presences	401	403	E	E	E	E	E	E	E	E
 GET	/api/hebdo	401	L	L	L	L	L	L	L	L	L
 GET	/api/stream	exclu	exclu	exclu	exclu	exclu	exclu	exclu	exclu	exclu	exclu

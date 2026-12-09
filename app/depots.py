@@ -12,7 +12,16 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
 - `DELETE /api/depots/{depot_id}` -- le déposant, ou un responsable de la mission (lot « Supprimer un partage »,
   rr-v1.2.0+14) ; le retrait efface aussi, sur Discord, les messages que « Poster sur Discord » a postés pour ce travail ;
 - lot « Poster sur Discord » (rr-v1.2.0+13) : `GET` et `POST /api/depots/{depot_id}/prevenir` -- le déposant seul
-  choisit un salon et un rôle, et le bot y poste le lien du travail.
+  choisit un salon et un rôle, et le bot y poste le lien du travail (un `travail` seulement : 422 pour un paquet ou
+  un calque) ;
+- lot « Le partage de Mission Map, côté serveur » (rr-v1.2.0+17) : deux `kind` neufs, `paquet` (format
+  `dcs-flight-package-v1` ou `-v2`) et `calque` (`dcs-layers-v1`), **plusieurs par pilote** -- chaque `POST` en crée un
+  (201), à la différence du `travail` ; au plus 30 paquets et calques par occurrence, tous déposants confondus (409
+  au 31e ; un `travail` n'entre pas dans ce compte) ; trois routes de plus :
+  `PUT    /api/depots/{depot_id}?nom=…` -- le déposant, présent, remplace le sien (tout `kind`) : même `id`, 200,
+  corps = le fichier, `nom` facultatif (absent : le nom gardé) ;
+  `GET    /api/missions/miennes` -- les occurrences où je suis `present`, de maintenant − 12 h à maintenant + 7 jours,
+  avec le compte de leurs paquets et de leurs calques (la tuile à venir de Mission Map) ; un invité : 403.
 
 Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt, ou, s'il
 est responsable, celui de n'importe qui. Les responsables (`_est_responsable`) : le créateur de l'évènement, qui peut
@@ -39,7 +48,7 @@ import re
 import time
 import uuid
 import zlib
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -60,14 +69,25 @@ from app.defense import PLAFOND_DEPOT_TRAVAIL
 from app.events import _effective_occurrence, _prive_cache
 from app.models import Depot, DepotMessage, Event, Presence, Profile, Squadron, SquadronMembership
 from app.realtime import publish_invalidate
+from app.recurrence import fuseau_reference
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# Le format que le serveur exige pour chaque `kind` : un seul pour l'instant, le fichier de travail
-# de Mission Plan.
+# Les formats que le serveur admet pour chaque `kind` : le fichier de travail de Mission Plan ; les paquets de vol (v1, v2) ;
+# les calques. La ligne garde le format reçu.
 FORMAT_TRAVAIL = "dcs-mission-plan-work-v1"
-FORMATS = {"travail": FORMAT_TRAVAIL}
+FORMAT_PAQUET_V1 = "dcs-flight-package-v1"
+FORMAT_PAQUET_V2 = "dcs-flight-package-v2"
+FORMAT_CALQUE = "dcs-layers-v1"
+FORMATS = {
+    "travail": (FORMAT_TRAVAIL,),
+    "paquet": (FORMAT_PAQUET_V1, FORMAT_PAQUET_V2),
+    "calque": (FORMAT_CALQUE,),
+}
+# Les `kind` dont un pilote dépose autant qu'il veut (une ligne neuve à chaque dépôt), sous un plafond par occurrence.
+KINDS_MULTIPLES = ("paquet", "calque")
+PLAFOND_PAR_OCCURRENCE = 30
 NOM_MAX = 120
 # Un dépôt s'efface 30 jours après l'occurrence : `occ_date` plus ancienne que `aujourd'hui − 30`.
 JOURS_DE_GARDE = 30
@@ -315,25 +335,26 @@ class _Flux:
             return b""
 
 
-def _preparer(octets: bytes, kind: str) -> tuple[bytes, str]:
+def _preparer(octets: bytes, kind: str) -> tuple[bytes, str, str]:
     """Hors de la boucle d'évènements : la seule lecture du contenu (un objet JSON dont `format` est
-    celui du `kind`), puis le gzip et l'empreinte des octets reçus. Rend (compressé, sha256)."""
+    l'un de ceux du `kind`), puis le gzip et l'empreinte des octets reçus. Rend (compressé, sha256, format lu)."""
     try:
         contenu = json.loads(octets)
     except (ValueError, RecursionError):
         raise HTTPException(status_code=422, detail="Le fichier n'est pas du JSON valide")
     if not isinstance(contenu, dict):
         raise HTTPException(status_code=422, detail="Le fichier doit être un objet JSON")
-    if contenu.get("format") != FORMATS[kind]:
+    format_lu = contenu.get("format")
+    if not isinstance(format_lu, str) or format_lu not in FORMATS[kind]:
         raise HTTPException(status_code=422, detail="Format de fichier non reconnu")
-    return gzip.compress(octets, compresslevel=6, mtime=0), hashlib.sha256(octets).hexdigest()
+    return gzip.compress(octets, compresslevel=6, mtime=0), hashlib.sha256(octets).hexdigest(), format_lu
 
 
 async def _enregistrer(
     db: AsyncSession, event_id: UUID, occ_date: date, profile_id: int,
-    kind: str, nom: str, taille: int, sha256: str,
+    kind: str, nom: str, format_lu: str, taille: int, sha256: str,
 ) -> tuple[UUID, bool]:
-    """La ligne : remplacée (même `id`) quand le pilote a déjà son dépôt sur l'occurrence, créée sinon.
+    """La ligne du `travail` : remplacée (même `id`) quand le pilote a déjà son dépôt sur l'occurrence, créée sinon.
     Rend (id, créée). Deux dépôts simultanés du même pilote : l'index unique refuse le second ; il se
     reprend alors comme un remplacement."""
     for _ in range(2):
@@ -348,14 +369,14 @@ async def _enregistrer(
             )
         ).scalar_one_or_none()
         if existant is not None:
-            existant.nom, existant.format = nom, FORMATS[kind]
+            existant.nom, existant.format = nom, format_lu
             existant.taille, existant.sha256 = taille, sha256
             existant.updated_at = func.now()
             await db.commit()
             return existant.id, False
         depot = Depot(
             id=uuid.uuid4(), event_id=event_id, occ_date=occ_date, profile_id=profile_id,
-            kind=kind, nom=nom, format=FORMATS[kind], taille=taille, sha256=sha256,
+            kind=kind, nom=nom, format=format_lu, taille=taille, sha256=sha256,
         )
         db.add(depot)
         try:
@@ -366,6 +387,43 @@ async def _enregistrer(
         return depot.id, True
     # L'évènement a disparu entre le contrôle et l'écriture : la clé étrangère refuse la ligne.
     raise HTTPException(status_code=404, detail="Événement introuvable")
+
+
+async def _compter_multiples(db: AsyncSession, event_id: UUID, occ_date: date) -> int:
+    """Les paquets et calques de l'occurrence, tous déposants confondus (un `travail` n'y entre pas)."""
+    return (
+        await db.execute(
+            select(func.count(Depot.id)).where(
+                Depot.event_id == event_id,
+                Depot.occ_date == occ_date,
+                Depot.kind.in_(KINDS_MULTIPLES),
+            )
+        )
+    ).scalar_one()
+
+
+async def _ajouter(
+    db: AsyncSession, event_id: UUID, occ_date: date, profile_id: int,
+    kind: str, nom: str, format_lu: str, taille: int, sha256: str,
+) -> UUID:
+    """Un paquet ou un calque : toujours une ligne neuve. Le plafond de l'occurrence se lit ici, sous le verrou du
+    déposant : deux pilotes qui déposent le 30e au même instant peuvent faire 31, ce que le design tolère."""
+    if await _compter_multiples(db, event_id, occ_date) >= PLAFOND_PAR_OCCURRENCE:
+        raise HTTPException(
+            status_code=409, detail=f"La mission a déjà {PLAFOND_PAR_OCCURRENCE} paquets et calques"
+        )
+    depot = Depot(
+        id=uuid.uuid4(), event_id=event_id, occ_date=occ_date, profile_id=profile_id,
+        kind=kind, nom=nom, format=format_lu, taille=taille, sha256=sha256,
+    )
+    db.add(depot)
+    try:
+        await db.commit()
+    except IntegrityError:
+        # L'évènement a disparu entre le contrôle et l'écriture : la clé étrangère refuse la ligne.
+        await db.rollback()
+        raise HTTPException(status_code=404, detail="Événement introuvable")
+    return depot.id
 
 
 @router.post("/events/{event_id}/occurrences/{occ_date}/depots")
@@ -390,16 +448,21 @@ async def deposer(
         octets = await read_bounded(_Flux(request), PLAFOND_DEPOT_TRAVAIL)
     except CrestTooLarge:
         raise HTTPException(status_code=413, detail="Fichier de plus de 10 Mio")
-    compresse, sha256 = await asyncio.to_thread(_preparer, octets, kind)
+    compresse, sha256, format_lu = await asyncio.to_thread(_preparer, octets, kind)
 
     tmp = await asyncio.to_thread(_ecrire_temp, compresse)
     # Deux dépôts du même pilote, ou un dépôt et un retrait, ne s'entrelacent pas : le `SELECT`, le commit et le renommage
     # se font sous le verrou de (évènement, date, pilote).
     async with _verrou(event_id, occ_date, int(user["id"])):
         try:
-            depot_id, creee = await _enregistrer(
-                db, event_id, occ_date, int(user["id"]), kind, nom, len(octets), sha256
-            )
+            if kind in KINDS_MULTIPLES:   # une ligne neuve à chaque dépôt, sous le plafond de l'occurrence
+                depot_id, creee = await _ajouter(
+                    db, event_id, occ_date, int(user["id"]), kind, nom, format_lu, len(octets), sha256
+                ), True
+            else:
+                depot_id, creee = await _enregistrer(
+                    db, event_id, occ_date, int(user["id"]), kind, nom, format_lu, len(octets), sha256
+                )
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise
@@ -410,6 +473,61 @@ async def deposer(
             raise
     publish_invalidate("depots", str(event_id), occ_date.isoformat())
     return JSONResponse({"id": str(depot_id), "sha256": sha256}, status_code=201 if creee else 200)
+
+
+# --- PUT : remplacer le sien ----------------------------------------------------------------
+
+
+@router.put("/depots/{depot_id}")
+async def remplacer_depot(
+    request: Request,
+    depot_id: UUID,
+    nom: str | None = Query(None),
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « Le partage de Mission Map, côté serveur » : le déposant, présent à l'occurrence, remplace le contenu de son
+    dépôt (tout `kind`) : même `id`, mêmes contrôles du corps qu'au dépôt selon le `kind` du dépôt, `nom` facultatif
+    (absent : le nom gardé). Ni un responsable ni un administrateur ne remplacent le dépôt d'un autre."""
+    depot = await _depot_ou_404(db, depot_id)
+    await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
+    if depot.profile_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Réservé au déposant")
+    if await _etat_de(db, user, depot.event_id, depot.occ_date) != "present":
+        raise HTTPException(status_code=403, detail="Réservé aux présents de la mission")
+    if nom is not None:
+        nom = nom.strip()
+        if not nom or len(nom) > NOM_MAX:
+            raise HTTPException(status_code=422, detail=f"Le nom doit faire de 1 à {NOM_MAX} caractères")
+    # Capturés avant les attentes : la session peut expirer, et le verrou est celui du déposant.
+    event_id, occ_date, profile_id, kind = depot.event_id, depot.occ_date, depot.profile_id, depot.kind
+    try:
+        octets = await read_bounded(_Flux(request), PLAFOND_DEPOT_TRAVAIL)
+    except CrestTooLarge:
+        raise HTTPException(status_code=413, detail="Fichier de plus de 10 Mio")
+    compresse, sha256, format_lu = await asyncio.to_thread(_preparer, octets, kind)
+
+    tmp = await asyncio.to_thread(_ecrire_temp, compresse)
+    # Même verrou qu'au dépôt et au retrait : la ligne et le renommage du fichier ne s'entrelacent pas avec eux.
+    async with _verrou(event_id, occ_date, profile_id):
+        try:
+            # Un retrait a pu passer pendant l'attente du verrou : la ligne se relit.
+            depot = await _depot_ou_404(db, depot_id, frais=True)
+            if nom is not None:
+                depot.nom = nom
+            depot.format, depot.taille, depot.sha256 = format_lu, len(octets), sha256
+            depot.updated_at = func.now()
+            await db.commit()
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        try:
+            await asyncio.to_thread(_finaliser, tmp, depot_id)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    publish_invalidate("depots", str(event_id), occ_date.isoformat())
+    return JSONResponse({"id": str(depot_id), "sha256": sha256}, status_code=200)
 
 
 # --- DELETE : le retrait --------------------------------------------------------------------
@@ -508,6 +626,12 @@ async def _exiger_deposant(db: AsyncSession, user: dict, depot_id: UUID) -> tupl
     return depot, event, occ
 
 
+def _exiger_travail(depot: Depot) -> None:
+    """Lot « Le partage de Mission Map, côté serveur » : « Poster sur Discord » ne vaut que pour un `travail`."""
+    if depot.kind != "travail":
+        raise HTTPException(status_code=422, detail="Seul un travail se poste sur Discord")
+
+
 def _bot_prevu() -> None:
     if not settings.bot_token_present:
         raise HTTPException(status_code=503, detail="Le bot Discord n'est pas configuré.")
@@ -530,6 +654,7 @@ async def choix_prevenir(
     from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
 
     depot, event, _occ = await _exiger_deposant(db, user, depot_id)
+    _exiger_travail(depot)
     _bot_prevu()
     choix = await _choix_ou_502(depot.profile_id)
     salon = discord_rsvp.salon_voulu(event)
@@ -560,6 +685,7 @@ async def prevenir(
     db: AsyncSession = Depends(get_db),
 ):
     depot, _event, occ = await _exiger_deposant(db, user, depot_id)
+    _exiger_travail(depot)
     _bot_prevu()
     dernier = _prevenus.get(depot_id)
     if (dernier is not None and time.monotonic() - dernier < DELAI_PREVENIR_S) or depot_id in _en_cours:
@@ -640,6 +766,86 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
                 _planifier_effacement([(corps.salon_id, message_id)])
     logger.info("Poster sur Discord : message posté (rôle mentionné : %s)", "oui" if corps.role_id else "non")
     return {"message_id": message_id}
+
+
+# --- Mes missions ---------------------------------------------------------------------------
+
+# La fenêtre de « mes missions » : de maintenant − 12 h (une mission commencée) à maintenant + 7 jours.
+AVANT_MISSION = timedelta(hours=12)
+APRES_MISSION = timedelta(days=7)
+
+
+def _maintenant() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@router.get("/missions/miennes")
+async def mes_missions(
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « Le partage de Mission Map, côté serveur » : les occurrences où je suis `present`, dont l'heure effective
+    est entre maintenant − 12 h et maintenant + 7 jours, la plus proche en tête, avec le compte de leurs paquets et de
+    leurs calques (la tuile à venir de Mission Map). Une occurrence annulée, ou d'un évènement privé caché, n'y est
+    pas. Un invité n'a pas de profil : 403, sans lire la base."""
+    if est_invite(user):
+        raise HTTPException(status_code=403, detail="Réservé aux membres")
+    maintenant = _maintenant()
+    debut_fenetre, fin_fenetre = maintenant - AVANT_MISSION, maintenant + APRES_MISSION
+    # L'heure effective d'une occurrence est celle de sa série à la date `occ_date` (fuseau de l'escadre) : les dates
+    # candidates se lisent en base avec un jour de marge, l'heure effective tranche ensuite.
+    fuseau = fuseau_reference()
+    du = debut_fenetre.astimezone(fuseau).date() - timedelta(days=1)
+    au = fin_fenetre.astimezone(fuseau).date() + timedelta(days=1)
+    candidates = (
+        await db.execute(
+            select(Presence.event_id, Presence.occ_date).where(
+                Presence.profile_id == int(user["id"]),
+                Presence.state == "present",
+                Presence.occ_date >= du,
+                Presence.occ_date <= au,
+            )
+        )
+    ).all()
+    gardees = []
+    if candidates:
+        prive_cache = await _prive_cache(db, user)
+        for event_id, occ_date in candidates:
+            event = await db.get(Event, event_id)
+            if event is None or (event.prive and prive_cache):
+                continue
+            occ, _ = await _effective_occurrence(db, event, occ_date)
+            if occ is not None and debut_fenetre <= occ.start_at_utc <= fin_fenetre:
+                gardees.append((event_id, occ_date, occ))
+    gardees.sort(key=lambda g: (g[2].start_at_utc, str(g[0])))
+    comptes: dict[tuple, dict[str, int]] = {}
+    if gardees:
+        # Une seule requête groupée pour toutes les occurrences gardées.
+        lignes = await db.execute(
+            select(Depot.event_id, Depot.occ_date, Depot.kind, func.count(Depot.id))
+            .where(
+                Depot.event_id.in_({g[0] for g in gardees}),
+                Depot.occ_date.in_({g[1] for g in gardees}),
+                Depot.kind.in_(KINDS_MULTIPLES),
+            )
+            .group_by(Depot.event_id, Depot.occ_date, Depot.kind)
+        )
+        for event_id, occ_date, kind, n in lignes.all():
+            comptes.setdefault((event_id, occ_date), {})[kind] = n
+    return {
+        "missions": [
+            {
+                "event_id": str(event_id),
+                "occ_date": occ_date.isoformat(),
+                "titre": occ.title,
+                "debut": occ.start_at_utc.astimezone(timezone.utc).isoformat(),
+                "map_name": occ.map_name,
+                "paquets": comptes.get((event_id, occ_date), {}).get("paquet", 0),
+                "calques": comptes.get((event_id, occ_date), {}).get("calque", 0),
+            }
+            for event_id, occ_date, occ in gardees
+        ]
+    }
 
 
 # --- La purge -------------------------------------------------------------------------------

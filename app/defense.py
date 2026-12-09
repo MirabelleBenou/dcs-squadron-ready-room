@@ -245,15 +245,19 @@ _CHEMIN_AGENT = "/api/agent/rrlog"
 _MOTIF_DEPOT_TRAVAIL = re.compile(
     r"/api/events/[0-9a-fA-F-]{32,36}/occurrences/[0-9]{4}-[0-9]{2}-[0-9]{2}/depots"
 )
+# Lot « Le partage de Mission Map, côté serveur » : `PUT /api/depots/<uuid>`, le remplacement de son dépôt (le fichier est le
+# corps). `/api/depots/<uuid>/prevenir` et tout autre chemin n'y entrent pas : `fullmatch`.
+_MOTIF_REMPLACER_DEPOT = re.compile(r"/api/depots/[0-9a-fA-F-]{32,36}")
 _METHODES_SANS_CORPS = ("GET", "HEAD", "OPTIONS")
 
 
 def plafond_du_corps(chemin: str) -> int:
     """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 10 Mio au dépôt d'un travail à
-    une occurrence (un motif : l'évènement et la date varient), 8 Mio ailleurs."""
+    une occurrence (un motif : l'évènement et la date varient) et à son remplacement (`/api/depots/<uuid>`),
+    8 Mio ailleurs."""
     if chemin == _CHEMIN_AGENT:
         return PLAFOND_AGENT
-    if _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin):
+    if _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin) or _MOTIF_REMPLACER_DEPOT.fullmatch(chemin):
         return PLAFOND_DEPOT_TRAVAIL
     return PLAFOND_DEPOT_DEBRIEF if chemin == _CHEMIN_DEPOT_DEBRIEF else PLAFOND_DEFAUT
 

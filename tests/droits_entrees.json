@@ -184,6 +184,15 @@
   },
   "query": "kind=travail&nom=essai"
  },
+ "PUT /api/depots/{depot_id}": {
+  "json": {
+   "format": "dcs-mission-plan-work-v1",
+   "createdAt": "2026-12-01T00:00:00.000Z",
+   "version": 1,
+   "theatre": "caucasus",
+   "keys": {}
+  }
+ },
  "POST /api/depots/{depot_id}/prevenir": {
   "json": {
    "salon_id": "123456789012345678",

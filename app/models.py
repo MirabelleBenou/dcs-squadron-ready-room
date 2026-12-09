@@ -727,15 +727,16 @@ class Depot(Base):
     d'une occurrence de mission donne aux inscrits de cette occurrence. La table ne porte que les
     métadonnées : le contenu vit sur disque, compressé (`app/depots.py`, `DEPOT_STORAGE_DIR`),
     jamais en base. `kind` : la nature du dépôt (`travail`, le fichier de travail de Mission Plan ;
-    d'autres viendront par un lot qui élargit `ck_depot_kind`) ; `nom` : le nom que le déposant
+    lot « Le partage de Mission Map, côté serveur » (rr-v1.2.0+17, migration 0061) : `paquet`, un paquet de vol, et
+    `calque`, un jeu de calques, plusieurs par pilote) ; `nom` : le nom que le déposant
     donne à son travail ; `format` : l'identifiant de format lu dans le fichier ; `taille` : les
     octets reçus ; `sha256` : leur empreinte. Un seul `travail` par pilote et par occurrence
-    (`ux_depot_travail_pilote`). La ligne tombe avec l'évènement (`ON DELETE CASCADE`) ; son
+    (`ux_depot_travail_pilote`) ; autant de `paquet` et de `calque` que le plafond de l'occurrence en admet. La ligne tombe avec l'évènement (`ON DELETE CASCADE`) ; son
     fichier, que la cascade ne voit pas, est effacé par la purge quotidienne."""
 
     __tablename__ = "depot"
     __table_args__ = (
-        CheckConstraint("kind IN ('travail')", name="ck_depot_kind"),
+        CheckConstraint("kind IN ('travail', 'paquet', 'calque')", name="ck_depot_kind"),
         Index("ix_depot_event_occ", "event_id", "occ_date"),
         Index(
             "ux_depot_travail_pilote",
