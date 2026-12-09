@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Ready for Mission Map: shared flight packages and drawn layers**
+- The Ready Room can now keep the flight packages and drawn layers that attending pilots share with a mission, for the coming Mission Map: sign-ups (and maybes) see them, each pilot can update or remove their own, and mission leads can remove any. Up to 30 per mission; they are deleted 30 days after it. Nothing changes on screen yet: shared work stays the only list on the mission card.
+
 **The operations map on every theatre**
 - The operations map now opens on Kola, Afghanistan, Sinai, the Mariana Islands, the Persian Gulf, Nevada, the South Atlantic, Normandy and The Channel, as well as Syria, Cold War Germany and the Caucasus; until a theatre's base map is built, the map is drawn on its grid. Iraq still has no map.
 
