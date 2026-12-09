@@ -242,7 +242,7 @@ def _remplir(texte: str, ids: dict[str, str]) -> str:
 
 def _location_attendue(methode: str, chemin: str, role: str) -> tuple[str, str]:
     """(forme, valeur) de la `Location` d'un 307 : `("egal", …)` ou `("debut", …)`."""
-    if chemin in ("/outils/mission-plan", "/outils/mission-tools", "/manuel"):
+    if chemin in ("/outils/mission-plan", "/outils/mission-tools", "/outils/mission-map", "/manuel"):
         return "egal", chemin + "/"  # sans barre finale : le même chemin suivi de `/`, pour tous
     if role == "anon":
         return "egal", "/"  # sans session : la page de connexion

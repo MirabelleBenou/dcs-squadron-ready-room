@@ -123,8 +123,10 @@ GET	/	L	L	L	L	L	L	L	L	L	L
 GET	/auth/lien	L	L	L	L	L	L	L	L	L	L
 GET	/outils/mission-plan/	307	307	307	307	307	307	307	307	307	307
 GET	/outils/mission-tools/	307	307	307	307	307	307	307	307	307	307
+GET	/outils/mission-map/	307	307	307	307	307	307	307	307	307	307
 GET	/outils/mission-plan	307	307	307	307	307	307	307	307	307	307
 GET	/outils/mission-tools	307	307	307	307	307	307	307	307	307	307
+GET	/outils/mission-map	307	307	307	307	307	307	307	307	307	307
 GET	/manuel/	307	L	L	L	L	L	L	L	L	L
 GET	/manuel	307	307	307	307	307	307	307	307	307	307
 GET	/outils/wing-config.json	401	L	L	L	L	L	L	L	L	L

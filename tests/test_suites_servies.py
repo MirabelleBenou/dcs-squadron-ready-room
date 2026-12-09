@@ -33,17 +33,18 @@ _PERSONNE = lambda: None  # noqa: E731
 
 _PLAN = ("mission-plan", "dcs_mission_plan.html", "https://mirabellebenou.github.io/dcs-mission-plan/")
 _TOOLS = ("mission-tools", "dcs_mission_tools.html", "https://mirabellebenou.github.io/dcs-mission-tools/")
+_MAP = ("mission-map", "dcs_mission_map.html", "https://mirabellebenou.github.io/dcs-mission-map/")
 _CONTENU = "<!doctype html><title>Suite é — ça marche</title>".encode("utf-8")
 
 
 def test_sans_session_retour_accueil(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "SUITES_DIR", str(tmp_path))
-    for _, fichier, _ in (_PLAN, _TOOLS):
+    for _, fichier, _ in (_PLAN, _TOOLS, _MAP):
         (tmp_path / fichier).write_bytes(_CONTENU)
     app.dependency_overrides[get_current_user_optional] = _PERSONNE
     try:
         client = TestClient(app, follow_redirects=False)
-        for suite, _, _ in (_PLAN, _TOOLS):
+        for suite, _, _ in (_PLAN, _TOOLS, _MAP):
             r = client.get(f"/outils/{suite}/")
             assert r.status_code == 307
             assert r.headers["location"] == "/"
@@ -56,7 +57,7 @@ def test_fichier_servi(tmp_path, monkeypatch):
     app.dependency_overrides[get_current_user_optional] = _MEMBRE
     try:
         client = TestClient(app, follow_redirects=False)
-        for suite, fichier, _ in (_PLAN, _TOOLS):
+        for suite, fichier, _ in (_PLAN, _TOOLS, _MAP):
             contenu = _CONTENU + suite.encode("ascii")
             (tmp_path / fichier).write_bytes(contenu)
             r = client.get(f"/outils/{suite}/")
@@ -122,7 +123,7 @@ def test_absent_vers_github(tmp_path, monkeypatch):
         # Dossier présent, mais vide, puis dossier inexistant.
         for dossier in (tmp_path, tmp_path / "inexistant"):
             monkeypatch.setattr(settings, "SUITES_DIR", str(dossier))
-            for suite, _, github in (_PLAN, _TOOLS):
+            for suite, _, github in (_PLAN, _TOOLS, _MAP):
                 r = client.get(f"/outils/{suite}/")
                 assert r.status_code == 307
                 assert r.headers["location"] == github
@@ -136,7 +137,7 @@ def test_sans_barre_finale(tmp_path, monkeypatch):
     app.dependency_overrides[get_current_user_optional] = _PERSONNE
     try:
         client = TestClient(app, follow_redirects=False)
-        for suite, _, _ in (_PLAN, _TOOLS):
+        for suite, _, _ in (_PLAN, _TOOLS, _MAP):
             r = client.get(f"/outils/{suite}")
             assert r.status_code == 307
             assert r.headers["location"] == f"/outils/{suite}/"
@@ -169,7 +170,7 @@ def test_tuiles():
         encoding="utf-8"
     )
     assert "github.io" not in html
-    for suite in ("mission-plan", "mission-tools"):
+    for suite in ("mission-plan", "mission-tools", "mission-map"):
         assert (
             f'<a class="external-tile" href="/outils/{suite}/" target="_blank" rel="noopener noreferrer">'
             in html

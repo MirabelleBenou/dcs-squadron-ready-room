@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Mission Map in the Ready Room**
+- Mission Map, the map to keep open while flying, has its tile on the home page. On an event's page, pilots signed up as present or maybe get a "Mission map" line that opens the map of that occurrence in a new tab and shows how many flight packages and layers have been shared for it.
+
 **Demo mode: a read-only visit without signing in**
 - A Ready Room started with MODE_DEMO=1 lets any visitor in as a read-only guest, without signing in: every change is refused, Discord sign-in is closed, and nothing is sent out (no Discord messages, no AI writing, no server agent uploads). A banner says it is a demonstration with fictional data. Without the variable, nothing changes.
 

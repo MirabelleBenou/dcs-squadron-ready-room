@@ -443,6 +443,7 @@ async def page_lien(request: Request):
 # écrites ici, dans aucun routeur.
 _SUITE_PLAN = ("dcs_mission_plan.html", "https://mirabellebenou.github.io/dcs-mission-plan/")
 _SUITE_TOOLS = ("dcs_mission_tools.html", "https://mirabellebenou.github.io/dcs-mission-tools/")
+_SUITE_MAP = ("dcs_mission_map.html", "https://mirabellebenou.github.io/dcs-mission-map/")
 _SUITE_CACHE_CONTROL = "private, no-cache"
 
 
@@ -491,6 +492,13 @@ async def suite_mission_tools(
     return _suite_repondre(request, user, _SUITE_TOOLS)
 
 
+@app.get("/outils/mission-map/")
+async def suite_mission_map(
+    request: Request, user: dict | None = Depends(get_current_user_optional)
+):
+    return _suite_repondre(request, user, _SUITE_MAP)
+
+
 # Sans barre finale : 307 vers le chemin avec barre, `Location` relatif, sans
 # lire la session.
 @app.get("/outils/mission-plan")
@@ -501,6 +509,11 @@ async def suite_mission_plan_sans_barre():
 @app.get("/outils/mission-tools")
 async def suite_mission_tools_sans_barre():
     return RedirectResponse("/outils/mission-tools/", status_code=307)
+
+
+@app.get("/outils/mission-map")
+async def suite_mission_map_sans_barre():
+    return RedirectResponse("/outils/mission-map/", status_code=307)
 
 
 # Lot « Le Manuel Pilote, le socle » : le manuel est un document buildé

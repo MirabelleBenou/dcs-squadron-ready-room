@@ -519,6 +519,9 @@ const I18N = {
     depots_prevenir_envoyer:"Envoyer",
     depots_prevenir_ok:"Posté sur Discord",
     depots_prevenir_aucun_salon:"Aucun salon où le bot peut écrire et que vous voyez.",
+    depots_carte:"Carte de la mission",
+    depots_carte_compte:"Paquets : {p} · Calques : {c}",
+    depots_ouvrir_carte:"Ouvrir dans Mission Map",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"Sans ACMI",
@@ -1978,6 +1981,9 @@ const I18N = {
     depots_prevenir_envoyer:"Send",
     depots_prevenir_ok:"Posted on Discord",
     depots_prevenir_aucun_salon:"No channel the bot can write to that you can see.",
+    depots_carte:"Mission map",
+    depots_carte_compte:"Packages: {p} · Layers: {c}",
+    depots_ouvrir_carte:"Open in Mission Map",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"No ACMI",
@@ -5056,14 +5062,14 @@ function ficheSoireeRendre(occ){
    autre échec laisse l'écran tel quel. `seq` écarte la réponse en retard d'une autre fiche, ou d'une lecture plus récente.
    Les noms, les dates et les tailles viennent du serveur ; le contenu d'un travail ne passe jamais par cet écran :
    « Ouvrir dans Mission Plan » est un lien, Mission Plan le lit lui-même. */
-let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:0, aRedessiner:false};
+let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:0, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null};
 
 function depotsCacher(){
   $("#modal-depots-section").classList.add("hidden");
   $("#depots-liste").innerHTML = "";
 }
 function depotsNeuf(){
-  depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:depotsFiche.seq + 1, aRedessiner:false};
+  depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:depotsFiche.seq + 1, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null};
   depotsCacher();
 }
 function fmtTailleDepot(octets){
@@ -5074,11 +5080,22 @@ function fmtTailleDepot(octets){
 }
 function depotsDessiner(liste){
   depotsFiche.liste = liste;
-  if(!liste.length){ depotsCacher(); return; }
+  // Lot « Mission Map dans la Ready Room » : un lecteur voit la section même sans aucun travail (la ligne « Carte de la mission »).
+  if(!liste.length && !depotsFiche.lecteur){ depotsCacher(); return; }
   // Une note de retrait ouverte sous une ligne ne se défait pas sous les doigts : le dessin attend qu'elle se ferme.
   if(rrConfirmCourante && $("#modal-depots-section").querySelector(".rr-confirm")){ depotsFiche.aRedessiner = true; return; }
   depotsFiche.aRedessiner = false;
-  $("#depots-liste").innerHTML = liste.map(d=>{
+  // Lot « Mission Map dans la Ready Room » : pour un lecteur, première ligne « Carte de la mission » (compte des paquets et des
+  // calques, lien vers la carte de cette occurrence) ; rien de plus pour un responsable non inscrit.
+  const ligneCarte = depotsFiche.lecteur
+    ? `<div class="roster-entry">`
+      + `<div><strong>${escapeHtml(t("depots_carte"))}</strong></div>`
+      + `<div class="muted">${escapeHtml(escFill(t("depots_carte_compte"), {p: depotsFiche.paquets, c: depotsFiche.calques}))}</div>`
+      + `<div class="roster-avatars">`
+      + `<a class="btn btn-sm" href="/outils/mission-map/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("depots_ouvrir_carte"))}</a>`
+      + `</div></div>`
+    : "";
+  $("#depots-liste").innerHTML = ligneCarte + liste.map(d=>{
     const meta = escFill(t("depots_meta"), {nom: callsign(d.par.nom), date: fmtLocalDate(d.le), taille: fmtTailleDepot(d.taille)});
     return `<div class="roster-entry">`
       + `<div><strong>${escapeHtml(d.nom)}</strong></div>`
@@ -5106,16 +5123,21 @@ async function depotsCharger(eventId, occDate){
     return;
   }
   if(depotsFiche.seq !== seq) return;   // une autre fiche, fermée, ou une lecture plus récente
+  depotsFiche.eventId = eventId; depotsFiche.occDate = occDate;
   depotsFiche.lecteur = !!(rep && rep.lecteur);   // faux : un responsable non inscrit, qui ne peut pas ouvrir le travail
   // Lot « Le partage de Mission Map, côté serveur » : la liste du serveur porte aussi les paquets et les calques de Mission Map ;
   // la fiche ne montre que les travaux (`kind` `travail`), et reste cachée quand il n'y en a aucun.
-  depotsDessiner(((rep && rep.depots) || []).filter(d=>d.kind === "travail"));
+  // Lot « Mission Map dans la Ready Room » : les paquets et les calques sont comptés avant ce filtre, pour la ligne « Carte de la mission ».
+  const tous = (rep && rep.depots) || [];
+  depotsFiche.paquets = tous.filter(d=>d.kind === "paquet").length;
+  depotsFiche.calques = tous.filter(d=>d.kind === "calque").length;
+  depotsDessiner(tous.filter(d=>d.kind === "travail"));
 }
 function depotsRendre(occ, reponse){
   const cle = occKey(occ.event_id, occ.occ_date);
   if(depotsFiche.cle === cle && depotsFiche.etat === reponse){
     // La même occurrence, la même réponse : la liste lue est à jour ; au retour de l'édition, qui l'a cachée, elle reparaît.
-    if(depotsFiche.liste && depotsFiche.liste.length && $("#modal-depots-section").classList.contains("hidden")) depotsDessiner(depotsFiche.liste);
+    if(depotsFiche.liste && (depotsFiche.liste.length || depotsFiche.lecteur) && $("#modal-depots-section").classList.contains("hidden")) depotsDessiner(depotsFiche.liste);
     return;
   }
   depotsFiche.etat = reponse;

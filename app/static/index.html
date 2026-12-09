@@ -206,6 +206,15 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
           </div>
           <span class="sr-only" data-i18n="opens_new_tab">(ouvre un nouvel onglet)</span>
         </a>
+        <a class="external-tile" href="/outils/mission-map/" target="_blank" rel="noopener noreferrer">
+          <img class="external-tile-img" src="/static/assets/img/tile-mission-map.webp" alt="">
+          <img class="external-tile-insigne" src="/static/assets/marque/insigne-mission-map.svg" alt="" width="64" height="64">
+          <div class="external-tile-body">
+            <span class="external-tile-name">Mission Map</span>
+            <span class="external-tile-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"></path><path d="M20 4 10 14"></path><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></span>
+          </div>
+          <span class="sr-only" data-i18n="opens_new_tab">(ouvre un nouvel onglet)</span>
+        </a>
         <a class="external-tile" href="/manuel/" target="_blank" rel="noopener noreferrer">
           <img class="external-tile-img" src="/static/assets/img/tile-manuel.webp" alt="">
           <img class="external-tile-insigne" src="/static/assets/marque/insigne-ready-room.svg" alt="" width="64" height="64">
@@ -1262,7 +1271,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       </div>
 
       <!-- Lot « Le dépôt par occurrence » : les travaux que les inscrits ont partagés à cette occurrence, peuplés par
-           depotsDessiner() ; caché tant que la liste est vide ou que le serveur la refuse (403). Composants communs :
+           depotsDessiner() ; caché tant que la liste est vide ou que le serveur la refuse (403), SAUF pour un lecteur
+           (présent ou peut-être) : lot « Mission Map dans la Ready Room », la section reste visible et porte en première
+           ligne « Carte de la mission » (paquets et calques déposés, lien vers la carte). Composants communs :
            `.roster-groups`, `.roster-entry`, `.roster-avatars`, `.btn-sm`. -->
       <div id="modal-depots-section" class="hidden">
         <div class="modal-section-title" data-i18n="depots_titre">Travaux partagés</div>
