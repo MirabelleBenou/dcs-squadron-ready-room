@@ -42,30 +42,32 @@ Créez ensuite les dossiers que la Ready Room branche, pour qu'ils vous appartie
 mkdir -p backups data/suites data/tiles data/tiles-cache
 ```
 
-## 4.3 · Facultatif : Mission Plan et Mission Tools { #suites }
+## 4.3 · Facultatif : Mission Plan, Mission Tools et Mission Map { #suites }
 
-L'accueil de la Ready Room porte deux tuiles, **Mission Plan** et **Mission Tools**, les suites de préparation de
-mission. Ce qu'elles ouvrent dépend de cette étape :
+L'accueil de la Ready Room porte trois tuiles, **Mission Plan**, **Mission Tools** et **Mission Map** : les suites de préparation de
+mission et la carte à garder ouverte en vol. Ce qu'elles ouvrent dépend de cette étape :
 
 - **sans elle**, la version publique en ligne des suites : elle marche, mais ne connaît ni votre escadre ni ses
   escadrilles ;
 - **avec elle**, les suites servies par la Ready Room, derrière sa connexion : elles reçoivent l'identité de l'escadre,
-  ses escadrilles et leurs écussons.
+  ses escadrilles et leurs écussons. Mission Map, ouverte depuis la fiche d'une séance, y montre les paquets et les
+  calques déposés pour cette séance.
 
-Ce sont deux fichiers, ceux de la dernière release de chaque suite, à télécharger dans `data/suites` :
+Ce sont trois fichiers, ceux de la dernière release de chaque suite, à télécharger dans `data/suites` :
 
 ```sh
 cd /opt/readyroom
 mkdir -p data/suites
 curl -fL -o data/suites/dcs_mission_plan.html https://github.com/MirabelleBenou/dcs-mission-plan/releases/latest/download/dcs_mission_plan.html
 curl -fL -o data/suites/dcs_mission_tools.html https://github.com/MirabelleBenou/dcs-mission-tools/releases/latest/download/dcs_mission_tools.html
+curl -fL -o data/suites/dcs_mission_map.html https://github.com/MirabelleBenou/dcs-mission-map/releases/latest/download/dcs_mission_map.html
 ```
 
 !!! success "Vérifier"
-    `ls -lh data/suites` montre les deux fichiers, de plusieurs mégaoctets chacun.
+    `ls -lh data/suites` montre les trois fichiers, de plusieurs mégaoctets chacun.
 
 !!! note
-    Si vous placez ce dossier ailleurs (`SUITES_HOST_DIR`, [§5.5](05-configure.md#host-folders)), téléchargez les deux
+    Si vous placez ce dossier ailleurs (`SUITES_HOST_DIR`, [§5.5](05-configure.md#host-folders)), téléchargez les trois
     fichiers dans ce dossier-là. L'étape se fait aussi plus tard, sans redémarrer la Ready Room. Si `data/suites` a été créé par Docker (propriété de `root`) : `sudo chown -R "$USER": data`.
 
 ## 4.4 · Ce que contient le dossier { #contents }

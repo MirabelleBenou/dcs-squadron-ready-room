@@ -34,7 +34,7 @@ The host folders that the `app` container sees:
 | in the container | on the host | access | contents |
 |---|---|---|---|
 | `/backups` | `./backups` | read and write | the backups |
-| `/data/suites` | `SUITES_HOST_DIR` (default `./data/suites`) | read-only | Mission Plan and Mission Tools |
+| `/data/suites` | `SUITES_HOST_DIR` (default `./data/suites`) | read-only | Mission Plan, Mission Tools and Mission Map |
 | `/data/tiles` | `TILES_HOST_DIR` (default `./data/tiles`) | read-only | optional: DCS map tiles you already have, served first |
 | `/data/tiles-cache` | `TILES_CACHE_HOST_DIR` (default `./data/tiles-cache`) | read and write | the tiles kept by the Ready Room |
 

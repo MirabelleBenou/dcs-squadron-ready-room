@@ -42,29 +42,31 @@ Then create the folders the Ready Room plugs in, so that they belong to you and 
 mkdir -p backups data/suites data/tiles data/tiles-cache
 ```
 
-## 4.3 · Optional: Mission Plan and Mission Tools { #suites }
+## 4.3 · Optional: Mission Plan, Mission Tools and Mission Map { #suites }
 
-The Ready Room's home page has two tiles, **Mission Plan** and **Mission Tools**, the mission-planning suites. What
+The Ready Room's home page has three tiles, **Mission Plan**, **Mission Tools** and **Mission Map**: the mission-planning suites and the map to keep open while flying. What
 they open depends on this step:
 
 - **without it**, the public online version of the suites: it works, but knows neither your wing nor its squadrons;
 - **with it**, the suites served by the Ready Room, behind its sign-in: they receive the wing's identity, its
-  squadrons and their crests.
+  squadrons and their crests. Mission Map, opened from an event's page, shows the flight packages and layers shared for
+  that occurrence.
 
-They are two files, those of each suite's latest release, to download into `data/suites`:
+They are three files, those of each suite's latest release, to download into `data/suites`:
 
 ```sh
 cd /opt/readyroom
 mkdir -p data/suites
 curl -fL -o data/suites/dcs_mission_plan.html https://github.com/MirabelleBenou/dcs-mission-plan/releases/latest/download/dcs_mission_plan.html
 curl -fL -o data/suites/dcs_mission_tools.html https://github.com/MirabelleBenou/dcs-mission-tools/releases/latest/download/dcs_mission_tools.html
+curl -fL -o data/suites/dcs_mission_map.html https://github.com/MirabelleBenou/dcs-mission-map/releases/latest/download/dcs_mission_map.html
 ```
 
 !!! success "Check"
-    `ls -lh data/suites` shows both files, several megabytes each.
+    `ls -lh data/suites` shows all three files, several megabytes each.
 
 !!! note
-    If you put this folder elsewhere (`SUITES_HOST_DIR`, [§5.5](05-configure.md#host-folders)), download both files
+    If you put this folder elsewhere (`SUITES_HOST_DIR`, [§5.5](05-configure.md#host-folders)), download all three files
     into that folder. This step can also be done later, without restarting the Ready Room. If `data/suites` was created by Docker (owned by `root`): `sudo chown -R "$USER": data`.
 
 ## 4.4 · What the folder contains { #contents }

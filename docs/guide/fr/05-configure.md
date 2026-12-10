@@ -90,7 +90,7 @@ Ready Room ; pour les mettre ailleurs (un disque de données, par exemple), ajou
 
 | variable | défaut | ce qu'on y met |
 |---|---|---|
-| `SUITES_HOST_DIR` | `./data/suites` | `dcs_mission_plan.html` et `dcs_mission_tools.html`, si la Ready Room doit servir Mission Plan et Mission Tools |
+| `SUITES_HOST_DIR` | `./data/suites` | `dcs_mission_plan.html`, `dcs_mission_tools.html` et `dcs_mission_map.html`, si la Ready Room doit servir Mission Plan, Mission Tools et Mission Map |
 | `TILES_HOST_DIR` | `./data/tiles` | facultatif : des tuiles de la carte DCS que vous avez déjà, servies d'abord (lues seulement) |
 | `TILES_CACHE_HOST_DIR` | `./data/tiles-cache` | les tuiles venues d'Olympus, gardées par la Ready Room |
 

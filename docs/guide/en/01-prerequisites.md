@@ -141,7 +141,7 @@ All of them are switched on **after** installation, in **Command Center › Conf
 | the weekly schedule digest in a Discord channel | a webhook on that channel ([§3.7](03-discord-application.md#webhook)) | nothing is posted |
 | attendance buttons in Discord, the `/readyroom` command, the member roll call | the *Server Members Intent* switch and the interactions address of the bot ([§3.4](03-discord-application.md#bot)) | members reply on the web page only |
 | mission report narratives | an Anthropic API key with prepaid credit | reports keep their facts; no narrative is written |
-| Mission Plan and Mission Tools served by the Ready Room | the two HTML files, placed in a server folder ([§5.5](05-configure.md#host-folders)) | the tiles open the public versions |
+| Mission Plan, Mission Tools and Mission Map served by the Ready Room | the three HTML files, placed in a server folder ([§5.5](05-configure.md#host-folders)) | the tiles open the public versions |
 
 The bot itself is not optional: its token is required to link roles (chapter 8, [§7.6](07-first-start.md#discord-settings)).
 

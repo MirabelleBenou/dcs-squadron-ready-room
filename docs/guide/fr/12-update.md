@@ -40,13 +40,14 @@ git checkout <release>
 docker compose up -d --build
 ```
 
-**Mission Plan et Mission Tools**, si la Ready Room les sert, se mettent à jour à part, par les deux commandes du
+**Mission Plan, Mission Tools et Mission Map**, si la Ready Room les sert, se mettent à jour à part, par les trois commandes du
 [§4.3](04-get-the-ready-room.md#suites), qui prennent leur dernière release ; vos membres reçoivent la nouvelle version au chargement suivant, sans
 redémarrer la Ready Room :
 
 ```sh
 curl -fL -o data/suites/dcs_mission_plan.html https://github.com/MirabelleBenou/dcs-mission-plan/releases/latest/download/dcs_mission_plan.html
 curl -fL -o data/suites/dcs_mission_tools.html https://github.com/MirabelleBenou/dcs-mission-tools/releases/latest/download/dcs_mission_tools.html
+curl -fL -o data/suites/dcs_mission_map.html https://github.com/MirabelleBenou/dcs-mission-map/releases/latest/download/dcs_mission_map.html
 ```
 
 !!! note "Un fichier retiré par une release"

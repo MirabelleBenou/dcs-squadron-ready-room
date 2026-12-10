@@ -39,7 +39,7 @@ After a change: `docker compose up -d` (for a folder, after moving its content).
 | `COMPOSE_FILE` | `docker-compose.yml` | `docker-compose.yml:compose.caddy.yml` also starts the Caddy proxy (option A, [§6.2](06-https.md#option-a)) |
 | `COMPOSE_PROJECT_NAME` | `readyroom` (`name:` of `docker-compose.yml`) | the project's name, which prefixes its containers and volumes; one per Ready Room on the same machine ([appendix F](f-several-ready-rooms.md)); never changed on a Ready Room in use: it would start on new, empty volumes |
 | `APP_PORT` | `8000` | the port of this server (`127.0.0.1`) where the HTTPS proxy reaches the application; one per Ready Room on the same machine |
-| `SUITES_HOST_DIR` | `./data/suites` | the Mission Plan and Mission Tools folder, read only |
+| `SUITES_HOST_DIR` | `./data/suites` | the Mission Plan, Mission Tools and Mission Map folder, read only |
 | `TILES_HOST_DIR` | `./data/tiles` | optional: DCS map tiles you already have, served first (read only) |
 | `TILES_CACHE_HOST_DIR` | `./data/tiles-cache` | the tiles fetched from Olympus, written by the Ready Room |
 

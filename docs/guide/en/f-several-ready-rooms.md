@@ -30,7 +30,7 @@ under a shared name (`https://example.org/wing-a/`).
 
 ## F.3 · What they can share { #shared }
 
-- **Mission Plan and Mission Tools** (`SUITES_HOST_DIR`) and **the tiles you already have** (`TILES_HOST_DIR`): every
+- **Mission Plan, Mission Tools and Mission Map** (`SUITES_HOST_DIR`) and **the tiles you already have** (`TILES_HOST_DIR`): every
   Ready Room mounts them read-only ([appendix B](b-files-volumes-ports.md#mounts)), so one host folder can serve them
   all. The files are the same for everyone; each Ready Room adds the identity of its own wing.
 - **The kept tiles** (`TILES_CACHE_HOST_DIR`) are written by each Ready Room: leave each one its own folder.

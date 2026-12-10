@@ -140,7 +140,7 @@ Tous s'allument **après** l'installation, à l'écran **Centre de Commandement 
 | le digest hebdomadaire du planning dans un salon Discord | un webhook sur ce salon ([§3.7](03-discord-application.md#webhook)) | rien n'est posté |
 | les boutons de présence dans Discord, la commande `/readyroom`, l'appel des membres | l'interrupteur *Server Members Intent* et l'adresse des interactions du bot ([§3.4](03-discord-application.md#bot)) | les membres répondent sur la page web seulement |
 | le récit des rapports de mission | une clé API Anthropic avec du crédit prépayé | les rapports gardent leurs faits ; le récit n'est pas rédigé |
-| Mission Plan et Mission Tools servis par la Ready Room | les deux fichiers HTML, posés dans un dossier du serveur ([§5.5](05-configure.md#host-folders)) | les tuiles ouvrent les versions publiques |
+| Mission Plan, Mission Tools et Mission Map servis par la Ready Room | les trois fichiers HTML, posés dans un dossier du serveur ([§5.5](05-configure.md#host-folders)) | les tuiles ouvrent les versions publiques |
 
 Le bot lui-même n'est pas facultatif : son jeton est obligatoire pour relier les rôles (chapitre 8, [§7.6](07-first-start.md#discord-settings)).
 

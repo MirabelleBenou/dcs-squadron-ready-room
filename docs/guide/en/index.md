@@ -15,7 +15,7 @@ Some features are **optional** and can be switched on later, without reinstallin
 
 - the **schedule in Discord**, in one of two ways: the weekly **digest** in a channel, or one message per session with the **attendance buttons** ([§3.7](03-discord-application.md#webhook));
 - the **`/readyroom`** command, which gives an entry link when the Discord sign-in does not get through;
-- the **Mission Plan** and **Mission Tools** suites, served by the Ready Room with the identity of the wing and its
+- the **Mission Plan**, **Mission Tools** and **Mission Map** suites, served by the Ready Room with the identity of the wing and its
   squadrons ([§4.3](04-get-the-ready-room.md#suites)); without them, the tiles on the home page open their public
   online version, which does not know your wing;
 - the **narrative** of mission reports, written by a language model (a paid Anthropic service);
@@ -32,7 +32,7 @@ Some features are **optional** and can be switched on later, without reinstallin
 - The **application** (container `app`) and its **PostgreSQL 16 database** (container `db`) run under Docker Compose,
   on a single Linux machine.
 - **Discord** handles members' sign-in and, if you switch them on, the bot, the `/readyroom` command and the digest.
-- **Optional** (dashed): Mission Plan and Mission Tools served by the Ready Room, your DCS server's agent, the
+- **Optional** (dashed): Mission Plan, Mission Tools and Mission Map served by the Ready Room, your DCS server's agent, the
   Anthropic API (narratives), the Olympus tile server (the DCS map in Mission Plan).
 
 ## 0.3 · Versions { #versions }

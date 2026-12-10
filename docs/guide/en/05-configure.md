@@ -90,7 +90,7 @@ put them elsewhere (a data disk, for example), add these lines to `.env`:
 
 | variable | default | what goes there |
 |---|---|---|
-| `SUITES_HOST_DIR` | `./data/suites` | `dcs_mission_plan.html` and `dcs_mission_tools.html`, if the Ready Room is to serve Mission Plan and Mission Tools |
+| `SUITES_HOST_DIR` | `./data/suites` | `dcs_mission_plan.html`, `dcs_mission_tools.html` and `dcs_mission_map.html`, if the Ready Room is to serve Mission Plan, Mission Tools and Mission Map |
 | `TILES_HOST_DIR` | `./data/tiles` | optional: DCS map tiles you already have, served first (read only) |
 | `TILES_CACHE_HOST_DIR` | `./data/tiles-cache` | the tiles fetched from Olympus, kept by the Ready Room |
 

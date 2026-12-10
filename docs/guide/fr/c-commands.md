@@ -77,11 +77,12 @@ rm readyroom.tar.gz
 docker compose up -d --build
 ```
 
-Mission Plan et Mission Tools, si la Ready Room les sert : à l'installation et à chaque mise à jour (§4.3, §12.2) :
+Mission Plan, Mission Tools et Mission Map, si la Ready Room les sert : à l'installation et à chaque mise à jour (§4.3, §12.2) :
 
 ```sh
 curl -fL -o data/suites/dcs_mission_plan.html https://github.com/MirabelleBenou/dcs-mission-plan/releases/latest/download/dcs_mission_plan.html
 curl -fL -o data/suites/dcs_mission_tools.html https://github.com/MirabelleBenou/dcs-mission-tools/releases/latest/download/dcs_mission_tools.html
+curl -fL -o data/suites/dcs_mission_map.html https://github.com/MirabelleBenou/dcs-mission-map/releases/latest/download/dcs_mission_map.html
 ```
 
 Avec Git (§12.2) :

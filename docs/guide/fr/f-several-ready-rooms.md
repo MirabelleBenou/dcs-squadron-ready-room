@@ -31,7 +31,7 @@ jamais un chemin sous un nom partagé (`https://example.org/escadre-a/`).
 
 ## F.3 · Ce qu'elles peuvent partager { #shared }
 
-- **Mission Plan et Mission Tools** (`SUITES_HOST_DIR`) et **les tuiles que vous avez déjà** (`TILES_HOST_DIR`) : chaque
+- **Mission Plan, Mission Tools et Mission Map** (`SUITES_HOST_DIR`) et **les tuiles que vous avez déjà** (`TILES_HOST_DIR`) : chaque
   Ready Room les monte en lecture seule ([annexe B](b-files-volumes-ports.md#mounts)), un seul dossier de l'hôte peut
   donc les servir toutes. Les fichiers sont les mêmes pour tous ; chaque Ready Room y ajoute l'identité de sa propre
   escadre.

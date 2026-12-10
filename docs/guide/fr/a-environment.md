@@ -38,7 +38,7 @@ Après un changement : `docker compose up -d` (pour un dossier, après y avoir d
 | `COMPOSE_FILE` | `docker-compose.yml` | `docker-compose.yml:compose.caddy.yml` démarre aussi le proxy Caddy (option A, [§6.2](06-https.md#option-a)) |
 | `COMPOSE_PROJECT_NAME` | `readyroom` (`name:` de `docker-compose.yml`) | le nom du projet, qui préfixe ses conteneurs et ses volumes ; un par Ready Room sur la même machine ([annexe F](f-several-ready-rooms.md)) ; jamais changé sur une Ready Room en service : elle démarrerait sur des volumes neufs, vides |
 | `APP_PORT` | `8000` | le port de ce serveur (`127.0.0.1`) où le proxy HTTPS joint l'application ; un par Ready Room sur la même machine |
-| `SUITES_HOST_DIR` | `./data/suites` | le dossier de Mission Plan et Mission Tools, lu seulement |
+| `SUITES_HOST_DIR` | `./data/suites` | le dossier de Mission Plan, Mission Tools et Mission Map, lu seulement |
 | `TILES_HOST_DIR` | `./data/tiles` | facultatif : des tuiles de la carte DCS que vous avez déjà, servies d'abord (lues seulement) |
 | `TILES_CACHE_HOST_DIR` | `./data/tiles-cache` | les tuiles venues d'Olympus, écrites par la Ready Room |
 
