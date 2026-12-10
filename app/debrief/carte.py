@@ -57,11 +57,6 @@ _PROJECTION: dict[str, tuple[float, float, float]] = {
 # il diffère de la clé de `_PROJECTION`, en minuscules. Aucun autre alias.
 _ALIAS_JEU = {"sinaimap": "sinai"}
 
-# La reconnaissance par les noms d'aérodrome ne porte que sur ces trois théâtres : huit
-# aérodromes israéliens sont communs à `syria` et `sinai`, dix à `normandy` et `thechannel`, et
-# une session sans ligne `H` (avant les `.rrlog`) n'a été volée que sur ces trois-là.
-_THEATRES_PAR_AERODROMES = ("syria", "germanycw", "caucasus")
-
 # Rayon rectifiant et coefficients β de Karney (2011, éq. 35), jusqu'à n^6.
 _RAYON = _A / (1.0 + _N) * (1.0 + _N**2 / 4.0 + _N**4 / 64.0 + _N**6 / 256.0)
 _BETA = (
@@ -132,19 +127,16 @@ def theatre_connu(nom: str | None) -> str | None:
 def theatre_de(lieux) -> str | None:
     """Le théâtre d'une session : celui dont la table nomme le plus des `lieux` (un par
     évènement, compte d'évènements). Aucun lieu reconnu, ou une égalité au premier rang :
-    `None`. Aucune autre source. Seuls les théâtres de `_THEATRES_PAR_AERODROMES` comptent :
-    des noms d'aérodrome sont partagés entre d'autres théâtres, et une session sans ligne `H`
-    n'a été volée que sur ces trois-là."""
+    `None`. Aucune autre source. Les douze théâtres de la table comptent ; des noms sont communs
+    à Syria et au Sinaï, à la Normandie et à la Manche, et un nom commun ne désigne aucun théâtre."""
     table = aerodromes_par_theatre()
     compte: Counter = Counter()
     for lieu in lieux:
         if not lieu:
             continue
-        for theatre, noms in table.items():
-            if theatre not in _THEATRES_PAR_AERODROMES:
-                continue
-            if lieu in noms:
-                compte[theatre] += 1
+        porteurs = [theatre for theatre, noms in table.items() if lieu in noms]
+        if len(porteurs) == 1:
+            compte[porteurs[0]] += 1
     if not compte:
         return None
     classes = compte.most_common()

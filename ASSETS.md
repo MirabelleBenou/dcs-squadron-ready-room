@@ -59,7 +59,7 @@ Each font with its copyright and its licence text: [`fonts/LICENSES.md`](app/sta
 | file | what | origin and terms |
 |---|---|---|
 | `app/data/object_db_v2_index.json` | DCS unit types (name shown, attributes, family) read by the debriefings | the type names and attributes of DCS World's unit database and of the add-on packs named in each entry's `source` field; they belong to Eagle Dynamics and to those packs' authors, and are **not covered by the AGPL licence** — listed so that a debriefing can name what it saw |
-| `app/data/aerodromes_dcs.json` | the position of each airfield of Syria, Germany (Cold War) and Caucasus, by name, in the game's coordinates, read by the session map | extracted from [pydcs](https://github.com/pydcs/dcs) 1.0.0 (`dcs/terrain/*/airports.py`, LGPL-3.0-or-later); the names and positions are those of DCS World; **not covered by the AGPL licence** |
+| `app/data/aerodromes_dcs.json` | the position of each airfield of the twelve theatres pydcs covers, by name, in the game's coordinates, read by the operations map and to recognise a session's theatre | extracted from [pydcs](https://github.com/pydcs/dcs) at commit c6e16c8 (“DCS 2.9.32 data export”, after release 1.0.0; `dcs/terrain/*/airports.py`, LGPL-3.0-or-later); the names and positions are those of DCS World; **not covered by the AGPL licence** |
 | `app/static/dcs_types_livrees.json` | DCS aircraft types and their default liveries | from [DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan) (`data/liveries_default.json`, same author, AGPL-3.0-or-later); the livery and type names are those of DCS World |
 
 ---

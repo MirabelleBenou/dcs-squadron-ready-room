@@ -76,12 +76,14 @@ def test_theatre_de() -> None:
     assert carte.theatre_de(["Damascus", "Frankfurt"]) is None          # un lieu de chacun de deux théâtres : égalité
     assert carte.theatre_de(["Damascus", "Frankfurt", "Frankfurt"]) == "germanycw"
     assert carte.theatre_de([None, "", "Damascus"]) == "syria"
-    # La table : Frankfurt et Mendig en Allemagne, les douze théâtres de la projection, et aucun nom
-    # dans deux des trois théâtres que reconnaît `theatre_de` (les autres en partagent).
+    # La table : Frankfurt et Mendig en Allemagne, les douze théâtres de la projection ; un nom commun à deux théâtres ne compte pour aucun.
     assert "Frankfurt" in table["germanycw"] and "Mendig" in table["germanycw"]
     assert set(table) == set(carte._PROJECTION)
-    tous = [nom for t in carte._THEATRES_PAR_AERODROMES for nom in table[t]]
-    assert len(tous) == len(set(tous))
+    assert carte.theatre_de(["Ramat David"]) is None                     # commun à syria et sinai
+    assert carte.theatre_de(["Ramat David", "Damascus"]) == "syria"
+    assert carte.theatre_de(["Manston", "Saint Pierre du Mont"]) == "normandy"
+    assert carte.theatre_de(["Banak"]) == "kola"
+    assert carte.theatre_de(["Stuttgart", "Lahr"]) == "germanycw"
 
 
 # =============================================================================

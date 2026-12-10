@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Airfields of DCS 2.9.32 on the operations map**
+- The operations map now knows the airfields DCS 2.9.32 added to Cold War Germany (Ahlhorn, Bremerhaven, Lahr, Stuttgart and sixteen more) and to Kola (Hasvik, Honningsvåg, Vardø): take-offs and landings there are placed on the map.
+- When a mission log does not name its theatre, the Ready Room now recognises any theatre from the airfields the log names; an airfield name shared by two theatres (Syria and Sinai, Normandy and The Channel) counts for neither.
+
 ## RR-V1.3.0 — 2026-12-10
 
 Mission Map joins the Ready Room with the flight packages and drawings pilots share with each mission, the operations map now draws every flight's track on every theatre, crewed aircraft fly as one flight, and a demo mode opens a read-only visit without signing in.
