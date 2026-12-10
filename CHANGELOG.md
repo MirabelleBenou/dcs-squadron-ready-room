@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+## RR-V1.3.0 — 2026-12-10
+
+Mission Map joins the Ready Room with the flight packages and drawings pilots share with each mission, the operations map now draws every flight's track on every theatre, crewed aircraft fly as one flight, and a demo mode opens a read-only visit without signing in.
+
 **Sharing zones in the Pilot Manual**
 - The Pilot Manual now shows, on an event's page, where shared work lives: the “Shared work” block and its “Mission map” line. Its sharing annex explains Mission Map in shared mode: depositing flight packages, the shared drawing, “My missions this week”, and what to do when sharing does not work.
 
