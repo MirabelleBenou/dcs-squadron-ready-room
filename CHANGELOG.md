@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Sharing zones in the Pilot Manual**
+- The Pilot Manual now shows, on an event's page, where shared work lives: the “Shared work” block and its “Mission map” line. Its sharing annex explains Mission Map in shared mode: depositing flight packages, the shared drawing, “My missions this week”, and what to do when sharing does not work.
+
 **A sharing annex in the Pilot Manual**
 - The Pilot Manual has a new annex, “Sharing between the tools”: what passes between Mission Plan, the Ready Room, Mission Map and Discord, who can see it and how long it stays, with a diagram and answers to the most common difficulties.
 
