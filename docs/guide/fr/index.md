@@ -35,8 +35,11 @@ Certaines fonctions sont **facultatives** et s'allument plus tard, sans réinsta
   une seule machine Linux.
 - **Discord** sert à la connexion des membres, et, si vous les allumez, au bot, à la commande `/readyroom` et au
   digest.
+- Le **service partagé** (`https://dcs-tools-4thveaw.tail777510.ts.net/tuiles`) fournit nos tuiles F10, les fonds de
+  la carte d'opérations et les charts des aérodromes ; l'application garde les tuiles reçues dans son **cache des
+  tuiles** (`data/tiles-cache`).
 - **Facultatifs** (en pointillé) : Mission Plan, Mission Tools et Mission Map servis par la Ready Room, l'agent de votre serveur DCS,
-  l'API d'Anthropic (récits), le serveur de tuiles d'Olympus (la carte DCS de Mission Plan).
+  l'API d'Anthropic (récits), les tuiles d'Olympus (en repli).
 
 ## 0.3 · Les versions { #versions }
 

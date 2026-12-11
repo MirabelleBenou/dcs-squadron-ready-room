@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The hosting guide's overview diagram**
+- The overview diagram now shows the shared service (our F10 tiles, basemaps and airfield charts, with its address), the tile cache and Mission Map; the text under it says the same.
+
 **Mission Map in the hosting guide**
 - The hosting guide now covers Mission Map alongside Mission Plan and Mission Tools: downloading it into the suites folder, keeping it up to date, and what it gains when the Ready Room serves it.
 

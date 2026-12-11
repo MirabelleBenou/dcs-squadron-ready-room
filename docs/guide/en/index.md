@@ -32,8 +32,11 @@ Some features are **optional** and can be switched on later, without reinstallin
 - The **application** (container `app`) and its **PostgreSQL 16 database** (container `db`) run under Docker Compose,
   on a single Linux machine.
 - **Discord** handles members' sign-in and, if you switch them on, the bot, the `/readyroom` command and the digest.
+- The **shared service** (`https://dcs-tools-4thveaw.tail777510.ts.net/tuiles`) provides our F10 tiles, the
+  operations map's basemaps and the airfield charts; the application keeps the tiles it receives in its **tile
+  cache** (`data/tiles-cache`).
 - **Optional** (dashed): Mission Plan, Mission Tools and Mission Map served by the Ready Room, your DCS server's agent, the
-  Anthropic API (narratives), the Olympus tile server (the DCS map in Mission Plan).
+  Anthropic API (narratives), the Olympus tiles (fallback).
 
 ## 0.3 · Versions { #versions }
 
