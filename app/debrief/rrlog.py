@@ -452,14 +452,16 @@ class Renaissances:
         """La ligne `c` (coupée aux tabulations), réécrite si elle porte un id qui a renu ; sinon `c` elle-même."""
         genre = c[0]
         if genre == "D":
-            if len(c) > 2 and c[2]:
+            # L'id `0` n'est jamais celui d'une vie réelle (`engine._is_real_oid`) : sa `D` ne compte pas.
+            if len(c) > 2 and c[2] and c[2] != "0":
                 self._morts.add(c[2])
             return c
         if genre == "E":
-            if len(c) <= 4 or not c[4]:
+            if len(c) <= 4:
                 return c
             brut = c[4]
-            if c[3] == "S_EVENT_BIRTH" and brut in self._morts:
+            # La naissance exige un initiateur ; la cible d'une `E` sans initiateur est renommée quand même.
+            if c[3] == "S_EVENT_BIRTH" and brut and brut in self._morts:
                 n = self._generation.get(brut, 1) + 1
                 self._generation[brut] = n
                 self._morts.discard(brut)

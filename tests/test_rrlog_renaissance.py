@@ -109,7 +109,8 @@ def _ligne_e(lu, type_, **filtre):
 
 
 def test_renaissance_coupe_les_vies(tmp_path) -> None:
-    texte = _texte_deux_vies()
+    # Le journal des deux vies, plus un coup reçu d'un tireur inconnu : l'initiateur est vide (A1).
+    texte = _texte_deux_vies() + _e(345.0, "S_EVENT_HIT", "", 100, pilote_c="Pilote B") + "\n"
     lu = rrlog.lire(_ecrire(tmp_path, texte))
 
     # Deux vies : l'objet `100` (Pilote A), l'alias `100#2` (Pilote B).
@@ -123,6 +124,9 @@ def test_renaissance_coupe_les_vies(tmp_path) -> None:
     recu = _ligne_e(lu, "hit")
     assert (recu.initiator_object_id, recu.target_object_id) == ("300", "100#2")
     assert recu.initiator_unit_type == "F-4E-45MC" and recu.target_pilot_name == "Pilote B"
+    # A1 : la cible d'une `E` sans initiateur est renommée (le coup reçu d'un tireur inconnu).
+    inconnu = next(e for e in lu.events if e.type == "hit" and e.t == 345.0)
+    assert (inconnu.initiator_object_id, inconnu.target_object_id) == (None, "100#2")
     assert _ligne_e(lu, "shot").target_object_id == "200" and _ligne_e(lu, "shot").weapon == "AGM_88"
     # La naissance du second est réécrite elle aussi : son `under control` est sous l'alias.
     controles = [(e.initiator_object_id, e.initiator_pilot_name) for e in lu.events if e.type == "under control"]
@@ -189,6 +193,12 @@ def test_sans_renaissance_rien_ne_change(tmp_path) -> None:
     assert ren.naissances == []
     lu = rrlog.lire(_ecrire(tmp_path, sans_d))
     assert {e.initiator_object_id for e in lu.events if e.initiator_object_id} == {"100"}
+
+    # A2 : l'id `0` n'est jamais celui d'une vie réelle : sa `D` ne compte pas, sa naissance n'ouvre aucun alias.
+    ren = rrlog.Renaissances()
+    for ligne in (_ligne("D", 5.0, 0), _e(6.0, "S_EVENT_BIRTH", 0, pilote_i="Pilote B")):
+        ren.ligne(ligne.split("\t"))
+    assert ren.naissances == []
 
     # Une `D` d'un autre id ne coupe pas la naissance de `100` ; la `D` est oubliée après la coupe :
     # une troisième naissance sans nouvelle `D` ne coupe pas.
