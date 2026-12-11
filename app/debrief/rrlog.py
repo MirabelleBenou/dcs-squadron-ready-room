@@ -73,11 +73,18 @@ ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
                                          |   ni évènement, ni cimetière ; statics comptés
 Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
 `MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,
-`Z`, `D` (les `P` ne servent qu'au cimetière, et, lot `rr-v1.1.0+25`, à deux
+`Z`, `D` (la `D` ne sert qu'à la coupe des vies, `Renaissances` ; les `P` ne servent qu'au cimetière,
+et, lot `rr-v1.1.0+25`, à deux
 maxima par objet : l'altitude et la vitesse sol, sur tous ses `P`, `RrlogData.maxima` ; les
 `A`, lot `rr-v1.1.0+32`, donnent le temps de vol, le carburant et l'emport :
 `RrlogData.lignes_a`, `bilan_a` ; la `M`, lot `rr-v1.1.0+33`, donne la météo de la mission :
 `RrlogData.meteo`, `meteo_m`).
+
+Lot « Un objet qui renaît est un autre vol » (`rr-v1.3.0+4`, R1309) : DCS réutilise un id ; une `S_EVENT_BIRTH`
+qui suit une `D` du même id ouvre une autre vie, `<id>#<n>` dans toutes les lignes (`Renaissances`, partagée avec
+`pistes.extraire`). Sans `O` neuve, `lire` en pose une synthétique, copie de la précédente au type, à l'unité et au
+groupe vides, au slot de la dernière `J` `slot` du joueur né ; sans `P` à lui, le max d'altitude de l'alias vient des
+positions de ses `E`. Le moteur, qui manipule des chaînes, n'a rien à changer.
 
 Un siège d'équipage : un joueur dont le slot `J` finit par `_2` (`_3`…) n'est jamais le
 pilote -- son nom n'est jamais retenu comme joueur d'une unité, ni pour une vie.
@@ -403,6 +410,131 @@ class SuiviDeTete:
         return False
 
 
+@dataclass
+class Naissance:
+    """Une renaissance lue par `Renaissances` : l'alias `<brut>#<n>`, le `t` de la naissance (nombre et texte
+    tel qu'écrit), son joueur (champ 15 de la `E`) et la génération d'avant (`precedent`)."""
+
+    alias: str
+    brut: str
+    n: int
+    t: float | None
+    t_texte: str
+    joueur: str | None
+
+    @property
+    def precedent(self) -> str:
+        """L'id de la génération d'avant : l'id brut pour `#2`, `<brut>#<n-1>` ensuite."""
+        return self.brut if self.n == 2 else f"{self.brut}#{self.n - 1}"
+
+
+class Renaissances:
+    """Lot « Un objet qui renaît est un autre vol » (`rr-v1.3.0+4`, R1309) : DCS réutilise un identifiant
+    d'objet (R1307) -- un autre joueur naît sous l'id d'un objet déjà détruit (`D`), sans ligne `O` ni `P`
+    neuves, et tout ce qu'il fait tombe sur le vol du premier. Cette classe pure coupe l'objet en vies : une
+    `E` `S_EVENT_BIRTH` (elle seule ; `PLAYER_ENTER_AIRCRAFT` ne coupe jamais) dont l'initiateur a une `D` lue
+    depuis sa dernière naissance ouvre la génération suivante, et l'id devient `<id brut>#<n>` (n = 2, 3…) dans
+    toutes les lignes qui suivent (`E` : initiateur et cible ; `P`, `A`, `O` : l'id) ; `D`, `J`, `H` et les autres
+    restent telles quelles. Chaque ligne passe par `ligne`, juste après le `split`, dans `rrlog.lire` comme dans
+    `pistes.extraire` : une seule définition. Ne mute jamais la liste reçue : une ligne réécrite est une copie."""
+
+    def __init__(self) -> None:
+        self._morts: set[str] = set()          # ids bruts dont une `D` a été lue depuis leur dernière naissance
+        self._generation: dict[str, int] = {}  # id brut -> génération courante (absent : la première)
+        self.naissances: list[Naissance] = []  # dans l'ordre du fichier
+
+    def courant(self, brut: str) -> str:
+        """L'id sous lequel l'id brut s'écrit maintenant."""
+        n = self._generation.get(brut)
+        return brut if n is None else f"{brut}#{n}"
+
+    def ligne(self, c: list[str]) -> list[str]:
+        """La ligne `c` (coupée aux tabulations), réécrite si elle porte un id qui a renu ; sinon `c` elle-même."""
+        genre = c[0]
+        if genre == "D":
+            if len(c) > 2 and c[2]:
+                self._morts.add(c[2])
+            return c
+        if genre == "E":
+            if len(c) <= 4 or not c[4]:
+                return c
+            brut = c[4]
+            if c[3] == "S_EVENT_BIRTH" and brut in self._morts:
+                n = self._generation.get(brut, 1) + 1
+                self._generation[brut] = n
+                self._morts.discard(brut)
+                self.naissances.append(Naissance(
+                    alias=f"{brut}#{n}", brut=brut, n=n, t=_nombre(_champ(c, 1)),
+                    t_texte=c[1], joueur=_champ(c, 15),
+                ))
+            init = self.courant(brut)
+            cible = self.courant(c[5]) if len(c) > 5 and c[5] else None
+            if init == brut and (cible is None or cible == c[5]):
+                return c
+            c = list(c)
+            c[4] = init
+            if cible is not None:
+                c[5] = cible
+            return c
+        if genre in ("P", "A", "O") and len(c) > 2:
+            courant = self.courant(c[2])
+            if courant != c[2]:
+                c = list(c)
+                c[2] = courant
+        return c
+
+
+def objets_des_renaissances(ren: "Renaissances", objets: dict[str, list[str]], joueurs: list["RrlogJoueur"]) -> None:
+    """Lot « Un objet qui renaît est un autre vol » : pour chaque alias de `ren` sans `O` lue sous lui, pose dans
+    `objets` une `O` synthétique, copie de celle de la génération d'avant (l'id brut pour `#2`, `<id>#<n-1>`
+    ensuite) : `t` de la naissance ; slot (champ 3) = celui de la dernière `J` `slot` du joueur né à `t` <= la
+    naissance (vide sans elle) ; type (5), unité (6) et groupe (9) vides ; joueur (10) = celui de la naissance ;
+    catégorie, coalition et pays copiés. Une génération d'avant sans `O` (un décor) : pas d'`O` synthétique.
+    Une `O` neuve lue sous l'alias fait foi."""
+    for nai in ren.naissances:
+        if nai.alias in objets:
+            continue
+        avant = objets.get(nai.precedent)
+        if avant is None:
+            continue
+        slot = ""
+        if nai.joueur and nai.t is not None:
+            derniere = None
+            for j in joueurs:
+                if (j.action == "slot" and j.nom == nai.joueur and j.t is not None and j.t <= nai.t
+                        and (derniere is None or j.t >= derniere.t)):
+                    derniere = j
+            slot = (derniere.slot if derniere is not None else None) or ""
+        o = list(avant) + [""] * (11 - len(avant))
+        o[1], o[2], o[3] = nai.t_texte, nai.alias, slot
+        o[5], o[6], o[9], o[10] = "", "", "", nai.joueur or ""
+        objets[nai.alias] = o
+
+
+def maxima_des_renaissances(
+    ren: "Renaissances", maxima: dict[str, tuple[float | None, float | None]], lignes_e: list[list[str]],
+) -> None:
+    """Lot « Un objet qui renaît est un autre vol » : pour chaque alias de `ren` qui n'a AUCUNE ligne `P` sous
+    lui (absent de `maxima`), `maxima[alias]` = (le max des altitudes lisibles de ses `E` -- le champ 11 quand il
+    en est l'initiateur, le champ 14 quand il en est la cible --, `None`) ; aucune altitude lisible : pas
+    d'entrée. Un alias qui a des `P` garde son max de `P`."""
+    for nai in ren.naissances:
+        if nai.alias in maxima:
+            continue
+        altitudes: list[float] = []
+        for c in lignes_e:
+            if _champ(c, 4) == nai.alias:
+                a = _nombre(_champ(c, 11))
+                if a is not None:
+                    altitudes.append(a)
+            if _champ(c, 5) == nai.alias:
+                a = _nombre(_champ(c, 14))
+                if a is not None:
+                    altitudes.append(a)
+        if altitudes:
+            maxima[nai.alias] = (max(altitudes), None)
+
+
 def _apercu(source: Union[str, Path]) -> tuple[bool, str | None, bool]:
     """Lot `rr-v1.2.0+5` : `(lisible, enregistrement, endormi)` d'un fichier -- lu en flux jusqu'au
     premier `Z`. `lisible` faux : illisible ou d'une version non prise en charge (comme `fait_foi`)."""
@@ -450,6 +582,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
             h = _entete(premiere)
             enregistrement, partie = partie_de_la_ligne_h(h)
             tete = SuiviDeTete(partie)
+            ren = Renaissances()
             tete_vies: list[list[str]] = []       # les `O` de tête qui ouvrent une vie
             objets: dict[str, list[str]] = {}
             dernier_p: dict[str, list[str]] = {}
@@ -465,7 +598,8 @@ def lire(source: Union[str, Path]) -> RrlogData:
             fin_raison: str | None = None
             fin_cause: str | None = None
             for ligne in f:
-                c = ligne.rstrip("\r\n").split("\t")
+                # Lot « Un objet qui renaît est un autre vol » : chaque ligne passe d'abord par `Renaissances`.
+                c = ren.ligne(ligne.rstrip("\r\n").split("\t"))
                 genre = c[0]
                 # Lot `rr-v1.2.0+5` : la tête d'une partie n >= 2 -- une `O` d'avion ou d'hélicoptère
                 # dont le champ joueur (10) est rempli ouvre une vie, sans évènement (`_construire`).
@@ -527,6 +661,9 @@ def lire(source: Union[str, Path]) -> RrlogData:
     except (OSError, EOFError, zlib.error) as exc:
         raise RrlogErreur(LECTURE, f"Fichier illisible : {exc}") from None
 
+    # Lot « Un objet qui renaît est un autre vol » : la `O` et le max d'altitude des vies suivantes.
+    objets_des_renaissances(ren, objets, joueurs)
+    maxima_des_renaissances(ren, maxima, evenements)
     version = int(h[2])
     donnees = RrlogData(
         header=DebriefHeader(

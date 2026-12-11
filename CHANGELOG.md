@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**An aircraft identifier reused by DCS gives the new pilot their own flight**
+- When DCS gives a newly spawned aircraft the identifier of one that has left the mission, the Ready Room now starts a new flight for the pilot born in it: their take-off, shots, kills, hits and ejection no longer land on the previous pilot's flight. Its aircraft type shows as unknown until the server agent records it, and its highest altitude comes from the positions of its events. Sessions already recorded are recomputed.
+
 **The hosting guide's overview diagram**
 - The overview diagram now shows the shared service (our F10 tiles, basemaps and airfield charts, with its address), the tile cache and Mission Map; the text under it says the same.
 

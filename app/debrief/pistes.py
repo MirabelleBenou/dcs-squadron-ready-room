@@ -85,8 +85,11 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
             if not premiere:
                 raise rrlog.RrlogErreur(rrlog.LECTURE, "Fichier vide : ligne H absente.")
             tete = rrlog.SuiviDeTete(rrlog.partie_de_la_ligne_h(rrlog._entete(premiere))[1])
+            ren = rrlog.Renaissances()
             for ligne in f:
-                c = ligne.rstrip("\r\n").split("\t")
+                # Lot « Un objet qui renaît est un autre vol » (`rr-v1.3.0+4`) : comme `rrlog.lire`, chaque ligne
+                # passe d'abord par `Renaissances` ; une vie suivante est un autre objet, `<id>#<n>`.
+                c = ren.ligne(ligne.rstrip("\r\n").split("\t"))
                 genre = c[0]
                 en_tete = tete.ligne(c)
                 if genre == "P":
