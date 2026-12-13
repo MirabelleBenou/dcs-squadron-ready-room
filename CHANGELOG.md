@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**A flight's fuel is shown as a share of the fuel at take-off**
+- The Loadout panel of a flight now gives the fuel used as a share of the fuel on board at take-off, external tanks included, so it no longer goes above 100 % with external tanks; the Pilot Manual says the same. Flights already computed are recomputed when the update starts.
+
 **A member can belong to several squadrons, and reserve squadrons**
 - A member now belongs to every squadron whose Discord role they hold: one active squadron at most, and any number of reserve squadrons. They appear under each of them on the planning views, the order of battle and the Command Center, and their record shows all their squadrons. The leaders and deputies of each of their squadrons, and the administrators, manage them. A flight counts for the squadrons of the pilot that fly its aircraft type; when none does, it counts for the pilot's active squadron, and always once for the wing. A member holding the roles of two active squadrons is flagged on the Members screen of the Command Center.
 - An administrator can mark a squadron as a reserve squadron on the Command Center. A member who belongs only to reserve squadrons receives no Discord reminders and is not counted by the daily roll call.
