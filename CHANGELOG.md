@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The mission sheet lists Mission Map packages and layers**
+- The Shared files block (formerly Shared work) now lists the flight packages and layers dropped from Mission Map alongside Mission Plan work, each with its type; whoever shared one, or anyone responsible for the mission, can remove it from there, even without being signed up.
+
 **In demo mode, the Record tab shows a designated pilot's record**
 - A demonstration instance can name a profile with the new optional DEMO_DOSSIER_PROFIL setting: the guest then sees that pilot's personal record in the Record tab, read-only, instead of an error; without it, nothing changes. A guest no longer sees the button to change the declared DCS maps.
 

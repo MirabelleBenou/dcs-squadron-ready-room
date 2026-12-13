@@ -507,13 +507,22 @@ const I18N = {
     soiree_titre:"Débrief de la soirée",
     soiree_aucune:"Aucune session déposée ce jour-là.",
     soiree_planifiee:"Soirée planifiée",
-    depots_titre:"Travaux partagés",
+    depots_titre:"Fichiers partagés",
     depots_meta:"Par {nom} · {date} · {taille}",
     depots_ouvrir:"Ouvrir dans Mission Plan",
     depots_retirer:"Retirer",
     depots_retirer_titre:"Retirer ce travail ?",
     depots_retirer_texte:"Les inscrits ne pourront plus l'ouvrir. S'il a été annoncé sur Discord, le message est effacé.",
     depots_retire:"Travail retiré",
+    // Lot « La fiche liste aussi les paquets et les calques » : le type de chaque fichier, et le retrait d'un paquet ou d'un calque.
+    depots_type_travail:"Travail",
+    depots_type_paquet:"Paquet",
+    depots_type_calque:"Calque",
+    depots_retirer_titre_paquet:"Retirer ce paquet ?",
+    depots_retirer_titre_calque:"Retirer ce calque ?",
+    depots_retirer_texte_carte:"Il disparaît de la carte de la mission pour tous les inscrits.",
+    depots_retire_paquet:"Paquet retiré",
+    depots_retire_calque:"Calque retiré",
     depots_prevenir:"Poster sur Discord",
     depots_prevenir_titre:"Poster sur Discord",
     depots_prevenir_texte:"Le bot poste le lien de ce travail dans le salon choisi.",
@@ -1974,13 +1983,21 @@ const I18N = {
     soiree_titre:"The evening's debrief",
     soiree_aucune:"No session filed that day.",
     soiree_planifiee:"Planned evening",
-    depots_titre:"Shared work",
+    depots_titre:"Shared files",
     depots_meta:"By {nom} · {date} · {taille}",
     depots_ouvrir:"Open in Mission Plan",
     depots_retirer:"Remove",
     depots_retirer_titre:"Remove this work?",
     depots_retirer_texte:"Sign-ups will no longer be able to open it. If it was announced on Discord, the message is deleted.",
     depots_retire:"Work removed",
+    depots_type_travail:"Work",
+    depots_type_paquet:"Package",
+    depots_type_calque:"Layer",
+    depots_retirer_titre_paquet:"Remove this package?",
+    depots_retirer_titre_calque:"Remove this layer?",
+    depots_retirer_texte_carte:"It disappears from the mission map for everyone signed up.",
+    depots_retire_paquet:"Package removed",
+    depots_retire_calque:"Layer removed",
     depots_prevenir:"Post on Discord",
     depots_prevenir_titre:"Post on Discord",
     depots_prevenir_texte:"The bot posts the link to this work in the chosen channel.",
@@ -5118,17 +5135,20 @@ function depotsDessiner(liste){
       + `</div></div>`
     : "";
   $("#depots-liste").innerHTML = ligneCarte + liste.map(d=>{
-    const meta = escFill(t("depots_meta"), {nom: callsign(d.par.nom), date: fmtLocalDate(d.le), taille: fmtTailleDepot(d.taille)});
+    // Lot « La fiche liste aussi les paquets et les calques » : le type du fichier, puis la méta habituelle.
+    const meta = t("depots_type_" + d.kind) + " · " + escFill(t("depots_meta"), {nom: callsign(d.par.nom), date: fmtLocalDate(d.le), taille: fmtTailleDepot(d.taille)});
     return `<div class="roster-entry">`
       + `<div><strong>${escapeHtml(d.nom)}</strong></div>`
       + `<div class="muted">${escapeHtml(meta)}</div>`
       + `<div class="roster-avatars">`
-      // Lot « Supprimer un partage » : un responsable non inscrit voit la liste sans pouvoir ouvrir le travail.
-      + (depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>` : "")
-      // Lot « Poster sur Discord » : sur son propre travail, avant « Retirer ».
-      + (d.mien ? `<button type="button" class="btn btn-sm" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>` : "")
-      // « Retirer » : sur son propre travail, ou sur tout travail pour un responsable (`peut_retirer`, rendu par le serveur).
-      + (d.peut_retirer ? `<button type="button" class="btn btn-sm btn-ghost" data-depot-retirer="${escapeAttr(d.id)}">${escapeHtml(t("depots_retirer"))}</button>` : "")
+      // « Ouvrir dans Mission Plan » : sur un travail seulement (`kind` `travail`), et pour un lecteur — un responsable non inscrit
+      // voit la liste sans pouvoir ouvrir le travail (lot « Supprimer un partage »).
+      + (d.kind === "travail" && depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>` : "")
+      // Lot « Poster sur Discord » : sur son propre travail seulement (`kind` `travail` et `mien` : le serveur refuse les autres), avant « Retirer ».
+      + (d.kind === "travail" && d.mien ? `<button type="button" class="btn btn-sm" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>` : "")
+      // « Retirer » : sur son propre fichier, ou sur tout fichier pour un responsable (`peut_retirer`, rendu par le serveur) ;
+      // `data-depot-kind` dit à la note de retrait ce qu'on retire (travail, paquet ou calque).
+      + (d.peut_retirer ? `<button type="button" class="btn btn-sm btn-ghost" data-depot-retirer="${escapeAttr(d.id)}" data-depot-kind="${escapeAttr(d.kind)}">${escapeHtml(t("depots_retirer"))}</button>` : "")
       + `</div></div>`;
   }).join("");
   $("#modal-depots-section").classList.remove("hidden");
@@ -5147,13 +5167,14 @@ async function depotsCharger(eventId, occDate){
   if(depotsFiche.seq !== seq) return;   // une autre fiche, fermée, ou une lecture plus récente
   depotsFiche.eventId = eventId; depotsFiche.occDate = occDate;
   depotsFiche.lecteur = !!(rep && rep.lecteur);   // faux : un responsable non inscrit, qui ne peut pas ouvrir le travail
-  // Lot « Le partage de Mission Map, côté serveur » : la liste du serveur porte aussi les paquets et les calques de Mission Map ;
-  // la fiche ne montre que les travaux (`kind` `travail`), et reste cachée quand il n'y en a aucun.
-  // Lot « Mission Map dans la Ready Room » : les paquets et les calques sont comptés avant ce filtre, pour la ligne « Carte de la mission ».
+  // Lot « Le partage de Mission Map, côté serveur » : la liste du serveur porte aussi les paquets et les calques de Mission Map.
+  // Lot « Mission Map dans la Ready Room » : les paquets et les calques sont comptés pour la ligne « Carte de la mission ».
+  // Lot « La fiche liste aussi les paquets et les calques » : la fiche montre les trois types connus (`travail`, `paquet`,
+  // `calque`), dans l'ordre du serveur ; un `kind` inconnu ne se dessine pas.
   const tous = (rep && rep.depots) || [];
   depotsFiche.paquets = tous.filter(d=>d.kind === "paquet").length;
   depotsFiche.calques = tous.filter(d=>d.kind === "calque").length;
-  depotsDessiner(tous.filter(d=>d.kind === "travail"));
+  depotsDessiner(tous.filter(d=>d.kind === "travail" || d.kind === "paquet" || d.kind === "calque"));
 }
 function depotsRendre(occ, reponse){
   const cle = occKey(occ.event_id, occ.occ_date);
@@ -5167,9 +5188,13 @@ function depotsRendre(occ, reponse){
 }
 async function depotsRetirer(bouton){
   const eventId = currentModalEventId, occDate = currentModalOccDate;
+  // Lot « La fiche liste aussi les paquets et les calques » : le titre, le texte et le message disent ce qu'on retire.
+  const kind = bouton.dataset.depotKind;
+  const carte = kind === "paquet" || kind === "calque";
   const confirme = await rrConfirmer({
     ancre: bouton.closest(".roster-avatars"), geste: bouton,
-    titre: t("depots_retirer_titre"), texte: escapeHtml(t("depots_retirer_texte")),
+    titre: t(carte ? "depots_retirer_titre_" + kind : "depots_retirer_titre"),
+    texte: escapeHtml(t(carte ? "depots_retirer_texte_carte" : "depots_retirer_texte")),
     libelle: t("depots_retirer"), danger: true,
     action: async ()=>{ await apiFetch(`/api/depots/${encodeURIComponent(bouton.dataset.depotRetirer)}`, {method:"DELETE"}); }
   });
@@ -5177,7 +5202,7 @@ async function depotsRetirer(bouton){
   depotsFiche.aRedessiner = false;
   const memeFiche = currentModalMode === "view" && currentModalEventId === eventId && currentModalOccDate === occDate;
   if(confirme){
-    showToast(t("depots_retire"));
+    showToast(t(carte ? "depots_retire_" + kind : "depots_retire"));
     if(memeFiche) await depotsCharger(eventId, occDate);
   } else if(differe && memeFiche && depotsFiche.liste){
     depotsDessiner(depotsFiche.liste);
