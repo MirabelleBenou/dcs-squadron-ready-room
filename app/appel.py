@@ -56,7 +56,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal
 from app.discord_rsvp import _bot_request
 from app.models import Profile, Squadron, SquadronMembership
-from app.squadron import _resolve_squadron_id, appliquer_roles
+from app.squadron import _resolve_squadron_ids, appliquer_roles, joindre_escadrilles
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,7 @@ PAGES_MAX = 50
 
 HORS = "hors"
 FA = "FA"
+RESERVE = "reserve"  # lot « plusieurs escadrilles » : le repère d'un membre réserve seule, jamais une case
 AMIE = "amie:"  # lot « rr-v1.1.0+34 » : le préfixe de la case d'une escadrille amie
 
 _verrou = asyncio.Lock()
@@ -206,13 +207,27 @@ def liste_incomplete(listes: set, avant: dict, lus: dict) -> bool:
 async def _cases(db) -> tuple[dict, dict]:
     """La case de chaque profil, et son nom : l'identifiant de son escadrille
     active, `FA`, ou `HORS` s'il est archivé -- la lecture de l'organigramme.
-    Lot « rr-v1.1.0+34 » : ou `AMIE` + la désignation de son escadrille amie (`case_de`)."""
-    ouvertes = dict((await db.execute(
+    Lot « rr-v1.1.0+34 » : ou `AMIE` + la désignation de son escadrille amie (`case_de`).
+
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : un membre de plusieurs
+    escadrilles non réserve a pour case leurs désignations jointes (« · », ordre des ids) ; une
+    escadrille de réserve ne compte pas dans la case, et un membre RÉSERVE SEULE n'a pas de case
+    (`effectif.reserve_seule`) : ni dans les comptes ni dans les mouvements de l'appel."""
+    par_profil: dict[int, list[str]] = {}
+    for pid, designation in (await db.execute(
         select(SquadronMembership.profile_id, Squadron.designation)
         .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
-        .where(SquadronMembership.ended_at.is_(None), Squadron.status == "actif")
-    )).all())
+        .where(
+            SquadronMembership.ended_at.is_(None),
+            Squadron.status == "actif",
+            Squadron.reserve.is_(False),
+        )
+        .order_by(Squadron.id.asc())
+    )).all():
+        par_profil.setdefault(pid, []).append(designation)
+    ouvertes = {pid: joindre_escadrilles(designations) for pid, designations in par_profil.items()}
     dehors = await effectif.hors_effectif(db)
+    reserve = await effectif.reserve_seule(db)
     # Lot « rr-v1.1.0+34 » (R1120) : la désignation de chaque escadrille amie, pour la case
     # de ses pilotes (`Profile.escadrille_amie_id`).
     amies = dict((await db.execute(
@@ -220,6 +235,8 @@ async def _cases(db) -> tuple[dict, dict]:
     )).all())
     cases, noms = {}, {}
     for p in (await db.execute(select(Profile))).scalars().all():
+        if p.id in reserve:
+            continue
         # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors
         # effectif se range en HORS, comme un archivé -- sans être archivé.
         cases[p.id] = case_de(
@@ -291,7 +308,7 @@ async def _entrants(db, avant: dict, lus: dict, porte: set[str]) -> tuple[list, 
         if uid in avant:
             continue
         roles = {str(r) for r in m.get("roles", [])}
-        if peut_entrer(uid, roles, porte) or await _resolve_squadron_id(db, roles) is not None:
+        if peut_entrer(uid, roles, porte) or await _resolve_squadron_ids(db, roles):
             entrants.append((m, roles))
     return entrants, None
 
@@ -326,15 +343,19 @@ async def _appel(source: str) -> dict:
         return cr
     async with AsyncSessionLocal() as db:
         avant, _noms = await _cases(db)
+        # Lot « plusieurs escadrilles » : un membre réserve seule n'a pas de case, mais
+        # l'appel le lit et applique ses rôles comme ceux de tous ; `connus` le garde hors des
+        # entrants et de la liste du serveur, `avant` seul fait les comptes.
+        connus = {**avant, **{pid: RESERVE for pid in await effectif.reserve_seule(db)}}
         try:
-            lus = await collecter(sorted(avant), _lire_membre)
+            lus = await collecter(sorted(connus), _lire_membre)
         except AppelInterrompu as exc:
             cr["erreur"] = str(exc)
             return cr
         porte = await _app_access_role_ids(db)
         amis = await _amis_role_ids(db)
         roles_amies = await _roles_amies(db)  # lot « Les escadrilles amies »
-        entrants, cr["liste"] = await _entrants(db, avant, lus, porte)
+        entrants, cr["liste"] = await _entrants(db, connus, lus, porte)
         for pid, roles in lus.items():
             await appliquer_roles(db, pid, roles or set(), peut_entrer(pid, roles, porte | amis | roles_amies))
         for membre, roles in entrants:

@@ -180,7 +180,9 @@ def texte_mp(retards: list[Retard], nouveaux: set[int]) -> str:
                 lignes.append(_ligne_pilote(r, r.id in nouveaux))
             restants -= len(pilotes)
         if gardes < len(retards):
-            lignes.append(f"- … et {len(retards) - gardes} autres : voir le Centre")
+            # Lot « plusieurs escadrilles » : un pilote de deux escadrilles se compte une fois.
+            vus = {r.id for r in retards[:gardes]}
+            lignes.append(f"- … et {len({r.id for r in retards[gardes:]} - vus)} autres : voir le Centre")
         return "\n".join(lignes + pied)
 
     gardes = len(retards)
@@ -214,7 +216,11 @@ def _occurrences(debut: date, fin: date, tout: tuple) -> set:
 async def _candidats(db: AsyncSession, debut: date) -> list[Candidat]:
     """Tous les profils, avec leur escadrille ACTIVE en cours s'ils en ont
     une, leurs réponses depuis `debut` et leur dernière réponse. Les noms
-    sont ceux du tableau des membres, préfixe d'escadrille retiré (R10)."""
+    sont ceux du tableau des membres, préfixe d'escadrille retiré (R10).
+
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : un candidat par appartenance
+    ouverte (un membre de deux escadrilles se juge sous chacune, depuis le début de SON
+    appartenance), et jamais un membre réserve seule (`effectif.reserve_seule`)."""
     lignes = (await db.execute(
         select(Profile, Squadron.designation, SquadronMembership.started_at)
         .select_from(Profile)
@@ -240,6 +246,7 @@ async def _candidats(db: AsyncSession, debut: date) -> list[Candidat]:
     # Lot « rr-admin-hors-effectif » (R1004) : l'administrateur hors effectif
     # ne se compte pas parmi les retards (il reste destinataire s'il est choisi).
     dehors = await effectif.hors_effectif(db)
+    reserve = await effectif.reserve_seule(db)
     return [
         Candidat(
             id=p.id,
@@ -251,6 +258,7 @@ async def _candidats(db: AsyncSession, debut: date) -> list[Candidat]:
             derniere=dernieres.get(p.id),
         )
         for p, designation, debut_membre in lignes
+        if p.id not in reserve
     ]
 
 
@@ -414,7 +422,7 @@ async def passe() -> dict:
             statut = await envoyer_mp(dest_id, texte_mp(retards, {r.id for r in nouveaux}))
             bilan[statut] += 1
             quand = datetime.now(timezone.utc)  # posé en Python, jamais par un défaut SQL (R6)
-            for r in nouveaux:
-                db.add(RelanceEnvoi(destinataire_id=dest_id, pilote_id=r.id, envoye_le=quand, statut=statut))
+            for pilote_id in dict.fromkeys(r.id for r in nouveaux):  # un envoi par pilote, même sous deux escadrilles
+                db.add(RelanceEnvoi(destinataire_id=dest_id, pilote_id=pilote_id, envoye_le=quand, statut=statut))
             await db.commit()
     return bilan

@@ -78,6 +78,8 @@ from app.debrief_models import (
 )
 from app.models import AgentRrlog, Profile, Squadron, SquadronMembership, Wing
 from app.realtime import publish_invalidate
+from app.squadron import designations_ouvertes
+from app.wing_config import _types_dcs
 from app.recurrence import fuseau_reference
 
 router = APIRouter(prefix="/debrief")
@@ -391,7 +393,80 @@ def _flight_to_dict(
     }
 
 
-async def _crest_ref(db: AsyncSession, profile_id) -> dict | None:
+async def _designations_des_pilotes(db: AsyncSession, profile_ids: set, caches: dict | None = None) -> dict:
+    """Lot « Un membre peut appartenir à plusieurs escadrilles » : `profile_id` -> la liste des
+    désignations de ses escadrilles (appartenances OUVERTES, par id d'escadrille), pour les listes
+    de sessions et leur filtre -- un pilote est dans le filtre de CHACUNE de ses escadrilles.
+    Un pilote sans appartenance ouverte garde ce que dit son cache `Profile.squadron` quand il est
+    renseigné (« Free Agent »), comme avant ; aucune entrée si le cache est vide. Le cache vient de
+    `caches` (`profile_id` -> `Profile.squadron`, que l'appelant a déjà lu) ; UNE seule requête de
+    lecture ici, celle des appartenances."""
+    ids = {int(pid) for pid in profile_ids if pid}
+    if not ids:
+        return {}
+    out: dict = await designations_ouvertes(db, ids)
+    for pid, cache in (caches or {}).items():
+        if cache and pid in ids and pid not in out:
+            out[pid] = [cache]
+    return out
+
+
+async def _crest_refs_bulk(db: AsyncSession, profile_ids: set) -> dict:
+    """Lot D -- les escadrilles à écusson de chaque pilote d'une liste de vols (§8.2, appelant
+    ~594) : UNE requête pour tous les pilote_profile_id de la liste, jamais une requête par vol --
+    même discipline que squad_map déjà présent dans ce fichier.
+
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : un pilote peut avoir
+    plusieurs escadrilles ; la réponse rend, par pilote, la LISTE de ses appartenances OUVERTES
+    (`{squadron_id, crest_sha, reserve, aircraft}`, par id), et `_ecusson_du_vol` choisit celle
+    de chaque vol."""
+    ids = {int(pid) for pid in profile_ids if pid}
+    if not ids:
+        return {}
+    rows = (await db.execute(
+        select(
+            SquadronMembership.profile_id, Squadron.id, Squadron.crest_sha, Squadron.reserve, Squadron.aircraft
+        )
+        .select_from(SquadronMembership)
+        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        .where(
+            SquadronMembership.profile_id.in_(ids),
+            SquadronMembership.ended_at.is_(None),
+        )
+        .order_by(Squadron.id.asc())
+    )).all()
+    out: dict = {}
+    for profile_id, squadron_id, crest_sha, reserve, aircraft in rows:
+        out.setdefault(profile_id, []).append(
+            {"squadron_id": squadron_id, "crest_sha": crest_sha, "reserve": bool(reserve), "aircraft": aircraft or []}
+        )
+    return out
+
+
+def _ecusson_du_vol(candidates, type_vol) -> dict | None:
+    """Lot « Un membre peut appartenir à plusieurs escadrilles » : l'écusson à poser sur la
+    fiche d'un vol -- celui de la PREMIÈRE escadrille pour laquelle le vol compte
+    (`escadrilles_du_vol`, l'active d'abord puis par id). `candidates` : la liste de
+    `_crest_refs_bulk` pour le pilote du vol. None si le vol est anonyme, si aucune escadrille ne
+    le compte (comme un Free Agent) ou si celle-là n'a pas d'écusson -- l'écran retombe alors sur
+    l'emplacement vide. Pure."""
+    if not candidates:
+        return None
+    choisies = escadrilles_du_vol(
+        [c["squadron_id"] for c in candidates],
+        type_vol,
+        {c["squadron_id"]: c["aircraft"] for c in candidates},
+        {c["squadron_id"] for c in candidates if c["reserve"]},
+    )
+    if not choisies:
+        return None
+    premiere = next(c for c in candidates if c["squadron_id"] == choisies[0])
+    if not premiere["crest_sha"]:
+        return None
+    return {"squadron_id": premiere["squadron_id"], "crest_sha": premiere["crest_sha"]}
+
+
+async def _crest_ref(db: AsyncSession, profile_id, type_vol=None) -> dict | None:
     """Lot D — coordonnées de l'écusson à poser sur la fiche de vol :
     l'escadrille du PILOTE, via son appartenance OUVERTE. None si le vol
     est anonyme, si le pilote n'a pas d'escadrille, ou si l'escadrille
@@ -400,45 +475,13 @@ async def _crest_ref(db: AsyncSession, profile_id) -> dict | None:
     Même jointure que list_debrief_members / list_command_members
     (appartenance ouverte puis Squadron), mais SANS leurs gardes : cette
     résolution accompagne une fiche que tout membre a le droit de lire.
-    """
+
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : `type_vol`, le type du vol,
+    choisit l'escadrille (`_ecusson_du_vol`)."""
     if not profile_id:
         return None
-    row = (await db.execute(
-        select(Squadron.id, Squadron.crest_sha)
-        .select_from(SquadronMembership)
-        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
-        .where(
-            SquadronMembership.profile_id == int(profile_id),
-            SquadronMembership.ended_at.is_(None),
-        )
-    )).first()
-    if row is None or not row[1]:
-        return None
-    return {"squadron_id": row[0], "crest_sha": row[1]}
-
-
-async def _crest_refs_bulk(db: AsyncSession, profile_ids: set) -> dict:
-    """Version groupée de _crest_ref, pour la liste de vols d'une session
-    (§8.2, appelant ~594) : UNE requête pour tous les pilote_profile_id de
-    la liste, jamais une requête par vol -- même discipline que squad_map
-    déjà présent dans ce fichier."""
-    ids = {int(pid) for pid in profile_ids if pid}
-    if not ids:
-        return {}
-    rows = (await db.execute(
-        select(SquadronMembership.profile_id, Squadron.id, Squadron.crest_sha)
-        .select_from(SquadronMembership)
-        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
-        .where(
-            SquadronMembership.profile_id.in_(ids),
-            SquadronMembership.ended_at.is_(None),
-        )
-    )).all()
-    out = {}
-    for profile_id, squadron_id, crest_sha in rows:
-        if crest_sha:
-            out[profile_id] = {"squadron_id": squadron_id, "crest_sha": crest_sha}
-    return out
+    candidates = (await _crest_refs_bulk(db, {profile_id})).get(int(profile_id))
+    return _ecusson_du_vol(candidates, type_vol)
 
 
 async def _escadrilles_actives_bulk(db: AsyncSession, profile_ids: set) -> dict:
@@ -789,7 +832,7 @@ async def list_sessions(
 
     # Résolution batchée escadrilles -- 1 seule requête pour toute la liste
     # (pas de N+1 par session). Si aucun pilote identifié : pas de requête.
-    squad_map: dict[int, str] = {}
+    squad_map: dict[int, list[str]] = {}
     noms_map: dict[int, str] = {}
     if all_pids or noms_pids:
         rows = (
@@ -798,8 +841,10 @@ async def list_sessions(
                 .where(Profile.id.in_(all_pids | noms_pids))
             )
         ).all()
-        squad_map = {pid: squad for pid, squad, _g, _u in rows if squad and pid in all_pids}
-        noms_map = {pid: (g or u) for pid, _sq, g, u in rows if (g or u)}
+        # Lot « Un membre peut appartenir à plusieurs escadrilles » : les escadrilles d'un pilote,
+        # par ses appartenances ouvertes (la chaîne en cache ne sert qu'à qui n'en a aucune).
+        squad_map = await _designations_des_pilotes(db, all_pids, {pid: squad for pid, squad, _g, _u in rows})
+        noms_map = {pid: (g or u) for pid, _squad, g, u in rows if (g or u)}
 
     # Lot 2.3 §4.7/§9 : résolution batchée campagnes, même patron que
     # squad_map ci-dessus -- 1 seule requête pour toute la page, jamais en
@@ -896,7 +941,8 @@ def _comptes_identification(flights) -> tuple[int, int]:
 
 
 def _escadrilles_de_pilotes(pids, squad_map: dict) -> list:
-    return sorted({squad_map[pid] for pid in pids if squad_map.get(pid)})
+    # `squad_map` : par pilote, la LISTE de ses escadrilles (lot « plusieurs escadrilles »).
+    return sorted({sq for pid in pids for sq in squad_map.get(pid, ()) if sq})
 
 
 # --- GET /sessions/periodes -----------------------------------------------------
@@ -953,13 +999,10 @@ async def list_periodes(
     tous_pids = set().union(*pids_par_session.values()) if pids_par_session else set()
     squad_map: dict = {}
     if tous_pids:
-        squad_map = {
-            pid: squad
-            for pid, squad in (
-                await db.execute(select(Profile.id, Profile.squadron).where(Profile.id.in_(tous_pids)))
-            ).all()
-            if squad
-        }
+        caches = {pid: squad for pid, squad in (
+            await db.execute(select(Profile.id, Profile.squadron).where(Profile.id.in_(tous_pids)))
+        ).all()}
+        squad_map = await _designations_des_pilotes(db, tous_pids, caches)
     escadrilles = sorted({sq for pids in pids_par_session.values() for sq in _escadrilles_de_pilotes(pids, squad_map)})
     return {
         "annees": [{"annee": f"{a:04d}", "n": n} for a, n in annees],
@@ -1331,7 +1374,7 @@ async def get_session(
         "flights": [
             _flight_to_dict(
                 f,
-                crest=crest_by_pid.get(f.pilote_profile_id),
+                crest=_ecusson_du_vol(crest_by_pid.get(f.pilote_profile_id), f.aircraft_type),
                 nom=noms_by_pid.get(f.pilote_profile_id),
                 noms=noms_by_pid,
             )
@@ -1622,7 +1665,7 @@ async def get_flight(
     flight = await db.get(DebriefFlight, flight_id)
     if flight is None or flight.session_id != session_id:
         raise HTTPException(status_code=404, detail="Vol introuvable")
-    crest = await _crest_ref(db, flight.pilote_profile_id)
+    crest = await _crest_ref(db, flight.pilote_profile_id, flight.aircraft_type)
     # Lot « Le vol multiplace » : les noms des équipiers, dans la même requête.
     noms = await _noms_membres_bulk(db, {flight.pilote_profile_id} | _profils_d_equipage([flight]))
     # Lot « L'efficacité par arme sur l'écran Vol » : la même lecture des vols de
@@ -1692,7 +1735,7 @@ async def corriger_periode_vol(
         )
     flight.periode_corrigee = _correction_periode(flight.periode, body.periode)
     await db.commit()
-    crest = await _crest_ref(db, flight.pilote_profile_id)
+    crest = await _crest_ref(db, flight.pilote_profile_id, flight.aircraft_type)
     noms = await _noms_membres_bulk(db, {flight.pilote_profile_id} | _profils_d_equipage([flight]))
     return _flight_to_dict(
         flight, crest=crest, nom=noms.get(flight.pilote_profile_id), noms=noms,
@@ -2122,7 +2165,11 @@ async def list_debrief_members(
     appartenance OUVERTE puis Squadron, tri `global_name, username`) --
     dupliquée ici plutôt qu'importée : les deux modules restent
     indépendants l'un de l'autre (cf. ci-dessus), une dépendance croisée
-    aurait recréé exactement le couplage que cette route évite."""
+    aurait recréé exactement le couplage que cette route évite.
+
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : une entrée par membre ET par
+    appartenance ouverte (même `id`, escadrilles par id) ; le front range le membre sous chacune
+    de ses escadrilles et ne le montre qu'une fois dans une liste à plat."""
     if not is_admin(user):
         raise HTTPException(status_code=403, detail="Réservé aux admins")
 
@@ -2140,7 +2187,7 @@ async def list_debrief_members(
         .outerjoin(Squadron, Squadron.id == SquadronMembership.squadron_id)
         # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie paraît sous son nom.
         .outerjoin(amie_sq, amie_sq.id == Profile.escadrille_amie_id)
-        .order_by(Profile.global_name, Profile.username)
+        .order_by(Profile.global_name, Profile.username, Squadron.id)
     )
     rows = result.all()
     return {
@@ -2162,17 +2209,51 @@ async def list_debrief_members(
 _ORDRE_ROLE = {"leader": 0, "deputy": 1, "member": 2}
 
 
-def _escadrille_au_jour(appartenances: dict, profile_id, jour):
-    """Lot « Les écrans E et F » (R188) -- l'escadrille d'un pilote le jour
-    d'un vol : celle de l'appartenance qui couvre ce jour, la plus récente si
-    deux se recouvrent ; `None` pour un Free Agent. `appartenances` : par
-    profil, la liste de ses appartenances, closes comprises. Pure."""
-    retenue = None
-    for m in appartenances.get(profile_id, ()):
-        if m.started_at.date() <= jour and (m.ended_at is None or m.ended_at.date() >= jour):
-            if retenue is None or m.started_at > retenue.started_at:
-                retenue = m
-    return retenue.squadron_id if retenue is not None else None
+def _escadrilles_au_jour(appartenances: dict, profile_id, jour) -> list:
+    """Lot « Les écrans E et F » (R188), puis « Un membre peut appartenir à plusieurs escadrilles »
+    -- LES escadrilles d'un pilote le jour d'un vol : les ids des appartenances qui couvrent ce
+    jour, sans doublon, par id croissant ; `[]` pour un Free Agent. Une appartenance qui s'est
+    close avant ou à l'instant où une autre a commencé n'est pas simultanée avec elle : c'est un
+    changement d'escadrille (l'ancienne règle : la plus récente l'emporte), et seule la suivante
+    compte -- deux appartenances qui se recouvrent vraiment (le membre porte les deux rôles)
+    comptent toutes les deux. `appartenances` : par profil, la liste de ses appartenances, closes
+    comprises. Pure."""
+    couvrent = [
+        m for m in appartenances.get(profile_id, ())
+        if m.started_at.date() <= jour and (m.ended_at is None or m.ended_at.date() >= jour)
+    ]
+    retenues = [
+        m for m in couvrent
+        if not (m.ended_at is not None and any(o is not m and o.started_at >= m.ended_at for o in couvrent))
+    ]
+    return sorted({m.squadron_id for m in retenues})
+
+
+def escadrilles_du_vol(escadrilles, type_vol, appareils_par_escadrille, reserves) -> list:
+    """Lot « Un membre peut appartenir à plusieurs escadrilles » -- pour quelles
+    escadrilles un vol compte. `escadrilles` : les ids des escadrilles du pilote au jour du vol ;
+    `type_vol` : le type DCS du vol ; `appareils_par_escadrille` : par id, les appareils que
+    l'escadrille déclare au Centre (les codes du Centre, qu'`app.wing_config._types_dcs` met en
+    types DCS, comparés sans casse) ; `reserves` : l'ensemble des ids de réserve. Rend une liste
+    d'ids, l'active d'abord puis par id :
+    - le type est déclaré par une ou plusieurs escadrilles du pilote : chacune d'elles ;
+    - par aucune (ou appareils non déclarés) : sa PRINCIPALE, son unique escadrille active ;
+    - pas de principale (Free Agent, réserve seule, deux actives) : aucune.
+    Un pilote d'une seule escadrille active : elle, quel que soit l'appareil (comme avant). Pure."""
+    reserves = reserves or set()
+    appareils_par_escadrille = appareils_par_escadrille or {}
+    ordre = sorted(set(escadrilles), key=lambda sid: (sid in reserves, sid))
+    type_cle = (type_vol or "").strip().casefold()
+    declarees = []
+    if type_cle:
+        for sid in ordre:
+            types = {t.strip().casefold() for code in (appareils_par_escadrille.get(sid) or ()) for t in _types_dcs(code)}
+            if type_cle in types:
+                declarees.append(sid)
+    if declarees:
+        return declarees
+    actives = [sid for sid in ordre if sid not in reserves]
+    return actives if len(actives) == 1 else []
 
 
 def _bilan_additionne(par_session) -> dict:
@@ -2201,7 +2282,9 @@ def _bilan_additionne(par_session) -> dict:
     }
 
 
-def _unites_au_jour_du_vol(vols, appartenances: dict, camps: dict) -> dict:
+def _unites_au_jour_du_vol(
+    vols, appartenances: dict, camps: dict, appareils_par_escadrille: dict | None = None, reserves: set | None = None
+) -> dict:
     """Lot « Les écrans E et F » (R188) -- l'activité et le bilan de chaque
     escadrille, pour l'écran E. `vols` : des couples (vol, jour de la
     mission), du plus ancien au plus récent ; `camps` : par session, le camp
@@ -2223,8 +2306,10 @@ def _unites_au_jour_du_vol(vols, appartenances: dict, camps: dict) -> dict:
         membre = _membre_de_l_unite(vol)
         if membre is None or jour is None:
             continue
-        sq = _escadrille_au_jour(appartenances, membre, jour)
-        if sq is not None:
+        for sq in escadrilles_du_vol(
+            _escadrilles_au_jour(appartenances, membre, jour),
+            getattr(vol, "aircraft_type", None), appareils_par_escadrille, reserves,
+        ):
             par_unite[sq][vol.session_id].append(vol)
     unites: dict = {}
     for sq, sessions in par_unite.items():
@@ -2263,8 +2348,9 @@ def _escadre_payload(wing, squadrons, rows, sims: list[str], activite: dict, uni
     membres d'une escadrille active s'y rangent chef, adjoint, puis pilotes
     par nom ; tout autre profil est un Free Agent -- l'endormissement ferme
     déjà les appartenances d'une escadrille en sommeil. Les escadrilles
-    actives d'abord, puis en sommeil, chacune par id. Pure : testée hors
-    ligne (tests/test_ecran_escadre.py).
+    actives d'abord, puis en sommeil, chacune par id ; les escadrilles de réserve
+    (actives) après toutes les autres (lot « Un membre peut appartenir à plusieurs
+    escadrilles ). Pure : testée hors ligne (tests/test_ecran_escadre.py).
 
     Lot « Les écrans E et F » : chaque escadrille porte aussi son callsign,
     son nom complet (R189), son activité et son bilan (`unites`, calculés
@@ -2272,7 +2358,11 @@ def _escadre_payload(wing, squadrons, rows, sims: list[str], activite: dict, uni
     route propre. Une escadrille sans vol porte une activité nulle."""
     actives = {sq.id for sq in squadrons if sq.status == "actif"}
     par_escadrille: dict[int, list[dict]] = defaultdict(list)
-    free: list[dict] = []
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : un profil a une ligne par
+    # appartenance ouverte ; il paraît sous chacune de ses escadrilles actives, et ne se range
+    # parmi les Free Agents que s'il n'est dans aucune.
+    place: set = set()
+    libres: dict = {}
     for profil, squadron_id, role in rows:
         membre = {
             # str() impératif : snowflake Discord au-delà de Number.MAX_SAFE_INTEGER.
@@ -2284,8 +2374,10 @@ def _escadre_payload(wing, squadrons, rows, sims: list[str], activite: dict, uni
         }
         if squadron_id in actives:
             par_escadrille[squadron_id].append(dict(membre, role=role or "member"))
+            place.add(profil.id)
         else:
-            free.append(membre)
+            libres.setdefault(profil.id, membre)
+    free = [m for pid, m in libres.items() if pid not in place]
 
     def rang(m: dict) -> tuple:
         return (_ORDRE_ROLE.get(m.get("role"), 2), (m["name"] or "").casefold())
@@ -2302,10 +2394,17 @@ def _escadre_payload(wing, squadrons, rows, sims: list[str], activite: dict, uni
                 "crest_sha": sq.crest_sha,
                 "callsign": sq.callsign,
                 "full_name": sq.full_name,
+                # Lot « Un membre peut appartenir à plusieurs escadrilles » : la marque « réserve ».
+                "reserve": bool(getattr(sq, "reserve", False)),
                 "members": sorted(par_escadrille.get(sq.id, []), key=rang),
                 **(unites or {}).get(sq.id, _UNITE_VIDE),
             }
-            for sq in sorted(squadrons, key=lambda s: (s.status != "actif", s.id))
+            # Les escadrilles actives d'abord, puis en sommeil, chacune par id ; les escadrilles
+            # de réserve (actives) après toutes les autres.
+            for sq in sorted(
+                squadrons,
+                key=lambda s: (s.status == "actif" and bool(getattr(s, "reserve", False)), s.status != "actif", s.id),
+            )
         ],
         "free_agents": sorted(free, key=rang),
         "activity": activite,
@@ -2406,7 +2505,11 @@ async def get_escadre(
             "missions": int(missions),
             "campaigns": int(campagnes),
         },
-        _unites_au_jour_du_vol(reels, appartenances, camps),
+        _unites_au_jour_du_vol(
+            reels, appartenances, camps,
+            {sq.id: sq.aircraft for sq in squadrons},
+            {sq.id for sq in squadrons if getattr(sq, "reserve", False)},
+        ),
     )
 
 
@@ -2484,7 +2587,10 @@ async def _fiche_publique(db: AsyncSession, profile_id: int):
     if profil is None:
         return None
     wing = (await db.execute(select(Wing).order_by(Wing.id).limit(1))).scalar_one_or_none()
-    escadrille = (
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : TOUTES ses escadrilles
+    # actives, l'active d'abord puis les réserves, par id -- la clé `squadron` (un objet) est
+    # devenue `squadrons` (une liste d'objets de même forme).
+    escadrilles = (
         await db.execute(
             select(Squadron)
             .join(SquadronMembership, SquadronMembership.squadron_id == Squadron.id)
@@ -2493,8 +2599,9 @@ async def _fiche_publique(db: AsyncSession, profile_id: int):
                 SquadronMembership.ended_at.is_(None),
                 Squadron.status == "actif",
             )
+            .order_by(Squadron.reserve.asc(), Squadron.id.asc())
         )
-    ).scalars().first()
+    ).scalars().all()
     campagnes = {
         c.id: (rang, c.name)
         for rang, c in enumerate(
@@ -2533,10 +2640,9 @@ async def _fiche_publique(db: AsyncSession, profile_id: int):
         "name": profil.global_name or profil.username,
         "avatar_hash": profil.avatar_hash,
         "wing": wing.designation if wing is not None else None,
-        "squadron": (
-            {"id": escadrille.id, "designation": escadrille.designation, "crest_sha": escadrille.crest_sha}
-            if escadrille is not None else None
-        ),
+        "squadrons": [
+            {"id": e.id, "designation": e.designation, "crest_sha": e.crest_sha} for e in escadrilles
+        ],
         "archived_at": profil.archived_at.isoformat() if profil.archived_at else None,
         # Lot « Les cartes DCS de chaque pilote » : la déclaration du pilote.
         "cartes_dcs": profil.cartes_dcs,
@@ -3549,18 +3655,43 @@ async def get_campagne(
         }
         # L'escadrille actuelle, comme la tête de F : l'appartenance ouverte à
         # une escadrille active.
-        for pid, designation in (
+        # Lot « Un membre peut appartenir à plusieurs escadrilles » : un participant se range
+        # sous les escadrilles pour lesquelles ses vols de la campagne comptent
+        # (`escadrilles_du_vol`, sur ses appartenances ouvertes), jointes par « · ». Un pilote
+        # d'une seule escadrille active : elle, comme avant.
+        ouvertes: dict = {}
+        for pid, sid, designation, reserve, aircraft in (
             await db.execute(
-                select(SquadronMembership.profile_id, Squadron.designation)
+                select(
+                    SquadronMembership.profile_id, Squadron.id, Squadron.designation, Squadron.reserve,
+                    Squadron.aircraft,
+                )
                 .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
                 .where(
                     SquadronMembership.profile_id.in_(pids),
                     SquadronMembership.ended_at.is_(None),
                     Squadron.status == "actif",
                 )
+                .order_by(Squadron.id.asc())
             )
         ).all():
-            escadrilles.setdefault(pid, designation)
+            ouvertes.setdefault(pid, []).append((sid, designation, bool(reserve), aircraft))
+        types_par_pid: dict = defaultdict(set)
+        for liste in vols.values():
+            for v in liste:
+                if _est_significatif(v, significatifs):
+                    for pid in _membres_a_bord(v):
+                        types_par_pid[pid].add(getattr(v, "aircraft_type", None))
+        for pid, lignes in ouvertes.items():
+            designations = {sid: designation for sid, designation, _r, _a in lignes}
+            appareils = {sid: aircraft for sid, _d, _r, aircraft in lignes}
+            reserves = {sid for sid, _d, reserve, _a in lignes if reserve}
+            comptees: set = set()
+            for type_vol in types_par_pid.get(pid) or {None}:
+                comptees.update(escadrilles_du_vol(list(designations), type_vol, appareils, reserves))
+            ordre = sorted(comptees, key=lambda sid: (sid in reserves, sid))
+            if ordre:
+                escadrilles[pid] = " · ".join(designations[sid] for sid in ordre)
     return _fiche_campagne(campagne, rang, sessions, vols, significatifs, profils, escadrilles)
 
 
@@ -3685,7 +3816,7 @@ async def identify_flight(
         )
     if perimees:
         _lancer_le_recalcul()
-    crest = await _crest_ref(db, flight.pilote_profile_id)
+    crest = await _crest_ref(db, flight.pilote_profile_id, flight.aircraft_type)
     noms = await _noms_membres_bulk(db, {flight.pilote_profile_id} | _profils_d_equipage([flight]))
     return _flight_to_dict(
         flight, crest=crest, nom=noms.get(flight.pilote_profile_id), noms=noms, stats_equipage=True

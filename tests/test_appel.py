@@ -159,10 +159,10 @@ def test_entrants_n_admet_pas_l_ami(monkeypatch):
         return serveur, None
 
     async def escadrille(db, roles):
-        return 1 if "ESC" in roles else None
+        return [1] if "ESC" in roles else []
 
     monkeypatch.setattr(appel, "lister_serveur", liste)
-    monkeypatch.setattr(appel, "_resolve_squadron_id", escadrille)
+    monkeypatch.setattr(appel, "_resolve_squadron_ids", escadrille)
     entrants, motif = asyncio.run(appel._entrants(None, {}, {}, {"PORTE"}))
     assert motif is None and [int(m["user"]["id"]) for m, _roles in entrants] == [12, 13]
 

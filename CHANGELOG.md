@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**A member can belong to several squadrons, and reserve squadrons**
+- A member now belongs to every squadron whose Discord role they hold: one active squadron at most, and any number of reserve squadrons. They appear under each of them on the planning views, the order of battle and the Command Center, and their record shows all their squadrons. The leaders and deputies of each of their squadrons, and the administrators, manage them. A flight counts for the squadrons of the pilot that fly its aircraft type; when none does, it counts for the pilot's active squadron, and always once for the wing. A member holding the roles of two active squadrons is flagged on the Members screen of the Command Center.
+- An administrator can mark a squadron as a reserve squadron on the Command Center. A member who belongs only to reserve squadrons receives no Discord reminders and is not counted by the daily roll call.
+
 **An aircraft identifier reused by DCS gives the new pilot their own flight**
 - When DCS gives a newly spawned aircraft the identifier of one that has left the mission, the Ready Room now starts a new flight for the pilot born in it: their take-off, shots, kills, hits and ejection no longer land on the previous pilot's flight. Its aircraft type shows as unknown until the server agent records it, and its highest altitude comes from the positions of its events. Sessions already recorded are recomputed.
 

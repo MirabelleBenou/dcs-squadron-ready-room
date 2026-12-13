@@ -355,25 +355,35 @@ class Squadron(Base):
     amie: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » (migration 0062) : une escadrille
+    # de réserve. Elle compte comme une escadrille active (un membre y a une appartenance), mais
+    # un membre qui n'a que des escadrilles de réserve n'est ni relancé ni compté par l'appel.
+    # Jamais ensemble avec `amie` (refusé par le Centre).
+    reserve: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class SquadronMembership(Base):
     """Appartenance datée d'un profil à une escadrille (Lot 2.2b, cf. brief
     §3/§5). Au plus UNE appartenance ouverte (`ended_at IS NULL`) par
-    profil -- garanti par un index unique PARTIEL, en base et non
-    seulement dans le code."""
+    profil ET par escadrille -- garanti par un index unique PARTIEL, en base
+    et non seulement dans le code. Lot « Un membre peut appartenir à
+    plusieurs escadrilles » (migration 0062) : un profil peut avoir
+    plusieurs appartenances ouvertes, sur des escadrilles différentes."""
 
     __tablename__ = "squadron_membership"
     __table_args__ = (
         Index(
-            "ux_squadron_membership_open_per_profile",
+            "ux_squadron_membership_open_per_profile_squadron",
             "profile_id",
+            "squadron_id",
             unique=True,
             postgresql_where=text("ended_at IS NULL"),
         ),
         # Lot 3.2d, Volet 1 -- au plus UN `leader` et UN `deputy` OUVERTS par
         # escadrille, garanti en base et non seulement au niveau applicatif
-        # (idiome exact de `ux_squadron_membership_open_per_profile`
+        # (idiome exact de `ux_squadron_membership_open_per_profile_squadron`
         # ci-dessus, migration 0014). C'est cette contrainte que le geste
         # atomique de désignation (abaisser puis promouvoir, `db.flush()`
         # entre les deux) doit respecter sans jamais la heurter.

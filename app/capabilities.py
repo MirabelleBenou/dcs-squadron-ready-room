@@ -106,9 +106,12 @@ async def has_account_capability(
 async def can_admin_squadron(db: AsyncSession, user: dict, squadron_id: int) -> bool:
     """Admin (.env) OU appartenance OUVERTE (`ended_at IS NULL`) du compte à
     `squadron_id`, avec un rôle ∈ {leader, deputy} (cf. spec Socle v1.1
-    §4.2). L'appartenance ouverte est unique par profil, garanti en base
-    par l'index partiel `ux_squadron_membership_open_per_profile`
-    (models.py:258) : une seule ligne est lue, jamais un ensemble.
+    §4.2). L'appartenance ouverte est unique par profil ET par escadrille, garanti en
+    base par l'index partiel `ux_squadron_membership_open_per_profile_squadron` :
+    pour `squadron_id`, une seule ligne est lue, jamais un ensemble. Lot « Un membre
+    peut appartenir à plusieurs escadrilles » : un membre de plusieurs escadrilles est
+    géré par les chefs et adjoints de CHACUNE d'elles, jamais par ceux d'une escadrille
+    dont il n'est pas membre.
 
     N'implémente PAS la règle d'attribution des rôles (nul ne modifie le
     rôle d'un membre de rang supérieur ou égal au sien) : elle demande

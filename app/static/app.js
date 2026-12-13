@@ -384,6 +384,10 @@ const I18N = {
     // Lot « Les escadrilles amies » : la marque « amie » de l'écran Escadrilles
     cc_sqn_amie:"Escadrille amie",
     cc_sqn_status_amie:"Amie",
+    cc_sqn_reserve:"Escadrille de réserve",   // lot « plusieurs escadrilles » : la marque « réserve », à côté de « amie »
+    cc_sqn_status_reserve:"Réserve",
+    escadre_orbat_reserve:"Réserve",
+    cc_mbr_deux_actives:"Deux escadrilles actives",
     cc_sqn_amie_membres:"Ses membres ({n}) quittent l'escadre et deviennent pilotes de l'escadrille amie, sauf ceux qui gardent l'accès au portail ou une autre escadrille. Ses chef et adjoint perdent leur rang.",
     cc_sqn_amie_retirer_un:"Ôter la marque retire 1 réponse à venir aux évènements privés qui l'admettent.",
     cc_sqn_amie_retirer_n:"Ôter la marque retire {n} réponses à venir de {p} pilotes aux évènements privés qui l'admettent.",
@@ -1846,6 +1850,10 @@ const I18N = {
     // Lot « Les escadrilles amies »: the « friendly » mark of the Squadrons screen
     cc_sqn_amie:"Friendly squadron",
     cc_sqn_status_amie:"Friendly",
+    cc_sqn_reserve:"Reserve squadron",
+    cc_sqn_status_reserve:"Reserve",
+    escadre_orbat_reserve:"Reserve",
+    cc_mbr_deux_actives:"Two active squadrons",
     cc_sqn_amie_membres:"Its members ({n}) leave the wing and become friendly pilots, except those who keep portal access or another squadron. Its leader and deputy lose their rank.",
     cc_sqn_amie_retirer_un:"Removing the mark removes 1 upcoming answer from the private events that admit it.",
     cc_sqn_amie_retirer_n:"Removing the mark removes {n} upcoming answers of {p} pilots from the private events that admit it.",
@@ -4683,6 +4691,17 @@ function renderHebdoSection(container, titleKey, week){
   const registered = new Set();
   evts.forEach(occ => Object.keys(occ.states||{}).forEach(id => registered.add(String(id))));
   const shownMembers = (hebdoData.members||[]).filter(m => registered.has(String(m.id)));
+  // Lot « plusieurs escadrilles » : l'API rend une entrée par (membre, escadrille) -- la matrice les range sous chacune,
+  // mais les compteurs et les cartes veulent chaque membre une fois, ses escadrilles jointes par « · ».
+  const membresUniques = (()=>{
+    const par = new Map();
+    shownMembers.forEach(m=>{
+      const k = String(m.id);
+      if(!par.has(k)) par.set(k, Object.assign({}, m, {_sqs: m.squadron ? [m.squadron] : []}));
+      else if(m.squadron && !par.get(k)._sqs.includes(m.squadron)) par.get(k)._sqs.push(m.squadron);
+    });
+    return Array.from(par.values());
+  })();
 
   if(shownMembers.length===0){
     const empty=document.createElement("div"); empty.className="hebdo-section-empty";
@@ -4704,7 +4723,7 @@ function renderHebdoSection(container, titleKey, week){
     // compteurs recalculés depuis occ.states (déjà présent, alimente les
     // cellules pip), sur les seuls shownMembers (membres affichés).
     const c={present:0,maybe:0,absent:0};
-    shownMembers.forEach(m=>{ const s=(occ.states||{})[m.id]; if(s) c[s]++; });
+    membresUniques.forEach(m=>{ const s=(occ.states||{})[m.id]; if(s) c[s]++; });
     const th=document.createElement("th");
     th.innerHTML = `<div class="hebdo-col-head" style="--chip-color:var(${TYPE_VAR[occ.type]})">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
@@ -4797,7 +4816,7 @@ function renderHebdoSection(container, titleKey, week){
   const cards = document.createElement("div"); cards.className="hebdo-cards";
   evts.forEach(occ=>{
     const buckets={present:[],maybe:[],absent:[]};
-    shownMembers.forEach(m=>{
+    membresUniques.forEach(m=>{
       const st=(occ.states||{})[m.id];
       if(st) buckets[st].push({m, choice:(occ.choices||{})[m.id]});
     });
@@ -4811,7 +4830,8 @@ function renderHebdoSection(container, titleKey, week){
       const items = list.map(({m,choice})=>{
         const isYou = ME && String(m.id)===String(ME.id);
         const choiceLine = (st==="present"||st==="maybe") ? formatChoiceLine(choice) : "";
-        const tagHtml = (m.squadron && m.squadron!=="Free Agent") ? ` <span class="hcm-tag">${escapeHtml(m.squadron)}</span>` : "";
+        const tagSq = (m._sqs || []).filter(x => x !== "Free Agent").join(" · ");
+        const tagHtml = tagSq ? ` <span class="hcm-tag">${escapeHtml(tagSq)}</span>` : "";
         return `<li class="hebdo-card-member">
             <div class="hcm-name">${escapeHtml(callsign(m.name))}${tagHtml}</div>
             ${choiceLine?`<div class="hcm-choice">${choiceLine}</div>`:""}
@@ -11981,10 +12001,18 @@ function decorPhotoBasHtml(graine){
     </span>`;
 }
 
+// Lot « plusieurs escadrilles » : un pilote de plusieurs escadrilles est rangé sous chacune ; l'effectif le compte une fois.
+function escadreEffectif(actives, libres){
+  const ids = new Set();
+  actives.forEach(s => (s.members || []).forEach(m => ids.add(String(m.id))));
+  (libres || []).forEach(m => ids.add(String(m.id)));
+  return ids.size;
+}
+
 function accueilHtml(a, d){
   const lang = currentLang === "fr" ? "fr-FR" : "en-GB";
   const actives = (d.squadrons || []).filter(s => s.status === "actif");
-  const effectif = actives.reduce((n, s) => n + (s.members || []).length, 0) + (d.free_agents || []).length;
+  const effectif = escadreEffectif(actives, d.free_agents || []);
   const act = d.activity || {};
   const stat = (v, l) => `<div class="stat"><div class="v">${escapeHtml(String(v))}</div><div class="l">${escapeHtml(l)}</div></div>`;
   const chiffres = `<div class="framed acc-chiffres">
@@ -12163,11 +12191,16 @@ function rubanHtml(rang){
 // Retouches (le porteur, 1er octobre) : l'écusson se pose sur le portrait, en patch ; la tête garde sa ligne à
 // tous les paliers (.mbr-tete) ; la méta reste hors de la tête, à droite en grand écran, dessous ailleurs.
 function membreTeteHtml(m, nom, apres = ""){
-  const sq = m.squadron;
-  const unite = sq ? sq.designation : (m.archived_at ? t("mbr_ancien") : t("escadre_free"));
+  // Lot « plusieurs escadrilles » : la fiche porte la liste de ses escadrilles (`squadrons`, active d'abord) ; un écusson
+  // par escadrille, l'unité se dit par leurs désignations jointes.
+  const sqs = m.squadrons || [];
+  const unite = sqs.length ? sqs.map(e => e.designation).join(" · ") : (m.archived_at ? t("mbr_ancien") : t("escadre_free"));
+  const badges = sqs.length > 1
+    ? `<span class="mbr-badges">${sqs.map(e => escadreCrestHtml(e, "mbr-badge")).join("")}</span>`
+    : (sqs.length ? escadreCrestHtml(sqs[0], "mbr-badge") : "");
   const statut = m.archived_at ? t("mbr_archive").replace("{d}", fmtEscadreDate(m.archived_at)) : t("mbr_actif");
   return `<div class="idbar"><div class="mbr-tete">
-    <span class="mbr-portrait"><span class="avatar mbr-av">${avatarHtml(m.id, m.avatar_hash, nom)}</span>${sq ? escadreCrestHtml(sq, "mbr-badge") : ""}</span>
+    <span class="mbr-portrait"><span class="avatar mbr-av">${avatarHtml(m.id, m.avatar_hash, nom)}</span>${badges}</span>
     <div><div class="kick">${escapeHtml(t("mbr_kick").replace("{sq}", unite))}</div><div class="callsign ink worn">${escapeHtml(nom)}</div></div>${apres ? `
     ${apres}` : ""}
   </div><div class="meta"><b>${escapeHtml([unite, m.wing].filter(Boolean).join(" · "))}</b>${escapeHtml(statut)}</div></div>`;
@@ -12477,8 +12510,12 @@ function pilotePhotoTirage(profilId, appareils){
 // scotch aux coins, comme la photo de l'accueil -- dans le cadre de l'ID Card, à côté de la participation. Pas de
 // trombone : elle est collée (arbitrage du porteur, 8 octobre).
 function pilotePhotoHtml(d){
-  const sq = d.squadron && ESCADRE && (ESCADRE.squadrons || []).find(s => String(s.id) === String(d.squadron.id));
-  const tirage = pilotePhotoTirage(d.id, sq ? sq.aircraft : []);
+  // Lot « plusieurs escadrilles » : la photo se tire sur l'appareil de ses escadrilles, dans leur ordre (la première famille gagne).
+  const appareils = (d.squadrons || []).flatMap(e => {
+    const sq = ESCADRE && (ESCADRE.squadrons || []).find(s => String(s.id) === String(e.id));
+    return sq ? (sq.aircraft || []) : [];
+  });
+  const tirage = pilotePhotoTirage(d.id, appareils);
   const rot = ((tirage.h >>> 22) % 7) - 3;
   const s1 = (tirage.h >>> 20) % 4, s2 = (s1 + 1 + ((tirage.h >>> 6) % 3)) % 4;
   const scotch = n => `/static/assets/img/rr_scotch_${n + 1}.webp`;
@@ -12990,12 +13027,15 @@ function escadreHtml(d){
   const escadrilles = d.squadrons || [];
   const actives = escadrilles.filter(s => s.status === "actif");
   const dorment = escadrilles.filter(s => s.status !== "actif");
+  // Lot « plusieurs escadrilles » : l'ORBAT range les escadrilles de réserve à part, après les autres.
+  const normales = actives.filter(s => !s.reserve);
+  const reserves = actives.filter(s => s.reserve);
   const libres = d.free_agents || [];
   // Un seul effectif, arbitré par le porteur le 29 septembre : les pilotes de l'organigramme -- membres
   // des escadrilles actives et Free Agents. Il sert l'en-tête, l'état civil et la tête de
   // l'organigramme -- et les « pilotes actifs » de l'accueil, qui reprend le bloc « Activité »
   // de D (lot « L'écran B », R187) : les chiffres sont égaux par construction.
-  const effectif = actives.reduce((n, s) => n + (s.members || []).length, 0) + libres.length;
+  const effectif = escadreEffectif(actives, libres);
   const pilotesN = n => t(n === 1 ? "escadre_pilotes_un" : "escadre_pilotes_n").replace("{n}", n);
   const designation = (d.wing && d.wing.designation) || "—";
   const activesN = t("escadre_actives_n").replace("{n}", actives.length);
@@ -13026,8 +13066,9 @@ function escadreHtml(d){
   const orbat = `<div class="framed">
     <div class="sec ink">${escapeHtml(t("escadre_orbat_title"))}</div>
     <div class="subsec">${escapeHtml(t("escadre_orbat_actives"))}</div>
-    <div class="list">${actives.map(ligne).join("")}</div>
+    <div class="list">${normales.map(ligne).join("")}</div>
     ${dorment.length ? `<div class="subsec">${escapeHtml(t("escadre_orbat_sommeil"))}</div><div class="list">${dorment.map(ligne).join("")}</div>` : ""}
+    ${reserves.length ? `<div class="subsec">${escapeHtml(t("escadre_orbat_reserve"))}</div><div class="list">${reserves.map(ligne).join("")}</div>` : ""}
   </div>`;
 
   const branche = sq => {
@@ -13107,7 +13148,7 @@ document.addEventListener("keydown", e => {
 let commandSquadronsLoadState = "idle"; // idle | loading | ready | error
 let commandSquadronsError = null;
 let COMMAND_SQUADRONS = null;
-let COMMAND_SQUADRONS_YOU = null;     // {is_admin, squadron_id, role} -- GET /squadrons (§7.3)
+let COMMAND_SQUADRONS_YOU = null;     // {is_admin, escadrilles:[{squadron_id, role}]} -- GET /squadrons (§7.3 ; lot « plusieurs escadrilles »)
 let commandSquadronsEditId = null;    // id de l'escadrille en édition, ou null
 let commandSquadronsEditDesig = "";
 let commandSquadronsEditCallsign = "";   // lot « L'identité de l'escadrille »
@@ -13123,6 +13164,7 @@ let commandSquadronsEditDefaults = {};         // {appareil: nom}
 let commandSquadronsLivErr = null;
 let COMMAND_DCS_TABLE = null;                  // {types, livrees} ; {echec:true} si le fichier n'a pas pu être lu
 let commandSquadronsEditRole = null;
+let commandSquadronsEditReserve = false; // lot « plusieurs escadrilles » : la case « Escadrille de réserve » de la ligne en modification
 let commandSquadronsEditAmie = false;  // lot « Les escadrilles amies » : la case « Escadrille amie » de la ligne en modification
 let commandSquadronsArmed = null;     // {id, gesture:"sleep"|"wake"|"crest", ...} ou null -- cf. Lot
                                        // 3.2e volet ② pour la forme du geste "crest"
@@ -13194,7 +13236,12 @@ async function loadCommandSquadrons(){
   try {
     const data = await apiFetch("/api/command/squadrons");
     COMMAND_SQUADRONS = data.squadrons || [];
-    COMMAND_SQUADRONS_YOU = data.you || null;
+    // Lot « plusieurs escadrilles » : `you` est une liste (une entrée par appartenance ouverte, `is_admin` sur chacune) ;
+    // l'écran lit `is_admin` et la liste de ses appartenances `{squadron_id, role}`.
+    const you = Array.isArray(data.you) ? data.you : [];
+    COMMAND_SQUADRONS_YOU = you.length
+      ? {is_admin: !!you[0].is_admin, escadrilles: you.filter(e => e.squadron_id != null)}
+      : null;
     await ensureCommandDcsTable();
     commandSquadronsLoadState = "ready";
   } catch(e){
@@ -13252,7 +13299,7 @@ function commandSquadronsCanEdit(sq){
   const you = COMMAND_SQUADRONS_YOU;
   if(!you) return false;
   if(you.is_admin) return true;
-  return you.squadron_id === sq.id && (you.role === "leader" || you.role === "deputy");
+  return (you.escadrilles || []).some(e => e.squadron_id === sq.id && (e.role === "leader" || e.role === "deputy"));
 }
 
 // Écusson en ligne, avant le nom (Lot 3.2e, volet ②, §8.3) -- MÊME
@@ -13443,6 +13490,8 @@ function commandSquadronRowHtml(sq){
     // Lot « Les escadrilles amies » : la marque « amie », administrateur seul.
     // Elle ne paraît que sur une escadrille active, ou déjà amie (une dormante ne devient pas amie).
     if(you.is_admin && (sq.status === "actif" || sq.amie)) cRole += `<label class="cc-champ"><input type="checkbox" data-act="ed-amie"${commandSquadronsEditAmie ? " checked" : ""}> ${escapeHtml(t("cc_sqn_amie"))}</label>`;
+    // Lot « plusieurs escadrilles » : la marque « réserve », administrateur seul, sur une escadrille active qui n'est pas amie.
+    if(you.is_admin && (sq.status === "actif" || sq.reserve) && !sq.amie) cRole += `<label class="cc-champ"><input type="checkbox" data-act="ed-reserve"${commandSquadronsEditReserve ? " checked" : ""}> ${escapeHtml(t("cc_sqn_reserve"))}</label>`;
     cAct   = `<div class="cc-row">
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-save" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_save"))}</button>
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel" data-id="${sq.id}">${escapeHtml(t("cc_rights_cancel"))}</button>
@@ -13485,7 +13534,7 @@ function commandSquadronRowHtml(sq){
     <td>${cDesig}</td>
     <td class="sqn-tag">${cCall}</td>
     <td class="sqn-full">${cFull}</td>
-    <td><span class="sqn-status ${escapeHtml(sq.status)}">${escapeHtml(t(sq.amie ? "cc_sqn_status_amie" : statusKey))}</span></td>
+    <td><span class="sqn-status ${escapeHtml(sq.status)}">${escapeHtml(t(sq.amie ? "cc_sqn_status_amie" : (sq.reserve ? "cc_sqn_status_reserve" : statusKey)))}</span></td>
     <td class="sqn-role">${cRole}</td>
     <td>${cAct}</td>
   </tr>` + (editing ? `<tr class="sqn-liv-suite"><td colspan="6">${commandSquadronLivBlocHtml()}</td></tr>` : "");
@@ -13752,6 +13801,7 @@ function commandSquadronsResetEdit(){
   commandSquadronsLivErr = null;
   commandSquadronsEditRole = null;
   commandSquadronsEditAmie = false;
+  commandSquadronsEditReserve = false;
 }
 
 // --- Geste écusson (Lot 3.2e, volet ②, §8.3) -------------------------
@@ -13900,6 +13950,7 @@ function wireCommandSquadronsEvents(){
       commandSquadronsLivErr = null;
       commandSquadronsEditRole = sq.discord_role_id;
       commandSquadronsEditAmie = !!sq.amie;
+      commandSquadronsEditReserve = !!sq.reserve;
       renderCommandSquadrons();
       return;
     }
@@ -13952,6 +14003,7 @@ function wireCommandSquadronsEvents(){
         body.discord_role_id = commandSquadronsEditRole || null;
       }
       if(you.is_admin && commandSquadronsEditAmie !== !!sq.amie) body.amie = commandSquadronsEditAmie;   // lot « Les escadrilles amies »
+      if(you.is_admin && commandSquadronsEditReserve !== !!sq.reserve) body.reserve = commandSquadronsEditReserve;   // lot « plusieurs escadrilles »
       const savedId = sq.id;
       (async ()=>{
         try {
@@ -14114,12 +14166,14 @@ function wireCommandSquadronsEvents(){
       (async ()=>{
         try {
           const amieEl = $("#cc-sqn-new-amie");
-          const created = await postSquadron({designation: desig, callsign: callsign || null, full_name: fullName || null, discord_role_id: roleId || null, amie: !!(amieEl && amieEl.checked)});
+          const reserveEl = $("#cc-sqn-new-reserve");
+          const created = await postSquadron({designation: desig, callsign: callsign || null, full_name: fullName || null, discord_role_id: roleId || null, amie: !!(amieEl && amieEl.checked), reserve: !!(reserveEl && reserveEl.checked)});
           if(noteEl) noteEl.innerHTML = `<div class="cc-note">${escapeHtml(t("cc_sqn_created").replace("{squadron}", created.designation))}</div>`;
           const dEl = $("#cc-sqn-new-desig"); if(dEl) dEl.value = "";
           const cEl = $("#cc-sqn-new-callsign"); if(cEl) cEl.value = "";
           const fEl = $("#cc-sqn-new-fullname"); if(fEl) fEl.value = "";
           if(amieEl) amieEl.checked = false;
+          if(reserveEl) reserveEl.checked = false;
           commandSquadronsNewRole = null;
           await loadCommandSquadrons();
         } catch(err){
@@ -14189,7 +14243,18 @@ function wireCommandSquadronsEvents(){
     }
     // Lot « Les escadrilles amies » : la case « Escadrille amie » de la ligne en modification.
     const caseAmie = e.target.closest('input[data-act="ed-amie"]');
-    if(caseAmie){ commandSquadronsEditAmie = caseAmie.checked; return; }
+    if(caseAmie){
+      commandSquadronsEditAmie = caseAmie.checked;
+      if(caseAmie.checked && commandSquadronsEditReserve){ commandSquadronsEditReserve = false; renderCommandSquadrons(); }   // amie et réserve s'excluent
+      return;
+    }
+    // Lot « plusieurs escadrilles » : la case « Escadrille de réserve » (administrateur seul).
+    const caseReserve = e.target.closest('input[data-act="ed-reserve"]');
+    if(caseReserve){
+      commandSquadronsEditReserve = caseReserve.checked;
+      if(caseReserve.checked && commandSquadronsEditAmie){ commandSquadronsEditAmie = false; renderCommandSquadrons(); }
+      return;
+    }
     const sel = e.target.closest("select.cc-set");
     if(!sel) return;
     const act = sel.dataset.act;
@@ -14459,6 +14524,18 @@ function commandMembersSkeletonRowsHtml(){
   return row.repeat(4);
 }
 
+// Lot « plusieurs escadrilles » : `/command/members` rend une entrée par appartenance ; les listes de choix (diagnostic
+// d'accès, candidats administrateur) veulent un membre une seule fois, ses escadrilles jointes par « · ».
+function ccMembresDistincts(list){
+  const par = new Map();
+  (list || []).forEach(m => {
+    const k = String(m.id);
+    if(!par.has(k)) par.set(k, Object.assign({}, m, {squadrons: m.squadron ? [m.squadron] : []}));
+    else if(m.squadron && !par.get(k).squadrons.includes(m.squadron)) par.get(k).squadrons.push(m.squadron);
+  });
+  return Array.from(par.values()).map(m => Object.assign(m, {squadron: m.squadrons.length ? m.squadrons.join(" · ") : m.squadron}));
+}
+
 // Brief §6.2 : tri et regroupement recopiés à l'identique de l'écran
 // hebdo (app.js:1510-1522) -- ne pas réinventer.
 function commandMembersGrouped(list){
@@ -14489,8 +14566,10 @@ function commandMemberRowHtml(m){
   const rankLabel = rankKey ? escapeHtml(t(rankKey)) : "—";
   const isYou = ME && String(m.id) === String(ME.id);
   const seen = m.last_login_at ? escapeHtml(fmtLocalDate(m.last_login_at)) : "—";
-  return `<tr${isYou ? ' class="cc-you"' : ""}>
-    <td><span class="mbr-name"><span class="avatar">${avatarHtml(m.id, m.avatar_hash, m.name)}</span>${escapeHtml(callsign(m.name))}</span></td>
+  // Lot « plusieurs escadrilles » : un membre porte le rôle de deux escadrilles actives -- la ligne le dit (réemploie `.mbr-admin`).
+  const deux = m.deux_actives ? ` <span class="mbr-admin">${escapeHtml(t("cc_mbr_deux_actives"))}</span>` : "";
+  return `<tr data-mid="${escapeAttr(String(m.id))}"${isYou ? ' class="cc-you"' : ""}>
+    <td><span class="mbr-name"><span class="avatar">${avatarHtml(m.id, m.avatar_hash, m.name)}</span>${escapeHtml(callsign(m.name))}${deux}</span></td>
     <td class="mbr-rank">${rankLabel}</td>
     <td>${m.is_admin ? `<span class="mbr-admin" data-i18n="cc_mbr_admin_yes">${escapeHtml(t("cc_mbr_admin_yes"))}</span>` : ""}</td>
     <td class="mbr-seen">${seen}</td>
@@ -14504,7 +14583,7 @@ function ccFiltrerMembres(){
   const tbody = $("#cc-mbr-tbody");
   if(!champ || !tbody) return;
   const v = champ.value.trim().toLowerCase();
-  let n = 0;
+  const vus = new Set();   // lot « plusieurs escadrilles » : un membre rangé sous plusieurs escadrilles se compte une fois
   let bande = null, bandeVisible = false;
   const fermerBande = ()=>{ if(bande) bande.classList.toggle("hidden", !bandeVisible); };
   Array.from(tbody.querySelectorAll("tr")).forEach(tr=>{
@@ -14515,9 +14594,10 @@ function ccFiltrerMembres(){
     }
     const visible = !v || tr.textContent.toLowerCase().includes(v);
     tr.classList.toggle("hidden", !visible);
-    if(visible){ n++; bandeVisible = true; }
+    if(visible){ vus.add(tr.dataset.mid || tr); bandeVisible = true; }
   });
   fermerBande();
+  const n = vus.size;
   const compte = $("#cc-mbr-count");
   if(compte) compte.textContent = v ? t("cc_mbr_count").split("{n}").join(String(n)).split("{s}").join(n > 1 ? "s" : "") : "";
 }
@@ -14608,7 +14688,7 @@ function commandLienHtml(){
 }
 
 function commandAccesHtml(){
-  const membres = (COMMAND_MEMBERS || []).slice().sort((a,b)=> callsign(a.name).localeCompare(callsign(b.name)));
+  const membres = ccMembresDistincts(COMMAND_MEMBERS).sort((a,b)=> callsign(a.name).localeCompare(callsign(b.name)));
   const options = `<option value="">${escapeHtml(t("cc_diag_choose"))}</option>` + membres.map(m =>
     `<option value="${escapeAttr(String(m.id))}"${String(m.id) === String(commandAccesPid) ? " selected" : ""}>${escapeHtml(callsign(m.name))} · ${escapeHtml(m.squadron || "Free Agent")}</option>`
   ).join("");
@@ -15064,7 +15144,9 @@ function renderCommandRights(){
   contentEl.classList.remove("hidden");
 
   const admin = !!data.you.is_admin;
-  const mySquadronId = data.you.leads_squadron_id;
+  // Lot « plusieurs escadrilles » : un chef peut diriger plusieurs escadrilles (`leads_squadron_ids`).
+  const mySquadronIds = data.you.leads_squadron_ids || [];
+  const mySquadronId = mySquadronIds.length ? mySquadronIds[0] : null;
 
   $("#blk-role").classList.toggle("hidden", !admin);
   $("#blk-plan").classList.toggle("hidden", !admin);
@@ -15106,7 +15188,7 @@ function renderCommandRights(){
   $("#tbl-cmd").closest(".cc-wrap").classList.toggle("hidden", sansEscadrille);
   if(sansEscadrille) $("#hint-cmd").textContent = t("cc_rights_cmd_empty");
   $("#tb-cmd").innerHTML = squadrons.map(sq=>{
-    const isMine = sq.id === mySquadronId;
+    const isMine = mySquadronIds.includes(sq.id);
     const otherMembers = (sq.members||[]).filter(m=> !sq.leader || String(m.id)!==String(sq.leader.id));
 
     let chefCell;
@@ -17270,6 +17352,7 @@ function commandJrValeur(champ, v, objet){
   }
   // Lot « Les escadrilles amies » : la marque se lit « Amie », comme la colonne Statut.
   if(champ === "amie") return v ? t("cc_sqn_status_amie") : "—";
+  if(champ === "reserve") return v ? t("cc_sqn_status_reserve") : "—";
   if(/role_ids?$/.test(champ)) return ccRoleName(v);
   // Lot « La plume » §6 : la catégorie forcée d'un type, dans la langue de l'écran.
   if(champ === "categorie") return catLabel(String(v));
@@ -17278,7 +17361,7 @@ function commandJrValeur(champ, v, objet){
 
 function commandJrLigneHtml(l, objet){
   // Lot « L'accès invité » : le champ `jusqua` des invitations réemploie la colonne « Jusqu'au ».
-  const lib = escapeHtml(t(l.champ === "jusqua" ? "cc_inv_col_jusqua" : (l.champ === "amie" ? "cc_sqn_amie" : "cc_jr_f_" + l.champ)));   // lot « Les escadrilles amies » : la marque réemploie « Escadrille amie »
+  const lib = escapeHtml(t(l.champ === "jusqua" ? "cc_inv_col_jusqua" : (l.champ === "amie" ? "cc_sqn_amie" : (l.champ === "reserve" ? "cc_sqn_reserve" : "cc_jr_f_" + l.champ))));   // lot « Les escadrilles amies » : la marque réemploie « Escadrille amie »
   if(l.ajoutes || l.retires){
     const plus = (l.ajoutes || []).map(v => "+ " + escapeHtml(commandJrValeur(l.champ, v, objet)));
     const moins = (l.retires || []).map(v => "− " + escapeHtml(commandJrValeur(l.champ, v, objet)));
@@ -17680,7 +17763,7 @@ function commandCfgRegHtml(){
 // COMMAND_MEMBERS est périmé après un geste) ; triés par nom.
 function commandCfgCandidats(){
   const deja = new Set(COMMAND_CFG_ADM.fondateurs.concat(COMMAND_CFG_ADM.nommes).map(a => String(a.id)));
-  return (COMMAND_MEMBERS || []).filter(m => !deja.has(String(m.id)))
+  return ccMembresDistincts(COMMAND_MEMBERS).filter(m => !deja.has(String(m.id)))
     .sort((a, b) => callsign(a.name).localeCompare(callsign(b.name)));
 }
 

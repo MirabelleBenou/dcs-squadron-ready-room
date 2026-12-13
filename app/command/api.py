@@ -74,7 +74,7 @@ from app.events import (
     _schedule_reproject_event_horizon_safe,
 )
 from app.realtime import publish_invalidate
-from app.squadron import sync_squadron_membership
+from app.squadron import joindre_escadrilles, sync_squadron_membership
 from app.models import (
     AccountCapability,
     AgentJeton,
@@ -223,6 +223,9 @@ class SquadronCreatePayload(BaseModel):
     discord_role_id: Optional[str] = None
     # Lot « Les escadrilles amies » (R1091) : marquer l'escadrille « amie » dès la création.
     amie: Optional[bool] = None
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : marquer l'escadrille « de
+    # réserve » dès la création (administrateur seul ; jamais avec `amie`, 422).
+    reserve: Optional[bool] = None
 
 
 class LiveryPayload(BaseModel):
@@ -259,6 +262,9 @@ class SquadronUpdatePayload(BaseModel):
     # Lot « Les escadrilles amies » (R1091) : la marque « amie », réservée à l'administrateur
     # comme `discord_role_id`.
     amie: Optional[bool] = None
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : la marque « réserve », réservée à
+    # l'administrateur comme `amie`, et jamais avec elle (422).
+    reserve: Optional[bool] = None
 
 
 class SquadronWakePayload(BaseModel):
@@ -464,6 +470,13 @@ def _est_amie(sq) -> bool:
     return bool(getattr(sq, "amie", False))
 
 
+def _est_reserve(sq) -> bool:
+    """Lot « Un membre peut appartenir à plusieurs escadrilles » : la marque « réserve » d'une
+    escadrille. Lecture tolérante, comme `_est_amie` (les doublures hors ligne n'ont pas la
+    colonne)."""
+    return bool(getattr(sq, "reserve", False))
+
+
 def _etat_escadrille(sq: Squadron) -> dict:
     """Lot « Polish du Centre » -- les champs que `squadron.edit` compare. Lot « La
     config d'escadre de Mission Plan fabriquée par le Centre » : deux listes de
@@ -477,6 +490,7 @@ def _etat_escadrille(sq: Squadron) -> dict:
         "discord_role_id": sq.discord_role_id,
         "aircraft": list(sq.aircraft or []),
         "amie": _est_amie(sq),  # lot « Les escadrilles amies »
+        "reserve": _est_reserve(sq),  # lot « plusieurs escadrilles »
         "liveries": [
             f"{l.get('name')} ({', '.join(l.get('aircraft') or [])})"
             for l in (sq.liveries or [])
@@ -520,6 +534,7 @@ def _squadron_to_dict(sq: Squadron) -> dict:
         "liveries": sq.liveries or [],
         "default_liveries": sq.default_liveries or {},
         "amie": _est_amie(sq),  # lot « Les escadrilles amies » (R1091)
+        "reserve": _est_reserve(sq),  # lot « Un membre peut appartenir à plusieurs escadrilles »
     }
 
 
@@ -551,7 +566,7 @@ async def list_command_squadrons(
 ):
     """Patron de route de lecture : `list_campaigns`
     (`app/debrief/api.py`). Tri `Squadron.id` croissant -- l'ordre de
-    résolution de `_resolve_squadron_id()` (`app/squadron.py`), pas un
+    résolution de `_resolve_squadron_ids()` (`app/squadron.py`), pas un
     ordre alphabétique flatteur.
 
     Lot 3.2e, volet ① : ajoute `you` -- `is_admin` et l'appartenance
@@ -593,19 +608,26 @@ async def list_command_squadrons(
         squadrons_payload.append(entry)
 
     actor_id = int(user["id"])
-    own_stmt = select(SquadronMembership.squadron_id, SquadronMembership.role).where(
-        SquadronMembership.profile_id == actor_id,
-        SquadronMembership.ended_at.is_(None),
+    own_stmt = (
+        select(SquadronMembership.squadron_id, SquadronMembership.role)
+        .where(
+            SquadronMembership.profile_id == actor_id,
+            SquadronMembership.ended_at.is_(None),
+        )
+        .order_by(SquadronMembership.squadron_id.asc())
     )
-    own = (await db.execute(own_stmt)).first()
+    own = (await db.execute(own_stmt)).all()
 
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : `you` est une LISTE, une entrée par
+    # appartenance ouverte (ordre des ids) ; chaque entrée porte `is_admin`. Sans appartenance, une
+    # seule entrée `{is_admin, squadron_id: null, role: null}` : `you[0].is_admin` se lit toujours.
+    admin = is_admin(user)
     return {
         "squadrons": squadrons_payload,
-        "you": {
-            "is_admin": is_admin(user),
-            "squadron_id": own[0] if own else None,
-            "role": own[1] if own else None,
-        },
+        "you": (
+            [{"is_admin": admin, "squadron_id": sid, "role": role} for sid, role in own]
+            or [{"is_admin": admin, "squadron_id": None, "role": None}]
+        ),
     }
 
 
@@ -735,6 +757,12 @@ async def create_squadron(
             status_code=409, detail=f"Cet identifiant est déjà celui de {pris}."
         )
 
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : réserve et amie s'excluent.
+    if payload.reserve and payload.amie:
+        raise HTTPException(
+            status_code=422, detail="Une escadrille ne peut pas être à la fois amie et de réserve."
+        )
+
     role_id = str(payload.discord_role_id) if payload.discord_role_id else None
     if role_id:
         holder = await _active_squadron_holding_role(db, role_id)
@@ -760,6 +788,7 @@ async def create_squadron(
         discord_role_id=role_id,
         wing_id=wing_id,
         amie=bool(payload.amie),
+        reserve=bool(payload.reserve),
     )
     db.add(squadron)
     # Lot « Polish du Centre » : le journal, dans la transaction de la route.
@@ -769,6 +798,7 @@ async def create_squadron(
             "designation": designation, "callsign": callsign,
             "full_name": full_name, "discord_role_id": role_id,
             **({"amie": True} if payload.amie else {}),
+            **({"reserve": True} if payload.reserve else {}),
         }),
     )
     try:
@@ -827,6 +857,14 @@ async def update_squadron(
         raise HTTPException(
             status_code=403,
             detail="La marque « amie » est réservée à l'administrateur.",
+        )
+
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : la marque « réserve » est
+    # réservée à l'administrateur, même refus global.
+    if "reserve" in fields and not is_admin(user):
+        raise HTTPException(
+            status_code=403,
+            detail="La marque « réserve » est réservée à l'administrateur.",
         )
 
     new_designation = squadron.designation
@@ -903,6 +941,13 @@ async def update_squadron(
     # compte les réponses à venir de ses pilotes aux privés qui l'admettent -- sans
     # `retirer_amis`, 409 qui compte, rien d'écrit.
     amie_voulue = bool(payload.amie) if "amie" in fields else _est_amie(squadron)
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : réserve et amie s'excluent --
+    # l'état voulu après ce PATCH ne porte jamais les deux marques (422, rien d'écrit).
+    reserve_voulue = bool(payload.reserve) if "reserve" in fields else _est_reserve(squadron)
+    if amie_voulue and reserve_voulue:
+        raise HTTPException(
+            status_code=422, detail="Une escadrille ne peut pas être à la fois amie et de réserve."
+        )
     marquer = amie_voulue and not _est_amie(squadron)
     oter = _est_amie(squadron) and not amie_voulue
     a_retirer: list[tuple] = []
@@ -959,6 +1004,8 @@ async def update_squadron(
         squadron.discord_role_id = new_role_id
     if "amie" in fields:
         squadron.amie = amie_voulue
+    if "reserve" in fields:
+        squadron.reserve = reserve_voulue
     if "aircraft" in fields:
         squadron.aircraft = new_aircraft
     if "aircraft" in fields or "liveries" in fields or "default_liveries" in fields:
@@ -967,22 +1014,29 @@ async def update_squadron(
 
     if renamed:
         # ⚠⚠ dette 16 (§5.3) -- `Profile.squadron` recopie la désignation
-        # EN TOUTES LETTRES, lue par le Planning (app/events.py ~L1063).
-        # MÊME transaction. Appartenances OUVERTES seulement -- le champ
-        # décrit où est le membre AUJOURD'HUI, pas où il était ; les
+        # EN TOUTES LETTRES (cache d'affichage). MÊME transaction. Appartenances OUVERTES
+        # seulement -- le champ décrit où est le membre AUJOURD'HUI, pas où il était ; les
         # appartenances closes ne sont jamais touchées.
-        await db.execute(
-            update(Profile)
-            .where(
-                Profile.id.in_(
-                    select(SquadronMembership.profile_id).where(
-                        SquadronMembership.squadron_id == squadron_id,
-                        SquadronMembership.ended_at.is_(None),
-                    )
-                )
+        # Lot « Un membre peut appartenir à plusieurs escadrilles » : le cache d'un membre de
+        # plusieurs escadrilles est la suite de leurs désignations jointes par « · » (ordre des
+        # ids) : chaque profil de cette escadrille est recalculé, sans toucher aux autres.
+        await db.flush()   # la désignation neuve est lue ci-dessous
+        touches = (await db.execute(
+            select(SquadronMembership.profile_id).where(
+                SquadronMembership.squadron_id == squadron_id,
+                SquadronMembership.ended_at.is_(None),
             )
-            .values(squadron=new_designation)
-        )
+        )).scalars().all()
+        for pid in touches:
+            designations = (await db.execute(
+                select(Squadron.designation)
+                .join(SquadronMembership, SquadronMembership.squadron_id == Squadron.id)
+                .where(SquadronMembership.profile_id == pid, SquadronMembership.ended_at.is_(None))
+                .order_by(Squadron.id.asc())
+            )).scalars().all()
+            await db.execute(
+                update(Profile).where(Profile.id == pid).values(squadron=joindre_escadrilles(list(designations)))
+            )
 
     lignes = journal.ecarts(avant_journal, _etat_escadrille(squadron))
     evenements_touches: set = set()
@@ -1126,7 +1180,7 @@ async def sleep_squadron(
     """Endormir (§5.2, §6) -- administrateur seul. `status` -> 'sommeil' ET
     `discord_role_id` -> NULL, dans la MÊME transaction (§2 point 6 :
     aucune escadrille ne disparaît, elle dort). Aucun geste sur les
-    appartenances -- `_resolve_squadron_id()` filtre déjà `status ==
+    appartenances -- `_resolve_squadron_ids()` filtre déjà `status ==
     'actif'` ; `sync_squadron_membership()` clôt l'appartenance ouverte à
     la connexion suivante. Le produit fait déjà ce que la réalité impose."""
     if not is_admin(user):
@@ -1465,6 +1519,12 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
     -- miroir de `app/events.py:1055`, base stable ; le tri d'affichage
     (groupé par escadrille) est fait côté front.
 
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : une entrée par membre ET par
+    appartenance ouverte (le membre paraît sous chacune de ses escadrilles, `id` identique),
+    triée par id d'escadrille ; `deux_actives` (booléen de chaque entrée) : le membre porte les
+    rôles de deux escadrilles actives non réserve. Un compte de personnes se fait sur les `id`
+    distincts.
+
     Lot « L'appel » (R184, R185) : sans les profils archivés, et avec le
     compte rendu du dernier appel (`appel`), que l'écran montre en tête.
     L'annuaire de l'écran Droits lit aussi cette route : un archivé qui y
@@ -1482,7 +1542,7 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
         )
         .outerjoin(Squadron, Squadron.id == SquadronMembership.squadron_id)
         .where(Profile.archived_at.is_(None))
-        .order_by(Profile.global_name, Profile.username)
+        .order_by(Profile.global_name, Profile.username, Squadron.id)
     )
     # Lot « rr-admin-hors-effectif » (R1004) : un administrateur hors effectif
     # ne figure dans aucune liste.
@@ -1490,6 +1550,10 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
     # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie n'est pas à l'annuaire.
     amies = await effectif.fiches_amies(db)
     toutes = [r for r in result.all() if r[0].id not in amies]
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : un membre qui
+    # porte les rôles de DEUX escadrilles actives (non réserve) garde les deux appartenances, sans
+    # principale ; l'écran le signale (`deux_actives`).
+    deux_actives = await effectif.deux_actives(db)
 
     def _entree(p, role, designation) -> dict:
         return {
@@ -1503,6 +1567,7 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
             "rank": role,
             "is_admin": str(p.id) in settings.admin_ids_set,
             "last_login_at": p.last_login_at.isoformat() if p.last_login_at else None,
+            "deux_actives": p.id in deux_actives,
         }
 
     return {
@@ -1616,11 +1681,13 @@ def _deputy_squadron_id(lignes):
     """Lot « Le Centre de Commandement dit ce qu'il fait » (R2, R4) -- pure :
     `lignes` = les appartenances du membre, `(role, ended_at, status,
     squadron_id)`. L'identifiant de l'escadrille ACTIVE dont il est adjoint
-    (appartenance ouverte de rang `deputy`), sinon `None`."""
-    for role, ended_at, status, squadron_id in lignes:
-        if role == "deputy" and ended_at is None and status == "actif":
-            return squadron_id
-    return None
+    (appartenance ouverte de rang `deputy`), sinon `None`. Lot « plusieurs escadrilles » :
+    adjoint de plusieurs, la plus petite id (l'ordre de l'écran Escadrilles)."""
+    ids = [
+        squadron_id for role, ended_at, status, squadron_id in lignes
+        if role == "deputy" and ended_at is None and status == "actif"
+    ]
+    return min(ids) if ids else None
 
 
 @router.get("/rights")
@@ -1638,7 +1705,9 @@ async def get_rights(
     `app/events.py:1059`).
 
     Lot « Le Centre de Commandement dit ce qu'il fait » : `you` gagne
-    `deputy_squadron_id` (R2) et chaque `leader` non nul gagne `centre` (R3)."""
+    `deputy_squadron_id` (R2) et chaque `leader` non nul gagne `centre` (R3).
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : `you.leads_squadron_ids`, la liste
+    des escadrilles actives qu'il dirige (ex-`leads_squadron_id`)."""
     is_user_admin = is_admin(user)
     actor_id = int(user["id"])
 
@@ -1651,8 +1720,12 @@ async def get_rights(
             SquadronMembership.ended_at.is_(None),
             Squadron.status == "actif",
         )
+        .order_by(SquadronMembership.squadron_id.asc())
     )
-    leads_squadron_id = (await db.execute(leads_stmt)).scalar_one_or_none()
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : chef de plusieurs escadrilles,
+    # la liste de leurs ids (ordre des ids) -- plus `scalar_one_or_none`, qui levait
+    # `MultipleResultsFound` dès la deuxième.
+    leads_squadron_ids = list((await db.execute(leads_stmt)).scalars().all())
 
     # Lot « Le Centre de Commandement dit ce qu'il fait » (R2) : l'escadrille
     # active dont le membre est adjoint -- l'écran Droits lui montre son rang.
@@ -1942,7 +2015,7 @@ async def get_rights(
     return {
         "you": {
             "is_admin": is_user_admin,
-            "leads_squadron_id": leads_squadron_id,
+            "leads_squadron_ids": leads_squadron_ids,
             "deputy_squadron_id": deputy_squadron_id,
         },
         "chef_role_id": chef_role_id,
@@ -3197,11 +3270,17 @@ def _derniere_escadrille(appartenances) -> Optional[str]:
     (`ended_at` le plus grand), quel que soit le statut de l'escadrille.
     `appartenances` : des couples `(ended_at, désignation)` ; une appartenance
     sans `ended_at` (ouverte) n'est pas une sortie et ne compte pas. `None`
-    sans appartenance. Pure : testée hors ligne (tests/test_archives.py)."""
+    sans appartenance. Pure : testée hors ligne (tests/test_archives.py).
+
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : un membre de plusieurs escadrilles
+    les quitte d'un seul instant (l'appel) ; les désignations closes à ce MÊME instant se joignent
+    par « · », dans l'ordre reçu (celui des ids). Une seule appartenance close la plus récente :
+    sa désignation seule, comme avant."""
     closes = [(fin, nom) for fin, nom in appartenances if fin is not None]
     if not closes:
         return None
-    return max(closes, key=lambda c: c[0])[1]
+    derniere = max(c[0] for c in closes)
+    return joindre_escadrilles([nom for fin, nom in closes if fin == derniere])
 
 
 @router.get("/archives")
@@ -3231,6 +3310,7 @@ async def get_archives(
                     SquadronMembership.profile_id.in_(list(appartenances)),
                     SquadronMembership.ended_at.is_not(None),
                 )
+                .order_by(Squadron.id.asc())
             )
         ).all()
         for profile_id, fin, designation in lignes:

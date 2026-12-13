@@ -284,6 +284,8 @@ class _Mem:
         if entite is SquadronMembership:
             if noms == ["SquadronMembership"] and "ended_at IS NULL" in sql and "profile_id" in sql:
                 return _Res(self._ouvertes(params["profile_id_1"])[:1])
+            if noms == ["profile_id"] and "GROUP BY" in sql:   # lot « plusieurs escadrilles » : deux actives / réserve seule (aucun cas ici)
+                return _Res([])
             if noms == ["profile_id"]:   # les membres ouverts d'une escadrille qui devient amie
                 sid = params["squadron_id_1"]
                 return _Res(m.profile_id for m in self.memberships if m.squadron_id == sid and m.ended_at is None)

@@ -87,11 +87,16 @@ def _command_rank(lignes):
     `lignes` = les appartenances du membre, `(role, ended_at, status,
     designation)`. `{"rank": "leader"|"deputy", "squadron": <désignation>}` pour
     une appartenance OUVERTE de rang chef ou adjoint sur une escadrille ACTIVE ;
-    `None` sinon (simple membre, rien, appartenance close, escadrille en sommeil)."""
+    `None` sinon (simple membre, rien, appartenance close, escadrille en sommeil).
+
+    Lot « Un membre peut appartenir à plusieurs escadrilles » : le rang le PLUS HAUT parmi ses
+    appartenances (`leader` avant `deputy`), la première des lignes à rang égal."""
+    retenue = None
     for role, ended_at, status, designation in lignes:
         if role in ("leader", "deputy") and ended_at is None and status == "actif":
-            return {"rank": role, "squadron": designation}
-    return None
+            if retenue is None or (role == "leader" and retenue["rank"] != "leader"):
+                retenue = {"rank": role, "squadron": designation}
+    return retenue
 
 
 @router.get("/me")
@@ -150,6 +155,7 @@ async def read_me(
             )
             .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
             .where(SquadronMembership.profile_id == int(user["id"]))
+            .order_by(Squadron.id.asc())
         )
     ).all()
 

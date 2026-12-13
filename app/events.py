@@ -38,7 +38,7 @@ from app.models import (
     Squadron,
 )
 from app.realtime import publish_invalidate
-from app.squadron import get_name_strip_tokens
+from app.squadron import designations_ouvertes, get_name_strip_tokens
 from app.recurrence import (
     Occurrence,
     RecurrenceWindowTooLarge,
@@ -1602,17 +1602,25 @@ async def hebdo(
         .where(Profile.archived_at.is_(None))
         .order_by(Profile.global_name, Profile.username)
     )
+    membres_lus = [(p, amie) for p, amie in members_result.all() if p.id not in dehors]
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : le membre paraît sous CHACUNE
+    # de ses escadrilles -- une entrée par appartenance ouverte (même `id`, une désignation chacune,
+    # dans l'ordre des ids) ; sans appartenance, l'entrée d'avant. Le front groupe par `squadron` et
+    # compte par `id` distinct.
+    ouvertes = await designations_ouvertes(db, [p.id for p, _amie in membres_lus])
     members = [
         {
             "id": str(p.id),
             "name": p.global_name or p.username,
             "avatar_hash": p.avatar_hash,
             # Lot 6 (SPEC A.4) : escadrille exposee dans le hebdo aussi.
-            "squadron": amie or p.squadron or "Free Agent",
+            "squadron": designation,
             "amie": amie is not None,
         }
-        for p, amie in members_result.all()
-        if p.id not in dehors
+        for p, amie in membres_lus
+        for designation in (
+            [amie] if amie else (ouvertes.get(p.id) or [p.squadron or "Free Agent"])
+        )
     ]
 
     states: dict[tuple[str, date], dict[str, str]] = defaultdict(dict)

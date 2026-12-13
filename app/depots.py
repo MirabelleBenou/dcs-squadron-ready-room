@@ -658,7 +658,10 @@ async def choix_prevenir(
     _bot_prevu()
     choix = await _choix_ou_502(depot.profile_id)
     salon = discord_rsvp.salon_voulu(event)
-    role = (
+    # Lot « Un membre peut appartenir à plusieurs escadrilles » : le déposant peut avoir plusieurs
+    # escadrilles ; le rôle proposé est celui de la première que Discord offre, l'active d'abord
+    # puis les réserves, par id (l'ordre du Dossier).
+    roles_du_deposant = (
         await db.execute(
             select(Squadron.discord_role_id)
             .join(SquadronMembership, SquadronMembership.squadron_id == Squadron.id)
@@ -667,8 +670,11 @@ async def choix_prevenir(
                 SquadronMembership.ended_at.is_(None),
                 Squadron.status == "actif",
             )
+            .order_by(Squadron.reserve.asc(), Squadron.id.asc())
         )
-    ).scalar_one_or_none()
+    ).scalars().all()
+    offerts = {r["id"] for r in choix["roles"]}
+    role = next((r for r in roles_du_deposant if r in offerts), roles_du_deposant[0] if roles_du_deposant else None)
     return {
         "salons": choix["salons"],
         "roles": choix["roles"],

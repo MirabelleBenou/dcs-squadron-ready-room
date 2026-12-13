@@ -5,9 +5,11 @@ Ce module remplace, pour la partie DYNAMIQUE (lecture/écriture), ce qui
 vivait avant comme un simple aller-retour de chaîne dans `Profile.squadron`
 et une property statique de `Settings`. Quatre points d'entrée :
 
-- `sync_squadron_membership()` — clôt/ouvre l'appartenance d'un profil
-  (cf. brief §5) et renvoie le nom à mettre en cache sur `Profile.squadron`
-  / la session. Appelée par `appliquer_roles()` — TOUJOURS après l'upsert
+- `sync_squadron_membership()` — clôt/ouvre les appartenances d'un profil
+  (cf. brief §5 ; une par escadrille dont il porte le rôle, depuis le lot
+  « Un membre peut appartenir à plusieurs escadrilles ») et renvoie le nom à
+  mettre en cache sur `Profile.squadron` / la session (les désignations
+  jointes par « · »). Appelée par `appliquer_roles()` — TOUJOURS après l'upsert
   du profil (la FK `squadron_membership.profile_id` l'impose). C'est
   l'UNIQUE point d'écriture de `Profile.squadron` (cf. brief §6) : la
   fonction upsert du profil elle-même n'écrit plus ce champ.
@@ -46,16 +48,29 @@ logger = logging.getLogger(__name__)
 FREE_AGENT = "Free Agent"
 
 
-async def _resolve_squadron_id(
+# Lot « Un membre peut appartenir à plusieurs escadrilles » : le séparateur des désignations
+# jointes, dans `Profile.squadron` (cache d'affichage), la session et la case de l'appel.
+SEP_ESCADRILLES = " · "
+
+
+def joindre_escadrilles(designations: list[str]) -> str | None:
+    """Lot « Un membre peut appartenir à plusieurs escadrilles » : les désignations jointes par
+    « · », dans l'ordre reçu (celui des ids) ; `None` s'il n'y en a aucune. Pure."""
+    return SEP_ESCADRILLES.join(designations) if designations else None
+
+
+async def _resolve_squadron_ids(
     db: AsyncSession, member_role_ids: set[str]
-) -> int | None:
-    """Id de la PREMIÈRE escadrille ACTIVE dont le rôle Discord de
-    rattachement figure dans `member_role_ids`, dans l'ordre de la table
-    (`Squadron.id` croissant = ordre de semis, cf. docstring du modèle) --
-    jamais l'ordre des rôles du membre (même règle qu'avant, cf. brief §5
-    point 1). Les escadrilles en sommeil n'ont pas de rôle Discord
-    (`discord_role_id IS NULL`) : la clause `IS NOT NULL` les exclut déjà,
-    mais on le documente explicitement -- elles ne sont JAMAIS résolues."""
+) -> list[int]:
+    """Lot « Un membre peut appartenir à plusieurs escadrilles » : les ids de TOUTES les
+    escadrilles ACTIVES et non amies dont le rôle Discord de rattachement figure dans
+    `member_role_ids`, dans l'ordre de la table (`Squadron.id` croissant = ordre de semis, cf.
+    docstring du modèle) -- jamais l'ordre des rôles du membre. Une escadrille de réserve est une
+    escadrille active : elle est résolue comme les autres. Les escadrilles en sommeil n'ont pas
+    de rôle Discord (`discord_role_id IS NULL`) : la clause `IS NOT NULL` les exclut déjà, mais on
+    le documente explicitement -- elles ne sont JAMAIS résolues. Liste vide : aucune escadrille.
+
+    Remplace `_resolve_squadron_id`, qui ne retenait que la première (sans rien dire)."""
     result = await db.execute(
         select(Squadron.id, Squadron.discord_role_id)
         .where(
@@ -67,10 +82,31 @@ async def _resolve_squadron_id(
         )
         .order_by(Squadron.id.asc())
     )
-    for squadron_id, discord_role_id in result.all():
-        if discord_role_id in member_role_ids:
-            return squadron_id
-    return None
+    return [
+        squadron_id
+        for squadron_id, discord_role_id in result.all()
+        if discord_role_id in member_role_ids
+    ]
+
+
+async def designations_ouvertes(db: AsyncSession, profile_ids) -> dict[int, list[str]]:
+    """Lot « Un membre peut appartenir à plusieurs escadrilles » : `profile_id` -> les
+    désignations de ses appartenances OUVERTES, dans l'ordre des ids d'escadrille ; aucune entrée
+    pour un profil sans appartenance ouverte. UNE requête pour tous les profils -- la lecture des
+    listes (planification, sessions) range un membre sous CHACUNE de ses escadrilles, jamais par
+    la chaîne en cache `Profile.squadron`."""
+    ids = {int(pid) for pid in profile_ids if pid}
+    if not ids:
+        return {}
+    out: dict[int, list[str]] = {}
+    for pid, designation in (await db.execute(
+        select(SquadronMembership.profile_id, Squadron.designation)
+        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        .where(SquadronMembership.profile_id.in_(ids), SquadronMembership.ended_at.is_(None))
+        .order_by(Squadron.id.asc())
+    )).all():
+        out.setdefault(pid, []).append(designation)
+    return out
 
 
 async def _resolve_escadrille_amie_id(
@@ -128,7 +164,7 @@ async def amie_du_membre(
     None s'il se résout à une escadrille de l'escadre, s'il passe la porte du portail ou s'il
     est administrateur (l'escadre prime). Une seule règle pour la synchro de la fiche
     (`sync_squadron_membership`) et pour le clic du bot."""
-    if await _resolve_squadron_id(db, member_role_ids) is not None:
+    if await _resolve_squadron_ids(db, member_role_ids):
         return None
     return await _amie_hors_escadre(db, member_role_ids, profile_id, porte)
 
@@ -136,86 +172,91 @@ async def amie_du_membre(
 async def sync_squadron_membership(
     db: AsyncSession, profile_id: int, member_role_ids: set[str]
 ) -> str:
-    """Clôt/ouvre l'appartenance escadrille du profil (cf. brief §5) et
+    """Clôt/ouvre les appartenances escadrille du profil (cf. brief §5) et
     renvoie le nom à mettre en cache (`Profile.squadron`, session). DOIT
     être appelée APRÈS l'upsert du profil (FK). Reste appelable SANS
     requête ni session (cf. brief G4) : ne dépend que de `db` et des ids
     déjà résolus par l'appelant (`appliquer_roles`, pour la connexion, le
     clic RSVP et l'appel).
 
-    Règle (identique au cadrage, brief §5 points 2-4) :
-    - identique à l'appartenance ouverte -> ne rien faire (`started_at`
-      n'est jamais réécrit) ;
-    - différente -> clôt l'ouverte à maintenant, en ouvre une nouvelle ;
-    - plus d'escadrille -> clôt sans rouvrir (Free Agent, historique
-      conservé)."""
-    resolved_id = await _resolve_squadron_id(db, member_role_ids)
+    Lot « Un membre peut appartenir à plusieurs escadrilles » -- une appartenance par escadrille
+    dont le membre porte le rôle (`_resolve_squadron_ids`, toutes à égalité) :
+    - une appartenance ouverte dont l'escadrille est dans la liste -> ne rien faire (`started_at`
+      et le rang ne sont jamais réécrits) ;
+    - une appartenance ouverte dont l'escadrille n'y est plus -> close, à maintenant, elle seule ;
+    - une escadrille de la liste sans appartenance ouverte -> en ouvre une ;
+    - plus aucune escadrille -> toutes closes sans rouvrir (Free Agent, historique conservé).
+    Le nom en cache est la suite des désignations des appartenances ouvertes, jointes par « · »
+    dans l'ordre des ids (« Free Agent » si aucune, comme avant)."""
+    resolved_ids = await _resolve_squadron_ids(db, member_role_ids)
 
-    open_membership = (
+    open_memberships = (
         await db.execute(
             select(SquadronMembership).where(
                 SquadronMembership.profile_id == profile_id,
                 SquadronMembership.ended_at.is_(None),
             )
         )
-    ).scalar_one_or_none()
+    ).scalars().all()
 
     now = datetime.now(timezone.utc)
 
-    if resolved_id is None:
-        if open_membership is not None:
-            open_membership.ended_at = now
-        squadron_name = FREE_AGENT
-    else:
-        if open_membership is not None and open_membership.squadron_id == resolved_id:
-            pass  # identique -> ne rien faire, ne pas réécrire started_at
-        else:
-            if open_membership is not None:
-                open_membership.ended_at = now
-                await db.flush()  # clôture envoyée avant l'ouverture -- l'index unique partiel (ended_at IS NULL) rejetterait sinon un instant les deux lignes ouvertes pour ce profil
-            # Phase 3, lot 3.1 (spec Socle v1.1 §9) -- si le profil a déjà
-            # porté une appartenance CLOSE sur la MÊME escadrille, le role
-            # de la plus récente (ended_at maximal) est reporté. Sinon,
-            # 'member'. Neutralise la perte silencieuse de commandement
-            # qu'un incident de résolution Discord provoquerait sinon (clôture
-            # puis réouverture sur la même escadrille, role qui repartirait à
-            # 'member'). Un changement VERS UNE AUTRE escadrille repart bien
-            # à 'member' -- et c'est bien ce même `else` qui s'exécute alors :
-            # ce qui produit 'member' n'est pas une branche différente, c'est
-            # que le SELECT ci-dessous filtre sur squadron_id == resolved_id,
-            # c'est-à-dire la NOUVELLE escadrille, sur laquelle le profil n'a
-            # aucune appartenance close -- le fallback `or "member"` joue donc
-            # systématiquement dans ce cas.
-            reported_role = (
-                await db.execute(
-                    select(SquadronMembership.role)
-                    .where(
-                        SquadronMembership.profile_id == profile_id,
-                        SquadronMembership.squadron_id == resolved_id,
-                        SquadronMembership.ended_at.is_not(None),
-                    )
-                    .order_by(SquadronMembership.ended_at.desc())
-                    .limit(1)
+    a_clore = [m for m in open_memberships if m.squadron_id not in resolved_ids]
+    for membership in a_clore:
+        membership.ended_at = now
+    if a_clore:
+        await db.flush()  # clôtures envoyées avant les ouvertures -- aucune ligne ouverte en double pour (profil, escadrille)
+
+    deja_ouvertes = {m.squadron_id for m in open_memberships if m.squadron_id in resolved_ids}
+    for resolved_id in resolved_ids:
+        if resolved_id in deja_ouvertes:
+            continue  # identique -> ne rien faire, ne pas réécrire started_at ni le rang
+        # Phase 3, lot 3.1 (spec Socle v1.1 §9) -- si le profil a déjà
+        # porté une appartenance CLOSE sur la MÊME escadrille, le role
+        # de la plus récente (ended_at maximal) est reporté. Sinon,
+        # 'member'. Neutralise la perte silencieuse de commandement
+        # qu'un incident de résolution Discord provoquerait sinon (clôture
+        # puis réouverture sur la même escadrille, role qui repartirait à
+        # 'member'). Un rattachement à une AUTRE escadrille repart bien
+        # à 'member' : le SELECT ci-dessous filtre sur squadron_id == resolved_id,
+        # c'est-à-dire cette escadrille, sur laquelle le profil n'a
+        # aucune appartenance close -- le fallback `or "member"` joue donc
+        # systématiquement dans ce cas. (Lot « plusieurs escadrilles » : la règle
+        # est la même, escadrille par escadrille.)
+        reported_role = (
+            await db.execute(
+                select(SquadronMembership.role)
+                .where(
+                    SquadronMembership.profile_id == profile_id,
+                    SquadronMembership.squadron_id == resolved_id,
+                    SquadronMembership.ended_at.is_not(None),
                 )
-            ).scalar_one_or_none() or "member"
-            db.add(
-                SquadronMembership(
-                    profile_id=profile_id,
-                    squadron_id=resolved_id,
-                    started_at=now,
-                    ended_at=None,
-                    role=reported_role,
-                )
+                .order_by(SquadronMembership.ended_at.desc())
+                .limit(1)
             )
-        squadron = await db.get(Squadron, resolved_id)
-        squadron_name = squadron.designation
+        ).scalar_one_or_none() or "member"
+        db.add(
+            SquadronMembership(
+                profile_id=profile_id,
+                squadron_id=resolved_id,
+                started_at=now,
+                ended_at=None,
+                role=reported_role,
+            )
+        )
+
+    if resolved_ids:
+        designations = [(await db.get(Squadron, i)).designation for i in resolved_ids]   # dans l'ordre des ids
+        squadron_name = joindre_escadrilles(designations)
+    else:
+        squadron_name = FREE_AGENT
 
     profile = await db.get(Profile, profile_id)
     profile.squadron = squadron_name  # seul point d'écriture (cf. brief §6)
     # Lot « Les escadrilles amies » (R1094 ⑤) : l'amie n'est posée que si aucune escadrille de
     # l'escadre ne se résout ; jamais d'appartenance, `squadron` reste « Free Agent ».
     profile.escadrille_amie_id = (
-        await _amie_hors_escadre(db, member_role_ids, profile_id) if resolved_id is None else None
+        await _amie_hors_escadre(db, member_role_ids, profile_id) if not resolved_ids else None
     )
     await db.commit()
     return squadron_name

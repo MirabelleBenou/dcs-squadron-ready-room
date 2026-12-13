@@ -139,6 +139,8 @@ class _FauxDb:
         if "FROM debrief_event" in sql:
             ids = {i for i in self._ids(requete) if isinstance(i, uuid.UUID)}
             return _Resultat([e for e in self.evenements if not ids or e[0] in ids])
+        if "FROM squadron_membership" in sql:  # lot « plusieurs escadrilles » : aucune appartenance ouverte, le cache de la fiche parle
+            return _Resultat([])
         if "FROM profiles" in sql:
             ids = self._ids(requete)
             lignes = [p for p in self.profils if p[0] in ids]
