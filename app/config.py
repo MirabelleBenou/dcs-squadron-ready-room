@@ -33,6 +33,7 @@ _AMORCAGE = frozenset(
         "POSTGRES_PASSWORD",
         "POSTGRES_DB",
         "MODE_DEMO",
+        "DEMO_DOSSIER_PROFIL",
     }
 )
 
@@ -120,6 +121,10 @@ class Settings(BaseSettings):
     # Facultative, absente partout sauf sur une instance de démonstration aux données fictives ;
     # `MurDemo` (app/main.py) et `get_current_user` (app/auth.py) la lisent à chaque requête.
     MODE_DEMO: bool = False
+    # Lot « rr-v1.3.0+7 » (R1368) : l'identifiant d'un profil, lu seulement en mode démo par `_dossier_entier`
+    # (app/debrief/api.py) pour montrer son dossier à l'invité, en lecture seule ; facultatif. Une chaîne : une
+    # ligne vide au `.env` n'empêche pas le démarrage.
+    DEMO_DOSSIER_PROFIL: str = ""
     # Lot « rr-env-epure » : les administrateurs nommés dans l'application (lignes
     # `account_capability` de capacité `admin`), posés par `charger_au_demarrage` et par
     # les routes de `app/command/api.py` ; jamais lus de l'environnement.

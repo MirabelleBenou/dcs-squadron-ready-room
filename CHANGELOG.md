@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**In demo mode, the Record tab shows a designated pilot's record**
+- A demonstration instance can name a profile with the new optional DEMO_DOSSIER_PROFIL setting: the guest then sees that pilot's personal record in the Record tab, read-only, instead of an error; without it, nothing changes. A guest no longer sees the button to change the declared DCS maps.
+
 **A flight's fuel is shown as a share of the fuel at take-off**
 - The Loadout panel of a flight now gives the fuel used as a share of the fuel on board at take-off, external tanks included, so it no longer goes above 100 % with external tanks; the Pilot Manual says the same. Flights already computed are recomputed when the update starts.
 

@@ -12696,7 +12696,7 @@ function pilotesHtml(d){
 
   // Lot « Les cartes DCS de chaque pilote » : le bloc « Mes cartes DCS », juste avant le lien. Au premier rendu,
   // la sélection est ouverte tant que rien n'est déclaré, et le brouillon reprend les cartes déclarées.
-  if(cdEdition === null){ cdEdition = d.cartes_dcs == null; cdBrouillon = new Set(d.cartes_dcs || []); }
+  if(cdEdition === null){ cdEdition = estInviteEcran() ? false : d.cartes_dcs == null; cdBrouillon = new Set(d.cartes_dcs || []); }
   const declare = d.cartes_dcs != null;
   const etat = declare
     ? t("cd_declarees")
@@ -12713,7 +12713,7 @@ function pilotesHtml(d){
       <div class="subsec">${escapeHtml(t("cd_gratuites"))}</div><div class="cd-choix">${MAPS.filter(c => CARTES_GRATUITES.has(c)).map(choix).join("")}</div>
       ${pied}
     </div>`;
-  const cartes = `<div class="framed cd-dossier"><div class="cd-tete"><div class="sec ink">${escapeHtml(t("cd_mes_cartes"))}</div>${declare ? `<button type="button" class="btn btn-sm" data-cd-modifier aria-expanded="${cdEdition}">${escapeHtml(t(cdEdition ? "cd_replier" : "cd_modifier"))}</button>` : ""}</div>${declare ? cartesVueHtml(d.cartes_dcs) : ""}${cdEdition ? edition : pied}</div>`;
+  const cartes = `<div class="framed cd-dossier"><div class="cd-tete"><div class="sec ink">${escapeHtml(t("cd_mes_cartes"))}</div>${declare && !estInviteEcran() ? `<button type="button" class="btn btn-sm" data-cd-modifier aria-expanded="${cdEdition}">${escapeHtml(t(cdEdition ? "cd_replier" : "cd_modifier"))}</button>` : ""}</div>${declare ? cartesVueHtml(d.cartes_dcs) : ""}${cdEdition ? edition : pied}</div>`;
 
   // 9 · Le lien vers F : le dernier enfant du montage.
   const lien = `<div class="pil-lien"><a href="#" data-ouvre-membre="${escapeAttr(String(d.id))}">${escapeHtml(t("pil_voir_f"))}</a></div>`;

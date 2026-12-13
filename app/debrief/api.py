@@ -41,6 +41,7 @@ from app import crests, effectif, llm, taches
 from app.auth import get_current_user
 from app.capabilities import can_edit_session, est_invite, is_admin
 from app.command import journal
+from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import carte, categorize, referentiel
 from app.debrief import engine
@@ -3281,10 +3282,19 @@ def _carnet_resume(dossier: dict, n: int = 20) -> dict:
     return resume
 
 
+def _profil_du_dossier(user: dict) -> int:
+    """Lot « rr-v1.3.0+7 » (R1368) -- l'identifiant du profil dont on lit le dossier : en mode démo, pour l'invité
+    synthétique, celui que désigne `DEMO_DOSSIER_PROFIL` (des chiffres, non vide) ; sinon, toujours celui du compte."""
+    designe = settings.DEMO_DOSSIER_PROFIL.strip()
+    if settings.MODE_DEMO and user.get("demo") and designe.isdigit():
+        return int(designe)
+    return int(user["id"])
+
+
 async def _dossier_entier(user: dict, db: AsyncSession) -> dict:
     """Le dossier complet du compte connecté, carnet entier : la fiche publique et la part privée
     (`_dossier_prive`), calculées une fois. `get_dossier` le coupe (`_carnet_resume`), `get_dossier_carnet` en lit le carnet."""
-    publique = await _fiche_publique(db, int(user["id"]))
+    publique = await _fiche_publique(db, _profil_du_dossier(user))
     if publique is None:
         raise HTTPException(status_code=404, detail="Membre introuvable")
     fiche, vols, campagnes = publique
@@ -3323,7 +3333,8 @@ async def get_dossier(
     PRIVÉE PAR CONSTRUCTION : la route ne prend aucun identifiant, ni de
     chemin ni de requête ; elle ne lit que `user["id"]`. Un admin n'obtient
     que son propre dossier. Les camps de repli lisent tous les vols des
-    sessions du membre, réels ou non, comme l'écran E.
+    sessions du membre, réels ou non, comme l'écran E. Lot « rr-v1.3.0+7 » (R1368) : la route ne prend toujours aucun
+    identifiant ; seule exception, en mode démo, l'invité lit le profil désigné par `DEMO_DOSSIER_PROFIL`.
 
     Lot « La liste des missions par année » (R3) : le carnet n'y est qu'un
     résumé (20 lignes et `carnet_total`) ; le reste du dossier est calculé sur
@@ -3342,7 +3353,8 @@ async def get_dossier_carnet(
     `mission` ou `training`), lignes de même forme et même ordre que dans `GET /dossier`.
 
     PRIVÉE PAR CONSTRUCTION, comme `get_dossier` : aucun identifiant de membre, ni de chemin ni de requête ; elle ne
-    lit que `user["id"]`. Elle reprend le chemin de `get_dossier` (`_dossier_entier`) : le même calcul, sans la coupe."""
+    lit que `user["id"]`. Elle reprend le chemin de `get_dossier` (`_dossier_entier`) : le même calcul, sans la coupe.
+    Lot « rr-v1.3.0+7 » (R1368) : seule exception, en mode démo, l'invité lit le profil désigné par `DEMO_DOSSIER_PROFIL`."""
     if nature not in ("tout", "mission", "training"):
         raise HTTPException(status_code=422, detail="Nature invalide (tout, mission ou training).")
     dossier = (await _dossier_entier(user, db))["dossier"]

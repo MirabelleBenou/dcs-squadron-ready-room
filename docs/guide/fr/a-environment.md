@@ -21,6 +21,7 @@ Lues au **démarrage** du conteneur `app`. Après une modification : `docker com
 | `POSTGRES_DB` | oui¹ | le nom de la base | `readyroom` |
 | `DATABASE_URL` | non | l'adresse complète de la base, si vous ne voulez pas qu'elle soit composée des trois précédentes | `postgresql+asyncpg://readyroom:<mot de passe>@db:5432/readyroom` |
 | `MODE_DEMO` | non | le mode démonstration : toute visite entre en invité, en lecture seule, sans connexion ; rien n'est envoyé à Discord ni à l'IA ; réservé à une instance de démonstration aux données fictives | `1` |
+| `DEMO_DOSSIER_PROFIL` | non | en mode démonstration seulement : l'identifiant du profil dont l'onglet Record montre le dossier personnel, en lecture seule ; sans elle, l'invité n'a pas de dossier | `123456789012345678` |
 
 ¹ Sauf si `DATABASE_URL` est posée ; même alors, `db` a besoin des trois pour créer la base.
 

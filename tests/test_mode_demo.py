@@ -1,6 +1,6 @@
 """Lot « Le mode démo » (`v1.2.0+18`) -- une visite sans connexion, en invité, où rien n'écrit ni ne sort.
 
-Huit tests, sans base ni réseau, au patron de `tests/test_acces_invite.py` : le mur se rejoue avec le `TestClient` de
+Dix tests, sans base ni réseau, au patron de `tests/test_acces_invite.py` : le mur se rejoue avec le `TestClient` de
 FastAPI sur `app.main.app` (le lifespan ne tourne pas ; le mur de la démo répond avant le routage et ne lit pas la
 session), `settings.MODE_DEMO` est basculé par `monkeypatch` ; le reste, ce sont des fonctions appelées à la main
 avec une base qui lève à tout appel.
@@ -33,6 +33,7 @@ from fastapi import HTTPException
 from app import discord_notify, llm
 from app.auth import get_current_user
 from app.config import _AMORCAGE, Settings, settings
+from app.debrief import api as debrief_api
 from app.main import app, demo_refuse
 
 MUR_DEMO = {"detail": "Démonstration : lecture seule."}
@@ -200,3 +201,47 @@ def test_demo_amorcage(monkeypatch):
     assert Settings(_env_file=None).MODE_DEMO is True
     monkeypatch.delenv("MODE_DEMO")
     assert Settings(_env_file=None).MODE_DEMO is False
+    # Lot « rr-v1.3.0+7 » (R1368) : le profil du dossier de la démo, amorcé de même, relu tel quel (une chaîne).
+    assert "DEMO_DOSSIER_PROFIL" in _AMORCAGE
+    monkeypatch.setenv("DEMO_DOSSIER_PROFIL", "42")
+    assert Settings(_env_file=None).DEMO_DOSSIER_PROFIL == "42"
+
+
+def _note_fiche(monkeypatch):
+    """Remplace `_fiche_publique` par une fonction qui note l'identifiant reçu et rend `None` (le 404)."""
+    recus = []
+
+    async def fiche(db, membre_id):
+        recus.append(membre_id)
+        return None
+
+    monkeypatch.setattr(debrief_api, "_fiche_publique", fiche)
+    return recus
+
+
+def test_demo_dossier_profil_designe(monkeypatch):
+    """Lot « rr-v1.3.0+7 » (R1368) : en démo, l'invité lit le profil que désigne `DEMO_DOSSIER_PROFIL` ; vide ou
+    non numérique, il garde son `id` 0."""
+    monkeypatch.setattr(settings, "MODE_DEMO", True)
+    recus = _note_fiche(monkeypatch)
+    for reglage, attendu in (("42", 42), ("", 0), ("abc", 0)):
+        monkeypatch.setattr(settings, "DEMO_DOSSIER_PROFIL", reglage)
+        recus.clear()
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(debrief_api._dossier_entier(DEMO, _BaseQuiLeve()))
+        assert exc.value.status_code == 404
+        assert recus == [attendu]
+
+
+def test_dossier_profil_hors_demo(monkeypatch):
+    """Lot « rr-v1.3.0+7 » (R1368) : le réglage ne concerne que l'invité synthétique ; un membre, un invité
+    ordinaire lisent leur propre dossier, en démo ou non."""
+    monkeypatch.setattr(settings, "DEMO_DOSSIER_PROFIL", "42")
+    membre = {"id": "7", "name": "Membre", "roles": [], "lang": "fr"}
+    invite = {"id": "9", "name": "Invité", "roles": [], "lang": "fr", "invite": True}
+    for demo in (True, False):
+        monkeypatch.setattr(settings, "MODE_DEMO", demo)
+        assert debrief_api._profil_du_dossier(membre) == 7
+        assert debrief_api._profil_du_dossier(invite) == 9
+    # Hors démo, même la session synthétique n'ouvre rien : le réglage est ignoré.
+    assert debrief_api._profil_du_dossier(DEMO) == 0
