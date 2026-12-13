@@ -577,6 +577,7 @@ const I18N = {
     escadre_nom_complet:"Nom complet",
     escadre_periode:"Période",
     escadre_actives:"Escadrilles en activité",
+    escadre_reserves:"Escadrilles en réserve",
     escadre_sommeil:"Escadrilles en sommeil",
     escadre_effectif:"Effectif documenté",
     escadre_orbat_title:"Ordre de bataille",
@@ -2040,6 +2041,7 @@ const I18N = {
     escadre_nom_complet:"Full name",
     escadre_periode:"Period",
     escadre_actives:"Active squadrons",
+    escadre_reserves:"Reserve squadrons",
     escadre_sommeil:"Dormant squadrons",
     escadre_effectif:"Documented strength",
     escadre_orbat_title:"Order of battle",
@@ -12203,7 +12205,7 @@ function membreTeteHtml(m, nom, apres = ""){
     ? `<span class="mbr-badges">${sqs.map(e => escadreCrestHtml(e, "mbr-badge")).join("")}</span>`
     : (sqs.length ? escadreCrestHtml(sqs[0], "mbr-badge") : "");
   const statut = m.archived_at ? t("mbr_archive").replace("{d}", fmtEscadreDate(m.archived_at)) : t("mbr_actif");
-  return `<div class="idbar"><div class="mbr-tete">
+  return `<div class="idbar${sqs.length > 1 ? " mbr-multi" : ""}"><div class="mbr-tete">
     <span class="mbr-portrait"><span class="avatar mbr-av">${avatarHtml(m.id, m.avatar_hash, nom)}</span>${badges}</span>
     <div><div class="kick">${escapeHtml(t("mbr_kick").replace("{sq}", unite))}</div><div class="callsign ink worn">${escapeHtml(nom)}</div></div>${apres ? `
     ${apres}` : ""}
@@ -13042,7 +13044,7 @@ function escadreHtml(d){
   const effectif = escadreEffectif(actives, libres);
   const pilotesN = n => t(n === 1 ? "escadre_pilotes_un" : "escadre_pilotes_n").replace("{n}", n);
   const designation = (d.wing && d.wing.designation) || "—";
-  const activesN = t("escadre_actives_n").replace("{n}", actives.length);
+  const activesN = t("escadre_actives_n").replace("{n}", normales.length);
 
   // Correctif « Le logo de l'escadre » : l'emblème ouvre la barre, à gauche du
   // titre, et grandit (demande du porteur, 30 septembre).
@@ -13057,7 +13059,7 @@ function escadreHtml(d){
     <div class="sec ink">${escapeHtml(t("escadre_etat_title"))}</div>
     <div class="es-duo">
       <div class="list">${kv(t("escadre_designation"), designation)}${kv(t("escadre_nom_complet"), (WING && WING.full_name) || "—")}${kv(t("escadre_periode"), (WING && WING.period) || "—")}</div>
-      <div class="list">${kv(t("escadre_actives"), String(actives.length))}${kv(t("escadre_sommeil"), String(dorment.length))}${kv(t("escadre_effectif"), pilotesN(effectif))}</div>
+      <div class="list">${kv(t("escadre_actives"), String(normales.length))}${reserves.length ? kv(t("escadre_reserves"), String(reserves.length)) : ""}${kv(t("escadre_sommeil"), String(dorment.length))}${kv(t("escadre_effectif"), pilotesN(effectif))}</div>
     </div>
   </div>`;
 
@@ -13493,9 +13495,11 @@ function commandSquadronRowHtml(sq){
     cRole  = you.is_admin ? ccRoleSelectHtml(commandSquadronsEditRole, "ed-role") : commandSquadronRoleReadHtml(sq);
     // Lot « Les escadrilles amies » : la marque « amie », administrateur seul.
     // Elle ne paraît que sur une escadrille active, ou déjà amie (une dormante ne devient pas amie).
-    if(you.is_admin && (sq.status === "actif" || sq.amie)) cRole += `<label class="cc-champ"><input type="checkbox" data-act="ed-amie"${commandSquadronsEditAmie ? " checked" : ""}> ${escapeHtml(t("cc_sqn_amie"))}</label>`;
+    let marques = "";
+    if(you.is_admin && (sq.status === "actif" || sq.amie)) marques += `<label class="cc-champ"><input type="checkbox" data-act="ed-amie"${commandSquadronsEditAmie ? " checked" : ""}> ${escapeHtml(t("cc_sqn_amie"))}</label>`;
     // Lot « plusieurs escadrilles » : la marque « réserve », administrateur seul, sur une escadrille active qui n'est pas amie.
-    if(you.is_admin && (sq.status === "actif" || sq.reserve) && !sq.amie) cRole += `<label class="cc-champ"><input type="checkbox" data-act="ed-reserve"${commandSquadronsEditReserve ? " checked" : ""}> ${escapeHtml(t("cc_sqn_reserve"))}</label>`;
+    if(you.is_admin && (sq.status === "actif" || sq.reserve) && !sq.amie) marques += `<label class="cc-champ"><input type="checkbox" data-act="ed-reserve"${commandSquadronsEditReserve ? " checked" : ""}> ${escapeHtml(t("cc_sqn_reserve"))}</label>`;
+    if(marques) cRole += `<div class="sqn-marques">${marques}</div>`;   // les deux cases l'une sous l'autre, chacune avec son libellé à côté
     cAct   = `<div class="cc-row">
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-save" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_save"))}</button>
       <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel" data-id="${sq.id}">${escapeHtml(t("cc_rights_cancel"))}</button>

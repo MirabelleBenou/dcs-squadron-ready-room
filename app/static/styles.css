@@ -543,6 +543,8 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .es-sils{display:
 #screen-app[data-module="debrief"] .mbr-badge{position:absolute;right:-12px;bottom:-10px;width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));}
 #screen-app[data-module="debrief"] .mbr-badges{position:absolute;right:-12px;bottom:-10px;display:flex;flex-direction:row-reverse;gap:2px;}
 #screen-app[data-module="debrief"] .mbr-badges .mbr-badge{position:static;}
+#screen-app[data-module="debrief"] .idbar.mbr-multi{margin-bottom:3rem;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar.mbr-multi{margin-bottom:.9rem;}
 #screen-app[data-module="debrief"] .mbr-mis-t{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;flex:1 1 auto;min-width:0;}
 /* Lot « L'écran B » -- l'accueil, ses cadres l'un sous l'autre ; lot « Correctifs
    de B » : les campagnes sur une ligne, les dernières missions en cartes sur deux
@@ -3000,6 +3002,8 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:.72rem; padding:.32r
 /* Lot « rr-escadrille-creer-libelles » : un libellé au-dessus de chaque champ de « Créer une escadrille ». */
 #screen-app[data-module="command"] .cc-champ{display:inline-flex;flex-direction:column;gap:.25rem;min-width:0;}
 #screen-app[data-module="command"] .cc-champ-l{font-family:var(--font-label);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-mute);}
+#screen-app[data-module="command"] .sqn-marques{display:flex;flex-direction:column;gap:.3rem;margin-top:.45rem;}
+#screen-app[data-module="command"] .sqn-marques .cc-champ{flex-direction:row;align-items:center;gap:.45rem;white-space:nowrap;}
 #screen-app[data-module="command"] #cc-sqn-create .cc-row{align-items:flex-end;}
 
 /* R9 — pastille de valeur listée (un rôle Discord, une personne). */
