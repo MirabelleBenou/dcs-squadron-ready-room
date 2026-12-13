@@ -585,6 +585,30 @@ def _planifier_effacement(paires: list[tuple[str, str]]) -> None:
         logger.warning("Dépôt : impossible de programmer l'effacement des messages Discord (pas de boucle)")
 
 
+async def messages_de_l_evenement(
+    db: AsyncSession, event_id: UUID, occ_date: date | None = None
+) -> list[tuple[str, str]]:
+    """Les messages « Poster sur Discord » des travaux de l'évènement, ou de sa seule date `occ_date` si elle est donnée
+    (lot « Les messages s'effacent à la suppression d'un évènement », R1229). `[]` sans travail, sans requête de plus."""
+    requete = select(Depot.id).where(Depot.event_id == event_id)
+    if occ_date is not None:
+        requete = requete.where(Depot.occ_date == occ_date)
+    ids = list((await db.execute(requete)).scalars().all())
+    return await _paires_des_messages(db, ids) if ids else []
+
+
+async def oublier_messages_de_l_occurrence(db: AsyncSession, event_id: UUID, occ_date: date) -> None:
+    """Efface les lignes `depot_message` des travaux de cette date, sans les travaux : l'annulation les garde jusqu'à
+    la purge. Sans commit : l'appelant commite avec l'annulation (lot « Les messages s'effacent… », R1229)."""
+    await db.execute(
+        delete(DepotMessage).where(
+            DepotMessage.depot_id.in_(
+                select(Depot.id).where(Depot.event_id == event_id, Depot.occ_date == occ_date)
+            )
+        )
+    )
+
+
 # --- Lot « Poster sur Discord » : le bot poste le lien d'un travail partagé ------------------
 
 # Au plus un envoi réussi par travail et par quart d'heure : `depot_id -> time.monotonic()` du dernier envoi

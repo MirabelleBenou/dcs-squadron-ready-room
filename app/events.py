@@ -1103,12 +1103,17 @@ async def delete_event(
             status_code=403, detail="Droit insuffisant pour supprimer cet événement"
         )
 
+    # Lot « Les messages s'effacent à la suppression d'un évènement » (R1229) : à l'appel, `app.depots` importe
+    # `app.events` en tête.
+    from app import depots
+
     if scope == "series":
         # Capture AVANT toute suppression (cf. brief Lot 2b-2 §5) : la ligne
         # `occurrence_messages` a `ondelete="CASCADE"` sur `event_id` --
         # une fois l'event supprimé, les (channel_id, message_id) seraient
         # perdus. On les lit ici pour pouvoir purger les messages Discord
-        # après coup.
+        # après coup. Les messages « Poster sur Discord » des travaux
+        # (`depot_message`, cascade eux aussi) se lisent de même.
         captured_messages = (
             await db.execute(
                 select(OccurrenceMessage.channel_id, OccurrenceMessage.message_id).where(
@@ -1116,6 +1121,7 @@ async def delete_event(
                 )
             )
         ).all()
+        paires_depots = await depots.messages_de_l_evenement(db, event.id)
 
         # Cascade EXPLICITE (pas de FK ondelete en base pour presences/
         # overrides) : présences puis overrides puis la série elle-même,
@@ -1132,6 +1138,7 @@ async def delete_event(
         _schedule_delete_event_messages_safe(
             [(row.channel_id, row.message_id) for row in captured_messages]
         )
+        depots._planifier_effacement(paires_depots)
         return None
 
     # scope == "occurrence"
@@ -1156,6 +1163,10 @@ async def delete_event(
     # Lot « La série juste » (v1.0104, addendum 1) : annuler une date est une modification de l'évènement — son
     # `updated_at` avance, comme au PATCH d'une date.
     event.updated_at = func.now()
+    # Les messages « Poster sur Discord » des travaux de cette date s'effacent tout de suite ; les travaux et leurs
+    # fichiers restent jusqu'à la purge. Même transaction que l'annulation.
+    paires_depots = await depots.messages_de_l_evenement(db, event.id, occ_date)
+    await depots.oublier_messages_de_l_occurrence(db, event.id, occ_date)
     await db.commit()
     publish_invalidate("events", str(event.id), occ_date.isoformat())
     _schedule_digest_refresh_full_safe()
@@ -1163,6 +1174,7 @@ async def delete_event(
     # le message (la ligne `occurrence_messages` existe encore ici, pas de
     # cascade sur une simple annulation d'occurrence).
     _schedule_reproject_occurrence_safe(event.id, occ_date)
+    depots._planifier_effacement(paires_depots)
     return None
 
 
