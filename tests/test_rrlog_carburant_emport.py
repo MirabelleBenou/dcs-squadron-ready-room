@@ -29,12 +29,12 @@ EMPORT_DECOLLAGE = "weapons.shells.GSh_30_2K_HE=250;weapons.missiles.Ataka_9M120
 
 # (emportées, tirées, ramenées) par arme, dans l'ordre de la liste ; puis le canon.
 ATTENDU_V4 = {
-    "16777732": (844.0, 1, 0.417, [("AIM-9JULI", 2, 1, 1), ("S530F", 2, 1, 1)], (270, 0, 270)),
-    "16777730": (2324.3, 1, 0.289, [(ATAKA, 4, 2, 2), ("S-13OF", 10, 10, 0)], (250, 0, 250)),
-    "16777731": (2137.3, 1, 1.144, [("AGM-65G", 2, 2, 0), ("AIM_7", 3, 0, 3), ("CBU-87", 4, 4, 0)], (639, 0, 639)),
-    "16777992": (1071.8, 1, 0.754, [("R_550", 2, 1, 1), ("S530F", 2, 2, 0)], (270, 0, 270)),
-    "16777735": (2289.0, 1, 0.286, [(ATAKA, 4, 3, 1), ("S-13OF", 10, 10, 0)], (250, 169, 81)),
-    "16777734": (2151.7, 1, 0.938, [("AGM-65G", 2, 2, 0), ("AIM_7", 3, 0, 3), ("CBU-87", 4, 4, 0)], (639, 0, 639)),
+    "16777732": (844.0, 1, 0.352, [("AIM-9JULI", 2, 1, 1), ("S530F", 2, 1, 1)], (270, 0, 270)),
+    "16777730": (2324.3, 1, 0.299, [(ATAKA, 4, 2, 2), ("S-13OF", 10, 10, 0)], (250, 0, 250)),
+    "16777731": (2137.3, 1, 0.892, [("AGM-65G", 2, 2, 0), ("AIM_7", 3, 0, 3), ("CBU-87", 4, 4, 0)], (639, 0, 639)),
+    "16777992": (1071.8, 1, 0.634, [("R_550", 2, 1, 1), ("S530F", 2, 2, 0)], (270, 0, 270)),
+    "16777735": (2289.0, 1, 0.404, [(ATAKA, 4, 3, 1), ("S-13OF", 10, 10, 0)], (250, 169, 81)),
+    "16777734": (2151.7, 1, 0.722, [("AGM-65G", 2, 2, 0), ("AIM_7", 3, 0, 3), ("CBU-87", 4, 4, 0)], (639, 0, 639)),
 }
 SANS_SORTIE_V4 = {"16777736", "16777733"}
 
@@ -67,7 +67,7 @@ def test_bilan_a_regles() -> None:
     ]
     bilan = rrlog.bilan_a(lignes)
     assert bilan == {
-        "temps_vol_s": 1800.0, "sorties": 2, "carburant": pytest.approx(0.63),
+        "temps_vol_s": 1800.0, "sorties": 2, "carburant": pytest.approx(0.441),
         "emport": [
             {"arme": ATAKA, "emportees": 7, "tirees": 5, "ramenees": 2},
             {"arme": "S-13OF", "emportees": 10, "tirees": 10, "ramenees": 0},
@@ -95,7 +95,7 @@ def test_bilan_a_saut() -> None:
         (1600.0, "fin", 0.5, a1),
     ]
     assert rrlog.bilan_a(lignes) == {
-        "temps_vol_s": 1350.0, "sorties": 2, "carburant": pytest.approx(0.45),
+        "temps_vol_s": 1350.0, "sorties": 2, "carburant": pytest.approx(0.29),
         "emport": [{"arme": ATAKA, "emportees": 4, "tirees": 3, "ramenees": 1}],
         "canon": None,
     }

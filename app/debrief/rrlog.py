@@ -738,8 +738,9 @@ def bilan_a(lignes: list[tuple[float, str, float | None, str]]) -> dict | None:
     `SAUT_SEUIL_S` au sol est un saut, comme au Journal du vol -- la sortie continue, et le
     temps au sol ne compte pas en l'air.
     Aucune sortie fermée -> `None`. Sinon `{"temps_vol_s", "sorties", "carburant", "emport",
-    "canon"}` : le temps en l'air, le nombre de sorties, le carburant consommé (fraction du
-    plein interne, qui peut passer 1), puis par arme `emportees` (le décollage de la première
+    "canon"}` : le temps en l'air, le nombre de sorties, le carburant consommé, en part du
+    carburant au décollage des sorties lues (de 0 à 1 ; lot `rr-v1.3.0+6`, R1362 : avant, en fraction du
+    plein interne, qui passait 1 avec des bidons), puis par arme `emportees` (le décollage de la première
     sortie, plus le réarmement entre deux sorties), `tirees` (décollage moins fin, par sortie)
     et `ramenees` (la fin de la dernière sortie) ; `canon` de même, `None` sans obus."""
     fermees: list[tuple[tuple, tuple]] = []
@@ -764,10 +765,11 @@ def bilan_a(lignes: list[tuple[float, str, float | None, str]]) -> dict | None:
         else:
             sorties.append((dec, fin))
     temps = round(sum(fin[0] - dec[0] for dec, fin in sorties) - au_sol, 1)
-    carburant = round(sum(
-        max(0.0, dec[2] - fin[2]) for dec, fin in sorties
-        if dec[2] is not None and fin[2] is not None
-    ), 3)
+    # Lot `rr-v1.3.0+6` : le consommé se rapporte au carburant au décollage des sorties lues
+    # (la somme des `max(0, décollage - fin)` sur celle des décollages), arrondi après la division.
+    lisibles = [(dec[2], fin[2]) for dec, fin in sorties if dec[2] is not None and fin[2] is not None]
+    au_decollage = sum(d for d, _ in lisibles)
+    carburant = round(sum(max(0.0, d - f) for d, f in lisibles) / au_decollage, 3) if au_decollage > 0 else 0.0
     ordre: list[str] = []
     emportees: dict[str, int] = {}
     tirees: dict[str, int] = {}
