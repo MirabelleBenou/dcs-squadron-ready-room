@@ -362,7 +362,7 @@ async def _appel(source: str) -> dict:
             uid = await _creer_profil(db, membre, roles)
             await appliquer_roles(db, uid, roles, peut_entrer(uid, roles, porte))
         apres, noms = await _cases(db)
-    cr["lus"] = len(lus)
+    cr["lus"] = sum(1 for pid in lus if pid in avant)   # un membre réserve seule n'est lu que pour ses rôles : aucun compte de l'appel
     cr.update(compte_rendu(avant, apres, noms))
     return cr
 

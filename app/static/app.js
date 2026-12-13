@@ -9523,6 +9523,10 @@ function slipEffectiveSelection(f, isAttached){
 // membres dans l'ordre déjà trié par le serveur (global_name, username).
 function slipMemberSelectHtml(members, selectedId){
   const bySquadron = new Map();
+  // Lot « plusieurs escadrilles » : le serveur rend une entrée par appartenance (l'active d'abord, puis par id) ;
+  // un membre ne paraît qu'une fois, dans le groupe de sa première escadrille.
+  const dejaVus = new Set();
+  members = members.filter(m => { const k = String(m.id); if(dejaVus.has(k)) return false; dejaVus.add(k); return true; });
   members.forEach(m=>{
     const key = m.squadron || "";
     if(!bySquadron.has(key)) bySquadron.set(key, []);

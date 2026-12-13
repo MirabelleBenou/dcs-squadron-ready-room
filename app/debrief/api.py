@@ -2187,7 +2187,7 @@ async def list_debrief_members(
         .outerjoin(Squadron, Squadron.id == SquadronMembership.squadron_id)
         # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie paraît sous son nom.
         .outerjoin(amie_sq, amie_sq.id == Profile.escadrille_amie_id)
-        .order_by(Profile.global_name, Profile.username, Squadron.id)
+        .order_by(Profile.global_name, Profile.username, Squadron.reserve.asc(), Squadron.id)   # l'active d'abord, puis par id
     )
     rows = result.all()
     return {

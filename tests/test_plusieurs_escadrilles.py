@@ -1,4 +1,9 @@
-"""Lot « Un membre peut appartenir à plusieurs escadrilles, et les escadrilles de réserve » (v1.3.0+5) :
+"""Ce que prouvent ces tests : les doublures en mémoire prouvent la LOGIQUE Python et le câblage des routes ;
+les lectures SQL (`reserve_seule`, `deux_actives`, `_cases`, les droits sur un membre partagé, la descente de la
+migration, `get_escadre`) ne se prouvent que sur une vraie base : `test_plusieurs_escadrilles_sur_postgresql`
+(`RR_TEST_PG_URL`, sauté sans elle, comme la carte des droits).
+
+Lot « Un membre peut appartenir à plusieurs escadrilles, et les escadrilles de réserve » (v1.3.0+5) :
 un membre appartient à CHACUNE des escadrilles dont il porte le rôle Discord (une active au plus et
 autant de réserves qu'on veut, signalé quand deux sont actives) ; un vol compte pour celles de ses
 escadrilles qui déclarent son appareil, sinon pour son active, et une seule fois pour l'escadre ; une
@@ -218,6 +223,134 @@ def test_escadrilles_du_vol():
     # Le type se compare sans casse, et le Free Agent ne compte pour personne.
     assert f([1, 3], "mi-24p", appareils, set()) == [1]
     assert f([1, 2], None, appareils, set()) == []
+    # C2 : le code du Centre n'est pas le type DCS -- `F-16C` (Centre) se joue `F-16C_50` (DCS), par la table de `wing_config`.
+    assert f([1, 3], "F-16C_50", {1: ["Mi-24P"], 3: ["F-16C"]}, set()) == [3]
+    assert f([1, 3], "F-16C", {1: ["Mi-24P"], 3: ["F-16C"]}, set()) == []   # le code du Centre n'est pas un type DCS
+
+
+# --- 3 bis : les relances et l'appel (doublures) -----------------------------------------------
+
+
+def test_relances_texte_et_passe(monkeypatch):
+    """Prouve : `texte_mp` compte « … et N autres » par pilote distinct, `passe` envoie UN MP et note UNE ligne par pilote,
+    même sous deux escadrilles. (Les lectures SQL de `_candidats` sont dans le volet PostgreSQL.)"""
+    from app.relances import Retard
+
+    def r(i, nom, esc):
+        return Retard(id=i, nom=nom, escadrille=esc, derniere=None)
+
+    retards = [r(1, "Pilote A", "ALPHA-11"), r(2, "Pilote X", "ALPHA-11"), r(1, "Pilote A", "BRAVO-12"), r(3, "Pilote Y", "BRAVO-12")]
+    noms = {"Pilote A": 1, "Pilote X": 2, "Pilote Y": 3}
+    complet = relances.texte_mp(retards, set())
+    vus_n = set()
+    for limite in range(len(complet), 250, -1):
+        monkeypatch.setattr(relances, "MP_MAX", limite)
+        texte = relances.texte_mp(retards, set())
+        montres = {i for nom, i in noms.items() if f"- {nom} —" in texte}
+        m = re.search(r"et (\d+) autres", texte)
+        attendu = len({1, 2, 3} - montres)
+        assert (int(m.group(1)) if m else 0) == attendu, (limite, texte)
+        vus_n.add(attendu)
+    assert 1 in vus_n   # le cas où un pilote déjà nommé reparaît sous la seconde escadrille sans compter
+
+    # `passe` : un destinataire, un pilote de deux escadrilles en retard -> un MP, une ligne d'envoi.
+    class _Db:
+        def __init__(self):
+            self.ajouts = []
+            self.commits = 0
+
+        def add(self, objet):
+            self.ajouts.append(objet)
+
+        async def commit(self):
+            self.commits += 1
+
+    class _Session:
+        def __init__(self, db):
+            self.db = db
+
+        async def __aenter__(self):
+            return self.db
+
+        async def __aexit__(self, *a):
+            return False
+
+    db, mps = _Db(), []
+
+    async def les_retards(_db):
+        return [r(1, "Pilote A", "ALPHA-11"), r(1, "Pilote A", "BRAVO-12")]
+
+    async def aucun_envoi(_db):
+        return []
+
+    async def un_destinataire(_db):
+        return [(900, "Chef")]
+
+    async def envoyer(dest, texte):
+        mps.append((dest, texte))
+        return "envoye"
+
+    monkeypatch.setattr(relances.settings, "DISCORD_BOT_TOKEN", "jeton-fictif")
+    monkeypatch.setattr(relances, "AsyncSessionLocal", lambda: _Session(db))
+    monkeypatch.setattr(relances, "retards_du_jour", les_retards)
+    monkeypatch.setattr(relances, "_envois", aucun_envoi)
+    monkeypatch.setattr(relances, "destinataires", un_destinataire)
+    monkeypatch.setattr(relances, "envoyer_mp", envoyer)
+    bilan = asyncio.run(relances.passe())
+    assert bilan["envoye"] == 1 and len(mps) == 1
+    assert [(e.destinataire_id, e.pilote_id, e.statut) for e in db.ajouts] == [(900, 1, "envoye")]
+
+
+def test_appel_reserve_seule_lue_et_appliquee(monkeypatch):
+    """Prouve : un membre réserve seule est LU et reçoit ses rôles (`appliquer_roles`), n'est pas un entrant, et n'entre
+    pas dans `cr["lus"]` ni dans les mouvements. (La lecture SQL de `reserve_seule` est dans le volet PostgreSQL.)"""
+    class _Session:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, *a):
+            return False
+
+    avant = {1: "ALPHA-11"}
+    lus_demandes, appliques, entrants_vus = [], [], []
+
+    async def cases(db):
+        return dict(avant), {1: "Pilote A", 2: "Pilote R"}
+
+    async def reserve(db):
+        return {2}
+
+    async def collecter(pids, lire):
+        lus_demandes.extend(pids)
+        return {1: {"R1"}, 2: {"R2"}}
+
+    async def vide(db=None):
+        return set()
+
+    async def entrants(db, connus, lus, porte):
+        entrants_vus.append((dict(connus), dict(lus)))
+        return [], None
+
+    async def appliquer(db, pid, roles, peut):
+        appliques.append(pid)
+        return "x"
+
+    monkeypatch.setattr(appel.settings, "DISCORD_BOT_TOKEN", "jeton-fictif")
+    monkeypatch.setattr(appel, "AsyncSessionLocal", lambda: _Session())
+    monkeypatch.setattr(appel, "_cases", cases)
+    monkeypatch.setattr(effectif, "reserve_seule", reserve)
+    monkeypatch.setattr(appel, "collecter", collecter)
+    monkeypatch.setattr(appel, "_app_access_role_ids", vide)
+    monkeypatch.setattr(appel, "_amis_role_ids", vide)
+    monkeypatch.setattr(appel, "_roles_amies", vide)
+    monkeypatch.setattr(appel, "_entrants", entrants)
+    monkeypatch.setattr(appel, "appliquer_roles", appliquer)
+    cr = asyncio.run(appel._appel("test"))
+    assert lus_demandes == [1, 2]              # lu
+    assert sorted(appliques) == [1, 2]         # ses rôles appliqués
+    assert 2 in entrants_vus[0][0] and 2 not in avant   # connu, donc jamais entrant
+    assert cr["lus"] == 1                      # aucun compte de l'appel
+    assert not (cr["sortent"] or cr["bougent"] or cr["reviennent"] or cr["arrivent"])
 
 
 # --- 4 : deux actives signalées ----------------------------------------------------------------
@@ -555,3 +688,184 @@ def test_chef_de_deux_escadrilles_depots(monkeypatch):
     monkeypatch.setattr(discord_rsvp, "salon_voulu", lambda event: None)
     proposition = asyncio.run(depots.choix_prevenir(depot_id="d", user={"id": str(PILOTE_A)}, db=_DbDepot()))
     assert proposition["role"] == R_ALPHA   # le premier rôle du déposant que Discord offre
+
+
+# --- 13 : le volet PostgreSQL ------------------------------------------------------------------
+
+_ADM = 100000000000000001
+_PILOTE_ROLE = "111111111111111111"
+_CHEF_ROLE = "810000000000000005"
+_P, _Q, _S, _F, _G = 600000000000000101, 600000000000000102, 600000000000000103, 600000000000000104, 600000000000000105
+_CHEF_A, _CHEF_B, _CHEF_C = 600000000000000111, 600000000000000112, 600000000000000113
+
+
+def _cookie_pg(pid: int, secret: str) -> str:
+    import base64
+    import json
+    from datetime import timedelta
+
+    from itsdangerous import TimestampSigner
+
+    exp = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
+    session = {"id": str(pid), "name": "t", "roles": [], "lang": "fr", "avatar": None, "squadron": None, "exp": exp}
+    return TimestampSigner(secret).sign(base64.b64encode(json.dumps(session).encode())).decode()
+
+
+def test_plusieurs_escadrilles_sur_postgresql(monkeypatch, tmp_path):
+    """Sur une vraie base migrée à 0062, avec de vraies lignes : le SQL de `reserve_seule` et `deux_actives`, `appel._cases`,
+    l'index (une ouverte par profil ET par escadrille), un geste réel du Centre sur un membre partagé (le chef de chaque
+    escadrille passe, un chef d'une autre est refusé, l'administrateur passe), `get_escadre` (un vol compté pour chaque
+    escadrille déclarante, une fois pour l'escadre), puis la descente de 0062 refusée, acceptée, et la remontée.
+    Sauté sans `RR_TEST_PG_URL` : il se joue au banc, comme la carte des droits."""
+    import json
+    import os
+    import subprocess
+
+    url = os.environ.get("RR_TEST_PG_URL")
+    if not url:
+        pytest.skip("RR_TEST_PG_URL absent : le volet PostgreSQL du lot se joue au rapport")
+
+    import asyncpg
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+    from starlette.testclient import TestClient
+
+    import app.auth as auth
+    import app.db as appdb
+    from app.config import settings
+    from app.main import app as application
+    from test_droits_routes import RACINE, _dsn_asyncpg, _exiger_base_vide
+
+    boucle = asyncio.new_event_loop()
+    moteur = None
+    ancien_lien = appdb.AsyncSessionLocal.kw["bind"]
+    env = {**os.environ, "DATABASE_URL": url, "PYTHONDONTWRITEBYTECODE": "1"}
+
+    def alembic(*args):
+        return subprocess.run([sys.executable, "-B", "-m", "alembic", *args], cwd=RACINE, env=env,
+                              capture_output=True, text=True, timeout=110)
+
+    async def sql(requete, *args, un=False):
+        c = await asyncpg.connect(_dsn_asyncpg(url))
+        try:
+            return await (c.fetchval if un else c.fetch)(requete, *args)
+        finally:
+            await c.close()
+
+    def run(coro):
+        return boucle.run_until_complete(coro)
+
+    try:
+        run(_exiger_base_vide(url))
+        assert alembic("upgrade", "head").returncode == 0
+        # --- le semis : quatre escadrilles (A, B actives ; C ; R de réserve), des profils, des appartenances ---
+        wing = run(sql("SELECT id FROM wing ORDER BY id LIMIT 1", un=True))
+        ids = {}
+        for cle, desig, aero, reserve in (("A", "ALPHA-11", ["Mi-24P"], False), ("B", "BRAVO-12", ["Mi-24P"], False),
+                                          ("C", "CHARLIE-33", ["Ka-50"], False), ("R", "RESERVE-90", ["Mi-8MTV2"], True)):
+            ids[cle] = run(sql("INSERT INTO squadron(designation, status, wing_id, aircraft, reserve) "
+                               "VALUES($1, 'actif', $2, $3::jsonb, $4) RETURNING id", desig, wing, json.dumps(aero), reserve, un=True))
+        profils = [(_ADM, "adm", [_PILOTE_ROLE]), (_P, "Pilote A", [_PILOTE_ROLE]), (_Q, "Pilote Q", [_PILOTE_ROLE]),
+                   (_S, "Pilote S", [_PILOTE_ROLE]), (_F, "Pilote F", []), (_G, "Pilote G", [_PILOTE_ROLE]),
+                   (_CHEF_A, "Chef A", [_PILOTE_ROLE, _CHEF_ROLE]), (_CHEF_B, "Chef B", [_PILOTE_ROLE, _CHEF_ROLE]),
+                   (_CHEF_C, "Chef C", [_PILOTE_ROLE, _CHEF_ROLE])]
+        for pid, nom, roles in profils:
+            run(sql("INSERT INTO profiles(id, username, global_name, locale, tz, roles_snapshot) "
+                    "VALUES($1, $2, $2, 'fr', 'Europe/Paris', $3::jsonb)", pid, nom, json.dumps(roles)))
+        for role, cap in ((_PILOTE_ROLE, "app.access"), (_CHEF_ROLE, "command.access")):
+            run(sql("INSERT INTO role_capabilities(role_id, capability) VALUES($1, $2)", role, cap))
+
+        async def membre(pid, cle, role="member", close=False):
+            await sql("INSERT INTO squadron_membership(id, profile_id, squadron_id, started_at, ended_at, role) "
+                      "VALUES(gen_random_uuid(), $1, $2, '2026-01-01', $3, $4)", pid, ids[cle],
+                      datetime(2026, 6, 1, tzinfo=timezone.utc) if close else None, role)
+
+        for pid, cle, role, close in ((_P, "A", "member", False), (_P, "B", "member", False),   # deux actives
+                                      (_Q, "R", "member", False),                               # réserve seule
+                                      (_S, "A", "member", False), (_S, "R", "member", False),   # active + réserve
+                                      (_G, "A", "member", True),                                # appartenance close
+                                      (_CHEF_A, "A", "leader", False), (_CHEF_B, "B", "leader", False),
+                                      (_CHEF_C, "C", "leader", False)):
+            run(membre(pid, cle, role, close))                                                  # (_F : Free Agent)
+
+        # --- l'index : une ouverte par profil ET par escadrille ---
+        with pytest.raises(asyncpg.UniqueViolationError):
+            run(membre(_P, "A"))                                      # la MÊME escadrille : refusé
+        run(membre(_P, "C"))                                          # une AUTRE escadrille : accepté
+        run(sql("DELETE FROM squadron_membership WHERE profile_id=$1 AND squadron_id=$2", _P, ids["C"]))
+
+        # --- l'application sur cette base ---
+        moteur = create_async_engine(url, poolclass=NullPool)
+        monkeypatch.setattr(appdb, "engine", moteur)
+        appdb.AsyncSessionLocal.configure(bind=moteur)
+        monkeypatch.setattr(settings, "ADMIN_IDS", str(_ADM))
+        for nom in ("DEBRIEF_STORAGE_DIR", "CREST_STORAGE_DIR", "DEPOT_STORAGE_DIR", "BACKUP_DIR", "SUITES_DIR",
+                    "TILES_DIR", "TILES_CACHE_DIR"):
+            monkeypatch.setattr(settings, nom, str(tmp_path / nom))
+        monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", None)
+        auth.invalidate_app_access_cache()
+
+        async def lire():
+            async with appdb.AsyncSessionLocal() as db:
+                return (await effectif.reserve_seule(db), await effectif.deux_actives(db), await appel._cases(db))
+
+        reserve, deux, (cases, _noms) = run(lire())
+        assert reserve == {_Q}                                         # active + réserve n'est pas « réserve seule »
+        assert deux == {_P}                                            # une active, ou active + réserve : non
+        assert cases[_P] == "ALPHA-11 · BRAVO-12"                      # la case jointe de deux actives
+        assert cases[_S] == "ALPHA-11"                                 # la réserve ne compte pas dans la case
+        assert _Q not in cases                                         # réserve seule : pas de case
+        assert cases[_G] != "ALPHA-11"                                 # une appartenance close ne place personne
+
+        # --- un geste réel sur un membre partagé : désigner P adjoint (P est dans A et B) ---
+        client = TestClient(application, base_url="https://t", raise_server_exceptions=False, follow_redirects=False)
+        secret = str(settings.SESSION_SECRET)
+
+        def adjoint(acteur, cle):
+            client.cookies.clear()
+            return client.put(f"/api/command/squadrons/{ids[cle]}/deputy", json={"profile_id": str(_P)},
+                              headers={"Cookie": f"session={_cookie_pg(acteur, secret)}"}).status_code
+
+        assert adjoint(_CHEF_A, "A") == 200                            # le chef de A
+        assert adjoint(_CHEF_B, "B") == 200                            # le chef de B (le membre y est aussi)
+        assert adjoint(_CHEF_C, "A") == 403 and adjoint(_CHEF_C, "B") == 403     # le chef de C : aucun droit
+        assert adjoint(_CHEF_A, "B") == 403                            # ni le chef de A sur B
+        assert adjoint(_ADM, "A") == 200                               # l'administrateur
+
+        # --- get_escadre : un vol du membre partagé, compté pour A et B (qui déclarent le Mi-24P), une fois pour l'escadre ---
+        sess = run(sql("INSERT INTO debrief_session(id, title, acmi_present, mission_date) "
+                       "VALUES(gen_random_uuid(), 'Session', false, '2026-12-05') RETURNING id", un=True))
+        run(sql("INSERT INTO debrief_flight(id, session_id, object_id, aircraft_type, coalition, pilote_profile_id, "
+                "identity_state, t_start, t_end, stats) VALUES(gen_random_uuid(), $1, '1', 'Mi-24P', '2', $2, 'nomme', 0, 3600, '{}'::jsonb)",
+                sess, _P))
+        run(sql("INSERT INTO debrief_event(id, session_id, type, t, initiator_object_id, seen_in, "
+                "event_id_by_upload, linked_event_id_by_upload) "
+                "VALUES(gen_random_uuid(), $1, 'shot', 10, '1', '[]'::jsonb, '{}'::jsonb, '{}'::jsonb)", sess))
+        client.cookies.clear()
+        rep = client.get("/api/debrief/escadre", headers={"Cookie": f"session={_cookie_pg(_ADM, secret)}"})
+        assert rep.status_code == 200, rep.text
+        corps = rep.json()
+        par = {s["designation"]: s for s in corps["squadrons"]}
+        assert par["ALPHA-11"]["activite"]["sorties"] == 1 and par["BRAVO-12"]["activite"]["sorties"] == 1
+        assert par["CHARLIE-33"]["activite"]["sorties"] == 0 and par["RESERVE-90"]["activite"]["sorties"] == 0
+        assert par["RESERVE-90"]["reserve"] is True
+        assert corps["activity"]["missions"] == 1 and corps["activity"]["hours"] == 1.0   # l'escadre : une fois
+
+        # --- la descente de 0062 : refusée avec deux ouvertes (rien ne bouge), acceptée une fois l'une close ---
+        avant = run(sql("SELECT count(*) FROM squadron_membership", un=True))
+        refus = alembic("downgrade", "0061")
+        assert refus.returncode != 0 and "Descente refusée" in refus.stderr
+        assert "0062" in alembic("current").stdout
+        assert run(sql("SELECT count(*) FROM squadron_membership", un=True)) == avant
+        run(sql("UPDATE squadron_membership SET ended_at=now() WHERE ended_at IS NULL AND profile_id = ANY($1::bigint[]) "
+                "AND squadron_id <> (SELECT min(m2.squadron_id) FROM squadron_membership m2 "
+                "WHERE m2.profile_id = squadron_membership.profile_id AND m2.ended_at IS NULL)", [_P, _S]))
+        assert alembic("downgrade", "0061").returncode == 0
+        assert alembic("upgrade", "head").returncode == 0
+        assert "0062" in alembic("current").stdout
+    finally:
+        if moteur is not None:
+            run(moteur.dispose())
+            appdb.AsyncSessionLocal.configure(bind=ancien_lien)
+        auth.invalidate_app_access_cache()
+        boucle.close()
