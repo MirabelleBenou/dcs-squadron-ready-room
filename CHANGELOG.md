@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Deleting an event or cancelling a date also deletes its Discord posts of shared work**
+- The messages posted with Post on Discord are now deleted when their event is deleted, and as soon as their date is cancelled, as they already were when the work was removed; a cancelled date's shared files are still kept until the usual clean-up.
+
 **The mission sheet lists Mission Map packages and layers**
 - The Shared files block (formerly Shared work) now lists the flight packages and layers dropped from Mission Map alongside Mission Plan work, each with its type; whoever shared one, or anyone responsible for the mission, can remove it from there, even without being signed up.
 

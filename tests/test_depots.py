@@ -81,6 +81,16 @@ le plafond de 30 par occurrence, `PUT /api/depots/{id}` (remplacer le sien) et `
     les comptes `paquets` et `calques` ;
 38. `test_mes_missions_invite_403` -- un invité : 403, sans lire la base ;
 39. `test_prevenir_travail_seul` -- `GET` et `POST …/prevenir` sur un paquet ou un calque : 422.
+
+Lot « Les messages s'effacent à la suppression d'un évènement » (rr-v1.3.0+9) -- `delete_event` efface les messages de
+« Poster sur Discord » ; la base est un faux minimal (`_BaseSuppression`), l'effacement est noté sans réseau.
+
+40. `test_suppression_evenement_efface_messages` -- deux travaux de deux dates d'une série, chacun un message :
+    `scope=series` soumet les deux paires à l'effacement ;
+41. `test_annulation_efface_messages_garde_depots` -- `scope=occurrence` : la seule paire de la date annulée est soumise,
+    ses lignes `depot_message` sont effacées avant le commit, les deux travaux restent, l'autre paire aussi ;
+42. `test_suppression_sans_bot_ni_message` -- sans jeton du bot, puis sans aucun message : rien n'est soumis, la
+    suppression et l'annulation réussissent comme avant.
 """
 from __future__ import annotations
 
@@ -109,9 +119,9 @@ from starlette.requests import Request
 import app.defense as defense
 import app.depots as depots
 import app.discord_droits as discord_droits
-from app import discord_rsvp, taches
+from app import discord_rsvp, events, taches
 from app.config import settings
-from app.models import Depot, DepotMessage, Event, Presence, Profile, RoleCapability, Squadron, SquadronMembership
+from app.models import Depot, DepotMessage, Event, OccurrenceMessage, Presence, Profile, RoleCapability, Squadron, SquadronMembership
 from test_acces_invite import INVITE
 from test_discord_droits import (
     BOT_ID, C_PRIVE, C_PUBLIC, C_SANS_TOUS, MENTION_EVERYONE, R_A, R_BOT, R_ESCADRILLE, R_FERME, R_GERE, Reponse,
@@ -1742,3 +1752,111 @@ def test_prevenir_travail_seul(monkeypatch, tmp_path):
     _refus(lambda: _choix(base, P1, uuid.UUID(travail["id"])), 503, "Le bot Discord n'est pas configuré.")
     _refus(lambda: _prevenir(base, P1, uuid.UUID(travail["id"])), 503, "Le bot Discord n'est pas configuré.")
     assert depots._prevenus == {}
+
+
+# --- 40 à 42 : la suppression d'un évènement et l'annulation d'une date --------------------------------------
+
+
+class _BaseSuppression:
+    """Le faux minimal de `delete_event` (lot « Les messages s'effacent… ») : un évènement, des travaux `(id, date)` et
+    leurs messages. `journal` note, dans l'ordre, ce que la suppression écrit et `commit` ; les messages effacés par
+    `delete(DepotMessage)` le sont vraiment, rien d'autre ne se simule."""
+
+    def __init__(self, evenement, travaux, messages):
+        self.evenement = evenement
+        self.travaux = dict(travaux)   # depot_id -> occ_date
+        self.messages = list(messages)   # DepotMessage
+        self.journal: list = []
+        self.requetes_messages = 0
+
+    async def get(self, modele, cle, **_kw):
+        assert modele is Event
+        return self.evenement if cle == self.evenement.id else None
+
+    async def execute(self, stmt):
+        valeurs = list(_params(stmt).values())
+        jour = next((v for v in valeurs if isinstance(v, date)), None)
+        if isinstance(stmt, Delete):
+            nom = stmt.table.name
+            if nom == "depot_message":
+                self.journal.append(("delete", nom))
+                dates = {i for i, d in self.travaux.items() if jour is None or d == jour}
+                self.messages = [m for m in self.messages if m.depot_id not in dates]
+            else:
+                self.journal.append(("delete", nom))
+            return None
+        if stmt.__class__.__name__ == "Insert":   # l'annulation : la ligne `occurrence_override`
+            self.journal.append(("insert", stmt.table.name))
+            return None
+        entite = stmt.column_descriptions[0]["entity"]
+        if entite is Depot:   # `select(Depot.id)` : les travaux de l'évènement, de la date si elle est donnée
+            return _Resultat(i for i, d in self.travaux.items() if jour is None or d == jour)
+        if entite is DepotMessage:
+            self.requetes_messages += 1
+            ids = next(v for v in valeurs if isinstance(v, list))
+            return _Resultat((m.salon_id, m.message_id) for m in self.messages if m.depot_id in ids)
+        assert entite is OccurrenceMessage, entite   # les messages de l'évènement : aucun ici
+        return _Resultat([])
+
+    async def commit(self):
+        self.journal.append(("commit",))
+
+
+def _monde_suppression(monkeypatch, *, jetons=True, effacement_reel=False):
+    """Une série de deux dates, un travail et un message par date. Rend (base, évènement, paires soumises, dates, travaux)."""
+    monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "jeton-factice" if jetons else "")
+    ev = _evenement()
+    d1, d2 = uuid.uuid4(), uuid.uuid4()
+    messages = [DepotMessage(id=uuid.uuid4(), depot_id=d1, salon_id=C_PUBLIC, message_id="930000000000000081"),
+                DepotMessage(id=uuid.uuid4(), depot_id=d2, salon_id=C_PRIVE, message_id="930000000000000082")]
+    jours = (date(2026, 12, 10), date(2026, 12, 17))
+    base = _BaseSuppression(ev, {d1: jours[0], d2: jours[1]}, messages)
+    soumises: list = []
+    if not effacement_reel:
+        monkeypatch.setattr(depots, "_planifier_effacement", lambda paires: soumises.append(list(paires)))
+    monkeypatch.setattr(events, "_raw_occurrence_exists", lambda *_a: True)
+    for nom in ("_schedule_digest_refresh_full_safe", "_schedule_reproject_occurrence_safe",
+                "_schedule_delete_event_messages_safe"):
+        monkeypatch.setattr(events, nom, lambda *_a, **_k: None)
+    monkeypatch.setattr(events, "publish_invalidate", lambda *_a, **_k: None)
+    return base, ev, soumises, jours, (d1, d2)
+
+
+def _supprimer(base, ev, scope, occ=None):
+    return asyncio.run(events.delete_event(ev.id, scope=scope, occ_date=occ, user=ADMIN, db=base))
+
+
+def test_suppression_evenement_efface_messages(monkeypatch):
+    base, ev, soumises, _, _ = _monde_suppression(monkeypatch)
+    assert _supprimer(base, ev, "series") is None
+    # Les deux paires, lues avant les `delete`, soumises une fois après le commit.
+    assert soumises == [[(C_PUBLIC, "930000000000000081"), (C_PRIVE, "930000000000000082")]]
+    assert base.journal[-1] == ("commit",) and ("delete", "events") in base.journal
+
+
+def test_annulation_efface_messages_garde_depots(monkeypatch):
+    base, ev, soumises, jours, (d1, d2) = _monde_suppression(monkeypatch)
+    assert _supprimer(base, ev, "occurrence", jours[0]) is None
+    # La seule paire de la date annulée est soumise ; ses lignes partent, dans la transaction de l'annulation.
+    assert soumises == [[(C_PUBLIC, "930000000000000081")]]
+    assert [m.message_id for m in base.messages] == ["930000000000000082"]
+    assert set(base.travaux) == {d1, d2}   # les travaux restent jusqu'à la purge
+    assert base.journal == [("insert", "occurrence_overrides"), ("delete", "depot_message"), ("commit",)]
+
+
+def test_suppression_sans_bot_ni_message(monkeypatch):
+    lancees: list = []
+    monkeypatch.setattr(taches, "lancer", lambda coroutine: (lancees.append(coroutine), coroutine.close()))
+    # Sans jeton du bot : les deux gestes réussissent, aucun effacement n'est programmé.
+    base, ev, _, jours, _ = _monde_suppression(monkeypatch, jetons=False, effacement_reel=True)
+    assert _supprimer(base, ev, "occurrence", jours[0]) is None
+    assert _supprimer(base, ev, "series") is None
+    assert lancees == []
+
+    # Avec le jeton mais sans aucun travail ni message : rien n'est soumis, aucune lecture des messages.
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "jeton-factice")
+    vide = _BaseSuppression(ev, {}, [])
+    assert _supprimer(vide, ev, "series") is None
+    assert _supprimer(vide, ev, "occurrence", jours[0]) is None
+    assert lancees == [] and vide.requetes_messages == 0
