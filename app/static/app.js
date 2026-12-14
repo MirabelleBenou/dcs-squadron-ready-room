@@ -298,6 +298,14 @@ const I18N = {
     evt_modifie:"Cet évènement a été modifié entre-temps : rouvrez-le pour voir la version à jour.",
     nav_plus:"Plus",
     error_generic:"Une erreur est survenue.",
+    // Lot « Retouches d'audit, lot B » : le Dossier, les camps, le Centre.
+    dossier_sans_pilote:"Ce compte n'a pas de dossier de pilote : l'accès invité n'en ouvre pas.",
+    dossier_erreur:"Le dossier n'a pas pu être chargé.",
+    camp_inconnu:"Camp inconnu",
+    cc_role_introuvable:"Rôle introuvable (…{fin})",
+    cc_role_neutre:"Rôle …{fin}",
+    cc_appel_jamais:"Aucun appel pour l'instant.",
+    cc_mbr_admin_no:"Non",
     rsvp_statut_enregistre:"Réponse enregistrée. Touchez-la à nouveau pour la retirer.",
     rsvp_statut_aucune:"Vous n'avez pas encore répondu.",
     rsvp_retiree:"Réponse retirée",
@@ -1095,7 +1103,6 @@ const I18N = {
     cc_rights_role_hint:"Un seul rôle pour toute l'escadre, choisi dans la liste des rôles du serveur Discord — aucun identifiant à saisir. Tant qu'il n'est pas renseigné, seuls les administrateurs et les adjoints entrent dans le module, et aucun chef ne peut être désigné ci-dessous.",
     cc_rights_role_src:"lu sur le serveur Discord",
     cc_rights_role_none:"aucun",
-    cc_rights_role_absent:"absent du serveur",
     cc_rights_cmd_title:"Commandement des escadrilles",
     cc_rights_cmd_hint_admin:"Le chef est désigné par vous, parmi les membres de l'escadrille qui portent le rôle ci-dessus, relevé à chaque connexion et à chaque appel. Un membre à qui le rôle vient d'être attribué sur Discord apparaît après l'appel suivant ou sa prochaine connexion. L'adjoint est désigné par vous ou par le chef de l'escadrille.",
     cc_rights_cmd_hint_chef:"Vous désignez l'adjoint de votre escadrille. Le reste est du ressort d'un administrateur.",
@@ -1829,6 +1836,14 @@ const I18N = {
     evt_modifie:"This event was changed in the meantime: reopen it to see the current version.",
     nav_plus:"More",
     error_generic:"Something went wrong.",
+    // Lot « Retouches d'audit, lot B » : the record, the sides, the Command Center.
+    dossier_sans_pilote:"This account has no pilot record: guest access does not open one.",
+    dossier_erreur:"The record could not be loaded.",
+    camp_inconnu:"Unknown side",
+    cc_role_introuvable:"Role not found (…{fin})",
+    cc_role_neutre:"Role …{fin}",
+    cc_appel_jamais:"No roll call yet.",
+    cc_mbr_admin_no:"No",
     rsvp_statut_enregistre:"Answer saved. Tap it again to withdraw it.",
     rsvp_statut_aucune:"You haven't answered yet.",
     rsvp_retiree:"Answer withdrawn",
@@ -2230,7 +2245,7 @@ const I18N = {
     mbr_compte_ligne:"DCS account {ucid}…",
     mbr_compte_vu:"seen as {noms}",
     // Lot « L'écran A » : the connected pilot's personal file (R208, R209, R212).
-    cart_title_pilotes:"Personnel file",
+    cart_title_pilotes:"Personal record",
     cart_sub_pilotes:"{wing} · Holder only",
     pil_stamp:"PERSONAL",
     pil_bilan_title:"Career record",
@@ -2619,7 +2634,6 @@ const I18N = {
     cc_rights_role_hint:"One role for the whole wing, chosen from the Discord server's role list — no ID to type in. Until it's set, only admins and deputies can enter the module, and no leader can be appointed below.",
     cc_rights_role_src:"read from the Discord server",
     cc_rights_role_none:"none",
-    cc_rights_role_absent:"absent from the server",
     cc_rights_cmd_title:"Squadron command",
     cc_rights_cmd_hint_admin:"You appoint the leader, among squadron members who hold the role above, recorded at each login and each roll call. A member who was just granted the role on Discord appears after the next roll call or their next login. The deputy is appointed by you or by the squadron leader.",
     cc_rights_cmd_hint_chef:"You appoint your squadron's deputy. Everything else is an administrator's responsibility.",
@@ -3454,7 +3468,13 @@ function presenceGaugeHtml(counts){
       </div>
     </div>`;
 }
-function initials(name){ return (name||"?").slice(0,2).toUpperCase(); }
+// Lot « Retouches d'audit, lot B » : après les préfixes de l'escadre, la lettre et le numéro (« Faucon 01 » → « F01 »).
+function initials(name){
+  const base = callsign(name || "") || "?";
+  const m = /(\d+)$/.exec(base);
+  if(m && m.index > 0) return (Array.from(base)[0] + m[1].slice(-2)).toUpperCase();
+  return base.slice(0,2).toUpperCase();
+}
 function pad2(n){ return String(n).padStart(2,"0"); }
 function toISODate(d){ return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
 
@@ -7171,7 +7191,7 @@ function sessionCardHtml(s){
   // rouge ci-dessus -- une pochette peut porter les deux à la fois (cas
   // réel de la fixture). Trait pointillé en encre sourde contre trait plein
   // en encre rouge : les deux doivent rester visuellement distincts.
-  const perimeHtml = s.stats_stale
+  const perimeHtml = s.stats_stale && ME && ME.is_admin === true
     ? `<span class="perime">${escapeHtml(t("stale_mark"))}</span>` : "";
   return `<div class="scard" data-open-session="${escapeHtml(s.id)}" tabindex="0" role="button">
     <div class="sd">${dt.d}<small>${escapeHtml(dt.m)}</small>${natureStampHtml(s)}</div>
@@ -7802,7 +7822,7 @@ function sessionHeaderHtml(s){
   // fait déjà exactement ça, flightHeaderHtml() : `.callsign.ink.worn`
   // porte `.etat` en ligne après le nom. `.perime` en est le troisième
   // membre (avec `.stamp`), même géométrie, ne dévie d'aucune valeur.
-  const perimeHtml = s.stats_stale
+  const perimeHtml = s.stats_stale && ME && ME.is_admin === true
     ? `<span class="perime">${escapeHtml(t("stale_mark"))}</span>` : "";
   // Correctif v0.9940 (Addendum 3 §1/§2) : la tâche de fond ne s'exécute
   // qu'au démarrage -- en régime établi (plus de redémarrage), ce bouton
@@ -8213,6 +8233,11 @@ function badge2Mod(cls){
 // troisième état de la DA). L'ancienne fonction coalitionMark() (icônes
 // SVG coa-friend/coa-hostile/coa-unknown, vocabulaire .coa-mark éteint
 // par ce lot, §4/P8) est retirée : plus aucun appelant.
+// Lot « Retouches d'audit, lot B » : le marqueur de camp porte son nom (lecteurs d'écran, infobulle).
+function cmHtml(c){
+  const n = t(c === "1" ? "carte_camp_rouge" : c === "2" ? "carte_camp_bleu" : "camp_inconnu");
+  return `<span class="cm ${cmCls(c)}" role="img" aria-label="${escapeAttr(n)}" title="${escapeAttr(n)}"></span>`;
+}
 function cmCls(coalition){
   // A11..A17 (lot Revue de fin de série) : la coalition inconnue est un
   // TROISIÈME état, plus un repli sur le marqueur ami. Ni carré, ni losange.
@@ -8298,7 +8323,7 @@ function rosterRowHtml(f){
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
 
   return `<tr data-open-flight="${escapeHtml(f.id)}">
-    <td><span class="cm ${cmCls(f.coalition)}"></span>${nomHtml}${equipageRosterHtml([f])}</td>
+    <td>${cmHtml(f.coalition)}${nomHtml}${equipageRosterHtml([f])}</td>
     <td class="ac">${acTypeHtml(f.aircraft_type)}</td>
     <td class="num">${fmtDuree(timeS)}</td>
     <td class="num">${killsDisplay}</td>
@@ -8350,7 +8375,7 @@ function rosterGroupHeadRowHtml(g){
   // §6.5/§1.10 : un groupe est clé par indicatif, il n'est pas homogène
   // en profil) -- Données porte le badge d'identité seul, sans stamp.
   return `<tr class="rost-group-row${expanded?" is-open":""}" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(mark)}"></span>${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}
+    <td><span class="rost-chevron">${SVG_ICON_CHEVRON}</span>${cmHtml(mark)}${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}
       <div class="rost-group-meta">${escapeHtml(respawnLabelText(flights.length, nKia))}</div>
     </td>
     <td class="ac">${acDisplay}</td>
@@ -8377,7 +8402,7 @@ function rosterCardHtml(f){
     : rosterNomHtml(f, multiplacePuceHtml([f]));
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   return `<div class="hc" data-open-flight="${escapeHtml(f.id)}">
-    <div class="hpn"><span class="cm ${cmCls(f.coalition)}"></span>${nomHtml}${equipageRosterHtml([f])}</div>
+    <div class="hpn">${cmHtml(f.coalition)}${nomHtml}${equipageRosterHtml([f])}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acTypeHtml(f.aircraft_type)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${(f.stats&&f.stats.kills&&f.stats.kills.length)||(!f.object_id?"—":0)}</div>
@@ -8416,7 +8441,7 @@ function rosterGroupCardHtml(g){
   const expanded = rosterExpandedGroups.has(g.key);
   const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx)).join("") : "";
   return `<div class="hc" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
-    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span><span class="cm ${cmCls(groupCoalition(flights))}"></span>${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}</div>
+    <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span>${cmHtml(groupCoalition(flights))}${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acDisplay}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(sumTime)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
@@ -8509,15 +8534,15 @@ function sessionFactsPanelHtml(s){
   const li = (d, t2)=> `<div class="li"><span class="d">${d}</span><span class="t2">${t2}</span></div>`;
   const items = [];
   if(currentLang === "fr"){
-    let coaLine = `${nBlue} vols bleus · ${nRed} vols rouges`;
-    if(nUnknown>0) coaLine += ` · ${nUnknown} sans camp`;
+    let coaLine = `${cmHtml("2")} ${nBlue} vols bleus · ${cmHtml("1")} ${nRed} vols rouges`;
+    if(nUnknown>0) coaLine += ` · ${cmHtml("0")} ${nUnknown} sans camp`;
     items.push(li(String(total), coaLine));
     items.push(li(first ? horodatageHtml(s, first.t) : "—", `Première destruction : ${(first && first.target_unit_type ? libTypeHtml(first.target_unit_type) : "—")}`));
     items.push(li(last ? horodatageHtml(s, last.t) : "—", `Dernière destruction : ${(last && last.target_unit_type ? libTypeHtml(last.target_unit_type) : "—")}`));
     items.push(li(dominant ? String(dominant.count) : "—", `Catégorie dominante détruite : ${escapeHtml(dominant ? catLabel(dominant.category) : "—")}`));
   } else {
-    let coaLine = `${nBlue} blue flights · ${nRed} red flights`;
-    if(nUnknown>0) coaLine += ` · ${nUnknown} unassigned`;
+    let coaLine = `${cmHtml("2")} ${nBlue} blue flights · ${cmHtml("1")} ${nRed} red flights`;
+    if(nUnknown>0) coaLine += ` · ${cmHtml("0")} ${nUnknown} unassigned`;
     items.push(li(String(total), coaLine));
     items.push(li(first ? horodatageHtml(s, first.t) : "—", `First destruction: ${(first && first.target_unit_type ? libTypeHtml(first.target_unit_type) : "—")}`));
     items.push(li(last ? horodatageHtml(s, last.t) : "—", `Last destruction: ${(last && last.target_unit_type ? libTypeHtml(last.target_unit_type) : "—")}`));
@@ -9505,12 +9530,12 @@ function emportPanelHtml(f){
   if(!r) return "";
   const pct = Math.round(r.carburant * 100);
   const nb = n => Number(n).toLocaleString(currentLang==="fr" ? "fr-FR" : "en-US");
-  const ligne = (nom, a, b, c) => `<div class="emp">
-      <span class="wn">${escapeHtml(nom)}</span>
+  const ligne = (nomHtml, a, b, c) => `<div class="emp">
+      <span class="wn">${nomHtml}</span>
       <span class="wv">${nb(a)}</span><span class="wv">${nb(b)}</span><span class="wv">${nb(c)}</span>
     </div>`;
-  const lignes = (r.emport || []).map(e => ligne(e.arme, e.emportees, e.tirees, e.ramenees)).join("")
-    + (r.canon ? ligne(t("flight_emp_canon"), r.canon.emportes, r.canon.tires, r.canon.ramenes) : "");
+  const lignes = (r.emport || []).map(e => ligne(libArmeHtml(e.arme), e.emportees, e.tirees, e.ramenees)).join("")
+    + (r.canon ? ligne(escapeHtml(t("flight_emp_canon")), r.canon.emportes, r.canon.tires, r.canon.ramenes) : "");
   return `<div class="framed" data-decor="emport">
     <div class="sec ink">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_emport_title"))}</div>
     <div class="wpn carb"><span class="wn">${escapeHtml(t("flight_carb"))}</span><span class="tk"><i style="width:${Math.min(pct,100)}%"></i></span><span class="wp">${pct}&nbsp;%</span></div>
@@ -12719,7 +12744,9 @@ function pilotesNatureFiltreHtml(d){
 }
 document.addEventListener("click", e=>{
   const b = e.target.closest && e.target.closest("[data-pil-nature]");
-  if(b){ pilotesNature = b.dataset.pilNature; renderPilotes(); }
+  if(b){ pilotesNature = b.dataset.pilNature; renderPilotes(); return; }
+  // Lot « Retouches d'audit, lot B » : « Réessayer » du Dossier après un échec autre que 404.
+  if(e.target.closest && e.target.closest("[data-pil-retry]")){ dossierLoadState = "idle"; ensureDossierLoaded(); }
 });
 
 let DOSSIER = null;
@@ -12775,6 +12802,8 @@ document.addEventListener("click", async e => {
   }
 });
 
+// Lot « Retouches d'audit, lot B » : le statut de l'échec (404 : un compte sans dossier ; autre : « Réessayer »).
+let dossierErreur = 0;
 async function ensureDossierLoaded(){
   if(dossierLoadState === "ready" || dossierLoadState === "loading"){ renderPilotes(); return; }
   dossierLoadState = "loading";
@@ -12784,6 +12813,7 @@ async function ensureDossierLoaded(){
     dossierLoadState = "ready";
   } catch(e){
     dossierLoadState = "error";
+    dossierErreur = (e && e.status) || 0;
   }
   renderPilotes();
 }
@@ -12802,7 +12832,9 @@ function renderPilotes(){
     return;
   }
   if(dossierLoadState === "error"){
-    mount.innerHTML = `<p class="muted">${escapeHtml(t("mbr_error"))}</p>`;
+    mount.innerHTML = dossierErreur === 404
+      ? `<div class="state empty dossier-vide"><p>${escapeHtml(t("dossier_sans_pilote"))}</p></div>`
+      : `<div class="state fail"><p>${escapeHtml(t("dossier_erreur"))}</p><button class="btn btn-sm" data-pil-retry>${escapeHtml(t("retry"))}</button></div>`;
     if(attente) attente.hidden = true;
     return;
   }
@@ -13619,7 +13651,7 @@ function commandSquadronRoleReadHtml(sq){
   if(!sq.discord_role_id) return "—";
   const known = COMMAND_DISCORD_ROLES && (COMMAND_DISCORD_ROLES.roles||[]).some(r=>String(r.id)===String(sq.discord_role_id));
   if(known) return escapeHtml(ccRoleName(sq.discord_role_id));
-  return `${escapeHtml(sq.discord_role_id)} <span class="absent">${escapeHtml(t("cc_rights_role_absent"))}</span>`;
+  return `<span class="absent" title="${escapeAttr(String(sq.discord_role_id))}">${escapeHtml(ccRoleAbsentTexte(sq.discord_role_id))}</span>`;
 }
 
 // Autorité d'édition (désignation/indicatif) -- miroir d'affichage de
@@ -14744,7 +14776,7 @@ function renderCommandAppel(){
   if(!zone) return;
   if(commandMembersLoadState !== "ready"){ zone.innerHTML = ""; return; }
   const a = COMMAND_APPEL;
-  const quand = a ? `${escapeHtml(t("cc_appel_last"))} · ${escapeHtml(fmtLocalDate(a.at))} · ${escapeHtml(fmtParisTime(a.at))}` : "";
+  const quand = a ? `${escapeHtml(t("cc_appel_last"))} · ${escapeHtml(fmtLocalDate(a.at))} · ${escapeHtml(fmtParisTime(a.at))}` : escapeHtml(t("cc_appel_jamais"));
   const bouton = `<button type="button" class="btn btn-sm cc-act" id="cc-appel-btn"${commandAppelRunning ? " disabled" : ""}>${escapeHtml(t(commandAppelRunning ? "cc_appel_running" : "cc_appel_btn"))}</button>`;
   const bilan = a ? `<span class="cc-appel-bilan">${escapeHtml(appelBilan(a))}</span>` : "";
   zone.innerHTML = `<div class="cc-note cc-appel${a && a.erreur ? " deny" : ""}"><span class="cc-appel-quand"${a ? chezVousTitre(a.at) : ""}>${quand}</span>${bouton}${bilan}</div>`;
@@ -14905,7 +14937,7 @@ function commandMemberRowHtml(m){
   return `<tr data-mid="${escapeAttr(String(m.id))}"${isYou ? ' class="cc-you"' : ""}>
     <td><span class="mbr-name"><span class="avatar">${avatarHtml(m.id, m.avatar_hash, m.name)}</span>${escapeHtml(callsign(m.name))}${deux}</span></td>
     <td class="mbr-rank">${rankLabel}</td>
-    <td>${m.is_admin ? `<span class="mbr-admin" data-i18n="cc_mbr_admin_yes">${escapeHtml(t("cc_mbr_admin_yes"))}</span>` : ""}</td>
+    <td>${m.is_admin ? `<span class="mbr-admin" data-i18n="cc_mbr_admin_yes">${escapeHtml(t("cc_mbr_admin_yes"))}</span>` : `<span class="muted">${escapeHtml(t("cc_mbr_admin_no"))}</span>`}</td>
     <td class="mbr-seen">${seen}</td>
   </tr>`;
 }
@@ -15227,10 +15259,16 @@ function commandRightsSkeletonHtml(){
 
 // Nom d'un rôle Discord depuis son id -- jamais d'identifiant nu, sauf
 // rôle référencé en base mais absent du serveur (P23).
+// Lot « Retouches d'audit, lot B » : un rôle absent du serveur se dit en clair, sans identifiant nu (les quatre derniers chiffres suffisent).
+function ccRoleAbsentTexte(roleId){
+  const fin = String(roleId).slice(-4);
+  const annuaire = !!COMMAND_DISCORD_ROLES && COMMAND_DISCORD_ROLES.available !== false;
+  return t(annuaire ? "cc_role_introuvable" : "cc_role_neutre").split("{fin}").join(fin);
+}
 function ccRoleName(roleId){
   if(roleId == null) return "";
   const found = COMMAND_DISCORD_ROLES && (COMMAND_DISCORD_ROLES.roles||[]).find(r=>String(r.id)===String(roleId));
-  return found ? found.name : (roleId + " · " + t("cc_rights_role_absent"));
+  return found ? found.name : ccRoleAbsentTexte(roleId);
 }
 
 function ccRoleSelectHtml(currentId, act){
@@ -15575,7 +15613,7 @@ function renderCommandRights(){
     const directory = COMMAND_RIGHTS_DIRECTORY || [];
     const idItems = (ee.profile_ids||[]).map(pid=>{
       const found = directory.find(m=>String(m.id)===String(pid));
-      return {id:pid, label: found ? callsign(found.name) : (pid + " · " + t("cc_rights_role_absent"))};
+      return {id:pid, label: found ? callsign(found.name) : ccRoleAbsentTexte(pid)};
     });
     const idDispo = directory.map(m=>({id:m.id, label:callsign(m.name)}));
     // Lot « rr-socle-proprete » (v1.0111) : la mention de source (le fichier de configuration) est retirée --
@@ -15845,7 +15883,7 @@ function renderRelancesBlock(data){
   const directory = COMMAND_RIGHTS_DIRECTORY || [];
   const idItems = (rl.profile_ids||[]).map(pid=>{
     const found = directory.find(m=>String(m.id)===String(pid));
-    return {id:pid, label: found ? callsign(found.name) : (pid + " · " + t("cc_rights_role_absent"))};
+    return {id:pid, label: found ? callsign(found.name) : ccRoleAbsentTexte(pid)};
   });
   const idDispo = directory.map(m=>({id:m.id, label:callsign(m.name)}));
   $("#row-relances-ids").innerHTML = ccChipsHtml(idItems, "relances-id", idDispo);
@@ -15893,7 +15931,7 @@ function renderRoleReferenceBlock(data){
       nameCell = `<td class="sqn-role">${escapeHtml(ccRoleName(rid))}</td>`;
     } else {
       absentIds.push(rid);
-      nameCell = `<td class="sqn-role">${escapeHtml(rid)} <span class="absent">${escapeHtml(t("cc_rights_role_absent"))}</span></td>`;
+      nameCell = `<td class="sqn-role"><span class="absent" title="${escapeAttr(String(rid))}">${escapeHtml(ccRoleAbsentTexte(rid))}</span></td>`;
     }
 
     // Colonne 2 : cellule nue, sans classe -- les offices portent le

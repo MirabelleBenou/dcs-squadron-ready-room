@@ -152,3 +152,20 @@ def test_types_affiches():
     ]
     gardees = _types_affiches(lignes, {"T-55"})
     assert [r.unit_type for r in gardees] == ["T-55", "AIM-7M", "Container brown"]
+
+
+def test_cles_emport():
+    """Lot « Retouches d'audit, lot B » : les clés d'arme de l'emport des vols
+    (`rrlog_vol.emport`) -- seules les chaînes non vides, une fois chacune."""
+    from app.command.api import _cles_emport
+
+    emports = [
+        [{"arme": "AIM_9", "emportees": 2, "tirees": 1, "ramenees": 1},
+         {"arme": "R_60", "emportees": 2, "tirees": 0, "ramenees": 2}],
+        None,
+        [{"arme": "AIM_9"}],
+        [{"arme": ""}],
+        ["x"],
+        [{}],
+    ]
+    assert _cles_emport(emports) == {"AIM_9", "R_60"}

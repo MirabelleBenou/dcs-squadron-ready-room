@@ -3035,6 +3035,17 @@ def _types_affiches(lignes, cles_vues: set) -> list:
     ]
 
 
+def _cles_emport(emports) -> set[str]:
+    """Les clés d'arme des emports des vols (`stats.rrlog_vol.emport`), pour les Référentiels."""
+    cles: set[str] = set()
+    for emport in emports:
+        for e in emport or []:
+            arme = e.get("arme") if isinstance(e, dict) else None
+            if isinstance(arme, str) and arme.strip():
+                cles.add(arme)
+    return cles
+
+
 @router.get("/referentiels")
 async def get_referentiels(
     user: dict = Depends(get_current_user),
@@ -3073,7 +3084,10 @@ async def get_referentiels(
             select(DebriefEvent.weapon).where(DebriefEvent.weapon.is_not(None)).distinct()
         )
     ).scalars().all()
-    cles_armes = set(libelles) | set(vues)
+    # Lot « Retouches d'audit, lot B » : les armes de l'emport des vols (`rrlog_vol.emport`) y paraissent aussi.
+    chemin = DebriefFlight.stats["rrlog_vol"]["emport"]
+    emports = (await db.execute(select(chemin).where(chemin.is_not(None)))).scalars().all()
+    cles_armes = set(libelles) | set(vues) | _cles_emport(emports)
     armes = [{"cle": cle, "libelle": libelles.get(cle)} for cle in cles_armes]
     armes.sort(key=lambda a: _cle_tri(a["cle"]))
 

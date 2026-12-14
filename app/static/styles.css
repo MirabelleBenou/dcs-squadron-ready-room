@@ -4157,3 +4157,23 @@ button.cal-chip{font:inherit;font-size:.68rem;text-align:left;width:100%;margin:
   .agenda-scope-toggle button,.view-toggle button,.chip-filter,.theme-control button{min-height:44px;}
   .form-field input:not([type="checkbox"]):not([type="radio"]),.form-field select{min-height:44px;}
 }
+
+/* Lot rr-v1.3.0+14 (retouches d'audit, lot B, R1414-R1416) : la roue de l'accueil fixe, au fond opaque, avec la
+   langue au-dessus du thème ; la version dans le menu des réglages (le badge flottant en wide seul) ; le tampon du
+   cartouche en seconde ligne au téléphone ; une marge de fin de page sous le « + » ; le Dossier sans pilote. */
+.landing-settings-wrap{position:fixed;top:calc(1.1rem + env(safe-area-inset-top,0px));right:calc(1.1rem + env(safe-area-inset-right,0px));}
+.landing-settings-wrap .settings-btn{background:var(--panel-raised);border:1px solid var(--border);box-shadow:var(--shadow);}
+.landing-theme-control .lang-toggle{display:flex;gap:.25rem;margin-bottom:.35rem;padding-bottom:.4rem;border-bottom:1px solid var(--border);}
+.landing-theme-control .lang-toggle button{flex:1;}
+.settings-version{font-family:var(--font-mono);font-size:11px;color:var(--text-mute);text-align:center;padding-top:.45rem;border-top:1px solid var(--border);}
+html[data-layout="wide"] .settings-version{display:none;}
+html[data-layout="compact"] #app-version-footer,html[data-layout="intermediate"] #app-version-footer,
+html[data-layout="large"] #app-version-footer{display:none !important;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .cartouche{grid-template-areas:"emb titre titre" "sub sub tampon";}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .view:not(#view-carte),
+html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn:not(.hidden)) .view{padding-bottom:calc(var(--bottom-tabs-h) + 56px + 1.8rem);}
+@media (orientation: portrait){
+  html[data-layout="intermediate"] #screen-app[data-module="debrief"] .view:not(#view-carte),
+  html[data-layout="intermediate"] #screen-app[data-module="planif"]:has(#add-event-btn:not(.hidden)) .view{padding-bottom:calc(var(--bottom-tabs-h) + 56px + 1.8rem);}
+}
+.dossier-vide{padding:1.2rem;border:1px dashed var(--border);border-radius:var(--radius);}
