@@ -298,6 +298,21 @@ const I18N = {
     evt_modifie:"Cet évènement a été modifié entre-temps : rouvrez-le pour voir la version à jour.",
     nav_plus:"Plus",
     error_generic:"Une erreur est survenue.",
+    rsvp_statut_enregistre:"Réponse enregistrée. Touchez-la à nouveau pour la retirer.",
+    rsvp_statut_aucune:"Vous n'avez pas encore répondu.",
+    rsvp_retiree:"Réponse retirée",
+    roster_vide:"Personne n'a encore répondu.",
+    form_err_titre:"Donnez un titre à la soirée.",
+    form_err_date:"Choisissez une date.",
+    form_err_jours:"Choisissez au moins un jour.",
+    form_err_fin:"Choisissez la date de fin.",
+    form_err_fin_avant:"La fin doit venir après le premier jour.",
+    form_err_nombre:"Indiquez au moins une soirée.",
+    form_err_deposant:"Choisissez le pilote qui dépose.",
+    deposer_aucun_fichier:"Ajoutez un fichier pour pouvoir déposer.",
+    edit_abandon_titre:"Abandonner les modifications ?",
+    edit_abandon_texte:"Ce que vous avez changé ne sera pas enregistré.",
+    edit_abandon_ok:"Abandonner",
     error_stream_lost:"Connexion perdue — rechargez la page pour vous reconnecter.",
     loading:"Chargement…",
     toast_created:"Événement créé ✓",
@@ -1774,6 +1789,21 @@ const I18N = {
     evt_modifie:"This event was changed in the meantime: reopen it to see the current version.",
     nav_plus:"More",
     error_generic:"Something went wrong.",
+    rsvp_statut_enregistre:"Answer saved. Tap it again to withdraw it.",
+    rsvp_statut_aucune:"You haven't answered yet.",
+    rsvp_retiree:"Answer withdrawn",
+    roster_vide:"Nobody has answered yet.",
+    form_err_titre:"Give the evening a title.",
+    form_err_date:"Pick a date.",
+    form_err_jours:"Pick at least one day.",
+    form_err_fin:"Pick the end date.",
+    form_err_fin_avant:"The end must come after the first day.",
+    form_err_nombre:"Enter at least one evening.",
+    form_err_deposant:"Choose the pilot who is uploading.",
+    deposer_aucun_fichier:"Add a file to upload.",
+    edit_abandon_titre:"Discard your changes?",
+    edit_abandon_texte:"What you changed will not be saved.",
+    edit_abandon_ok:"Discard",
     error_stream_lost:"Connection lost — reload the page to sign in again.",
     loading:"Loading…",
     toast_created:"Event created ✓",
@@ -3338,7 +3368,7 @@ function presenceGaugeHtml(counts){
         ${absent ? `<span class="pgb absent" style="flex:${absent}"></span>` : ""}
       </div>
       <div class="hgauge-nums">
-        <b class="pg-present">${present}</b> · <span class="pg-maybe">${maybe}</span> · <span class="pg-absent">${absent}</span>
+        <b class="pg-present">${present} ✓</b> · <span class="pg-maybe">${maybe} ~</span> · <span class="pg-absent">${absent} ✗</span>
       </div>
     </div>`;
 }
@@ -4349,7 +4379,7 @@ function carteAVenir(o){
   let rsvp = "";
   if(!estInviteEcran()){
     const boutons = [["present","✓"],["maybe","~"],["absent","✗"]].map(([st,glyphe])=>
-      `<button type="button" data-s="${st}"${sel===st ? ` class="sel-${st}"` : ""} aria-pressed="${sel===st}" title="${escapeAttr(t("rsvp_"+st))}">${glyphe}</button>`
+      `<button type="button" data-s="${st}"${sel===st ? ` class="sel-${st}"` : ""} aria-pressed="${sel===st}" aria-label="${escapeAttr(t("rsvp_"+st))}" title="${escapeAttr(t("rsvp_"+st))}">${glyphe}</button>`
     ).join("");
     rsvp = `<div class="pl-rsvp" role="group" aria-label="${escapeAttr(t("my_answer"))}">${boutons}</div>`;
   }
@@ -4372,6 +4402,14 @@ function initPanneauAVenir(){
       const carte = bouton.closest(".pl-ev");
       const [eventId, occDate] = carte.dataset.k.split("|");
       const etat = bouton.dataset.s;
+      // Lot « La Planche plus lisible » (A-28) : toucher la réponse choisie la retire.
+      if(bouton.getAttribute("aria-pressed") === "true"){
+        if(await supprimerPresence(eventId, occDate)){
+          showToast(t("rsvp_retiree"));
+          await refreshCurrentCalendarView();
+        }
+        return;
+      }
       let ok = false;
       try {
         await apiFetch("/api/presences", {
@@ -4399,6 +4437,15 @@ function initPanneauAVenir(){
       const [eventId, occDate] = carte.dataset.k.split("|");
       openEventModal(eventId, occDate);
     }
+  });
+  // Lot « La Planche plus lisible » (A-01) : Entrée ou Espace sur la carte elle-même l'ouvre ; sur un de ses boutons de réponse, rien de plus que le bouton.
+  aside.addEventListener("keydown", (e)=>{
+    if(e.key !== "Enter" && e.key !== " ") return;
+    const carte = e.target;
+    if(!carte || !carte.classList || !carte.classList.contains("pl-ev") || !aside.contains(carte)) return;
+    e.preventDefault();
+    const [eventId, occDate] = carte.dataset.k.split("|");
+    openEventModal(eventId, occDate);
   });
 }
 
@@ -4459,7 +4506,13 @@ function renderDayBlock(dateStr){
         + `<span>${escapeHtml(occ.title)}</span>${occ.recurring?' <span style="opacity:.7">↻</span>':''}`
         + `${typeof newTag==="function"?newTag(occ):""}${priveTag(occ)}</div>`
         + `<div class="agenda-ev-meta"><span class="ev-time">${fmtParisTime(occ.start_at_utc)}</span> · <b>${occ.presence_counts.present} ✓</b> · <i>${occ.presence_counts.maybe} ~</i></div>`;
+      // Lot « La Planche plus lisible » (A-01) : la carte reste un div, mais s'ouvre au clavier (Entrée, Espace).
+      ev.setAttribute("role","button"); ev.tabIndex=0;
+      ev.setAttribute("aria-label", `${occ.title}, ${fmtParisTime(occ.start_at_utc)}`);
       ev.addEventListener("click",(e)=>{ e.stopPropagation(); openEventModal(occ.event_id, occ.occ_date); });
+      ev.addEventListener("keydown",(e)=>{
+        if(e.key==="Enter" || e.key===" "){ e.preventDefault(); openEventModal(occ.event_id, occ.occ_date); }
+      });
       evs.appendChild(ev);
     });
     dayEl.appendChild(evs);
@@ -4509,7 +4562,9 @@ function renderMonthGrid(){
       const occs = eventsForDate(dateStr);
       const CAL_CHIP_CAP = 3;
       occs.slice(0, CAL_CHIP_CAP).forEach(occ=>{
-        const chip=document.createElement("div"); chip.className="cal-chip"+(occ.type==="jeulibre"?" jeulibre":"")+(monEtat(occ)==="todo"?" mr-todo":"");
+        // Lot « La Planche plus lisible » (A-01) : l'étiquette est un vrai bouton, Entrée et Espace l'ouvrent nativement.
+        const chip=document.createElement("button"); chip.type="button"; chip.className="cal-chip"+(occ.type==="jeulibre"?" jeulibre":"")+(monEtat(occ)==="todo"?" mr-todo":"");
+        chip.setAttribute("aria-label", `${occ.title}, ${fmtParisTime(occ.start_at_utc)}`);
         chip.dataset.k = occKey(occ.event_id, occ.occ_date);   // Lot « La Planification en grand écran » (v1.0077) : repère de l'évènement ouvert (marquerOuverte)
         chip.style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
         // Lot « Ma réponse sur la Planche » : ma pastille, l'heure locale, le titre, le point NOUVEAU ; plus d'icône de type au mois.
@@ -5261,19 +5316,46 @@ async function depotsPrevenir(bouton){
 function renderRsvpControl(selectedState){
   const wrap = $("#rsvp-control");
   wrap.innerHTML = ["present","maybe","absent"].map(st=>`
-    <button type="button" class="rsvp-opt${selectedState===st?' sel-'+st:''}" data-state="${st}">
+    <button type="button" class="rsvp-opt${selectedState===st?' sel-'+st:''}" data-state="${st}" aria-pressed="${selectedState===st}">
       ${pip(st)}<span>${t('rsvp_'+st)}</span>
     </button>`).join("");
   $$(".rsvp-opt", wrap).forEach(btn=>{
     btn.addEventListener("click", async ()=>{
       const st = btn.dataset.state;
+      // Lot « La Planche plus lisible » (A-28) : toucher la réponse choisie la retire.
+      if(currentYourState === st){ await retirerReponseFiche(); return; }
       currentYourState = st;
       renderRsvpControl(st); // optimiste : reflet immédiat dans le contrôle RSVP
       updatePrefsVisibility(); // Lot R3 §A3 : réévalue prefs visibles/masquées + peuple si nouvellement affichées
-      await putPresence(st);
+      await putPresence(st, {silent:true});   // la phrase d'état (#rsvp-statut) remplace le message bref
     });
   });
+  // Lot « La Planche plus lisible » (A-28) : la phrase d'état, posée aussi à l'ouverture de la fiche.
+  const statut = $("#rsvp-statut");
+  if(statut) statut.textContent = t(selectedState ? "rsvp_statut_enregistre" : "rsvp_statut_aucune");
   updateRsvpSeriesVisibility();
+}
+
+/* Lot « La Planche plus lisible » (A-28) : retirer sa réponse (DELETE, la ligne de présence disparaît).
+   Rend true si le serveur a répondu ; l'erreur est dite par le message bref, l'état d'avant reste. */
+async function supprimerPresence(eventId, occDate){
+  try {
+    await apiFetch(`/api/events/${eventId}/occurrences/${occDate}/presence`, {method:"DELETE"});
+    return true;
+  } catch(e){
+    showToast(t("error_generic"), "erreur");
+    return false;
+  }
+}
+
+async function retirerReponseFiche(){
+  const eventId = currentModalEventId, occDate = currentModalOccDate;
+  if(!await supprimerPresence(eventId, occDate)) return;
+  // La fiche a pu se fermer ou changer pendant l'appel : on ne redessine que la fiche concernée.
+  if(currentModalEventId !== eventId || currentModalOccDate !== occDate) return;
+  currentYourState = null;
+  renderRsvpControl(null);   // contrôle, phrase d'état et ligne « série » recalculés
+  updatePrefsVisibility();
 }
 
 /* v0.80 -- RSVP série : ligne secondaire visible seulement pour une
@@ -5586,6 +5668,8 @@ function renderRoster(roster){
       <div class="roster-avatars">${entries}</div>`;
     wrap.appendChild(block);
   });
+  // Lot « La Planche plus lisible » (A-29) : personne n'a répondu, la fiche le dit.
+  if(!wrap.children.length) wrap.innerHTML = `<p class="roster-vide">${t('roster_vide')}</p>`;
 }
 
 /* Lot 6 : petites puces "muettes" (appareils + missions) affichées sous
@@ -5988,9 +6072,33 @@ function openCreateModal(prefillDate){
   showModalShell({t:"creation", date: typeof prefillDate === "string" ? prefillDate : null});
 }
 
+/* Lot « La Planche plus lisible » (A-27) : la garde d'abandon. À la fin d'`openEditModal`, une empreinte du formulaire
+   (les valeurs de ses champs, le jeu et la carte choisis, les jours cochés) ; en modification, la fermeture compare. */
+let editEmpreinte = null;
+function empreinteFormulaire(){
+  const racine = $("#modal-desc");
+  const champs = $$("input, select, textarea", racine).map(el=> (el.type === "checkbox" || el.type === "radio") ? (el.checked ? "1" : "0") : el.value);
+  const jours = $$(".weekday-toggle button.on", racine).map(b=> b.dataset.day);
+  return JSON.stringify([champs, gameSelected, mapSelected, jours]);
+}
+/* La fermeture unique de la fenêtre d'évènement pour ×, « Fermer », Échap et le fond : hors modification, `closeModal`
+   comme avant ; en modification, un formulaire intact ramène à la fiche, un formulaire changé demande d'abord. Le retour
+   du navigateur (popstate → rrAfficher) ne passe pas par ici. */
+function fermerFiche(geste){
+  if(currentModalMode !== "edit") { closeModal(); return; }
+  const retourFiche = ()=> openEventModal(currentModalEventId, currentModalOccDate);
+  if(editEmpreinte === null || empreinteFormulaire() === editEmpreinte){ retourFiche(); return; }
+  rrConfirmer({
+    ancre: $("#modal-overlay .modal-actions"), geste: geste || $("#modal-secondary-close"),
+    titre: t("edit_abandon_titre"), texte: escapeHtml(t("edit_abandon_texte")), libelle: t("edit_abandon_ok"), danger: true,
+    action: async ()=>{ await retourFiche(); }
+  });
+}
+
 async function openEditModal(scope){
   currentModalMode = "edit";
   pendingEditScope = scope;
+  editEmpreinte = null;   // posée à la fin, quand le formulaire est dessiné
   const occ = currentModalOccurrence;
   const eventId = currentModalEventId;
 
@@ -6061,6 +6169,7 @@ async function openEditModal(scope){
   $("#modal-desc").innerHTML = buildEventFormHTML(prefill, withDateRecurrence);
   wireEventFormConditionals();
   showModalShell({t:"edition", ev:eventId, date:currentModalOccDate, portee:scope});
+  editEmpreinte = empreinteFormulaire();   // Lot « La Planche plus lisible » (A-27)
 }
 
 /* Après une mutation propre (création/édition/suppression), on rafraîchit
@@ -6076,9 +6185,47 @@ async function afterMutationRefresh(){
   }
 }
 
+/* Lot « La Planche plus lisible » (A-14) : l'erreur se dit sous son champ, pas dans un message bref.
+   `champErreur` marque le champ (classe `invalide` sur son `.form-field`, ou son `.field` à la fenêtre de dépôt, un seul
+   <p class="champ-erreur"> en dernier enfant, `aria-invalid`, `aria-describedby`) et lui rend le focus ;
+   `effacerErreurs` retire tout cela dans `racine`. */
+function champErreur(champ, cle){
+  if(!champ) return;
+  const f = champ.closest(".form-field, .field");
+  if(!f) return;
+  f.classList.add("invalide");
+  const idErr = (champ.id || "f-jours") + "-erreur";
+  let p = f.querySelector(":scope > .champ-erreur");
+  if(!p){
+    p = document.createElement("p");
+    p.className = "champ-erreur";
+    p.id = idErr;
+  }
+  p.textContent = t(cle);
+  f.appendChild(p);   // créé une fois ; toujours le dernier enfant
+  champ.setAttribute("aria-invalid", "true");
+  champ.setAttribute("aria-describedby", p.id);
+  champ.focus();
+}
+function effacerErreurs(racine){
+  if(!racine) return;
+  $$(".champ-erreur", racine).forEach(p=> p.remove());
+  $$(".invalide", racine).forEach(f=> f.classList.remove("invalide"));
+  $$('[aria-invalid="true"]', racine).forEach(c=>{
+    c.removeAttribute("aria-invalid");
+    if(String(c.getAttribute("aria-describedby") || "").endsWith("-erreur")) c.removeAttribute("aria-describedby");
+  });
+}
+// Un champ marqué qui change (input, change, ou un jour coché) perd sa marque.
+function retirerMarqueChamp(e){
+  const f = e.target && e.target.closest ? e.target.closest(".form-field.invalide, .field.invalide") : null;
+  if(f){ f.classList.remove("invalide"); effacerErreurs(f); }
+}
+
 async function submitEventForm(){
+  effacerErreurs($("#modal-desc"));
   const title = $("#f-title").value.trim();
-  if(!title){ showToast(t("error_generic"), "erreur"); return; }
+  if(!title){ champErreur($("#f-title"), "form_err_titre"); return; }
   const type = $("#f-type").value;
   const game_label = resolveGameLabelForSubmit();               // structuré=plateforme, jeulibre=libre/autre
   const map_name = (isStructuredType(type) && game_label === "DCS")
@@ -6100,25 +6247,25 @@ async function submitEventForm(){
   if(includeDateRecurrence){
     const dateVal = $("#f-date").value;
     const timeVal = $("#f-time").value || "21:00";
-    if(!dateVal){ showToast(t("error_generic"), "erreur"); return; }
+    if(!dateVal){ champErreur($("#f-date"), "form_err_date"); return; }
     // Lot « La Planification à l'heure de l'escadre » : la date et l'heure saisies sont celles de l'escadre.
     body.start_at = isoDeLEscadre(instantDeLEscadre(dateVal, timeVal));
 
     if($("#f-recurring").checked){
       const weekdays = $$(".weekday-toggle button.on").map(b=> parseInt(b.dataset.day,10));
-      if(weekdays.length === 0){ showToast(t("error_generic"), "erreur"); return; }
+      if(weekdays.length === 0){ champErreur($(".weekday-toggle button"), "form_err_jours"); return; }
       const interval = parseInt($("#f-interval").value || "1", 10);
       const endType = $("#f-end-type").value;
       let end = null;
       if(endType === "until"){
         const untilVal = $("#f-end-until").value;
-        if(!untilVal){ showToast(t("error_generic"), "erreur"); return; }
+        if(!untilVal){ champErreur($("#f-end-until"), "form_err_fin"); return; }
         // Lot « Les finitions de l'édition » (v1.0103, ARC-17) : une fin avant le premier jour s'arrête ici.
-        if(untilVal < dateVal){ showToast(t("error_generic"), "erreur"); return; }
+        if(untilVal < dateVal){ champErreur($("#f-end-until"), "form_err_fin_avant"); return; }
         end = {type:"until", until: untilVal};
       } else if(endType === "count"){
         const countVal = parseInt($("#f-end-count").value || "0", 10);
-        if(!countVal || countVal < 1){ showToast(t("error_generic"), "erreur"); return; }
+        if(!countVal || countVal < 1){ champErreur($("#f-end-count"), "form_err_nombre"); return; }
         end = {type:"count", count: countVal};
       }
       body.recurrence = { freq:"weekly", interval, weekdays, end };
@@ -10456,6 +10603,27 @@ function renderDeposerFileList(){
     </div>`;
   }).join("");
   updateDepositorFieldVisibility();
+  majBoutonDeposer();
+}
+
+/* Lot « La Planche plus lisible » (A-15) : « Déposer » reste grisé tant que la file n'a aucun fichier en attente, avec
+   une phrase juste sous le bouton qui dit pourquoi — sauf en phase `done` (« Déposer encore ») et pendant un dépôt. */
+function majBoutonDeposer(){
+  if(deposerBusy) return;
+  const btn = $("#btn-do-upload");
+  let aide = $("#deposer-aide-vide");
+  if(!aide){
+    aide = document.createElement("p");
+    aide.className = "deposer-aide-vide";
+    aide.id = "deposer-aide-vide";
+    aide.hidden = true;
+    btn.insertAdjacentElement("afterend", aide);
+    btn.setAttribute("aria-describedby", "deposer-aide-vide");
+  }
+  const vide = deposerPhase !== "done" && !deposerQueue.some(f=> f.status !== "ok");
+  aide.textContent = t("deposer_aucun_fichier");   // relu à chaque fois : la langue peut avoir changé
+  btn.disabled = vide;
+  aide.hidden = !vide;
 }
 
 function populateDepositorSelect(){
@@ -10484,8 +10652,9 @@ function resetDeposerQueue(){
   $("#campaign-select").value = "";
   $("#nature-select").value = "mission";
   $("#deposer-status").classList.add("hidden");
-  $("#btn-do-upload").disabled = false;
+  effacerErreurs($("#modal-deposer"));
   $("#btn-do-upload").textContent = t("deposer_submit");
+  majBoutonDeposer();   // Lot « La Planche plus lisible » (A-15) : la file est vide, « Déposer » est grisé et dit pourquoi
 }
 
 async function openModalDeposer(campaignId){
@@ -10564,9 +10733,10 @@ function appendConfirmationCard(summary, sentName, sentNote){
 
 async function handleDeposerSubmit(){
   if(deposerQueue.length === 0) return;
+  effacerErreurs($("#modal-deposer"));
   const needsDepositor = deposerQueue.some(f=> f.kind==="debrief");
   const depositorVal = $("#depositor-select").value;
-  if(needsDepositor && !depositorVal){ showToast(t("error_generic"), "erreur"); return; }
+  if(needsDepositor && !depositorVal){ champErreur($("#depositor-select"), "form_err_deposant"); return; }
 
   // Lot 2.1 §4.4 : lus une seule fois, envoyés avec CHAQUE fichier de la
   // boucle -- c'est la règle serveur "si et seulement si le champ de la
@@ -10680,6 +10850,8 @@ function wireModalDeposer(){
       $("#nature-select").value = "mission";
     }
   });
+  // Lot « La Planche plus lisible » (A-14) : le déposant choisi, l'erreur sous son champ disparaît.
+  overlay.addEventListener("change", retirerMarqueChamp);
 
   $("#btn-do-upload").addEventListener("click", ()=>{
     if(deposerPhase === "done") resetDeposerQueue();
@@ -19009,6 +19181,10 @@ function wireStaticUI(){
     rrOuvrirLien(rrLire(a.getAttribute("href")));
   });
   $$('[data-module-nav="planif"] button').forEach(b=> b.addEventListener("click", ()=>{
+    // Lot « La Planche plus lisible » (A-11) : une fiche d'évènement ouverte se ferme d'abord (son entrée d'historique est
+    // consommée par closeModal), pour qu'elle ne reparaisse pas par-dessus le Tableau hebdo.
+    const ov = $("#modal-overlay");
+    if(ov && !ov.classList.contains("hidden")) closeModal();
     switchAppView(b.dataset.view);
     rrPile("planif", [{e:b.dataset.view}]);   // lot « Le retour et l'adresse » : un onglet remplace l'entrée du module
   }));
@@ -19063,9 +19239,14 @@ function wireStaticUI(){
     await fetchAndRenderCalendar();
   }));
 
-  $("#add-event-btn").addEventListener("click", openCreateModal);
-  $("#modal-close").addEventListener("click", closeModal);
-  $("#modal-secondary-close").addEventListener("click", closeModal);
+  // Lot « La Planche plus lisible » (A-14) : une nouvelle soirée commence à la date d'aujourd'hui.
+  $("#add-event-btn").addEventListener("click", ()=> openCreateModal(`${TODAY.y}-${pad2(TODAY.m+1)}-${pad2(TODAY.d)}`));
+  // Lot « La Planche plus lisible » (A-27) : × et « Fermer » passent par la garde d'abandon (modification d'un évènement).
+  $("#modal-close").addEventListener("click", ()=> fermerFiche($("#modal-close")));
+  $("#modal-secondary-close").addEventListener("click", ()=> fermerFiche($("#modal-secondary-close")));
+  // Lot « La Planche plus lisible » (A-14) : un champ marqué qui change perd sa marque.
+  ["input", "change"].forEach(ev=> $("#modal-desc").addEventListener(ev, retirerMarqueChamp));
+  $("#modal-desc").addEventListener("click", (e)=>{ if(e.target.closest(".weekday-toggle button")) retirerMarqueChamp(e); });
   // Lot « Le dépôt par occurrence » : « Retirer » d'une ligne de la liste, par délégation (la liste se redessine).
   $("#depots-liste").addEventListener("click", (e)=>{
     const b = e.target.closest("[data-depot-retirer]");
@@ -19074,9 +19255,9 @@ function wireStaticUI(){
     const p = e.target.closest("[data-depot-prevenir]");
     if(p) depotsPrevenir(p);
   });
-  $("#modal-overlay").addEventListener("click", (e)=>{ if(e.target.id==="modal-overlay") closeModal(); });
+  $("#modal-overlay").addEventListener("click", (e)=>{ if(e.target.id==="modal-overlay") fermerFiche($("#modal-secondary-close")); });
   document.addEventListener("keydown",(e)=>{
-    if(e.key==="Escape" && !$("#modal-overlay").classList.contains("hidden")) closeModal();
+    if(e.key==="Escape" && !$("#modal-overlay").classList.contains("hidden")) fermerFiche($("#modal-secondary-close"));
     if(e.key==="Escape" && !$("#modal-deposer").classList.contains("hidden")) closeModalDeposer();
     if(e.key==="Escape" && $("#modal-report") && !$("#modal-report").classList.contains("hidden")) closeModalReport();
     if(e.key==="Escape" && $("#settings-menu").classList.contains("open")){

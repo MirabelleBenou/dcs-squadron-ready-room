@@ -40,7 +40,7 @@
   --type-campagne:#8E7BB0;
   --rsvp-present:#6FA85B;
   --rsvp-maybe:#E0A83A;
-  --rsvp-absent:#9E5A54;
+  --rsvp-absent:#9E5A54;--rsvp-absent-tx:#CF877E;
   --scrim:rgba(10,12,8,.72);
   --grain-opacity:.05;
   --today-ring:#E0A83A;
@@ -75,28 +75,28 @@ html[data-theme="light"]{
   --text:#242217;
   --text-dim:#514C3C;
   --text-mute:#6D6753;
-  --accent:#9C6A16;
+  --accent:#8A5E12;
   --accent-ink:#FFFDF6;
   --type-entrainement:#3E7A2E;
-  --type-mission:#9C6A16;
+  --type-mission:#8A5E12;
   --type-jeulibre:#2C5A80;
   --type-campagne:#6A5A8C;
   --rsvp-present:#3E7A2E;
-  --rsvp-maybe:#9C6A16;
-  --rsvp-absent:#8A3A34;
+  --rsvp-maybe:#8A5E12;
+  --rsvp-absent:#8A3A34;--rsvp-absent-tx:#8A3A34;
   --scrim:rgba(30,28,18,.55);
   --grain-opacity:.035;
-  --today-ring:#9C6A16;
+  --today-ring:#8A5E12;
   --today-cell-bg:color-mix(in srgb, var(--today-ring) 12%, var(--panel));
   --group-band:#D3CAAE;
   color-scheme:light;
   /* Lot D2②: tokens Débrief (guide §11.2), valeurs verbatim maquette. */
   --coa-blue:#2C5A80;
   --coa-red:#8A3A34;
-  --sev-aimed:#9C6A16;
+  --sev-aimed:#8A5E12;
   --sev-hit:#B45A18;
   --sev-down:#8A3A34;
-  --gold:#9C6A16;
+  --gold:#8A5E12;
   --silver:#8A8574;
   --bronze:#8A5A2E;
   --ok:#3E7A2E;
@@ -918,7 +918,7 @@ a{color:inherit;}
   --type-campagne:#8E7BB0;
   --rsvp-present:#6FA85B;
   --rsvp-maybe:#E0A83A;
-  --rsvp-absent:#9E5A54;
+  --rsvp-absent:#9E5A54;--rsvp-absent-tx:#CF877E;
   --scrim:rgba(10,12,8,.72);
   --grain-opacity:.05;
   --today-ring:#E0A83A;
@@ -953,18 +953,18 @@ html[data-theme="light"] #screen-landing{
   --text:#242217;
   --text-dim:#514C3C;
   --text-mute:#6D6753;
-  --accent:#9C6A16;
+  --accent:#8A5E12;
   --accent-ink:#FFFDF6;
   --type-entrainement:#3E7A2E;
-  --type-mission:#9C6A16;
+  --type-mission:#8A5E12;
   --type-jeulibre:#2C5A80;
   --type-campagne:#6A5A8C;
   --rsvp-present:#3E7A2E;
-  --rsvp-maybe:#9C6A16;
-  --rsvp-absent:#8A3A34;
+  --rsvp-maybe:#8A5E12;
+  --rsvp-absent:#8A3A34;--rsvp-absent-tx:#8A3A34;
   --scrim:rgba(240,236,224,.60);
   --grain-opacity:.035;
-  --today-ring:#9C6A16;
+  --today-ring:#8A5E12;
   --landing-title-color:var(--text);
   --landing-title-shadow:none;
   --connected-pill-bg:rgba(255,255,255,.45);
@@ -1371,7 +1371,7 @@ html[data-layout="wide"] #add-event-btn{order:4;}
 }
 .cp-present{color:var(--rsvp-present);font-weight:600;}
 .cp-maybe{color:var(--rsvp-maybe);}
-.cp-absent{color:var(--rsvp-absent);}
+.cp-absent{color:var(--rsvp-absent-tx);}
 
 /* ===== Jauge de présence HEBDO (matrice + carte) — barre couleur empilée
    + chiffres « N · N · N » en dessous (Correctif R6.1 §2, conforme
@@ -1383,12 +1383,12 @@ html[data-layout="wide"] #add-event-btn{order:4;}
 .pgb.maybe{background:var(--rsvp-maybe);}
 .pgb.absent{background:var(--rsvp-absent);}
 .hgauge-nums{
-  font-family:var(--font-mono);font-size:.62rem;margin-top:4px;
+  font-family:var(--font-mono);font-size:.72rem;margin-top:4px;
   white-space:nowrap;flex-shrink:0;
 }
 .hgauge-nums .pg-present{color:var(--rsvp-present);font-weight:400;}
 .hgauge-nums .pg-maybe{color:var(--rsvp-maybe);}
-.hgauge-nums .pg-absent{color:var(--rsvp-absent);}
+.hgauge-nums .pg-absent{color:var(--rsvp-absent-tx);}
 
 /* ===== Agenda (mobile month) — liste JOUR PAR JOUR (v0.37) ===== */
 .agenda-list{display:none;flex-direction:column;gap:0;}
@@ -1712,9 +1712,9 @@ html[data-layout="wide"] .hebdo-fewevents .hebdo-cards{display:flex;}
   background:var(--panel-raised);cursor:pointer;min-height:44px;color:var(--text-dim);
 }
 .rsvp-opt svg{width:24px;height:24px;}
-.rsvp-opt.sel-present{border-color:var(--rsvp-present);color:var(--rsvp-present);background:color-mix(in srgb, var(--rsvp-present) 14%, var(--panel-raised));}
-.rsvp-opt.sel-maybe{border-color:var(--rsvp-maybe);color:var(--rsvp-maybe);background:color-mix(in srgb, var(--rsvp-maybe) 14%, var(--panel-raised));}
-.rsvp-opt.sel-absent{border-color:var(--rsvp-absent);color:var(--rsvp-absent);background:color-mix(in srgb, var(--rsvp-absent) 14%, var(--panel-raised));}
+.rsvp-opt.sel-present{border-color:var(--rsvp-present);color:var(--rsvp-ink);background:var(--rsvp-present);}
+.rsvp-opt.sel-maybe{border-color:var(--rsvp-maybe);color:var(--rsvp-ink);background:var(--rsvp-maybe);}
+.rsvp-opt.sel-absent{border-color:var(--rsvp-absent);color:var(--danger-ink);background:var(--rsvp-absent);}
 .rsvp-opt span{font-size:.72rem;font-family:var(--font-title);font-weight:600;letter-spacing:.02em;}
 .roster-groups{display:flex;flex-direction:column;gap:.8rem;margin-bottom:1.2rem;}
 .roster-group-label{display:flex;align-items:center;gap:.4em;font-size:.72rem;font-family:var(--font-title);font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.4rem;}
@@ -4135,3 +4135,24 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .cart
 html[data-layout="compact"] #screen-app[data-module="debrief"]:has(#view-carte:not(.hidden)) #debrief-deposer-btn{display:none;}
 /* Lot « Le dépôt par occurrence » : un nom de travail est souvent un nom de fichier, sans espace : il se coupe. */
 #modal-depots-section{overflow-wrap:anywhere;}
+/* Lot rr-v1.3.0+11 (retouches d'audit, R1384-R1386) : l'encre d'une réponse choisie, pleine ; le titre du mois
+   sur deux lignes, sous la pastille, l'heure et ↻ ; la phrase d'état de la réponse ; le roster vide ; l'erreur sous
+   son champ ; « Déposer » expliqué ; 44 px au doigt, quel que soit le palier (G-12). */
+:root{--rsvp-ink:#1C2118;}
+html[data-theme="light"]{--rsvp-ink:#FFFDF6;}
+button.cal-chip{font:inherit;font-size:.68rem;text-align:left;width:100%;margin:0;}
+.cal-chip{flex-wrap:wrap;row-gap:.05em;white-space:normal;align-items:center;}
+.cal-chip > .rec,.cal-chip > .new-dot{order:1;}
+.cal-chip > span.mr-titre:not(.ico):not(.rec){order:2;flex:1 1 auto;min-width:0;white-space:normal;text-overflow:clip;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.2;}
+.cal-chip:focus-visible,.agenda-ev:focus-visible,.pl-ev:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+.rsvp-statut{font-size:.8rem;color:var(--text-dim);margin:.5rem 0 0;}
+.rsvp-statut:empty{display:none;}
+.roster-vide{font-size:.85rem;color:var(--text-dim);margin:0 0 1rem;}
+.form-field.invalide input,.form-field.invalide select{border-color:var(--rsvp-absent-tx);}
+.champ-erreur{font-size:.8rem;color:var(--rsvp-absent-tx);margin:.3rem 0 0;}
+.deposer-aide-vide{font-size:.8rem;color:var(--text-dim);margin:.4rem 0 0;}
+@media (pointer: coarse){
+  .agenda-scope-toggle button,.view-toggle button,.chip-filter,.theme-control button{min-height:44px;}
+  .form-field input,.form-field select{min-height:44px;}
+}

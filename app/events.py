@@ -1378,6 +1378,41 @@ async def set_presence_state(
     _schedule_reproject_occurrence_safe(event_id, occ_date)
 
 
+async def clear_presence_state(
+    db: AsyncSession,
+    *,
+    event_id: UUID,
+    occ_date: date,
+    profile_id: int,
+) -> None:
+    """Lot « La Planche plus lisible » (A-28) : retire la réponse d'un profil pour une occurrence.
+
+    Supprime la ligne `Presence` des trois clés (évènement, date, profil) : le profil revient à
+    « pas encore répondu », et ses préférences d'avions et de types de mission partent avec elle.
+    Aucun contrôle d'occurrence (la ligne qui existe se retire, même sur une date ensuite annulée).
+    Puis les trois effets de `set_presence_state`, à l'identique et toujours -- même si aucune
+    ligne n'existait : l'invalidation SSE, le rafraîchissement du digest (non bloquant) et la
+    mise à jour du message Discord de l'occurrence."""
+    await db.execute(
+        delete(Presence).where(
+            Presence.event_id == event_id,
+            Presence.occ_date == occ_date,
+            Presence.profile_id == profile_id,
+        )
+    )
+    await db.commit()
+    publish_invalidate("presences", str(event_id), occ_date.isoformat())
+
+    try:
+        from app.discord_notify import schedule_digest_refresh
+
+        schedule_digest_refresh(occ_date, str(event_id))
+    except Exception:
+        logger.exception("Digest Discord : erreur non bloquante lors du hook RSVP")
+
+    _schedule_reproject_occurrence_safe(event_id, occ_date)
+
+
 # --- v0.80 -- RSVP à l'échelle de la série (`scope=series`) ----------------
 #
 # Matérialisation (une ligne Presence par occurrence effective), jamais de
@@ -1483,6 +1518,29 @@ async def set_presence_series(
     _schedule_reproject_event_horizon_safe(event_id)
 
     return dates
+
+
+# --- DELETE /api/events/{id}/occurrences/{occ_date}/presence --------------
+#
+# Lot « La Planche plus lisible » (A-28) : retirer sa réponse -- la ligne de présence disparaît.
+
+
+@router.delete("/events/{event_id}/occurrences/{occ_date}/presence", status_code=204)
+async def retirer_presence(
+    event_id: UUID,
+    occ_date: date,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await db.get(Event, event_id)
+    # Un privé caché rend le même 404 qu'un évènement introuvable ; rien n'est effacé. Le mur des
+    # invités s'applique de lui-même (le middleware d'accès refuse l'écriture avant la route).
+    if event is None or (event.prive and await _prive_cache(db, user)):
+        raise HTTPException(status_code=404, detail="Événement introuvable")
+    await clear_presence_state(
+        db, event_id=event_id, occ_date=occ_date, profile_id=int(user["id"])
+    )
+    return None
 
 
 # --- PUT /api/presences ---------------------------------------------------
