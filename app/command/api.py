@@ -211,19 +211,6 @@ class SauvegardeAutoPayload(BaseModel):
     garder: int
 
 
-class AgentVersionPayload(BaseModel):
-    """Corps de `PUT /command/agent/version` (lot « La Ready Room pilote la mise à jour de l'agent du serveur
-    DCS ») : la version à désigner, ou `null` pour ne plus en désigner. Le sha256 ne vient jamais du corps."""
-
-    version: Optional[str]
-
-
-class AgentModePayload(BaseModel):
-    """Corps de `PUT /command/agent/mode` : `prevenir`, `automatique`, ou `null` (le choix du serveur)."""
-
-    mode: Optional[str]
-
-
 class SquadronCreatePayload(BaseModel):
     """Corps de `POST /command/squadrons` (Lot 3.2e, volet ①, §Volet C).
     `discord_role_id` nul -> escadrille active sans rattachement (le
@@ -3632,17 +3619,23 @@ async def get_agent_releases(user: dict = Depends(get_current_user)):
 
 @router.put("/agent/version")
 async def put_agent_version(
-    payload: AgentVersionPayload,
+    payload: Any = Body(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Désigne la version de l'agent, ou la retire (`null`). Administrateur seul. La version doit être une release
-    officielle (422 sinon ; 502 si GitHub ne répond pas) et son sha256 est celui de la liste, jamais celui du corps.
-    Une version désignée neuve, ou retirée, annule la demande « maintenant » du jeton actif. Rend `maj`."""
+    """Désigne la version de l'agent, ou la retire (`null`). Administrateur seul : le 403 vient avant toute lecture
+    du corps, qui se lit ensuite -- `{"version": <texte ou null>}`, la clé requise (422 sinon). La version doit être
+    une release officielle (422 sinon ; 502 si GitHub ne répond pas) et son sha256 est celui de la liste, jamais celui
+    du corps. Une version désignée neuve, ou retirée, annule la demande « maintenant » du jeton actif. Rend `maj`."""
     _admin_seul(user)
+    if not isinstance(payload, dict) or "version" not in payload or not (
+        payload["version"] is None or isinstance(payload["version"], str)
+    ):
+        raise HTTPException(status_code=422, detail="Corps attendu : {\"version\": texte ou null}.")
+    version = payload["version"]
     actifs = await agent_mod._jetons_actifs(db)
     jeton = actifs[0] if actifs else None
-    if payload.version is None:
+    if version is None:
         ligne = await agent_mod.version_designee(db)
         if ligne is not None:
             await db.delete(ligne)
@@ -3655,7 +3648,7 @@ async def put_agent_version(
     liste = await agent_mod.lister_releases()
     if not liste["disponible"]:
         raise HTTPException(status_code=502, detail="La liste des releases n'a pas pu être lue sur GitHub.")
-    release = next((r for r in liste["releases"] if r["version"] == payload.version), None)
+    release = next((r for r in liste["releases"] if r["version"] == version), None)
     if release is None:
         raise HTTPException(status_code=422, detail="Cette version n'est pas une release officielle de l'agent.")
     ligne = await agent_mod.version_designee(db)
@@ -3679,21 +3672,23 @@ async def put_agent_version(
 
 @router.put("/agent/mode")
 async def put_agent_mode(
-    payload: AgentModePayload,
+    payload: Any = Body(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Impose un mode au serveur (`prevenir` ou `automatique`), ou le laisse à son choix (`null`). Administrateur
-    seul. 409 sans jeton actif, 422 pour une autre valeur. La case « laisser la Ready Room piloter » ne se contrôle
-    pas ici : sans elle, l'agent ignore le mode. Rend `maj`."""
+    seul : le 403 vient avant toute lecture du corps, `{"mode": <texte ou null>}`. 409 sans jeton actif, 422 pour un
+    corps ou une valeur autre. La case « laisser la Ready Room piloter » ne se contrôle pas ici : sans elle, l'agent
+    ignore le mode. Rend `maj`."""
     _admin_seul(user)
     actifs = await agent_mod._jetons_actifs(db)
     if not actifs:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
-    if payload.mode not in (None, "prevenir", "automatique"):
-        raise HTTPException(status_code=422, detail="Mode inconnu.")
-    actifs[0].mode_impose = payload.mode
-    journal.consigner(db, user, "agent.mode.impose", objet=payload.mode or "libre", toujours=True)
+    if not isinstance(payload, dict) or payload.get("mode", "?") not in (None, "prevenir", "automatique"):
+        raise HTTPException(status_code=422, detail="Corps attendu : {\"mode\": \"prevenir\", \"automatique\" ou null}.")
+    mode = payload["mode"]
+    actifs[0].mode_impose = mode
+    journal.consigner(db, user, "agent.mode.impose", objet=mode or "libre", toujours=True)
     await db.commit()
     return await _agent_maj(db)
 
