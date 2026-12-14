@@ -3027,7 +3027,8 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:.72rem; padding:.32r
    droite, le compte rendu sur sa propre ligne. */
 #screen-app[data-module="command"] .cc-note.cc-appel{margin:0 0 1rem;}
 /* Lot « La réception du .rrlog de l'agent » : le bloc « Serveur DCS » de l'écran Archives. */
-#screen-app[data-module="command"] #cc-arch-agent .cc-agent-recus{margin-top:1.2rem;}
+#screen-app[data-module="command"] #cc-arch-agent .cc-agent-recus,
+#screen-app[data-module="command"] #cc-arch-agent .cc-agent-maj{margin-top:1.2rem;}
 #screen-app[data-module="command"] #cc-arch-agent .cc-agent-champ{flex:1 1 100%;min-width:0;}
 #screen-app[data-module="command"] #cc-arch-agent .cc-agent-champ .cc-set{flex:1 1 12rem;min-width:0;width:100%;}
 #screen-app[data-module="command"] .cc-appel-quand{font-family:var(--font-label);text-transform:uppercase;letter-spacing:.07em;font-size:.68rem;color:var(--text-mute);}

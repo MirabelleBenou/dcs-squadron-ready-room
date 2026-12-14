@@ -542,6 +542,43 @@ class AgentJeton(Base):
     dernier_envoi_le: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12, migration 0063) --
+    # l'annonce de l'agent à son dernier appel (`GET /api/agent/version`) : sa version, son mode, la case
+    # « laisser la Ready Room piloter », l'état de sa mise à jour, le détail d'un échec ou d'une mise à jour manuelle
+    # (200 caractères au plus), et l'heure de l'appel. Toutes nulles : un jeton neuf repart à vide.
+    annonce_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    annonce_mode: Mapped[str | None] = mapped_column(Text, nullable=True)
+    annonce_pilotage: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    annonce_etat: Mapped[str | None] = mapped_column(Text, nullable=True)
+    annonce_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    annonce_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Ce que la Ready Room demande pour ce jeton : le mode imposé (nul : le choix du serveur) et la demande
+    # « maintenant » (nulle : aucune ; elle retombe quand l'agent annonce la version désignée installée).
+    mode_impose: Mapped[str | None] = mapped_column(Text, nullable=True)
+    maintenant_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentVersionDesignee(Base):
+    """Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12, migration 0063) --
+    la version de l'agent que la Ready Room désigne, une pour toute la Ready Room : une ligne au plus (`id = 1`,
+    garanti par la contrainte `ck_agent_version_designee_unique`). `sha256` est celui que GitHub porte pour l'asset
+    de cette release (jamais celui que le navigateur envoie) ; `designee_par` est l'identifiant du compte (texte,
+    sans clé étrangère). Sans ligne, rien n'est désigné : l'agent ne fait rien.
+
+    `designee_le` prend l'heure de PostgreSQL à l'écriture."""
+
+    __tablename__ = "agent_version_designee"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_agent_version_designee_unique"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    version: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    designee_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    designee_par: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class AgentRrlog(Base):

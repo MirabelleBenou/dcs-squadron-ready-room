@@ -1434,6 +1434,39 @@ const I18N = {
     cc_agent_vide:"Aucun fichier reçu du serveur DCS.",
     cc_jr_a_agent_jeton_emis:"Jeton du serveur DCS émis",
     cc_jr_a_agent_jeton_revoque:"Jeton du serveur DCS révoqué",
+    cc_agent_maj_titre:"Version de l'agent",
+    cc_agent_maj_annonce:"Le serveur annonce {version}, en mode {mode}, {pilotage}.",
+    cc_agent_maj_pilote_oui:"la Ready Room peut le piloter",
+    cc_agent_maj_pilote_non:"sans pilotage par la Ready Room",
+    cc_agent_maj_mode_prevenir:"Prévenir",
+    cc_agent_maj_mode_automatique:"Automatique",
+    cc_agent_maj_vu:"Dernier appel le {date} à {heure}.",
+    cc_agent_maj_etat_a_jour:"À jour.",
+    cc_agent_maj_etat_disponible:"{version} l'attend : son assistant propose « Mettre à jour ».",
+    cc_agent_maj_etat_installee:"{version} installée : elle sert dès la mission suivante.",
+    cc_agent_maj_etat_manuelle:"Mise à jour à faire dans l'assistant du serveur : {detail}",
+    cc_agent_maj_etat_echec:"La mise à jour a échoué : {detail}",
+    cc_agent_maj_muet:"Le serveur ne s'est pas encore annoncé : son agent est antérieur à RRA-V1.3.0, ou n'a pas appelé depuis l'émission du jeton.",
+    cc_agent_maj_designee:"Version désignée",
+    cc_agent_maj_aucune:"Aucune — le serveur ne fait rien",
+    cc_agent_maj_publiee:"{version} · {date}",
+    cc_agent_maj_designer:"Désigner",
+    cc_agent_maj_sha:"SHA-256 {sha}, lu sur la release officielle. Le serveur n'installe que cette version.",
+    cc_agent_maj_github_ko:"La liste des releases n'a pas pu être lue sur GitHub : la version désignée ne change pas.",
+    cc_agent_maj_conf_titre:"Désigner {version} ?",
+    cc_agent_maj_conf_texte:"En mode Automatique, le serveur l'installera à son prochain appel, dans l'heure ; en mode Prévenir, son assistant la proposera.",
+    cc_agent_maj_conf_aucune_titre:"Ne plus désigner de version ?",
+    cc_agent_maj_conf_aucune_texte:"Le serveur n'installera plus rien de lui-même.",
+    cc_agent_maj_retirer:"Ne plus désigner",
+    cc_agent_maj_mode:"Mode du serveur",
+    cc_agent_maj_mode_libre:"Le choix du serveur",
+    cc_agent_maj_maintenant:"Mettre à jour maintenant",
+    cc_agent_maj_demande:"Mise à jour demandée le {date} à {heure} : le serveur la fera à son prochain appel, dans l'heure.",
+    cc_agent_maj_pas_pilote:"Le serveur n'a pas coché « Laisser la Ready Room piloter » dans son assistant : il garde son mode, et ne se met pas à jour sur demande d'ici.",
+    cc_jr_a_agent_version_designee:"Version de l'agent désignée",
+    cc_jr_a_agent_version_retiree:"Version de l'agent retirée",
+    cc_jr_a_agent_mode_impose:"Mode du serveur DCS changé",
+    cc_jr_a_agent_maj_demandee:"Mise à jour du serveur DCS demandée",
     // Lot « L'accès invité » (v1.0070) : le bandeau, le mur, le bloc de l'écran Droits et le journal.
     invite_bandeau:"Accès invité · démonstration en lecture seule — jusqu'au {date}",
     demo_bandeau:"Démonstration — données fictives, lecture seule",
@@ -2915,6 +2948,39 @@ const I18N = {
     cc_agent_vide:"No file received from the DCS server.",
     cc_jr_a_agent_jeton_emis:"DCS server token issued",
     cc_jr_a_agent_jeton_revoque:"DCS server token revoked",
+    cc_agent_maj_titre:"Agent version",
+    cc_agent_maj_annonce:"The server reports {version}, in {mode} mode, {pilotage}.",
+    cc_agent_maj_pilote_oui:"the Ready Room may manage it",
+    cc_agent_maj_pilote_non:"not managed by the Ready Room",
+    cc_agent_maj_mode_prevenir:"Notify",
+    cc_agent_maj_mode_automatique:"Automatic",
+    cc_agent_maj_vu:"Last call on {date} at {heure}.",
+    cc_agent_maj_etat_a_jour:"Up to date.",
+    cc_agent_maj_etat_disponible:"{version} is waiting: its assistant offers “Update”.",
+    cc_agent_maj_etat_installee:"{version} installed: it is used from the next mission.",
+    cc_agent_maj_etat_manuelle:"Update to be done in the server’s assistant: {detail}",
+    cc_agent_maj_etat_echec:"The update failed: {detail}",
+    cc_agent_maj_muet:"The server has not reported yet: its agent is older than RRA-V1.3.0, or has not called since the token was issued.",
+    cc_agent_maj_designee:"Designated version",
+    cc_agent_maj_aucune:"None — the server does nothing",
+    cc_agent_maj_publiee:"{version} · {date}",
+    cc_agent_maj_designer:"Designate",
+    cc_agent_maj_sha:"SHA-256 {sha}, read from the official release. The server installs only this version.",
+    cc_agent_maj_github_ko:"The list of releases could not be read from GitHub: the designated version does not change.",
+    cc_agent_maj_conf_titre:"Designate {version}?",
+    cc_agent_maj_conf_texte:"In Automatic mode, the server will install it at its next call, within the hour; in Notify mode, its assistant will offer it.",
+    cc_agent_maj_conf_aucune_titre:"Stop designating a version?",
+    cc_agent_maj_conf_aucune_texte:"The server will no longer install anything by itself.",
+    cc_agent_maj_retirer:"Stop designating",
+    cc_agent_maj_mode:"Server mode",
+    cc_agent_maj_mode_libre:"The server’s choice",
+    cc_agent_maj_maintenant:"Update now",
+    cc_agent_maj_demande:"Update requested on {date} at {heure}: the server will do it at its next call, within the hour.",
+    cc_agent_maj_pas_pilote:"The server has not ticked “Let the Ready Room manage” in its assistant: it keeps its own mode, and does not update on request from here.",
+    cc_jr_a_agent_version_designee:"Agent version designated",
+    cc_jr_a_agent_version_retiree:"Agent version withdrawn",
+    cc_jr_a_agent_mode_impose:"DCS server mode changed",
+    cc_jr_a_agent_maj_demandee:"DCS server update requested",
     // Lot « L'accès invité » (v1.0070): the strip, the wall, the Rights-screen block and the journal.
     invite_bandeau:"Guest access · read-only demonstration — until {date}",
     demo_bandeau:"Demonstration — fictional data, read-only",
@@ -17369,6 +17435,11 @@ let commandAgentConf = null;     // null | {kind:"remplacer"|"revoquer", occupe}
 let commandAgentErr = null;      // le refus du serveur (texte), écrit en .cc-note.deny
 let commandAgentOccupe = false;  // un appel est en cours : les boutons sont occupés
 let commandAgentJeton = null;    // null | {jeton, adresse} -- le panneau de l'émission
+// Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12) : la partie « Version de l'agent ».
+let commandAgentReleases = null; // null : la liste des releases est en cours ; sinon {disponible, releases:[{version, publiee_le, sha256}]}
+let commandAgentChoix = undefined; // le choix de la liste « Version désignée », s'il diffère de la désignée ("" : Aucune)
+let commandAgentMajConf = false; // la note de confirmation de « Désigner » est ouverte
+let commandAgentMajOccupe = false; // un geste de la partie « Version de l'agent » est en cours
 
 function commandAgentChampHtml(cle, libelle, valeur){
   return `<div class="cc-row cc-agent-champ"><span class="cc-office">${escapeHtml(libelle)}</span>` +
@@ -17397,6 +17468,65 @@ function commandAgentRecuHtml(x){
     <td class="sqn-full">${escapeHtml(x.mission || "—")}</td><td class="mbr-rank">${escapeHtml(x.theatre || "—")}</td>
     <td class="mbr-seen">${escapeHtml(x.date_mission || "—")}</td><td class="mbr-seen">${escapeHtml(fmtOctets(x.taille))}</td>
     <td>${commandAgentEtatHtml(x)}</td></tr>`;
+}
+
+// Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : la partie « Version de l'agent » du bloc --
+// ce que le serveur annonce, la version désignée (une pour toute la Ready Room, choisie parmi les releases officielles),
+// puis, si le serveur s'est annoncé, le mode imposé et « Mettre à jour maintenant » (grisés sans la case du serveur).
+function commandAgentMajHtml(){
+  const m = COMMAND_AGENT && COMMAND_AGENT.maj;
+  if(!m) return "";
+  const s = m.serveur, d = m.designee;
+  const rel = commandAgentReleases;
+  const dispo = !!(rel && rel.disponible);
+  const modeNom = x => t("cc_agent_maj_mode_" + x);
+  // 1 · Ce que le serveur annonce.
+  let annonce;
+  if(!s){
+    annonce = `<div class="cc-note"><span>${escapeHtml(t("cc_agent_maj_muet"))}</span></div>`;
+  } else {
+    const phrase = escFill(t("cc_agent_maj_annonce"), {version: s.version, mode: modeNom(s.mode),
+      pilotage: t(s.pilotage ? "cc_agent_maj_pilote_oui" : "cc_agent_maj_pilote_non")});
+    const etat = escFill(t("cc_agent_maj_etat_" + s.etat.replace("-", "_")), {version: d ? d.version : "", detail: s.detail || ""});
+    const vu = escFill(t("cc_agent_maj_vu"), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)});
+    annonce = `<div class="cc-note${s.etat === "echec" ? " deny" : ""}"><span${chezVousTitre(s.vu_le)}>${escapeHtml(phrase)} ${escapeHtml(etat)} ${escapeHtml(vu)}</span></div>`;
+  }
+  // 2 · La version désignée. Tant que la liste est en cours ou indisponible : « Aucune » et la désignée, liste grisée.
+  const designee = d ? d.version : "";
+  const choisie = commandAgentChoix !== undefined ? commandAgentChoix : designee;
+  const change = choisie !== designee;
+  const lignes = dispo ? rel.releases.slice() : [];
+  if(designee && !lignes.some(r => r.version === designee)) lignes.push({version: designee});
+  const opts = [`<option value=""${choisie ? "" : " selected"}>${escapeHtml(t("cc_agent_maj_aucune"))}</option>`]
+    .concat(lignes.map(r => `<option value="${escapeAttr(r.version)}"${r.version === choisie ? " selected" : ""}>${escapeHtml(
+      dispo && r.publiee_le ? escFill(t("cc_agent_maj_publiee"), {version: r.version, date: fmtLocalDate(r.publiee_le)}) : r.version)}</option>`)).join("");
+  const libelleDesignee = t("cc_agent_maj_designee");
+  const ligneDesignee = `<div class="cc-row"><span class="cc-office">${escapeHtml(libelleDesignee)}</span>` +
+    `<select class="cc-set" data-act="agent-maj-choix" aria-label="${escapeAttr(libelleDesignee)}"${dispo && !commandAgentMajOccupe ? "" : " disabled"}>${opts}</select>` +
+    `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-designer"${change && !commandAgentMajConf ? "" : " disabled"}>${escapeHtml(t("cc_agent_maj_designer"))}</button></div>`;
+  const sha = d && !change
+    ? `<p class="cc-hint">${escapeHtml(escFill(t("cc_agent_maj_sha"), {sha: d.sha256.slice(0, 8) + "\u2026" + d.sha256.slice(-8)}))}</p>` : "";
+  const githubKo = rel && !rel.disponible ? `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_maj_github_ko"))}</span></div>` : "";
+  const confirmation = commandAgentMajConf ? (choisie
+    ? ccConfirmHtml({titre: escFill(t("cc_agent_maj_conf_titre"), {version: choisie}), texte: escapeHtml(t("cc_agent_maj_conf_texte")), danger: false,
+        annuler: "agent-maj-conf-annuler", ok: "agent-maj-conf-ok", libelle: t("cc_agent_maj_designer"), occupe: commandAgentMajOccupe})
+    : ccConfirmHtml({titre: t("cc_agent_maj_conf_aucune_titre"), texte: escapeHtml(t("cc_agent_maj_conf_aucune_texte")), danger: false,
+        annuler: "agent-maj-conf-annuler", ok: "agent-maj-conf-ok", libelle: t("cc_agent_maj_retirer"), occupe: commandAgentMajOccupe})) : "";
+  // 3 · Le pilotage du serveur : seulement s'il s'est annoncé.
+  let pilote = "";
+  if(s){
+    const sansCase = !s.pilotage;
+    const libelleMode = t("cc_agent_maj_mode");
+    const optsMode = [["", t("cc_agent_maj_mode_libre")], ["prevenir", modeNom("prevenir")], ["automatique", modeNom("automatique")]]
+      .map(([v, nom]) => `<option value="${v}"${(m.mode_impose || "") === v ? " selected" : ""}>${escapeHtml(nom)}</option>`).join("");
+    const sansBouton = sansCase || !d || s.version === d.version || !!m.maintenant || commandAgentMajOccupe;
+    pilote = `<div class="cc-row"><span class="cc-office">${escapeHtml(libelleMode)}</span>` +
+      `<select class="cc-set" data-act="agent-maj-mode" aria-label="${escapeAttr(libelleMode)}"${sansCase || commandAgentMajOccupe ? " disabled" : ""}>${optsMode}</select>` +
+      `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-maintenant"${sansBouton ? " disabled" : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button></div>` +
+      (m.maintenant ? `<div class="cc-note"><span${chezVousTitre(m.maintenant)}>${escapeHtml(escFill(t("cc_agent_maj_demande"), {date: fmtLocalDate(m.maintenant), heure: fmtLocalTime(m.maintenant)}))}</span></div>` : "") +
+      (sansCase ? `<p class="cc-hint">${escapeHtml(t("cc_agent_maj_pas_pilote"))}</p>` : "");
+  }
+  return `<h3 class="cc-sub cc-agent-maj">${escapeHtml(t("cc_agent_maj_titre"))}</h3>${annonce}${ligneDesignee}${sha}${githubKo}${confirmation}${pilote}`;
 }
 
 function commandAgentHtml(){
@@ -17435,13 +17565,15 @@ function commandAgentHtml(){
           <th>${escapeHtml(t("cc_agent_col_date"))}</th><th>${escapeHtml(t("cc_agent_col_taille"))}</th><th>${escapeHtml(t("cc_agent_col_etat"))}</th></tr></thead>
           <tbody>${r.map(commandAgentRecuHtml).join("")}</tbody></table></div>`
       : `<div class="cc-state">${escapeHtml(t("cc_agent_vide"))}</div>`;
-    corps = `${boutons}${etat}${refus}${confirm}${emis}<h3 class="cc-sub cc-agent-recus">${escapeHtml(t("cc_agent_recus"))}</h3>${liste}`;
+    corps = `${boutons}${etat}${refus}${confirm}${emis}${commandAgentMajHtml()}<h3 class="cc-sub cc-agent-recus">${escapeHtml(t("cc_agent_recus"))}</h3>${liste}`;
   }
   return `<div class="cc-block" id="cc-arch-agent">${ccFoldBox("cc-arch-agent", "cc_agent_title", entete + corps)}</div>`;
 }
 
 async function loadCommandAgent(){
   commandAgentEtat = "loading";
+  commandAgentChoix = undefined;
+  commandAgentMajConf = false;
   renderCommandArchives();
   try {
     COMMAND_AGENT = await apiFetch("/api/command/agent");
@@ -17450,6 +17582,49 @@ async function loadCommandAgent(){
     commandAgentEtat = "error";
   }
   renderCommandArchives();
+  if(commandAgentEtat === "ready") loadCommandAgentReleases();
+}
+
+// La liste des releases officielles de l'agent (lue sur GitHub par l'App) : un échec vaut « indisponible ».
+async function loadCommandAgentReleases(){
+  try {
+    commandAgentReleases = await apiFetch("/api/command/agent/releases");
+  } catch(e){
+    commandAgentReleases = {disponible: false, releases: []};
+  }
+  renderCommandArchives();
+}
+
+// Les gestes de la partie « Version de l'agent » : `fn` rend la réponse du serveur (`maj`). Réussite : elle remplace
+// `COMMAND_AGENT.maj`, le choix et la confirmation sont remis à zéro et le journal se relit ; échec : le refus du serveur
+// s'écrit en `.cc-note.deny`, confirmation fermée, choix remis à zéro.
+async function commandAgentMajGeste(fn){
+  commandAgentMajOccupe = true;
+  commandAgentErr = null;
+  let rep;
+  try {
+    rep = await fn();
+  } catch(err){
+    commandAgentMajOccupe = false;
+    commandAgentMajConf = false;
+    commandAgentChoix = undefined;
+    commandAgentErr = (err && err.message) || t("error_generic");
+    renderCommandArchives();
+    return;
+  }
+  commandAgentMajOccupe = false;
+  commandAgentMajConf = false;
+  commandAgentChoix = undefined;
+  commandAgentErr = null;
+  if(COMMAND_AGENT) COMMAND_AGENT.maj = rep;
+  renderCommandArchives();
+  loadCommandJournal(false);   // le geste s'y consigne
+}
+
+function commandAgentMajEcrire(chemin, methode, corps){
+  const opts = {method: methode};
+  if(corps !== undefined){ opts.headers = {"Content-Type": "application/json"}; opts.body = JSON.stringify(corps); }
+  return commandAgentMajGeste(() => apiFetch(chemin, opts));
 }
 
 // Émettre (sans confirmation) ou, après la confirmation, remplacer : `POST /command/agent/jeton`. La réponse
@@ -17528,6 +17703,23 @@ function commandAgentClic(b){
     commandAgentErr = null;
     commandAgentConf = {kind: act === "agent-revoquer" ? "revoquer" : "remplacer", occupe: false};
     renderCommandArchives();
+    return;
+  }
+  if(act === "agent-maj-designer"){
+    commandAgentErr = null;
+    commandAgentMajConf = true;
+    renderCommandArchives();
+    return;
+  }
+  if(act === "agent-maj-conf-annuler"){ commandAgentMajConf = false; commandAgentChoix = undefined; renderCommandArchives(); return; }
+  if(act === "agent-maj-conf-ok" && commandAgentMajConf){
+    ccConfirmOccupe(b);
+    commandAgentMajEcrire("/api/command/agent/version", "PUT", {version: commandAgentChoix || null});
+    return;
+  }
+  if(act === "agent-maj-maintenant"){
+    b.disabled = true;
+    commandAgentMajEcrire("/api/command/agent/maintenant", "POST");
     return;
   }
   if(act === "agent-conf-annuler"){ commandAgentConf = null; renderCommandArchives(); return; }
@@ -17763,6 +17955,18 @@ function wireCommandArchivesEvents(){
   view.dataset.wired = "1";
   view.addEventListener("change", e=>{
     if(e.target.closest('[data-act="arch-auto"]')) commandArchAutoRegler(view);
+    const choix = e.target.closest('[data-act="agent-maj-choix"]');
+    if(choix){
+      const designee = COMMAND_AGENT && COMMAND_AGENT.maj && COMMAND_AGENT.maj.designee;
+      commandAgentChoix = choix.value === (designee ? designee.version : "") ? undefined : choix.value;
+      renderCommandArchives();
+      return;
+    }
+    const mode = e.target.closest('[data-act="agent-maj-mode"]');
+    if(mode && !commandAgentMajOccupe){
+      mode.disabled = true;
+      commandAgentMajEcrire("/api/command/agent/mode", "PUT", {mode: mode.value || null});
+    }
   });
   view.addEventListener("click", e=>{
     const m = e.target.closest("[data-arch-membre]");

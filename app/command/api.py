@@ -79,6 +79,7 @@ from app.models import (
     AccountCapability,
     AgentJeton,
     AgentRrlog,
+    AgentVersionDesignee,
     CommandJournal,
     Event,
     EventEscadrilleAmie,
@@ -208,6 +209,19 @@ class SauvegardeAutoPayload(BaseModel):
 
     intervalle_h: int
     garder: int
+
+
+class AgentVersionPayload(BaseModel):
+    """Corps de `PUT /command/agent/version` (lot « La Ready Room pilote la mise à jour de l'agent du serveur
+    DCS ») : la version à désigner, ou `null` pour ne plus en désigner. Le sha256 ne vient jamais du corps."""
+
+    version: Optional[str]
+
+
+class AgentModePayload(BaseModel):
+    """Corps de `PUT /command/agent/mode` : `prevenir`, `automatique`, ou `null` (le choix du serveur)."""
+
+    mode: Optional[str]
 
 
 class SquadronCreatePayload(BaseModel):
@@ -3494,6 +3508,9 @@ async def get_agent(
         )
     return {
         "jeton": jeton,
+        # Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : ce que le serveur annonce, la
+        # version désignée, le mode imposé et la demande « maintenant ».
+        "maj": await _agent_maj(db),
         "recus": [
             {
                 "recu_le": r.recu_le.astimezone(timezone.utc).isoformat(),
@@ -3550,6 +3567,160 @@ async def delete_agent_jeton(
     journal.consigner(db, user, "agent.jeton.revoque", toujours=True)
     await db.commit()
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------------------
+# Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12) -- la partie « Version de
+# l'agent » du bloc « Serveur DCS » : ce que l'agent annonce à `GET /api/agent/version`, la version que la Ready Room
+# désigne (une pour toute la Ready Room, parmi les releases officielles lues sur GitHub), le mode qu'elle impose au
+# serveur et la demande « Mettre à jour maintenant ». Quatre routes, administrateur seul (403 avant toute lecture) ;
+# chacune consigne son geste au journal, avant le `commit`. L'annonce, le mode et la demande vivent sur le jeton.
+# ---------------------------------------------------------------------------
+
+
+def _iso_utc(dt: Optional[datetime]) -> Optional[str]:
+    return dt.astimezone(timezone.utc).isoformat() if dt is not None else None
+
+
+async def _agent_maj(db: AsyncSession) -> dict:
+    """L'objet `maj` de `GET /agent` et la réponse des trois routes d'écriture : `serveur` (l'annonce du jeton actif,
+    `null` sans jeton actif ou sans annonce), `designee` (la ligne désignée, `null` sans ligne), `mode_impose` et
+    `maintenant` (`null` sans jeton actif)."""
+    actifs = await agent_mod._jetons_actifs(db)
+    jeton = actifs[0] if actifs else None
+    ligne = await agent_mod.version_designee(db)
+    designee = None
+    if ligne is not None:
+        nom = ligne.designee_par
+        try:
+            profil = await db.get(Profile, int(ligne.designee_par))
+        except ValueError:
+            profil = None
+        if profil is not None:
+            nom = profil.global_name or profil.username
+        designee = {
+            "version": ligne.version,
+            "sha256": ligne.sha256,
+            "designee_le": _iso_utc(ligne.designee_le),
+            "designee_par": {"id": ligne.designee_par, "nom": nom},
+        }
+    serveur = None
+    if jeton is not None and jeton.annonce_le is not None:
+        serveur = {
+            "version": jeton.annonce_version,
+            "mode": jeton.annonce_mode,
+            "pilotage": jeton.annonce_pilotage,
+            "etat": jeton.annonce_etat,
+            "detail": jeton.annonce_detail,
+            "vu_le": _iso_utc(jeton.annonce_le),
+        }
+    return {
+        "serveur": serveur,
+        "designee": designee,
+        "mode_impose": jeton.mode_impose if jeton is not None else None,
+        "maintenant": _iso_utc(jeton.maintenant_le) if jeton is not None else None,
+    }
+
+
+@router.get("/agent/releases")
+async def get_agent_releases(user: dict = Depends(get_current_user)):
+    """Les releases officielles de l'agent, lues sur GitHub (`agent.lister_releases`), telles quelles :
+    `{disponible, releases: [{version, publiee_le, sha256}]}`. Administrateur seul."""
+    _admin_seul(user)
+    return await agent_mod.lister_releases()
+
+
+@router.put("/agent/version")
+async def put_agent_version(
+    payload: AgentVersionPayload,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Désigne la version de l'agent, ou la retire (`null`). Administrateur seul. La version doit être une release
+    officielle (422 sinon ; 502 si GitHub ne répond pas) et son sha256 est celui de la liste, jamais celui du corps.
+    Une version désignée neuve, ou retirée, annule la demande « maintenant » du jeton actif. Rend `maj`."""
+    _admin_seul(user)
+    actifs = await agent_mod._jetons_actifs(db)
+    jeton = actifs[0] if actifs else None
+    if payload.version is None:
+        ligne = await agent_mod.version_designee(db)
+        if ligne is not None:
+            await db.delete(ligne)
+        if jeton is not None:
+            jeton.maintenant_le = None
+        journal.consigner(db, user, "agent.version.retiree", toujours=True)
+        await db.commit()
+        return await _agent_maj(db)
+
+    liste = await agent_mod.lister_releases()
+    if not liste["disponible"]:
+        raise HTTPException(status_code=502, detail="La liste des releases n'a pas pu être lue sur GitHub.")
+    release = next((r for r in liste["releases"] if r["version"] == payload.version), None)
+    if release is None:
+        raise HTTPException(status_code=422, detail="Cette version n'est pas une release officielle de l'agent.")
+    ligne = await agent_mod.version_designee(db)
+    change = ligne is None or ligne.version != release["version"]
+    if ligne is None:
+        db.add(AgentVersionDesignee(
+            id=1, version=release["version"], sha256=release["sha256"],
+            designee_le=datetime.now(timezone.utc), designee_par=str(user["id"]),
+        ))
+    else:
+        ligne.version = release["version"]
+        ligne.sha256 = release["sha256"]
+        ligne.designee_le = datetime.now(timezone.utc)
+        ligne.designee_par = str(user["id"])
+    if change and jeton is not None:
+        jeton.maintenant_le = None
+    journal.consigner(db, user, "agent.version.designee", objet=release["version"], toujours=True)
+    await db.commit()
+    return await _agent_maj(db)
+
+
+@router.put("/agent/mode")
+async def put_agent_mode(
+    payload: AgentModePayload,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Impose un mode au serveur (`prevenir` ou `automatique`), ou le laisse à son choix (`null`). Administrateur
+    seul. 409 sans jeton actif, 422 pour une autre valeur. La case « laisser la Ready Room piloter » ne se contrôle
+    pas ici : sans elle, l'agent ignore le mode. Rend `maj`."""
+    _admin_seul(user)
+    actifs = await agent_mod._jetons_actifs(db)
+    if not actifs:
+        raise HTTPException(status_code=409, detail="Aucun jeton actif.")
+    if payload.mode not in (None, "prevenir", "automatique"):
+        raise HTTPException(status_code=422, detail="Mode inconnu.")
+    actifs[0].mode_impose = payload.mode
+    journal.consigner(db, user, "agent.mode.impose", objet=payload.mode or "libre", toujours=True)
+    await db.commit()
+    return await _agent_maj(db)
+
+
+@router.post("/agent/maintenant")
+async def post_agent_maintenant(
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Demande « Mettre à jour maintenant » : le serveur installera la version désignée à son prochain appel.
+    Administrateur seul. 409 sans jeton actif, sans version désignée, ou quand le serveur n'a pas autorisé le
+    pilotage. Une demande déjà posée reste inchangée, mais se consigne. Rend `maj`."""
+    _admin_seul(user)
+    actifs = await agent_mod._jetons_actifs(db)
+    if not actifs:
+        raise HTTPException(status_code=409, detail="Aucun jeton actif.")
+    ligne = await agent_mod.version_designee(db)
+    if ligne is None:
+        raise HTTPException(status_code=409, detail="Aucune version désignée.")
+    jeton = actifs[0]
+    if jeton.annonce_pilotage is not True:
+        raise HTTPException(status_code=409, detail="Le serveur n'a pas autorisé le pilotage par la Ready Room.")
+    if jeton.maintenant_le is None:
+        jeton.maintenant_le = datetime.now(timezone.utc)
+    journal.consigner(db, user, "agent.maj.demandee", objet=ligne.version, toujours=True)
+    await db.commit()
+    return await _agent_maj(db)
 
 
 # ---------------------------------------------------------------------------

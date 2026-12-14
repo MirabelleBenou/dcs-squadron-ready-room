@@ -44,7 +44,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
 from app.defense import PLAFOND_AGENT
-from app.models import AgentJeton, AgentRrlog
+from app.models import AgentJeton, AgentRrlog, AgentVersionDesignee
 
 logger = logging.getLogger(__name__)
 
@@ -358,6 +358,164 @@ async def recevoir_rrlog(request: Request, db: AsyncSession = Depends(get_db)):
         raise
     finally:
         _retirer(temporaire)
+
+
+# --- La mise à jour de l'agent ------------------------------------------------------------
+# Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (`rr-v1.3.0+12`) : le contrat est celui
+# de l'agent (`RRA-V1.3.0`). L'agent appelle `GET /api/agent/version` au plus une fois par heure : il annonce sa
+# version, son mode, la case « laisser la Ready Room piloter » et l'état de sa mise à jour (en-têtes `X-RR-Agent-*`,
+# gardés sur le jeton) ; la Ready Room répond par la version désignée et son sha256, le mode imposé et la demande
+# « maintenant ». La liste des releases officielles se lit sur GitHub (`lister_releases`), jamais d'un navigateur.
+
+RELEASES_AGENT = "https://api.github.com/repos/MirabelleBenou/dcs-squadron-ready-room-agent/releases"
+# Les tests y posent un `httpx.MockTransport`.
+_TRANSPORT_RELEASES = None
+
+_FORME_TAG_AGENT = re.compile(r"RRA-V(\d{1,4})\.(\d{1,4})\.(\d{1,4})")
+_FORME_DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
+_MODES_AGENT = ("prevenir", "automatique")
+_ETATS_AGENT = ("a-jour", "disponible", "installee", "manuelle", "echec")
+_DETAIL_MAX = 200
+
+
+def _releases_indisponibles(detail: str) -> dict:
+    logger.warning("Liste des releases de l'agent : %s", detail)
+    return {"disponible": False, "releases": []}
+
+
+async def lister_releases() -> dict:
+    """Les releases officielles de l'agent, lues sur GitHub (`GET` des releases, 30 au plus, sans jeton). Une
+    release est gardée si elle n'est ni un brouillon ni une préversion, si son étiquette est de la forme
+    `RRA-V<x>.<y>.<z>` et si elle porte l'asset `ReadyRoom-Agent-<étiquette>.zip` dont le `digest` est
+    `sha256:<64 hexadécimaux minuscules>` : elle rend `{version, publiee_le, sha256}`. Triées de la plus récente à la
+    plus ancienne par le triplet de version. En mode démo : `{disponible: False, releases: []}`, sans appel. Toute
+    exception, un statut autre que 200 ou un corps qui n'est pas une liste : `disponible` faux, une ligne au journal
+    du serveur, jamais une exception."""
+    if settings.MODE_DEMO:
+        return {"disponible": False, "releases": []}
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0, transport=_TRANSPORT_RELEASES) as client:
+            reponse = await client.get(
+                RELEASES_AGENT,
+                params={"per_page": 30},
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "dcs-squadron-ready-room",
+                },
+            )
+        if reponse.status_code != 200:
+            return _releases_indisponibles(f"HTTP {reponse.status_code}")
+        corps = reponse.json()
+        if not isinstance(corps, list):
+            return _releases_indisponibles("réponse sans liste")
+        gardees = []
+        for r in corps:
+            if not isinstance(r, dict) or r.get("draft") is not False or r.get("prerelease") is not False:
+                continue
+            etiquette = r.get("tag_name")
+            forme = _FORME_TAG_AGENT.fullmatch(etiquette) if isinstance(etiquette, str) else None
+            if forme is None:
+                continue
+            sha = None
+            for asset in r.get("assets") if isinstance(r.get("assets"), list) else []:
+                if not isinstance(asset, dict) or asset.get("name") != f"ReadyRoom-Agent-{etiquette}.zip":
+                    continue
+                digest = asset.get("digest")
+                trouve = _FORME_DIGEST.fullmatch(digest) if isinstance(digest, str) else None
+                if trouve is not None:
+                    sha = trouve.group(1)
+                    break
+            if sha is None:
+                continue
+            publiee = r.get("published_at")
+            gardees.append((
+                tuple(int(n) for n in forme.groups()),
+                {"version": etiquette, "publiee_le": publiee if isinstance(publiee, str) else None, "sha256": sha},
+            ))
+        gardees.sort(key=lambda g: g[0], reverse=True)
+        return {"disponible": True, "releases": [g[1] for g in gardees]}
+    except Exception as e:
+        return _releases_indisponibles(type(e).__name__)
+
+
+def _detail_nettoye(brut: str | None) -> str | None:
+    """Le détail d'une annonce (`X-RR-Agent-Detail`) : sans caractère de contrôle (catégorie Unicode `C*`), les
+    espaces de bord retirées, 200 caractères au plus ; `None` s'il ne reste rien."""
+    if brut is None:
+        return None
+    propre = "".join(c for c in brut if not unicodedata.category(c).startswith("C")).strip()[:_DETAIL_MAX]
+    return propre or None
+
+
+def _annonce_de_la_requete(en_tetes) -> dict | None:
+    """L'annonce que portent les quatre en-têtes obligatoires, ou `None` si l'un manque ou est hors forme (alors
+    aucune ne se garde). Le détail ne se garde que pour l'état `echec` ou `manuelle`."""
+    version = en_tetes.get("x-rr-agent-version")
+    mode = en_tetes.get("x-rr-agent-mode")
+    pilotage = en_tetes.get("x-rr-agent-pilotage")
+    etat = en_tetes.get("x-rr-agent-etat")
+    if (
+        version is None or _FORME_TAG_AGENT.fullmatch(version) is None
+        or mode not in _MODES_AGENT
+        or pilotage not in ("0", "1")
+        or etat not in _ETATS_AGENT
+    ):
+        return None
+    return {
+        "annonce_version": version,
+        "annonce_mode": mode,
+        "annonce_pilotage": pilotage == "1",
+        "annonce_etat": etat,
+        "annonce_detail": _detail_nettoye(en_tetes.get("x-rr-agent-detail")) if etat in ("echec", "manuelle") else None,
+    }
+
+
+async def version_designee(db: AsyncSession) -> AgentVersionDesignee | None:
+    """La ligne de la version désignée (`id = 1`), ou `None` : rien n'est désigné."""
+    return (
+        await db.execute(select(AgentVersionDesignee).where(AgentVersionDesignee.id == 1))
+    ).scalars().first()
+
+
+@router.get("/version")
+async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)):
+    """Le contrat de l'agent (§2) : le jeton d'abord (401), puis l'annonce de l'agent, gardée sur le jeton quand
+    ses quatre en-têtes sont bons (sinon elle ne bouge pas et la réponse part quand même) ; une demande
+    « maintenant » retombe quand l'annonce de cet appel dit `installee` ou `a-jour` pour la version désignée. Rend
+    `{version, sha256, mode, maintenant}` (`null` pour ce qui n'est pas posé). Rien au journal du Centre, rien dans
+    les logs."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    jeton = next((j for j in await _jetons_actifs(db) if j.id == jeton_id), None)
+    if jeton is None:
+        return _refus_jeton()
+    designee = await version_designee(db)
+
+    annonce = _annonce_de_la_requete(request.headers)
+    if annonce is not None:
+        for champ, valeur in annonce.items():
+            setattr(jeton, champ, valeur)
+        jeton.annonce_le = datetime.now(timezone.utc)
+        if (
+            jeton.maintenant_le is not None
+            and annonce["annonce_etat"] in ("installee", "a-jour")
+            and designee is not None
+            and annonce["annonce_version"] == designee.version
+        ):
+            jeton.maintenant_le = None
+    reponse = {
+        "version": designee.version if designee is not None else None,
+        "sha256": designee.sha256 if designee is not None else None,
+        "mode": jeton.mode_impose,
+        "maintenant": jeton.maintenant_le is not None and designee is not None,
+    }
+    if annonce is not None:
+        await db.commit()
+    return JSONResponse(reponse)
 
 
 # --- La lecture par le Débrief ----------------------------------------------------------
