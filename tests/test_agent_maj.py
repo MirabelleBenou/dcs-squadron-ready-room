@@ -2,7 +2,7 @@
 de l'agent (`GET /api/agent/version`), la liste des releases officielles lue sur GitHub, et les quatre routes du Centre
 qui désignent la version, imposent le mode et demandent « maintenant ».
 
-Quatorze tests, hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI
+Quinze tests, hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI
 remplacent, et la liste des releases passe par un `httpx.MockTransport` posé sur `agent._TRANSPORT_RELEASES` (aucun
 appel à GitHub).
 """
@@ -34,7 +34,7 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentJeton, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentJeton, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
 
 CHEMIN = "/api/agent/version"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -73,7 +73,7 @@ class _Resultat:
 
 class FausseBase:
     """Une session SQLAlchemy asynchrone qui tient en mémoire : `add` et `delete` attendent le `commit`, `get` lit les
-    profils, `execute` lit les `select` du jeton actif et de la version désignée."""
+    profils, `execute` lit les `select` du jeton actif et de la version désignée (et, sans reçu, celui des reçus)."""
 
     def __init__(self):
         self.jetons: list = []
@@ -122,6 +122,8 @@ class FausseBase:
         entite = instruction.column_descriptions[0]["entity"]
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
+        if entite is AgentRrlog:
+            return _Resultat([])         # les reçus du Centre : aucun (`GET /api/command/agent`)
         assert entite is AgentVersionDesignee
         return _Resultat(list(self.designee))
 
@@ -227,7 +229,7 @@ def test_version_rien_designe(banc):
     jeton = donner_un_jeton(banc.db)
     r = appeler(banc, jeton)
     assert r.status_code == 200
-    assert r.json() == {"version": None, "sha256": None, "mode": None, "maintenant": False}
+    assert r.json() == {"version": None, "sha256": None, "mode": "prevenir", "maintenant": False}
     # Sans annonce bonne, rien ne s'écrit.
     assert banc.db.commits == 0 and banc.db.jetons[0].annonce_le is None
 
@@ -429,7 +431,7 @@ def test_designer_prend_le_sha_de_github(banc, monkeypatch):
     maj = r.json()
     assert maj["designee"]["version"] == "RRA-V1.3.1" and maj["designee"]["sha256"] == SHA_131
     assert maj["designee"]["designee_par"] == {"id": ADMIN["id"], "nom": "Kestrel"}
-    assert maj["serveur"] is None and maj["mode_impose"] is None and maj["maintenant"] is None
+    assert maj["serveur"] is None and maj["mode_impose"] == "prevenir" and maj["maintenant"] is None
     # La version désignée change : la demande « maintenant » retombe.
     assert banc.db.jetons[0].maintenant_le is None
     assert [(j.action, j.objet, j.par_id) for j in banc.db.journal] == [("agent.version.designee", "RRA-V1.3.1", 111)]
@@ -489,7 +491,7 @@ def test_retirer_la_designation(banc):
     r = banc.centre.put("/api/command/agent/version", json={"version": None})
     assert r.status_code == 200 and r.json()["designee"] is None
     # Et l'agent ne voit plus rien de désigné.
-    assert appeler(banc, jeton).json() == {"version": None, "sha256": None, "mode": None, "maintenant": False}
+    assert appeler(banc, jeton).json() == {"version": None, "sha256": None, "mode": "prevenir", "maintenant": False}
 
 
 def test_mode_impose(banc):
@@ -500,20 +502,32 @@ def test_mode_impose(banc):
     jeton = donner_un_jeton(banc.db)
     actif = banc.db.jetons[1]
     # 422 : une autre valeur.
-    for corps in ({"mode": "manuel"}, {"mode": ""}, {"mode": 1}, {}):
+    for corps in ({"mode": "manuel"}, {"mode": ""}, {"mode": 1}, {"mode": None}, {}):
         assert banc.centre.put("/api/command/agent/mode", json=corps).status_code == 422, corps
     assert actif.mode_impose is None and banc.db.journal == []
-    # 200 : le mode, puis `null` (le choix du serveur) ; la réponse est `maj`.
+    # 200 : le mode, puis l'autre ; la réponse est `maj`.
     r = banc.centre.put("/api/command/agent/mode", json={"mode": "automatique"})
     assert r.status_code == 200 and r.json()["mode_impose"] == "automatique" and actif.mode_impose == "automatique"
     assert appeler(banc, jeton).json()["mode"] == "automatique"
     r = banc.centre.put("/api/command/agent/mode", json={"mode": "prevenir"})
     assert r.status_code == 200 and actif.mode_impose == "prevenir"
-    r = banc.centre.put("/api/command/agent/mode", json={"mode": None})
-    assert r.status_code == 200 and r.json()["mode_impose"] is None and actif.mode_impose is None
-    assert appeler(banc, jeton).json()["mode"] is None
+    assert appeler(banc, jeton).json()["mode"] == "prevenir"
     assert [(j.action, j.objet) for j in banc.db.journal] == [
-        ("agent.mode.impose", "automatique"), ("agent.mode.impose", "prevenir"), ("agent.mode.impose", "libre")]
+        ("agent.mode.impose", "automatique"), ("agent.mode.impose", "prevenir")]
+
+
+def test_mode_par_defaut_manuel(banc):
+    """Un jeton sans mode imposé (`mode_impose` nul en base) se lit Manuel (`prevenir`) partout : l'App ne répond
+    jamais `mode: null` à un agent, avec ou sans pilotage, et le Centre dit `prevenir` ; rien ne s'écrit."""
+    jeton = donner_un_jeton(banc.db)
+    designer(banc.db)
+    actif = banc.db.jetons[0]
+    for pilotage in ("1", "0"):
+        r = appeler(banc, jeton, **dict(ANNONCE, pilotage=pilotage))
+        assert r.status_code == 200 and r.json()["mode"] == "prevenir", pilotage
+    r = banc.centre.get("/api/command/agent")
+    assert r.status_code == 200 and r.json()["maj"]["mode_impose"] == "prevenir"
+    assert banc.db.journal == [] and actif.mode_impose is None
 
 
 def test_maintenant_refus_et_succes(banc):

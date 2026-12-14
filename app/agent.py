@@ -485,8 +485,8 @@ async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)
     """Le contrat de l'agent (§2) : le jeton d'abord (401), puis l'annonce de l'agent, gardée sur le jeton quand
     ses quatre en-têtes sont bons (sinon elle ne bouge pas et la réponse part quand même) ; une demande
     « maintenant » retombe quand l'annonce de cet appel dit `installee` ou `a-jour` pour la version désignée. Rend
-    `{version, sha256, mode, maintenant}` (`null` pour ce qui n'est pas posé). Rien au journal du Centre, rien dans
-    les logs."""
+    `{version, sha256, mode, maintenant}` (`version` et `sha256` à `null` sans version désignée ; `mode` ne vaut
+    jamais `null` : `prevenir` quand aucun mode n'a été imposé). Rien au journal du Centre, rien dans les logs."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
         return _refus_jeton()
@@ -510,7 +510,7 @@ async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)
     reponse = {
         "version": designee.version if designee is not None else None,
         "sha256": designee.sha256 if designee is not None else None,
-        "mode": jeton.mode_impose,
+        "mode": jeton.mode_impose or "prevenir",
         "maintenant": jeton.maintenant_le is not None and designee is not None,
     }
     if annonce is not None:

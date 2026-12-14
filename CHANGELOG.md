@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The DCS server's update mode, made plain**
+- When a DCS server lets the Ready Room manage its agent, the server mode is now Manual (the default: the update starts from the Ready Room with “Update now”) or Automatic; both settings stay greyed out until a version is designated, and a release newer than the designated one is pointed out, ready to designate in one click.
+
 **The Ready Room can update the DCS server's agent**
 - In Command Center › Archives, the DCS server block shows the agent version the server reports, its mode and where its update stands; an administrator designates the version to install, chosen among the agent's official releases, and, if the server allows it, sets its mode or has it update at its next call.
 

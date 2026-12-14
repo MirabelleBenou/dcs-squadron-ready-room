@@ -3571,8 +3571,8 @@ def _iso_utc(dt: Optional[datetime]) -> Optional[str]:
 
 async def _agent_maj(db: AsyncSession) -> dict:
     """L'objet `maj` de `GET /agent` et la réponse des trois routes d'écriture : `serveur` (l'annonce du jeton actif,
-    `null` sans jeton actif ou sans annonce), `designee` (la ligne désignée, `null` sans ligne), `mode_impose` et
-    `maintenant` (`null` sans jeton actif)."""
+    `null` sans jeton actif ou sans annonce), `designee` (la ligne désignée, `null` sans ligne), `mode_impose` (`prevenir`
+    quand aucun mode n'a été choisi ; `null` sans jeton actif) et `maintenant` (`null` sans jeton actif)."""
     actifs = await agent_mod._jetons_actifs(db)
     jeton = actifs[0] if actifs else None
     ligne = await agent_mod.version_designee(db)
@@ -3604,7 +3604,7 @@ async def _agent_maj(db: AsyncSession) -> dict:
     return {
         "serveur": serveur,
         "designee": designee,
-        "mode_impose": jeton.mode_impose if jeton is not None else None,
+        "mode_impose": (jeton.mode_impose or "prevenir") if jeton is not None else None,
         "maintenant": _iso_utc(jeton.maintenant_le) if jeton is not None else None,
     }
 
@@ -3681,19 +3681,19 @@ async def put_agent_mode(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Impose un mode au serveur (`prevenir` ou `automatique`), ou le laisse à son choix (`null`). Administrateur
-    seul : le 403 vient avant toute lecture du corps, `{"mode": <texte ou null>}`. 409 sans jeton actif, 422 pour un
-    corps ou une valeur autre. La case « laisser la Ready Room piloter » ne se contrôle pas ici : sans elle, l'agent
+    """Impose un mode au serveur (`prevenir`, Manuel, ou `automatique`). Administrateur
+    seul : le 403 vient avant toute lecture du corps, `{"mode": <texte>}`. 409 sans jeton actif, 422 pour un
+    corps ou une valeur autre (`null` compris). La case « laisser la Ready Room piloter » ne se contrôle pas ici : sans elle, l'agent
     ignore le mode. Rend `maj`."""
     _admin_seul(user)
     actifs = await agent_mod._jetons_actifs(db)
     if not actifs:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
-    if not isinstance(payload, dict) or payload.get("mode", "?") not in (None, "prevenir", "automatique"):
-        raise HTTPException(status_code=422, detail="Corps attendu : {\"mode\": \"prevenir\", \"automatique\" ou null}.")
+    if not isinstance(payload, dict) or payload.get("mode", "?") not in ("prevenir", "automatique"):
+        raise HTTPException(status_code=422, detail="Corps attendu : {\"mode\": \"prevenir\" ou \"automatique\"}.")
     mode = payload["mode"]
     actifs[0].mode_impose = mode
-    journal.consigner(db, user, "agent.mode.impose", objet=mode or "libre", toujours=True)
+    journal.consigner(db, user, "agent.mode.impose", objet=mode, toujours=True)
     await db.commit()
     return await _agent_maj(db)
 
