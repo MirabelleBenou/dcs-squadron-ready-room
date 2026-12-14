@@ -100,8 +100,8 @@ def test_demo_mur_route_par_route(monkeypatch):
         assert reponse.status_code == 403, (methode, chemin)
         assert reponse.json() == MUR_DEMO, (methode, chemin)
         eprouvees += 1
-    # Toutes : les chemins machine, `/auth/logout` et `/auth/lien` compris (le mur invité, lui, en laisse 66).
-    assert eprouvees == 67
+    # Toutes : les chemins machine, `/auth/logout` et `/auth/lien` compris (le mur invité, lui, en laisse 67).
+    assert eprouvees == 68
 
 
 def test_demo_mur_avec_cookie_membre(monkeypatch):
