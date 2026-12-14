@@ -3218,6 +3218,8 @@ let prefsAircraft = [];
 let prefsMissionTypes = [];
 let currentYourState = null;
 let rsvpPrefsVisible = false;
+// Lot « La Planche plus lisible » (A-28) : un seul appel de réponse (PUT ou DELETE) à la fois depuis la fiche.
+let rsvpEnVol = false;
 
 let occurrencesByDate = new Map();   // occ_date -> [Occurrence, ...]
 let currentRangeFrom = null, currentRangeTo = null; // Date JS de la fenêtre actuellement affichée/fetchée
@@ -4391,6 +4393,9 @@ function carteAVenir(o){
     + `</div>`;
 }
 
+// Lot « La Planche plus lisible » (A-28) : les cartes dont un appel de réponse est en vol (clé `data-k`) ; un second toucher n'en envoie pas un autre.
+const aVenirEnVol = new Set();
+
 // Les gestes du panneau : un seul écouteur de clic, posé à l'initialisation.
 function initPanneauAVenir(){
   const aside = $("#pl-aside");
@@ -4402,28 +4407,35 @@ function initPanneauAVenir(){
       const carte = bouton.closest(".pl-ev");
       const [eventId, occDate] = carte.dataset.k.split("|");
       const etat = bouton.dataset.s;
-      // Lot « La Planche plus lisible » (A-28) : toucher la réponse choisie la retire.
-      if(bouton.getAttribute("aria-pressed") === "true"){
-        if(await supprimerPresence(eventId, occDate)){
-          showToast(t("rsvp_retiree"));
-          await refreshCurrentCalendarView();
-        }
-        return;
-      }
-      let ok = false;
+      const cle = carte.dataset.k;
+      if(aVenirEnVol.has(cle)) return;
+      aVenirEnVol.add(cle);
       try {
-        await apiFetch("/api/presences", {
-          method:"PUT",
-          headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({event_id:eventId, occ_date:occDate, state:etat})
-        });
-        ok = true;
-      } catch(err){
-        showToast(t("error_generic"), "erreur");
-      }
-      if(ok){
-        showToast(t("rsvp_"+etat)+" ✓");
-        await refreshCurrentCalendarView();   // la Planche, le compteur et le panneau se relisent
+        // Lot « La Planche plus lisible » (A-28) : toucher la réponse choisie la retire.
+        if(bouton.getAttribute("aria-pressed") === "true"){
+          if(await supprimerPresence(eventId, occDate)){
+            showToast(t("rsvp_retiree"));
+            await refreshCurrentCalendarView();
+          }
+          return;
+        }
+        let ok = false;
+        try {
+          await apiFetch("/api/presences", {
+            method:"PUT",
+            headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({event_id:eventId, occ_date:occDate, state:etat})
+          });
+          ok = true;
+        } catch(err){
+          showToast(t("error_generic"), "erreur");
+        }
+        if(ok){
+          showToast(t("rsvp_"+etat)+" ✓");
+          await refreshCurrentCalendarView();   // la Planche, le compteur et le panneau se relisent
+        }
+      } finally {
+        aVenirEnVol.delete(cle);
       }
       return;
     }
@@ -5050,6 +5062,12 @@ async function refreshOpenDetail(){
   renderModalView(occ);
 }
 
+// Lot R3 §A2 : pastille résumé de présence (N ✓ · N ~), sous la datetime.
+// (Lot « La Planche plus lisible » : une fonction, pour que le retrait d'une réponse la redessine comme l'ouverture.)
+function renderPresenceSummary(roster){
+  $("#modal-presence-summary").innerHTML = `<span class="modal-presence-pill"><span style="color:var(--rsvp-present)">${roster.present.length} ✓</span> · <span style="color:var(--rsvp-maybe)">${roster.maybe.length} ~</span></span>`;
+}
+
 function renderModalView(occ){
   $("#modal-accent-bar").style.setProperty("--modal-accent", `var(${TYPE_VAR[occ.type]})`); // Lot R3 §A1
   $("#modal-type-ico").innerHTML = TYPE_ICON[occ.type];
@@ -5076,8 +5094,7 @@ function renderModalView(occ){
     (roster[st]||[]).forEach(p=>{ if(ME && String(p.profile_id)===String(ME.id)) yourState = st; });
   });
   currentYourState = yourState;
-  // Lot R3 §A2 : pastille résumé de présence (N ✓ · N ~), sous la datetime.
-  $("#modal-presence-summary").innerHTML = `<span class="modal-presence-pill"><span style="color:var(--rsvp-present)">${roster.present.length} ✓</span> · <span style="color:var(--rsvp-maybe)">${roster.maybe.length} ~</span></span>`;
+  renderPresenceSummary(roster);
   renderRsvpControl(yourState);
   renderRoster(roster);
   updatePrefsVisibility(true); // Lot R3 §A3 -- forcePopulate=true : ouverture, roster frais
@@ -5322,13 +5339,26 @@ function renderRsvpControl(selectedState){
     </button>`).join("");
   $$(".rsvp-opt", wrap).forEach(btn=>{
     btn.addEventListener("click", async ()=>{
+      if(rsvpEnVol) return;   // un appel est en vol : un double toucher n'en envoie qu'un
       const st = btn.dataset.state;
-      // Lot « La Planche plus lisible » (A-28) : toucher la réponse choisie la retire.
-      if(currentYourState === st){ await retirerReponseFiche(); return; }
-      currentYourState = st;
-      renderRsvpControl(st); // optimiste : reflet immédiat dans le contrôle RSVP
-      updatePrefsVisibility(); // Lot R3 §A3 : réévalue prefs visibles/masquées + peuple si nouvellement affichées
-      await putPresence(st, {silent:true});   // la phrase d'état (#rsvp-statut) remplace le message bref
+      rsvpEnVol = true;
+      try {
+        // Lot « La Planche plus lisible » (A-28) : toucher la réponse choisie la retire.
+        if(currentYourState === st){ await retirerReponseFiche(); return; }
+        const avant = currentYourState, eventId = currentModalEventId, occDate = currentModalOccDate;
+        currentYourState = st;
+        renderRsvpControl(st); // optimiste : reflet immédiat dans le contrôle RSVP
+        updatePrefsVisibility(); // Lot R3 §A3 : réévalue prefs visibles/masquées + peuple si nouvellement affichées
+        const ok = await putPresence(st, {silent:true});   // la phrase d'état (#rsvp-statut) remplace le message bref
+        // Un PUT refusé rend l'état d'avant (le contrôle, la phrase d'état et les préférences), si c'est encore la même fiche.
+        if(!ok && currentModalEventId === eventId && currentModalOccDate === occDate){
+          currentYourState = avant;
+          renderRsvpControl(avant);
+          updatePrefsVisibility();
+        }
+      } finally {
+        rsvpEnVol = false;
+      }
     });
   });
   // Lot « La Planche plus lisible » (A-28) : la phrase d'état, posée aussi à l'ouverture de la fiche.
@@ -5354,6 +5384,20 @@ async function retirerReponseFiche(){
   if(!await supprimerPresence(eventId, occDate)) return;
   // La fiche a pu se fermer ou changer pendant l'appel : on ne redessine que la fiche concernée.
   if(currentModalEventId !== eventId || currentModalOccDate !== occDate) return;
+  // La fiche se met à jour tout de suite, sans relire le serveur : sans cela, une réponse donnée juste après
+  // reprendrait les appareils et les types de mission de la ligne retirée (`updatePrefsVisibility` les lit au roster).
+  const retire = currentYourState;
+  const occ = currentModalOccurrence;
+  if(occ){
+    const roster = occ.roster || {present:[], maybe:[], absent:[]};
+    ["present","maybe","absent"].forEach(st=>{
+      roster[st] = (roster[st]||[]).filter(p=> !(ME && String(p.profile_id) === String(ME.id)));
+    });
+    occ.roster = roster;
+    if(occ.presence_counts && occ.presence_counts[retire] > 0) occ.presence_counts[retire] -= 1;
+    renderPresenceSummary(roster);
+    renderRoster(roster);
+  }
   currentYourState = null;
   renderRsvpControl(null);   // contrôle, phrase d'état et ligne « série » recalculés
   updatePrefsVisibility();
@@ -5394,8 +5438,10 @@ async function putPresence(state, opts){
     if(!opts || !opts.silent) showToast(t("rsvp_"+state)+" ✓");
     // Le compteur affiché dans la Planche (presence_counts) sera rafraîchi
     // par l'"invalidate" SSE qui suit ce PUT — pas d'incrément local ici.
+    return true;   // Lot « La Planche plus lisible » : la fiche sait si son PUT est passé (ses autres appelants l'ignorent)
   } catch(e){
     showToast(t("error_generic"), "erreur");
+    return false;
   }
 }
 
@@ -10619,12 +10665,14 @@ function majBoutonDeposer(){
     aide.id = "deposer-aide-vide";
     aide.hidden = true;
     btn.insertAdjacentElement("afterend", aide);
-    btn.setAttribute("aria-describedby", "deposer-aide-vide");
   }
   const vide = deposerPhase !== "done" && !deposerQueue.some(f=> f.status !== "ok");
   aide.textContent = t("deposer_aucun_fichier");   // relu à chaque fois : la langue peut avoir changé
   btn.disabled = vide;
   aide.hidden = !vide;
+  // Un élément caché que référence `aria-describedby` serait lu quand même : la relation n'existe que si l'aide se voit.
+  if(vide) btn.setAttribute("aria-describedby", "deposer-aide-vide");
+  else btn.removeAttribute("aria-describedby");
 }
 
 function populateDepositorSelect(){

@@ -4154,5 +4154,5 @@ button.cal-chip{font:inherit;font-size:.68rem;text-align:left;width:100%;margin:
 .deposer-aide-vide{font-size:.8rem;color:var(--text-dim);margin:.4rem 0 0;}
 @media (pointer: coarse){
   .agenda-scope-toggle button,.view-toggle button,.chip-filter,.theme-control button{min-height:44px;}
-  .form-field input,.form-field select{min-height:44px;}
+  .form-field input:not([type="checkbox"]):not([type="radio"]),.form-field select{min-height:44px;}
 }

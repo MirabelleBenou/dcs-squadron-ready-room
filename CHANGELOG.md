@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Board reads better and an answer can be taken back**
+- The month grid shows an evening's title on two lines, and its events can be opened from the keyboard; the weekly table marks its counts with ✓ ~ ✗; absences read better in the dark theme and gold in the light one; on a touch screen, the toggles, filters and form fields are 44 px high.
+- Tap your answer again to withdraw it, and a line under the answers says where it stands; an evening nobody has answered says so; saving an event with a missing or wrong field says which one, under it, and a new event starts on today's date; closing an event you are editing asks before discarding your changes, then goes back to it; an open event no longer reappears over the weekly table; Upload stays greyed out until a file is added.
+
 **Deleting an event or cancelling a date also deletes its Discord posts of shared work**
 - The messages posted with Post on Discord are now deleted when their event is deleted, and as soon as their date is cancelled, as they already were when the work was removed; a cancelled date's shared files are still kept until the usual clean-up.
 
