@@ -5006,6 +5006,7 @@ async function openEventModal(eventId, occDate, opts){
   depotsNeuf();   // Lot « Le dépôt par occurrence » : une fiche ouverte, une liste neuve (lue par renderModalView)
   $("#modal-accent-bar").style.setProperty("--modal-accent", "var(--accent)"); // Lot R3 §A1 : neutre le temps du fetch
   $("#rsvp-control").innerHTML = "";
+  $("#rsvp-statut").textContent = "";   // Lot « La Planche plus lisible » : la phrase d'état de la fiche d'avant ne reste pas le temps du chargement
   $("#roster-groups").innerHTML = "";
   // Lot 6 : reinitialisation des preferences RSVP a chaque ouverture --
   // sinon la selection de l'occurrence precedente resterait affichee un
