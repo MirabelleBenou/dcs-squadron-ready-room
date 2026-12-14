@@ -17601,6 +17601,7 @@ async function loadCommandAgentReleases(){
 async function commandAgentMajGeste(fn){
   commandAgentMajOccupe = true;
   commandAgentErr = null;
+  renderCommandArchives();   // la liste, les boutons et la note de confirmation se dessinent occupés le temps de l'appel
   let rep;
   try {
     rep = await fn();
@@ -17706,6 +17707,7 @@ function commandAgentClic(b){
     return;
   }
   if(act === "agent-maj-designer"){
+    if(commandAgentMajOccupe) return;
     commandAgentErr = null;
     commandAgentMajConf = true;
     renderCommandArchives();
@@ -17713,12 +17715,13 @@ function commandAgentClic(b){
   }
   if(act === "agent-maj-conf-annuler"){ commandAgentMajConf = false; commandAgentChoix = undefined; renderCommandArchives(); return; }
   if(act === "agent-maj-conf-ok" && commandAgentMajConf){
-    ccConfirmOccupe(b);
+    // Un seul geste à la fois ; sans choix (la liste n'a pas changé), rien à désigner ni à retirer.
+    if(commandAgentMajOccupe || commandAgentChoix === undefined) return;
     commandAgentMajEcrire("/api/command/agent/version", "PUT", {version: commandAgentChoix || null});
     return;
   }
   if(act === "agent-maj-maintenant"){
-    b.disabled = true;
+    if(commandAgentMajOccupe) return;
     commandAgentMajEcrire("/api/command/agent/maintenant", "POST");
     return;
   }
@@ -17957,14 +17960,15 @@ function wireCommandArchivesEvents(){
     if(e.target.closest('[data-act="arch-auto"]')) commandArchAutoRegler(view);
     const choix = e.target.closest('[data-act="agent-maj-choix"]');
     if(choix){
+      if(commandAgentMajOccupe) return;
       const designee = COMMAND_AGENT && COMMAND_AGENT.maj && COMMAND_AGENT.maj.designee;
       commandAgentChoix = choix.value === (designee ? designee.version : "") ? undefined : choix.value;
+      commandAgentMajConf = false;   // changer la liste ferme la confirmation : elle ne vaut que pour le choix qu'elle nomme
       renderCommandArchives();
       return;
     }
     const mode = e.target.closest('[data-act="agent-maj-mode"]');
     if(mode && !commandAgentMajOccupe){
-      mode.disabled = true;
       commandAgentMajEcrire("/api/command/agent/mode", "PUT", {mode: mode.value || null});
     }
   });

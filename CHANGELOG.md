@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Ready Room can update the DCS server's agent**
+- In Command Center › Archives, the DCS server block shows the agent version the server reports, its mode and where its update stands; an administrator designates the version to install, chosen among the agent's official releases, and, if the server allows it, sets its mode or has it update at its next call.
+
 **The Board reads better and an answer can be taken back**
 - The month grid shows an evening's title on two lines, and its events can be opened from the keyboard; the weekly table marks its counts with ✓ ~ ✗; absences read better in the dark theme and gold in the light one; on a touch screen, the toggles, filters and form fields are 44 px high.
 - Tap your answer again to withdraw it, and a line under the answers says where it stands; an evening nobody has answered says so; saving an event with a missing or wrong field says which one, under it, and a new event starts on today's date; closing an event you are editing asks before discarding your changes, then goes back to it; an open event no longer reappears over the weekly table; Upload stays greyed out until a file is added.

@@ -3633,6 +3633,16 @@ async def put_agent_version(
     ):
         raise HTTPException(status_code=422, detail="Corps attendu : {\"version\": texte ou null}.")
     version = payload["version"]
+    release = None
+    if version is not None:
+        # L'appel à GitHub part avant toute lecture en base : la connexion n'est pas tenue pendant l'attente, et les
+        # refus 502 et 422 n'ont rien lu.
+        liste = await agent_mod.lister_releases()
+        if not liste["disponible"]:
+            raise HTTPException(status_code=502, detail="La liste des releases n'a pas pu être lue sur GitHub.")
+        release = next((r for r in liste["releases"] if r["version"] == version), None)
+        if release is None:
+            raise HTTPException(status_code=422, detail="Cette version n'est pas une release officielle de l'agent.")
     actifs = await agent_mod._jetons_actifs(db)
     jeton = actifs[0] if actifs else None
     if version is None:
@@ -3645,14 +3655,9 @@ async def put_agent_version(
         await db.commit()
         return await _agent_maj(db)
 
-    liste = await agent_mod.lister_releases()
-    if not liste["disponible"]:
-        raise HTTPException(status_code=502, detail="La liste des releases n'a pas pu être lue sur GitHub.")
-    release = next((r for r in liste["releases"] if r["version"] == version), None)
-    if release is None:
-        raise HTTPException(status_code=422, detail="Cette version n'est pas une release officielle de l'agent.")
     ligne = await agent_mod.version_designee(db)
-    change = ligne is None or ligne.version != release["version"]
+    # « Maintenant » retombe quand la ligne manque, quand la version change ou quand son sha256 change.
+    change = ligne is None or ligne.version != release["version"] or ligne.sha256 != release["sha256"]
     if ligne is None:
         db.add(AgentVersionDesignee(
             id=1, version=release["version"], sha256=release["sha256"],

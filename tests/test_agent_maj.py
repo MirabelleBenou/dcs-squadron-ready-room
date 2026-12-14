@@ -9,6 +9,7 @@ appel à GitHub).
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import warnings
 from base64 import b64encode
@@ -82,6 +83,7 @@ class FausseBase:
         self.ajoutes: list = []
         self.retires: list = []
         self.commits = 0
+        self.lectures = 0            # les `execute` (select) reçus : la base lue
         self._id = 0
 
     def prochain(self) -> int:
@@ -116,6 +118,7 @@ class FausseBase:
         self.ajoutes, self.retires = [], []
 
     async def execute(self, instruction, parametres=None):
+        self.lectures += 1
         entite = instruction.column_descriptions[0]["entity"]
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
@@ -229,12 +232,15 @@ def test_version_rien_designe(banc):
     assert banc.db.commits == 0 and banc.db.jetons[0].annonce_le is None
 
 
-def test_version_garde_l_annonce(banc):
+def test_version_garde_l_annonce(banc, caplog):
     jeton = donner_un_jeton(banc.db, mode_impose="automatique")
     designer(banc.db)
     avant = datetime.now(timezone.utc)
-    r = appeler(banc, jeton, **ANNONCE)
+    with caplog.at_level(logging.DEBUG):
+        r = appeler(banc, jeton, **ANNONCE)
     assert r.status_code == 200
+    # Rien dans les logs de l'App : ni en-tête, ni jeton, ni la version annoncée.
+    assert [x for x in caplog.records if x.name == "app.agent"] == []
     assert r.json() == {"version": "RRA-V1.3.1", "sha256": SHA_131, "mode": "automatique", "maintenant": False}
     j = banc.db.jetons[0]
     assert (j.annonce_version, j.annonce_mode, j.annonce_pilotage, j.annonce_etat, j.annonce_detail) == (
@@ -338,6 +344,7 @@ def test_releases_filtre_et_trie(banc, monkeypatch):
         release("RRA-V2.0.1", prerelease=True),
         release("v2.0.2"),                                  # étiquette hors forme
         release("RRA-V2.0"), release("RRA-V1.2.3-rc1"), release("RRA-V12345.0.0"),
+        release("RRA-V\u0661.\u0663.\u0660"),             # chiffres arabo-indiens : les chiffres ASCII seulement
         release("RRA-V2.0.3", sha=None),                    # `digest` absent
         release("RRA-V2.0.4", sha=SHA_131.upper()),         # majuscules : hors forme
         {**release("RRA-V2.0.5"), "assets": []},            # asset absent
@@ -435,7 +442,11 @@ def test_designer_prend_le_sha_de_github(banc, monkeypatch):
     banc.db.jetons[0].maintenant_le = datetime.now(timezone.utc)
     assert banc.centre.put("/api/command/agent/version", json={"version": "RRA-V1.3.0"}).status_code == 200
     assert banc.db.jetons[0].maintenant_le is not None
-    assert [j.action for j in banc.db.journal] == ["agent.version.designee"] * 3
+    # Même version, mais GitHub porte un autre sha256 : la ligne le suit, et la demande retombe.
+    poser_releases(monkeypatch, [release("RRA-V1.3.0", "2026-12-12T18:05:00Z", SHA_110), RELEASES[1]])
+    assert banc.centre.put("/api/command/agent/version", json={"version": "RRA-V1.3.0"}).status_code == 200
+    assert banc.db.designee[0].sha256 == SHA_110 and banc.db.jetons[0].maintenant_le is None
+    assert [j.action for j in banc.db.journal] == ["agent.version.designee"] * 4
 
 
 def test_designer_refus(banc, monkeypatch):
@@ -451,6 +462,8 @@ def test_designer_refus(banc, monkeypatch):
     poser_releases(monkeypatch, {}, 500)
     r = banc.centre.put("/api/command/agent/version", json={"version": "RRA-V1.3.1"})
     assert r.status_code == 502 and r.json() == {"detail": "La liste des releases n'a pas pu être lue sur GitHub."}
+    # Les refus 422 et 502 sont partis sans avoir lu la base : l'appel à GitHub vient avant toute lecture.
+    assert banc.db.lectures == 0
     # Rien n'a bougé, rien n'est consigné.
     assert [d.version for d in banc.db.designee] == ["RRA-V1.3.0"] and banc.db.journal == [] and banc.db.commits == 0
     # Un membre, même du Centre, n'écrit pas : 403 avant toute lecture.

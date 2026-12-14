@@ -371,7 +371,7 @@ RELEASES_AGENT = "https://api.github.com/repos/MirabelleBenou/dcs-squadron-ready
 # Les tests y posent un `httpx.MockTransport`.
 _TRANSPORT_RELEASES = None
 
-_FORME_TAG_AGENT = re.compile(r"RRA-V(\d{1,4})\.(\d{1,4})\.(\d{1,4})")
+_FORME_TAG_AGENT = re.compile(r"RRA-V([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})")
 _FORME_DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
 _MODES_AGENT = ("prevenir", "automatique")
 _ETATS_AGENT = ("a-jour", "disponible", "installee", "manuelle", "echec")
