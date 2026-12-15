@@ -11280,6 +11280,7 @@ function carteNumeroterIA(objets){
 // Les coups au but regroupés : un groupe réunit ceux d'un même tireur (le `vol`, ou pour l'IA son type) sur une même
 // cible ; un coup ouvre un nouveau groupe s'il arrive plus de 10 s après le premier coup du groupe. Fonction pure,
 // sur les coups visibles : elle les trie par heure. Un groupe : la position et l'heure du premier coup, son nombre.
+// Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : un groupe garde la clé brute du tireur, pour son libellé.
 function carteGroupesTouches(touches){
   const tri = touches.map((k, rang)=> ({k, rang})).sort((a, b)=> (a.k.t - b.k.t) || (a.rang - b.rang));
   const ouverts = new Map(), groupes = [];
@@ -11287,7 +11288,7 @@ function carteGroupesTouches(touches){
     const cle = (k.vol ? "v:" + k.vol : "ia:" + k.tireur_type) + "|" + k.cible;
     let g = ouverts.get(cle);
     if(!g || k.t - g.t0 > CARTE_GROUPE_S){
-      g = {vol:k.vol || null, tireur_type:k.tireur_type, cible:k.cible, cible_camp:k.cible_camp,
+      g = {vol:k.vol || null, tireur_type:k.tireur_type, tireur_cle:k.tireur_cle, cible:k.cible, cible_camp:k.cible_camp,
         lon:k.cible_lon, lat:k.cible_lat, t0:k.t, t1:k.t, n:0};
       ouverts.set(cle, g);
       groupes.push(g);
@@ -11346,6 +11347,8 @@ function carteNomActeur(cle, type){   // la fiche d'une épave : le pilote, ou �
   const f = carteVol(cle);
   return f ? flightLabelOf(f) : carteFmt("carte_ia_type", {type: type || "?"});
 }
+// Lot « La carte nomme par les libellés » (rr-v1.3.0+19, R1436) : le libellé de l'écran Référentiels, puis le nom du serveur, puis la clé.
+function carteLibType(cle, nom){ return libellePour(LIBELLES.types, cle) || nom || cle || "?"; }
 // Le type d'un tireur du journal (nom d'affichage) et celui d'une piste (type DCS) se comparent à l'un ou l'autre nom.
 function carteMemeType(a, b){
   const la = libType(a), lb = libType(b);
@@ -12187,43 +12190,43 @@ function carteBrancher(ml, carte){
   }
 }
 
-// La fiche d'une épave : ce qui l'a détruite et ce qui l'a touchée.
+// La fiche d'une épave : ce qui l'a détruite et ce qui l'a touchée. Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : types et armes sous leur libellé.
 function carteFicheHtml(p){
   const cle = p.type + "|" + p.camp;
   const tirs = CARTE.tirs.filter(k=> k.cible + "|" + k.cible_camp === cle);
   const touches = CARTE.touches.filter(k=> k.cible + "|" + k.cible_camp === cle);
   const noms = (liste)=>{
     const q = new Map();
-    liste.forEach(k=>{ const n = carteNomActeur(k.vol, k.tireur_type); q.set(n, (q.get(n) || 0) + 1); });
+    liste.forEach(k=>{ const n = carteNomActeur(k.vol, carteLibType(k.tireur_cle, k.tireur_type)); q.set(n, (q.get(n) || 0) + 1); });
     return [...q.entries()].map(([n, c])=> escapeHtml(n) + (c > 1 ? " ×" + c : "")).join(", ");
   };
-  let h = `<b>${escapeHtml(p.nom)}</b><br>${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[p.camp]))} · ${escapeHtml(catLabel(p.categorie))}${p.alt != null ? " · " + p.alt + " m" : ""}`;
+  let h = `<b>${escapeHtml(carteLibType(p.type, p.nom))}</b><br>${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[p.camp]))} · ${escapeHtml(catLabel(p.categorie))}${p.alt != null ? " · " + p.alt + " m" : ""}`;
   if(tirs.length){
-    h += `<br>${escapeHtml(t("carte_detruit_par"))} ${noms(tirs)}${p.homonymes === 1 && tirs[0].arme ? " — " + escapeHtml(tirs[0].arme) + ", " + escapeHtml(carteHeure(tirs[0].t)) : ""}`;
+    h += `<br>${escapeHtml(t("carte_detruit_par"))} ${noms(tirs)}${p.homonymes === 1 && tirs[0].arme ? " — " + escapeHtml(libArme(tirs[0].arme)) + ", " + escapeHtml(carteHeure(tirs[0].t)) : ""}`;
   }
   if(touches.length) h += `<br>${escapeHtml(t("carte_touche_par"))} ${noms(touches)}`;
   return h;
 }
-// La fiche d'une marque du journal : un tir, un groupe de coups au but, une éjection ou un pilote tué.
+// La fiche d'une marque du journal : un tir, un groupe de coups au but, une éjection ou un pilote tué. Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : types et armes sous leur libellé.
 function carteFicheMarqueHtml(p){
   if(p.q === "tir"){
     const k = CARTE.lancers[p.i];
-    return `<b>${escapeHtml(t("carte_tir"))}</b> · ${escapeHtml(k.arme || "—")}<br>${escapeHtml(carteNomVol(k.vol))} (${escapeHtml(k.tireur_type)}) · ${escapeHtml(carteHeure(k.t))}`;
+    return `<b>${escapeHtml(t("carte_tir"))}</b> · ${escapeHtml(k.arme ? libArme(k.arme) : "—")}<br>${escapeHtml(carteNomVol(k.vol))} (${escapeHtml(carteLibType(k.tireur_cle, k.tireur_type))}) · ${escapeHtml(carteHeure(k.t))}`;
   }
   if(p.q === "touche"){
     const g = carteGroupes[p.i];
     const titre = g.n > 1 ? carteFmt("carte_touches_n", {n:g.n}) : t("carte_touche");
     const quand = g.t0 === g.t1 ? carteHeure(g.t0) : `${carteHeure(g.t0)} → ${carteHeure(g.t1)}`;
-    return `<b>${escapeHtml(titre)}</b> · ${escapeHtml(libType(g.cible))}<br>${escapeHtml(carteNomVol(g.vol))} (${escapeHtml(g.tireur_type)}) · ${escapeHtml(quand)}`;
+    return `<b>${escapeHtml(titre)}</b> · ${escapeHtml(libType(g.cible))}<br>${escapeHtml(carteNomVol(g.vol))} (${escapeHtml(carteLibType(g.tireur_cle, g.tireur_type))}) · ${escapeHtml(quand)}`;
   }
   const c = CARTE.chutes[p.i];
-  return `<b>${escapeHtml(t(c.quoi === "ejection" ? "carte_ejection" : "carte_pilote_tue"))}</b><br>${escapeHtml(carteNomVol(c.vol))} · ${escapeHtml(c.type)} · ${escapeHtml(carteHeure(c.t))}`;
+  return `<b>${escapeHtml(t(c.quoi === "ejection" ? "carte_ejection" : "carte_pilote_tue"))}</b><br>${escapeHtml(carteNomVol(c.vol))} · ${escapeHtml(carteLibType(c.cle, c.type))} · ${escapeHtml(carteHeure(c.t))}`;
 }
-// La fiche d'un aérodrome : ses décollages ↑ et atterrissages ↓ de la fenêtre, avec l'heure.
+// La fiche d'un aérodrome : ses décollages ↑ et atterrissages ↓ de la fenêtre, avec l'heure. Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : le type sous son libellé.
 function carteFicheAeroHtml(a){
   const ev = carteEvenementsAero(a);
   const liste = (fl, l)=>{
-    const lignes = l.slice(0, 12).map(x=> `${fl} ${escapeHtml(carteHeure(x.t))} · ${escapeHtml(carteNomVol(x.vol))} (${escapeHtml(x.type)})`);
+    const lignes = l.slice(0, 12).map(x=> `${fl} ${escapeHtml(carteHeure(x.t))} · ${escapeHtml(carteNomVol(x.vol))} (${escapeHtml(carteLibType(x.cle, x.type))})`);
     if(l.length > 12) lignes.push(`${fl} +${l.length - 12}`);
     return lignes.map(x=> `<br>${x}`).join("");
   };

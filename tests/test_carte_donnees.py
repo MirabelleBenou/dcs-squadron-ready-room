@@ -75,10 +75,10 @@ def test_positions_tirs_touches() -> None:
 
     # Les champs d'aujourd'hui : inchangés.
     anciens = {k: v for k, v in avec.items() if k not in posees}
-    assert anciens == {"t": 100, "vol": "F1", "tireur_type": "Mi-24P", "tireur_camp": "blue", "cible": "T-72B",
-                       "cible_camp": "red", "arme": "9M114"}
+    assert anciens == {"t": 100, "vol": "F1", "tireur_type": "Mi-24P", "tireur_cle": "Mi-24P", "tireur_camp": "blue",
+                       "cible": "T-72B", "cible_camp": "red", "arme": "9M114"}
     assert {k: v for k, v in touche_posee.items() if k not in posees} == {
-        "t": 90, "vol": "F1", "tireur_type": "Mi-24P", "cible": "T-72B", "cible_camp": "red"}
+        "t": 90, "vol": "F1", "tireur_type": "Mi-24P", "tireur_cle": "Mi-24P", "cible": "T-72B", "cible_camp": "red"}
 
 
 def test_lancers() -> None:
@@ -96,9 +96,10 @@ def test_lancers() -> None:
     avec, ia, autre = r["lancers"]
     lon, lat = _arrondi(P_INI)
     lon_c, lat_c = _arrondi(P_CIB)
-    assert avec == {"t": 50, "vol": "F1", "tireur_type": "Mi-24P", "tireur_camp": "blue", "arme": "9M114",
+    assert avec == {"t": 50, "vol": "F1", "tireur_type": "Mi-24P", "tireur_cle": "Mi-24P", "tireur_camp": "blue", "arme": "9M114",
                     "lon": lon, "lat": lat, "cible_lon": lon_c, "cible_lat": lat_c}
-    assert ia == {"t": 200, "vol": None, "tireur_type": 'SAM SA-19 Tunguska "Grison" ', "tireur_camp": "red",
+    assert ia == {"t": 200, "vol": None, "tireur_type": 'SAM SA-19 Tunguska "Grison" ',
+                  "tireur_cle": "2S6 Tunguska", "tireur_camp": "red",
                   "arme": "9M311", "lon": None, "lat": None, "cible_lon": None, "cible_lat": None}
     assert (autre["vol"], autre["arme"], autre["lon"], autre["cible_lon"]) == ("F2", "S-8", lon, None)
     # Un lancer cite son vol : le vol 2 n'a que ce lancer, et il est dans `vols`.

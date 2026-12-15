@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map uses your labels**
+- In the operations map's pop-ups, wrecks, AI shooters, aircraft at airfields and weapons now show the labels set in the Command Center's Reference lists, as the flight's log does; without a label, the name the server knows is kept.
+
 **Runway hits in the session's destruction summary**
 - The session's destruction summary now shows its flights' runway hits under the bars, as each flight's summary does, still outside the kill count.
 

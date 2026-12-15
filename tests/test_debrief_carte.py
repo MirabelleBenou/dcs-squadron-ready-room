@@ -235,13 +235,14 @@ def test_construire_carte() -> None:
     assert (k0["vol"], k0["tireur_camp"], k0["cible"], k0["cible_camp"], k0["arme"]) == ("F1", "blue", "T-72B", "red", "9M114")
     assert k0["tireur_type"] == "Mi-24P"
     assert k1["vol"] is None and k1["tireur_type"] == 'SAM SA-19 Tunguska "Grison" ' and k1["tireur_camp"] == "red"
+    assert k1["tireur_cle"] == "2S6 Tunguska"
     assert [(h["t"], h["vol"], h["cible"], h["cible_camp"]) for h in r["touches"]] == [(90, "F1", "T-72B", "red")]
 
     # Les aérodromes : `dec` / `att`, triés ; `sans_lieu` compte le lieu inconnu et le lieu absent.
     assert [a["nom"] for a in r["aerodromes"]] == ["Frankfurt", "Mendig"]
     fra, men = r["aerodromes"]
-    assert fra["dec"] == [{"t": 10, "vol": "F1", "type": "Mi-24P"}] and fra["att"] == [{"t": 3000, "vol": "F1", "type": "Mi-24P"}]
-    assert men["dec"] == [{"t": 11, "vol": None, "type": "F-4E-45MC"}] and men["att"] == []
+    assert fra["dec"] == [{"t": 10, "vol": "F1", "type": "Mi-24P", "cle": "Mi-24P"}] and fra["att"] == [{"t": 3000, "vol": "F1", "type": "Mi-24P", "cle": "Mi-24P"}]
+    assert men["dec"] == [{"t": 11, "vol": None, "type": "F-4E-45MC", "cle": "F-4E-45MC"}] and men["att"] == []
     lon, lat = carte.dcs_vers_lonlat("germanycw", *carte.aerodromes_par_theatre()["germanycw"]["Frankfurt"])
     assert (fra["lon"], fra["lat"]) == (lon, lat)
     assert r["sans_lieu"] == 2
@@ -254,6 +255,7 @@ def test_construire_carte() -> None:
     f4 = next(e for e in ep if e["type"] == "F-4E-45MC")
     ia = r["chutes"][3]
     assert (ia["lon"], ia["lat"], ia["type"], ia["camp"]) == (f4["lon"], f4["lat"], "F-4E-45MC", "blue")
+    assert ia["cle"] == "F-4E-45MC"
     assert all(c["lon"] is None and c["lat"] is None for c in r["chutes"][:3])
 
     # Le camp ami : le plus nombreux parmi les vols nommés (deux bleus, un rouge) ; une égalité, ou aucun : `None`.

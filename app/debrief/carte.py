@@ -204,6 +204,9 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
     `"epave"` ou `null`) et prennent la position de l'évènement quand il en porte une ;
     `vols_session` (TOUS les vols, avec camp, heures et escadrilles) et `escadrilles` (celles qui
     y apparaissent). Sans théâtre, les trois clés neuves sont vides.
+    Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : `tirs`, `touches` et `lancers` gagnent
+    `tireur_cle`, `dec`/`att` des aérodromes et `chutes` gagnent `cle` : la clé DCS brute du type,
+    à côté du nom d'affichage (qui reste le repli du client).
     Pure : aucune lecture, aucune écriture."""
     evenements = list(evenements)
     theatre = theatre_connu(entete.get("theatre_jeu")) or theatre_de([e.place for e in evenements if e.place])
@@ -277,6 +280,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
         key=lambda e: (e.t, e.type, str(e.initiator_object_id), str(e.target_object_id)),
     )
 
+    # Lot « La carte nomme par les libellés » : la clé brute voyage à côté du nom : le client y cherche le libellé, rr-v1.3.0+19.
     for e in ordonnes:
         if e.type == "kill":
             t_lon, t_lat = _lonlat(theatre, e.initiator_x, e.initiator_y)
@@ -285,6 +289,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
                 "t": _seconde(e.t),
                 "vol": vol_de(e),
                 "tireur_type": _nom_affichage(e.initiator_unit_type),
+                "tireur_cle": e.initiator_unit_type,
                 "tireur_camp": camp(e.initiator_coalition),
                 "cible": e.target_unit_type,
                 "cible_camp": camp(e.target_coalition),
@@ -301,6 +306,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
                 "t": _seconde(e.t),
                 "vol": vol_de(e),
                 "tireur_type": _nom_affichage(e.initiator_unit_type),
+                "tireur_cle": e.initiator_unit_type,
                 "cible": e.target_unit_type,
                 "cible_camp": camp(e.target_coalition),
                 "tireur_lon": t_lon,
@@ -315,6 +321,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
                 "t": _seconde(e.t),
                 "vol": vol_de(e),
                 "tireur_type": _nom_affichage(e.initiator_unit_type),
+                "tireur_cle": e.initiator_unit_type,
                 "tireur_camp": camp(e.initiator_coalition),
                 "arme": e.weapon,
                 "lon": lon,
@@ -340,6 +347,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
             "t": _seconde(e.t),
             "vol": vol_de(e),
             "type": _nom_affichage(e.initiator_unit_type),
+            "cle": e.initiator_unit_type,
         })
     rep["aerodromes"] = [par_nom[n] for n in sorted(par_nom)]
 
@@ -374,6 +382,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
             "t": _seconde(e.t),
             "vol": vol,
             "type": _nom_affichage(e.initiator_unit_type),
+            "cle": e.initiator_unit_type,
             "camp": c,
             "lon": lon,
             "lat": lat,
