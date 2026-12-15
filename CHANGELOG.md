@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Text is easier to read**
+- Every text size in the Ready Room now comes from one scale of seven sizes, and nothing is smaller than 12 pixels: the small labels of the pilot file, the weekly board and the Command Centre grow a little, while a pilot's callsign stays large. In the Command Centre on a phone, a long label now wraps instead of running into its value.
+
 **The light theme is called Light**
 - In the settings, the light theme, until now named "Greaseboard", is now simply "Light" ("Clair" in French), next to "Dark" and "System".
 

@@ -5923,7 +5923,7 @@ function dayEventCardFull(occ){
       <div class="day-event-head">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
         <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
-        <span style="margin-left:auto;font-family:var(--font-mono);font-size:.76rem;color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
+        <span style="margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
       ${sub? `<div class="day-event-sub">${jeuCarteHtml(occ)}</div>` : ""}
       ${dayRosterHtml(occ.roster)}
@@ -5941,7 +5941,7 @@ function dayEventCardFallback(occ){
       <div class="day-event-head">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
         <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
-        <span style="margin-left:auto;font-family:var(--font-mono);font-size:.76rem;color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
+        <span style="margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
       ${sub? `<div class="day-event-sub">${jeuCarteHtml(occ)}</div>` : ""}
       <div class="day-event-sub"><b style="color:var(--rsvp-present)">${counts.present} ✓</b> · <i style="color:var(--rsvp-maybe)">${counts.maybe} ~</i></div>
@@ -10575,7 +10575,7 @@ function reportRawHtml(s){
   // session, comme avant ce lot.
   const facts = collectReportFacts(s);
   if(facts.length === 0){
-    return `<p class="muted" style="font-size:.85rem">${escapeHtml(t("report_empty"))}</p>`;
+    return `<p class="muted" style="font-size:var(--fs-md)">${escapeHtml(t("report_empty"))}</p>`;
   }
   return facts.map(fact => reportLineHtml(fact, s)).join("");
 }
@@ -10597,10 +10597,10 @@ function reportRecitHtml(texte){
 
 function reportNarrativeBodyHtml(){
   if(REPORT_DATA === null){
-    return `<p class="muted" style="font-size:.85rem">${escapeHtml(t("report_loading"))}</p>`;
+    return `<p class="muted" style="font-size:var(--fs-md)">${escapeHtml(t("report_loading"))}</p>`;
   }
   if(!REPORT_DATA.exists){
-    return `<p class="muted" style="font-size:.85rem">${escapeHtml(t("report_not_generated"))}</p>`;
+    return `<p class="muted" style="font-size:var(--fs-md)">${escapeHtml(t("report_not_generated"))}</p>`;
   }
   const texte = currentLang==="fr" ? REPORT_DATA.texte_fr : REPORT_DATA.texte_en;
   if(!texte){
@@ -10612,10 +10612,10 @@ function reportNarrativeBodyHtml(){
       const mentionKey = REPORT_DATA.redaction_en_cours
         ? "report_translation_pending"
         : "report_translation_unavailable";
-      return `<p class="muted" style="font-size:.85rem">${escapeHtml(t(mentionKey))}</p>`
+      return `<p class="muted" style="font-size:var(--fs-md)">${escapeHtml(t(mentionKey))}</p>`
         + reportRecitHtml(REPORT_DATA.texte_fr);
     }
-    return `<p class="muted" style="font-size:.85rem">${escapeHtml(t("report_not_generated"))}</p>`;
+    return `<p class="muted" style="font-size:var(--fs-md)">${escapeHtml(t("report_not_generated"))}</p>`;
   }
   return reportRecitHtml(texte);
 }
