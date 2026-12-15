@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Tablets get the full layout and larger touch targets**
+- On a tablet held sideways (1,024 pixels wide and more), the Ready Room now shows the full layout: the month grid and the week columns of the Board, the attendance matrix of the weekly board, and the operations map beside its controls. On any touch screen, every button, field and control you tap is now at least 44 pixels high, whatever the screen size; with a mouse, nothing changes. The small entries of the month grid stay as they are.
+
 **Colours are easier to read**
 - Every coloured text and line in the Ready Room and the Pilot Manual now stands out clearly from what it sits on, in both themes: some greens, blues, purples, reds and ambers are a little lighter at night and a little darker by day. In the dark theme, the "shot down" tag of the pilot file is now written in white on its red, and the red tags and labels have a brighter outline.
 

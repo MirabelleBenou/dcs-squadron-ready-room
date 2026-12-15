@@ -4226,3 +4226,23 @@ html[data-layout="compact"] #view-carte .carte-profil{padding:.45rem .15rem .2re
 html[data-layout="compact"] #view-carte .carte-profil-corps{grid-template-rows:76px 1.2rem;grid-template-columns:2.9rem minmax(0,1fr);}
 html[data-layout="compact"] #view-carte .carte-jouer{width:44px;height:44px;}
 html[data-layout="compact"] #view-carte .carte-vitesse{min-height:44px;}
+
+/* rr-v2-paliers-tactile (R1482) : 44 px sur tout écran tactile, à tous les paliers ; rien ne change à la souris.
+   Limite acceptée : les pastilles de la grille du mois (.cal-chip). */
+@media (pointer: coarse){
+  .btn-sm,.lang-toggle button,.topbar-nav button,.chip-picker-add-btn,.chip-picker-option,.rr-liste li{min-height:44px;}
+  #screen-app[data-module="command"] .cc-set{font-size:var(--fs-base);min-height:44px;}
+  .agenda-ev{min-height:44px;}
+  #screen-app[data-module="command"] .sqn-liv-puce{min-height:44px;}
+  #view-missions .sc-delete-btn{min-width:44px;min-height:44px;}
+  #screen-app[data-module="debrief"] .view .btn:not(.sc-delete-btn),#modal-deposer .btn,
+  #screen-app[data-module="debrief"] .view .btn.btn-xs,#screen-app[data-module="debrief"] .view .rr-confirm .btn{min-height:44px;}
+  #screen-app[data-module="debrief"] .view .btn-icon:not(.sc-delete-btn){min-width:44px;min-height:44px;}
+  #view-flight .slip .field select,#screen-app[data-module="debrief"] .nom-ajout .nom-champ{min-height:44px;}
+  #view-carte .carte-leg,#view-carte .carte-vitesse{min-height:44px;}
+  #view-carte .carte-jouer,#view-carte .maplibregl-popup-close-button{width:44px;height:44px;}
+  #view-carte .carte-curseurs,#view-carte .carte-curseurs input[type=range]{height:44px;}
+  #view-missions .chip.simsw .rr-lb,#view-carte .chip.simsw .rr-lb{min-height:44px;}
+  #view-carte .maplibregl-ctrl-group button{width:44px;height:44px;}
+  #view-carte .carte-curseurs input[type=range]::-webkit-slider-thumb{width:24px;height:40px;margin-top:-19px;}
+}

@@ -17,7 +17,7 @@
 (function(){
   var w = window.innerWidth;
   var portrait = window.matchMedia("(orientation:portrait)").matches;
-  var layout = w < 720 ? "compact" : (w >= 1600) ? "wide" : (w >= 1080 && !(portrait && w <= 1024)) ? "large" : "intermediate";
+  var layout = w < 720 ? "compact" : (w >= 1600) ? "wide" : (w >= 1024 && !(portrait && w < 1080)) ? "large" : "intermediate";
   document.documentElement.setAttribute("data-layout", layout);
 })();
 </script>

@@ -3898,7 +3898,8 @@ function resolveLayout(){
   if(w < 720) return "compact";
   // Lot « La Planification en grand écran » (v1.0077) : le palier wide commence à 1 600 px (il commençait à 1 440).
   if(w >= 1600) return "wide";
-  if(w >= 1080 && !(portrait && w <= 1024)) return "large";
+  // rr-v2-paliers-tactile (R1482) : la tablette de 1 024 px au large en paysage ; un portrait sous 1 080 px reste intermédiaire.
+  if(w >= 1024 && !(portrait && w < 1080)) return "large";
   return "intermediate";
 }
 function applyLayout(){
