@@ -203,3 +203,63 @@ def test_annexe_c(tmp_path):
 
     code, out, err, html = _construire_sur_copie(tmp_path / "d", "1.0123", piece_d)
     assert code == 1 and "s-B, s-C, dans cet ordre" in err, out + err
+
+
+# Lot « Le Manuel Pilote aligné sur l'app » : le Manuel reprend les paliers, l'échelle de texte et les couleurs de l'app.
+# Le test lit les fichiers sources (aucun navigateur) ; il garde la parité si l'un des deux côtés bouge.
+def _regles(css: str) -> list[tuple[str, str]]:
+    """Les règles d'une feuille (commentaires ôtés), sélecteur normalisé aux espaces, dans l'ordre du fichier."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    return [(" ".join(s.split()), c) for s, c in re.findall(r"([^{}]+)\{([^{}]*)\}", css)]
+
+
+def _valeur(css: str, selecteur: str, jeton: str) -> str:
+    """La valeur du jeton dans la première règle de ce sélecteur qui le déclare."""
+    for sel, corps in _regles(css):
+        if sel == selecteur:
+            m = re.search(r"(?<![-\w])" + re.escape(jeton) + r"\s*:\s*([^;}]+)", corps)
+            if m:
+                return m.group(1).strip().upper()
+    raise AssertionError(f"{jeton} introuvable dans « {selecteur} »")
+
+
+def _seuils(js: str) -> list[tuple[str, str]]:
+    """Les seuils numériques de resolveLayout(), dans l'ordre : (opérateur, largeur)."""
+    debut = js.index("function resolveLayout()")
+    corps = js[debut:js.index("function applyLayout()", debut)]
+    return re.findall(r"\bw\s*(<=|>=|<|>)\s*(\d+)", corps)
+
+
+def test_manuel_aligne_sur_app():
+    app_css = (RACINE / "app" / "static" / "styles.css").read_text(encoding="utf-8")
+    man_css = (RACINE / "manuel" / "manuel.css").read_text(encoding="utf-8")
+
+    # 1. l'échelle de texte : les sept jetons --fs-* du Manuel sont ceux de l'app
+    fs = lambda css: dict(re.findall(r"(--fs-[a-z]+)\s*:\s*([^;}]+)", css))  # noqa: E731
+    attendu = fs(app_css.split("\n", 1)[0])
+    assert len(attendu) == 7, attendu
+    assert fs(man_css) == attendu
+
+    # 2. les couleurs : (feuille du Manuel : sélecteur, jeton) = (feuille de l'app : sélecteur, jeton)
+    clair = 'html[data-theme="light"]'
+    escadre = '#screen-app[data-module="debrief"], #modal-deposer, #modal-report'
+    lignes = [
+        ((clair, "--t-mis"), (clair, "--type-mission")),
+        ((clair, "--accent"), (clair, "--accent")),
+        ((clair, "--mb-accent"), (clair, "--accent")),
+        ((":root", "--mb-mute"), (":root", "--text-mute")),
+        ((clair, "--mb-mute"), (clair, "--text-mute")),
+        (('html[data-theme="dark"]', "--stamp"), (escadre, "--ink-stamp")),
+        ((clair, "--chrome"), (clair, "--surface")),
+    ]
+    for (sel_m, jeton_m), (sel_a, jeton_a) in lignes:
+        assert _valeur(man_css, sel_m, jeton_m) == _valeur(app_css, sel_a, jeton_a), (sel_m, jeton_m)
+
+    # 3. les quatre seuils de resolveLayout() : 720, 1600, 1024, 1080, dans le même ordre qu'à l'app
+    seuils_app = _seuils((RACINE / "app" / "static" / "app.js").read_text(encoding="utf-8"))
+    seuils_man = _seuils((RACINE / "manuel" / "manuel.js").read_text(encoding="utf-8"))
+    assert sorted(n for _, n in seuils_app) == ["1024", "1080", "1600", "720"], seuils_app
+    assert seuils_man == seuils_app
+
+    # 4. aucune requête de largeur dans la feuille du Manuel : une règle s'accroche au palier
+    assert not re.findall(r"@media[^{]*(?:width|height)", man_css)
