@@ -1723,7 +1723,8 @@ const I18N = {
     slip_detach_nom:"Le nom {nom} ne sera plus retenu pour {who}.",
     slip_detach_compte:"Le compte DCS de ce vol ne sera plus lié à {who}.",
     slip_detach_compte_rendu:"Le compte DCS de ce vol reviendra à {autre}.",
-    slip_detach_reste:"Le nom et le compte DCS retenus restent : ce rattachement ne les a pas posés, ou ils ont changé depuis.",
+    slip_detach_reste_nom:"Le nom {nom} reste retenu pour {who} : ce rattachement ne l'a pas posé.",
+    slip_detach_reste_compte:"Le compte DCS de ce vol reste lié à {who} : ce rattachement ne l'a pas posé, ou il a changé depuis.",
     slip_detach_missions_un:"1 autre mission sera recalculée.",
     slip_detach_missions:"{n} autres missions seront recalculées.",
     slip_forget:"Oublier ce nom",
@@ -3250,7 +3251,8 @@ const I18N = {
     slip_detach_nom:"The name {nom} will no longer be retained for {who}.",
     slip_detach_compte:"This flight's DCS account will no longer be linked to {who}.",
     slip_detach_compte_rendu:"This flight's DCS account will go back to {autre}.",
-    slip_detach_reste:"The retained name and DCS account stay: this attachment didn't set them, or they've changed since.",
+    slip_detach_reste_nom:"The name {nom} stays retained for {who}: this attachment didn't set it.",
+    slip_detach_reste_compte:"This flight's DCS account stays linked to {who}: this attachment didn't set it, or it has changed since.",
     slip_detach_missions_un:"1 other mission will be recalculated.",
     slip_detach_missions:"{n} other missions will be recalculated.",
     slip_forget:"Forget this name",
@@ -10195,7 +10197,8 @@ async function slipDetachFlight(btn){
   if(ap.nom_defait) lignes.push(slipLigne("slip_detach_nom", m));
   if(ap.compte === "supprime") lignes.push(slipLigne("slip_detach_compte", m));
   else if(ap.compte === "rendu") lignes.push(slipLigne("slip_detach_compte_rendu", m));
-  if(ap.reste) lignes.push(slipLigne("slip_detach_reste", m));
+  if(ap.nom_reste) lignes.push(slipLigne("slip_detach_reste_nom", {...m, nom: ap.nom_reste}));
+  if(ap.compte_reste) lignes.push(slipLigne("slip_detach_reste_compte", m));
   if(ap.autres_missions === 1) lignes.push(slipLigne("slip_detach_missions_un", m));
   else if(ap.autres_missions > 1) lignes.push(slipLigne("slip_detach_missions", m));
   const ok = await rrConfirmer({

@@ -2895,7 +2895,7 @@ async def trancher_contradiction(
         await db.commit()
         return {"ok": True}
     ucid = flight.ucid
-    await _lier_ucid(db, ucid, depose)
+    await _lier_ucid(db, ucid, depose, trace=False)   # lot « Le garde-fou du rattachement » : ce geste ne laisse aucune trace
     perimees = await _perimer_sessions(
         db, await _sessions_de_l_ucid(db, ucid, sauf=session_id)
     )
@@ -2979,6 +2979,11 @@ async def ajouter_nom_dcs(
     existant = await _deja()
     if existant is not None:
         if existant.profile_id == profile_id:
+            # Lot « Le garde-fou du rattachement » : l'administrateur réaffirme ce nom -- un rattachement
+            # qui l'avait posé ne le retirera plus au détachement.
+            if existant.pose_par_rattachement:
+                existant.pose_par_rattachement = False
+                await db.commit()
             return JSONResponse(
                 status_code=200,
                 content={"id": existant.id, "nom": existant.libelle or existant.alias_segment},
@@ -3745,16 +3750,18 @@ async def _record_alias(db: AsyncSession, profile_id: int, segment: str) -> None
     ))
 
 
-async def _lier_ucid(db: AsyncSession, ucid: str, profile_id: int) -> None:
+async def _lier_ucid(db: AsyncSession, ucid: str, profile_id: int, *, trace: bool = True) -> None:
     """U5 (ADDENDUM 1, A4) : pose la ligne de cet `ucid` vers `profile_id`, ou la remplace
     quelle qu'en soit l'origine -- `origine="identifier"`. Le seul geste qui rouvre un compte
     oublié. `INSERT … ON CONFLICT (ucid) DO UPDATE` (addendum 2, D2) : deux gestes
     concurrents ne se heurtent pas à l'unicité de l'`ucid`.
 
-    Lot « Le garde-fou du rattachement » : la ligne pose aussi sa trace -- `pose_par_rattachement`,
-    et le profil et l'origine qu'elle avait avant (`profile_id_avant`, `origine_avant`), nuls
-    s'il n'y en avait pas -- pour que « Détacher » rende l'état d'avant. Déjà au même profil en
-    `identifier` : rien ne s'écrit, la ligne garde sa trace, ou son absence."""
+    Lot « Le garde-fou du rattachement » : avec `trace` (le rattachement à la main), la ligne pose
+    aussi sa trace -- `pose_par_rattachement`, et le profil et l'origine qu'elle avait avant
+    (`profile_id_avant`, `origine_avant`), nuls s'il n'y en avait pas -- pour que « Détacher » rende
+    l'état d'avant. Sans `trace` (le « Lier » de la contradiction), l'écriture est celle d'avant le
+    lot : `pose_par_rattachement` faux, aucun profil d'avant. Déjà au même profil en `identifier` :
+    rien ne s'écrit, la ligne garde sa trace, ou son absence."""
     ucid = ucid.lower()
     avant = (
         await db.execute(select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == ucid))
@@ -3765,9 +3772,9 @@ async def _lier_ucid(db: AsyncSession, ucid: str, profile_id: int) -> None:
         ucid=ucid,
         profile_id=profile_id,
         origine="identifier",
-        pose_par_rattachement=True,
-        profile_id_avant=avant.profile_id if avant is not None else None,
-        origine_avant=avant.origine if avant is not None else None,
+        pose_par_rattachement=trace,
+        profile_id_avant=avant.profile_id if (trace and avant is not None) else None,
+        origine_avant=avant.origine if (trace and avant is not None) else None,
     )
     await db.execute(
         stmt.on_conflict_do_update(
@@ -3818,13 +3825,23 @@ async def identify_flight(
         # ACMI sans pilote nommé) : rien à retenir, seul le rattachement
         # direct de CE vol a lieu.
         segment = engine._extract_name_segment(flight.pilot_callsign)
-        if segment:
-            await _record_alias(db, body.pilote_profile_id, segment)
-        # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U5, ADDENDUM 1,
-        # A4) : le vol a un `ucid` -- sa ligne est posée, ou remplacée quelle qu'en soit
-        # l'origine (`oublie` comprise) : le dernier geste déclaré l'emporte.
-        if flight.ucid:
-            await _lier_ucid(db, flight.ucid, body.pilote_profile_id)
+        # Lot « Le garde-fou du rattachement » : `_lier_ucid` lit la base, ce qui vide l'ajout du nom
+        # (flush automatique) : un nom pris par un autre membre lève ici son `IntegrityError`, que le
+        # 409 attend -- les écritures des liens passent donc dans le même garde que le `commit`.
+        try:
+            if segment:
+                await _record_alias(db, body.pilote_profile_id, segment)
+            # Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U5, ADDENDUM 1,
+            # A4) : le vol a un `ucid` -- sa ligne est posée, ou remplacée quelle qu'en soit
+            # l'origine (`oublie` comprise) : le dernier geste déclaré l'emporte.
+            if flight.ucid:
+                await _lier_ucid(db, flight.ucid, body.pilote_profile_id)
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Ce nom est déjà retenu par un autre membre.",
+            )
         flight.pilote_profile_id = body.pilote_profile_id
         flight.identity_state = "nomme"
         # Lot « Le vol multiplace » (addendum 2, B5) : le membre désigné pilote quitte son siège
@@ -3956,12 +3973,14 @@ async def forget_flight_alias(
 
 class _CeQueDetacherDefait(NamedTuple):
     """Ce que « Détacher » défait pour un vol : les lignes visées, de quoi les rendre, et les
-    sessions qu'il remet en calcul. `reste` : un nom ou un compte existe, mais ne se défait pas."""
+    sessions qu'il remet en calcul. `nom_reste` : la ligne du nom, à ce membre, qui ne se défait
+    pas ; `compte_reste` : vrai si la ligne du compte, à ce membre et non oubliée, ne se défait pas."""
 
     ligne_nom: "ProfileDcsAlias | None"
     ligne_compte: "ProfileDcsUcid | None"
     compte_rendu_a: int | None
-    reste: bool
+    nom_reste: "ProfileDcsAlias | None"
+    compte_reste: bool
     sessions: set
 
 
@@ -3972,47 +3991,50 @@ async def _ce_que_detacher_defait(db: AsyncSession, flight: DebriefFlight) -> _C
     un rattachement. Le compte : la ligne de l'`ucid` du vol, si elle est à X, en `identifier`
     et posée par un rattachement ; rendue si son profil d'avant existe, supprimée sinon. Les
     sessions touchées : celles des vols de ce segment et de cet `ucid`, hors celle du vol.
-    Ne fait aucune écriture."""
-    vide = _CeQueDetacherDefait(None, None, None, False, set())
+    Ce qui RESTE : le nom (`nom_reste`) et le compte (`compte_reste`) lus à ce membre que rien ne
+    défait -- posés par un autre geste, ou changés depuis. Ne fait aucune écriture."""
+    vide = _CeQueDetacherDefait(None, None, None, None, False, set())
     x = flight.pilote_profile_id
     if flight.identity_source != "manuel" or x is None:
         return vide
     segment = engine._extract_name_segment(flight.pilot_callsign)
-    ligne_nom = None
+    ligne_nom = nom_reste = None
     if segment:
         ligne = (
             await db.execute(
                 select(ProfileDcsAlias).where(ProfileDcsAlias.alias_segment == segment.lower())
             )
         ).scalars().first()
-        if ligne is not None and ligne.profile_id == x and ligne.pose_par_rattachement:
-            ligne_nom = ligne
+        if ligne is not None and ligne.profile_id == x:
+            if ligne.pose_par_rattachement:
+                ligne_nom = ligne
+            else:
+                nom_reste = ligne
     ligne_compte = None
+    compte_reste = False
     if flight.ucid:
         ligne = (
             await db.execute(
                 select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == flight.ucid.lower())
             )
         ).scalars().first()
-        if (
-            ligne is not None
-            and ligne.profile_id == x
-            and ligne.origine == "identifier"
-            and ligne.pose_par_rattachement
-        ):
-            ligne_compte = ligne
+        if ligne is not None and ligne.profile_id == x:
+            if ligne.origine == "identifier" and ligne.pose_par_rattachement:
+                ligne_compte = ligne
+            elif ligne.origine != "oublie":
+                compte_reste = True
     sessions: set = set()
     if ligne_nom is not None:
         sessions |= await _sessions_du_segment(db, segment)
     if ligne_compte is not None:
         sessions |= await _sessions_de_l_ucid(db, flight.ucid)
     sessions.discard(flight.session_id)
-    reste = bool(segment or flight.ucid) and ligne_nom is None and ligne_compte is None
     return _CeQueDetacherDefait(
         ligne_nom,
         ligne_compte,
         ligne_compte.profile_id_avant if ligne_compte is not None else None,
-        reste,
+        nom_reste,
+        compte_reste,
         sessions,
     )
 
@@ -4152,7 +4174,7 @@ async def apercu_detacher(
 ):
     """Ce que « Détacher » ce vol défait, tiré de `_ce_que_detacher_defait` : le nom qui ne sera
     plus retenu (`nom_defait`), le compte (`compte` : `aucun`, `supprime` ou `rendu` à
-    `compte_rendu_a`), `reste` (un nom ou un compte reste en place), le nombre d'autres missions
+    `compte_rendu_a`), `nom_reste` et `compte_reste` (ce qui reste en place), le nombre d'autres missions
     remises en calcul. N'écrit rien."""
     await _session_or_404(db, session_id)
     flight = await db.get(DebriefFlight, flight_id)
@@ -4172,7 +4194,11 @@ async def apercu_detacher(
         ),
         "compte": compte,
         "compte_rendu_a": noms.get(defait.compte_rendu_a) if compte == "rendu" else None,
-        "reste": defait.reste,
+        "nom_reste": (
+            (defait.nom_reste.libelle or defait.nom_reste.alias_segment)
+            if defait.nom_reste is not None else None
+        ),
+        "compte_reste": defait.compte_reste,
         "autres_missions": len(defait.sessions),
     }
 

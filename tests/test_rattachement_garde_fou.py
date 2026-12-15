@@ -25,9 +25,20 @@ a un vol du même `ucid`, sous un autre indicatif.
 10. `test_detacher_vol_non_manuel_inchange`
 11. `test_apercu_detacher_annonce_ce_qui_sera_defait`
 12. `test_apercu_detacher_reste`
+
+Après la relecture (addendum 1) :
+13. `test_nom_reaffirme_par_l_escadre_reste` -- l'Escadre réaffirme le nom : le détachement ne le retire plus ;
+14. `test_contradiction_lier_sans_trace` -- « Lier » de la contradiction ne laisse aucune trace ;
+15. `test_cycle_sur_postgresql` -- le cycle sur une vraie base (`RR_TEST_PG_URL`, sauté sans elle) ;
+16. `test_nom_pris_avec_compte_sur_postgresql` -- le 409 du nom pris, sur une vraie base, sans rien écrire.
 """
 from __future__ import annotations
 
+import asyncio
+import gzip
+import hashlib
+import os
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -40,11 +51,26 @@ from sqlalchemy.sql.dml import Insert
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from app import agent
+from app.auth import get_current_user
+from app.capabilities import require_debrief_access
+from app.config import settings
+from app.debrief import api as dapi
 from app.debrief import engine
-from app.debrief_models import DebriefFlight, DebriefSession, ProfileDcsAlias, ProfileDcsUcid
-from app.models import Profile
+from app.debrief_models import (
+    DebriefFlight,
+    DebriefSession,
+    ProfileDcsAlias,
+    ProfileDcsUcid,
+)
+from app.main import app
+from app.models import AgentJeton, AgentRrlog, Profile
 from test_premiere_identification import _BaseLot
-from test_rrlog_ucid import A, B, _Resultat, banc, client  # noqa: F401 -- `banc` et `client` sont des fixtures
+from test_rrlog_ucid import (  # noqa: F401 -- `banc` et `client` sont des fixtures
+    ADMIN, A, B, _Resultat, _cookie, _ucid, _v4, banc, client,
+)
+
+RACINE = Path(__file__).resolve().parent.parent
 
 INDICATIF = "[4th] | Alpha"
 SEGMENT, NOM = "alpha", "Alpha"
@@ -263,9 +289,15 @@ def test_detacher_ne_touche_pas_un_lien_change_depuis(banc_gf) -> None:
     assert banc_gf.comptes()[0][:3] == (U1, A, "oublie")
     # Le compte a changé depuis : rien ne se défait de lui ; le nom que le rattachement a posé, si.
     ap = banc_gf.apercu_detacher()
-    assert ap["compte"] == "aucun" and ap["nom_defait"] == NOM and ap["reste"] is False
+    assert ap["compte"] == "aucun" and ap["nom_defait"] == NOM
+    assert ap["nom_reste"] is None
+    assert ap["compte_reste"] is False              # un compte oublié ne « reste » lié à personne
+    # Un compte qui a changé depuis sans être oublié (ici, repris par le moteur) reste lié, et le dit.
+    banc_gf.db.lignes[ProfileDcsUcid][0].origine = "alias"
+    ap = banc_gf.apercu_detacher()
+    assert ap["compte"] == "aucun" and ap["compte_reste"] is True
     banc_gf.detacher()
-    assert banc_gf.comptes()[0][:3] == (U1, A, "oublie")
+    assert banc_gf.comptes()[0][:3] == (U1, A, "alias")
     assert banc_gf.alias() == []
 
 
@@ -291,7 +323,7 @@ def test_detacher_vol_non_manuel_inchange(banc_gf) -> None:
     banc_gf.client.recalculs = 0                                # l'ajout du nom a lancé le sien
     ap = banc_gf.apercu_detacher()
     assert ap == {"membre": NOM_A, "nom_defait": None, "compte": "aucun", "compte_rendu_a": None,
-                  "reste": False, "autres_missions": 0}
+                  "nom_reste": None, "compte_reste": False, "autres_missions": 0}
     banc_gf.detacher()
     assert (banc_gf.alias(), banc_gf.comptes()) == avant        # les deux liens restent
     assert (banc_gf.f.pilote_profile_id, banc_gf.f.identity_state, banc_gf.f.identity_source) == (
@@ -306,7 +338,7 @@ def test_apercu_detacher_annonce_ce_qui_sera_defait(banc_gf) -> None:
     avant = banc_gf.photo()
     assert banc_gf.apercu_detacher() == {
         "membre": NOM_A, "nom_defait": NOM, "compte": "rendu", "compte_rendu_a": NOM_B,
-        "reste": False, "autres_missions": 1,
+        "nom_reste": None, "compte_reste": False, "autres_missions": 1,
     }
     assert banc_gf.photo() == avant                             # lecture seule
     assert banc_gf.calcules == []
@@ -324,8 +356,252 @@ def test_apercu_detacher_reste(banc_gf) -> None:
     avant = banc_gf.photo()
     assert banc_gf.apercu_detacher() == {
         "membre": NOM_A, "nom_defait": None, "compte": "aucun", "compte_rendu_a": None,
-        "reste": True, "autres_missions": 0,
+        "nom_reste": NOM, "compte_reste": True, "autres_missions": 0,
     }
     banc_gf.detacher()
     assert banc_gf.alias() == avant[0] and banc_gf.comptes() == avant[1]   # rien ne se défait
     assert banc_gf.rev(banc_gf.s2) == REV
+
+
+def test_nom_reaffirme_par_l_escadre_reste(banc_gf) -> None:
+    # Le rattachement pose le nom ; l'administrateur le réaffirme par l'Escadre (200, sans nouvelle ligne) :
+    # il n'est plus « posé par le rattachement », le détachement le laisse.
+    banc_gf.rattacher(A)
+    assert banc_gf.alias() == [(SEGMENT, A, NOM, True)]
+    r = banc_gf.client.requete("POST", f"/api/debrief/membres/{A}/noms-dcs", json={"nom": NOM})
+    assert r.status_code == 200
+    assert banc_gf.alias() == [(SEGMENT, A, NOM, False)]
+    ap = banc_gf.apercu_detacher()
+    assert ap["nom_defait"] is None and ap["nom_reste"] == NOM
+    banc_gf.detacher()
+    assert banc_gf.alias() == [(SEGMENT, A, NOM, False)]
+    assert banc_gf.comptes() == []                     # le compte posé par le rattachement, lui, est défait
+    # Un nom que l'Escadre n'avait pas réaffirmé et qu'un autre membre porte : sa réponse ne change pas.
+    assert banc_gf.client.requete("POST", f"/api/debrief/membres/{B}/noms-dcs", json={"nom": NOM}).status_code == 409
+    assert banc_gf.alias() == [(SEGMENT, A, NOM, False)]
+
+
+def test_contradiction_lier_sans_trace(banc_gf) -> None:
+    # Un vol `under_control` du déposant A dont le compte est lié à B : « Lier » déplace le compte vers A,
+    # comme avant le lot -- sans trace (`pose_par_rattachement` faux, aucun profil d'avant).
+    banc_gf.f.pilote_profile_id, banc_gf.f.identity_state, banc_gf.f.identity_source = A, "nomme", "under_control"
+    banc_gf.db.add(ProfileDcsUcid(ucid=U1, profile_id=B, origine="identifier", pose_par_rattachement=True,
+                                  profile_id_avant=A, origine_avant="alias"))
+    r = banc_gf.client.requete("POST", banc_gf.chemin("contradiction"), json={"geste": "lier"})
+    assert r.status_code == 200, r.text
+    assert banc_gf.comptes() == [(U1, A, "identifier", False, None, None)]
+    # Un autre vol rattaché à la main à A, de ce compte : son détachement ne défait pas ce geste.
+    banc_gf.f.identity_source = "manuel"
+    ap = banc_gf.apercu_detacher()
+    assert ap["compte"] == "aucun" and ap["compte_reste"] is True
+
+
+# --- Sur une vraie base PostgreSQL (`RR_TEST_PG_URL`, sautée sans elle) ----------------------------
+
+
+class _Pg:
+    """Une base PostgreSQL réelle, migrée à la tête : `run(fn)` joue `fn(db)` sur une session neuve."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+    def run(self, fn):
+        from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+        from sqlalchemy.pool import NullPool
+
+        async def _go():
+            moteur = create_async_engine(self.url, poolclass=NullPool)
+            try:
+                async with AsyncSession(moteur, expire_on_commit=False) as db:
+                    return await fn(db)
+            finally:
+                await moteur.dispose()
+
+        return asyncio.run(_go())
+
+
+def _sql(pg, texte: str, **params):
+    from sqlalchemy import text
+
+    async def _fn(db):
+        res = await db.execute(text(texte), params)
+        lignes = res.all() if res.returns_rows else None
+        await db.commit()
+        return lignes
+
+    return pg.run(_fn)
+
+
+@pytest.fixture
+def pg(banc, monkeypatch):
+    """La base de `RR_TEST_PG_URL`, migrée à la tête (si elle est vide ; sinon elle doit l'être déjà), vidée de
+    ses données avant la preuve ; l'application dessus, l'administrateur du banc, le recalcul de fond noté."""
+    url = os.environ.get("RR_TEST_PG_URL")
+    if not url:
+        pytest.skip("RR_TEST_PG_URL absent : le volet PostgreSQL du lot se joue au rapport")
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    import app.db as appdb
+
+    base = _Pg(url)
+    deja = _sql(base, "SELECT count(*) FROM pg_tables WHERE schemaname='public'")[0][0]
+    if not deja:
+        env = {**os.environ, "DATABASE_URL": url, "PYTHONDONTWRITEBYTECODE": "1"}
+        mig = subprocess.run([sys.executable, "-B", "-m", "alembic", "upgrade", "head"], cwd=RACINE, env=env,
+                             capture_output=True, text=True, timeout=240)
+        assert mig.returncode == 0, "alembic upgrade head : " + mig.stderr[-1500:]
+    else:
+        assert _sql(base, "SELECT version_num FROM alembic_version")[0][0] == "0065", "base non migrée à 0065"
+    _sql(base, "TRUNCATE profiles, agent_jeton, agent_rrlog, debrief_session RESTART IDENTITY CASCADE")
+
+    monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])
+    monkeypatch.setattr(engine, "_verrou_depot", asyncio.Lock())
+    base.recalculs = 0
+
+    def _note():
+        base.recalculs += 1
+
+    monkeypatch.setattr(dapi, "_lancer_le_recalcul", _note)
+    moteur = create_async_engine(url, poolclass=NullPool)
+    ancien = appdb.AsyncSessionLocal.kw["bind"]
+    monkeypatch.setattr(appdb, "engine", moteur)
+    appdb.AsyncSessionLocal.configure(bind=moteur)
+
+    async def _lecteur():
+        return ADMIN
+
+    app.dependency_overrides[get_current_user] = _lecteur
+    app.dependency_overrides[require_debrief_access] = _lecteur
+    base.stockage = banc
+    try:
+        yield base
+    finally:
+        app.dependency_overrides.clear()
+        appdb.AsyncSessionLocal.configure(bind=ancien)
+        if not deja:
+            _sql(base, "DROP SCHEMA public CASCADE")
+            _sql(base, "CREATE SCHEMA public")
+
+
+def _requete(methode: str, chemin: str, **kw):
+    from starlette.testclient import TestClient
+
+    tc = TestClient(app, base_url="https://t", raise_server_exceptions=False, follow_redirects=False,
+                    headers={"cookie": _cookie(ADMIN)})
+    return tc.request(methode, chemin, **kw)
+
+
+def _semer_pg(pg) -> tuple:
+    """Les profils A et B, une session S (le `.rrlog` v4 : le vol de « Joueur 19 », avec son `ucid`) et une
+    session S2 (le même joueur sous un autre indicatif). Rend (S, F, S2, ucid de F)."""
+    stockage = pg.stockage
+
+    async def _fn(db):
+        db.add(Profile(id=A, username="pilote-a", global_name=NOM_A))
+        db.add(Profile(id=B, username="pilote-b", global_name=NOM_B))
+        jeton = AgentJeton(empreinte="j" * 64, emis_par="essai")
+        db.add(jeton)
+        await db.flush()
+        sessions = []
+        for octets in (_v4(), _v4().replace(b"Joueur 19", b"Autre Indicatif")):
+            sha = hashlib.sha256(octets).hexdigest()
+            dossier = stockage / "_agent"
+            dossier.mkdir(exist_ok=True)
+            gz = gzip.compress(octets)
+            (dossier / f"{sha}.rrlog.gz").write_bytes(gz)
+            h = agent.champs_de_la_ligne_h(octets.split(b"\n", 1)[0]) or {}
+            recu = AgentRrlog(sha256=sha, fichier="rr_essai.rrlog", chemin=f"_agent/{sha}.rrlog.gz",
+                              taille_gz=len(gz), taille=len(octets), jeton_id=jeton.id, etat="en_attente", **h)
+            db.add(recu)
+            await db.flush()
+            assert await engine.ingest_rrlog(db, recu.id) == "ingere"
+            sessions.append(recu.session_id)
+        from sqlalchemy import select
+        vol = (await db.execute(select(DebriefFlight).where(
+            DebriefFlight.session_id == sessions[0], DebriefFlight.pilot_callsign == "Joueur 19"))).scalars().one()
+        return sessions[0], vol.id, sessions[1], vol.ucid
+
+    s, f, s2, ucid = pg.run(_fn)
+    assert ucid == _ucid("Joueur 19")
+    return s, f, s2, ucid
+
+
+def _etat_pg(pg) -> dict:
+    return {
+        "alias": _sql(pg, "SELECT alias_segment, profile_id, pose_par_rattachement FROM profile_dcs_alias ORDER BY 1"),
+        "comptes": _sql(pg, "SELECT ucid, profile_id, origine, pose_par_rattachement, profile_id_avant, origine_avant"
+                            " FROM profile_dcs_ucid ORDER BY 1"),
+    }
+
+
+def test_cycle_sur_postgresql(pg) -> None:
+    s, f, s2, u = _semer_pg(pg)
+    chemin = f"/api/debrief/sessions/{s}/flights/{f}/identify"
+    seg = "joueur 19"
+
+    def rattacher():
+        r = _requete("POST", chemin, json={"pilote_profile_id": A})
+        assert r.status_code == 200, r.text
+
+    # Cycle 1 : le compte est lié à B (`debrief`) ; rattacher F à A (le vrai `INSERT … ON CONFLICT`), puis détacher.
+    _sql(pg, "INSERT INTO profile_dcs_ucid (ucid, profile_id, origine) VALUES (:u, :b, 'debrief')", u=u, b=B)
+    ap = _requete("GET", chemin + f"/apercu?pilote_profile_id={A}").json()
+    assert ap["nom_statut"] == "neuf" and ap["compte"] == "retire" and ap["compte_retire_a"] == NOM_B
+    assert ap["autres_missions"] == 1
+    assert _etat_pg(pg)["alias"] == []                           # l'aperçu n'écrit rien
+    rattacher()
+    etat = _etat_pg(pg)
+    assert etat["alias"] == [(seg, A, True)]
+    assert etat["comptes"] == [(u, A, "identifier", True, B, "debrief")]
+    rattacher()                                                   # un second rattachement n'y change rien
+    assert _etat_pg(pg) == etat
+
+    ap = _requete("GET", chemin + "/apercu-detacher").json()
+    assert ap["compte"] == "rendu" and ap["compte_rendu_a"] == NOM_B and ap["nom_defait"] == "Joueur 19"
+    r = _requete("DELETE", chemin)                                # avec le vrai `engine.recompute_session`
+    assert r.status_code == 200, r.text
+    etat = _etat_pg(pg)
+    assert etat["alias"] == []
+    assert etat["comptes"] == [(u, B, "debrief", False, None, None)]
+
+    async def _recalculer(db):
+        n = await engine.recompute_stale_sessions(db)
+        await engine.recompute_session(db, s)
+        return n
+
+    pg.run(_recalculer)                                           # le recalcul ne repose aucun lien
+    assert _etat_pg(pg) == etat
+    assert _sql(pg, "SELECT identity_source FROM debrief_flight WHERE session_id=:s AND pilot_callsign='Joueur 19'",
+                s=s) == [("detache",)]
+
+    # Cycle 2 : le profil d'avant disparaît (`ON DELETE SET NULL`) ; le détachement supprime alors la ligne.
+    f2 = _sql(pg, "SELECT id FROM debrief_flight WHERE session_id=:s AND pilot_callsign='Joueur 19'", s=s)[0][0]
+    chemin = f"/api/debrief/sessions/{s}/flights/{f2}/identify"
+    rattacher()
+    assert _etat_pg(pg)["comptes"] == [(u, A, "identifier", True, B, "debrief")]
+    # (B ne porte plus aucun vol : le moteur lui avait rendu ceux de ce compte, qu'une clé étrangère retient.)
+    _sql(pg, "UPDATE debrief_flight SET pilote_profile_id=NULL, identity_state='anonyme' WHERE pilote_profile_id=:b", b=B)
+    _sql(pg, "DELETE FROM profiles WHERE id=:b", b=B)
+    assert _etat_pg(pg)["comptes"] == [(u, A, "identifier", True, None, "debrief")]
+    ap = _requete("GET", chemin + "/apercu-detacher").json()
+    assert ap["compte"] == "supprime" and ap["compte_rendu_a"] is None
+    assert _requete("DELETE", chemin).status_code == 200
+    assert _etat_pg(pg) == {"alias": [], "comptes": []}
+
+
+def test_nom_pris_avec_compte_sur_postgresql(pg) -> None:
+    s, f, s2, u = _semer_pg(pg)
+    chemin = f"/api/debrief/sessions/{s}/flights/{f}/identify"
+    _sql(pg, "INSERT INTO profile_dcs_alias (profile_id, alias_segment, libelle) VALUES (:b, 'joueur 19', 'Joueur 19')",
+         b=B)
+    _sql(pg, "INSERT INTO profile_dcs_ucid (ucid, profile_id, origine) VALUES (:u, :b, 'debrief')", u=u, b=B)
+    avant = _etat_pg(pg)
+    ap = _requete("GET", chemin + f"/apercu?pilote_profile_id={A}").json()
+    assert ap["nom_statut"] == "pris" and ap["nom_pris_par"] == NOM_B
+    # Le vol a un `ucid` : le flush de la lecture du compte lève l'`IntegrityError` du nom -- un 409, pas un 500.
+    r = _requete("POST", chemin, json={"pilote_profile_id": A})
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == "Ce nom est déjà retenu par un autre membre."
+    assert _etat_pg(pg) == avant                                  # aucune ligne écrite ni changée
+    assert _sql(pg, "SELECT pilote_profile_id, identity_source FROM debrief_flight WHERE id=:f", f=f) != [(A, "manuel")]
