@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The light theme is called Light**
+- In the settings, the light theme, until now named "Greaseboard", is now simply "Light" ("Clair" in French), next to "Dark" and "System".
+
 **The operations map plays back and shows a pilot's altitude**
 - The operations map can now replay the mission: a play button at the top of the time bar moves the slider on its own, ten, thirty or sixty times faster than the flight, and stops at the end; taking the slider by hand pauses it. When a pilot is chosen, their altitude profile above sea level shows under the map, with the slider's time marked on it.
 

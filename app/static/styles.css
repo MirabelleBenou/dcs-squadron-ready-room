@@ -48,19 +48,15 @@
   --group-band:#15190F;
   color-scheme:dark;
   /* Lot D2②: tokens Débrief (guide §11.2), valeurs verbatim maquette. */
-  --coa-blue:#5E86A8;
   --coa-red:#B06A5C;
   --sev-aimed:#C9A227;
   --sev-hit:#C97B2C;
   --sev-down:#B4443A;
-  --gold:#E0A83A;
-  --silver:#B9BAA8;
-  --bronze:#B07B4F;
   --ok:#6FA85B;
   --track:#3A4230;
 }
 
-/* Thème "Greaseboard" clair — GLOBAL (Lot 5 §1) : posé sur `html` (cf.
+/* Thème « Clair » (ex-« Greaseboard ») — GLOBAL (Lot 5 §1) : posé sur `html` (cf.
    app.js `setTheme()`), donc hérité par TOUT le document, y compris les
    éléments injectés au `body` (toasts, popovers, menus) qui échappaient à
    l'ancien scope `.theme-scope`. Le menu principal (#screen-landing) et le
@@ -91,14 +87,10 @@ html[data-theme="light"]{
   --group-band:#D3CAAE;
   color-scheme:light;
   /* Lot D2②: tokens Débrief (guide §11.2), valeurs verbatim maquette. */
-  --coa-blue:#2C5A80;
   --coa-red:#8A3A34;
   --sev-aimed:#8A5E12;
   --sev-hit:#B45A18;
   --sev-down:#8A3A34;
-  --gold:#8A5E12;
-  --silver:#8A8574;
-  --bronze:#8A5A2E;
   --ok:#3E7A2E;
   --track:#C7BFA4;
 }
@@ -133,8 +125,6 @@ html[data-theme="light"]{
   --knock:#241B0F;
   --veil:rgba(14,11,7,.30);
   --edge:rgba(0,0,0,.50);
-  --photo-shade:.74;
-  --fig-op:.55;
   --paper-img:url(/static/assets/img/rr_paper_dark.webp);
   /* Lot 1.3 §1.3 — guide ch12_v2_4 §12.2, valeurs sombres */
   --surface:#241B0F;
@@ -178,8 +168,6 @@ html[data-theme="light"] #modal-report{
   --knock:#F2EADA;
   --veil:rgba(252,248,238,.34);
   --edge:rgba(90,74,42,.24);
-  --photo-shade:1;
-  --fig-op:.5;
   --paper-img:url(/static/assets/img/rr_paper_light.webp);
   /* Lot 1.3 §1.3 — guide ch12_v2_4 §12.2, valeurs claires */
   --surface:#48381F;
@@ -898,11 +886,9 @@ a{color:inherit;}
 
 /* ===== Landing ===== */
 /* Bloc de tokens sombres LOCAL, plus spécifique (sélecteur #id) que
-   `html[data-theme="light"]` (sélecteur élément+attribut) : le menu
-   principal reste donc TOUJOURS sombre, quel que soit le thème choisi sur
-   la Planche (Lot 5 §1 — garde-fou anti-fuite, remplace l'ancien mécanisme
-   par absence de `.theme-scope`, devenu insuffisant depuis que le thème
-   est posé sur `html`). `login.html` reste sombre en dur (template séparé,
+   `html[data-theme="light"]` (sélecteur élément+attribut) : l'accueil a
+   ses propres jetons, sombres ici, clairs dans le bloc
+   `html[data-theme="light"] #screen-landing` plus bas (Lot 7 §5quater). `login.html` reste sombre en dur (template séparé,
    hors de ce document — rien à faire ici). */
 #screen-landing{
   --surface:#1C2118;
@@ -1875,15 +1861,14 @@ footer.app-footer{text-align:center;padding:1.2rem;color:var(--text-mute);font-s
    par le script inline anti-FOUC du <head> d'index.html (même logique de
    seuils, dupliquée en ~5 lignes autonomes).
 
-   3 paliers : compact (<720px) · intermediate (720–1079px, ou portrait
-   ≤1024px — tablette portrait incluse) · large (≥1080px).
-
-   Large = CSS de base ci-dessus, AUCUN override ici. Compact et
+   4 paliers : compact (<720px) · intermediate (720–1079px) · large
+   (1080–1599px) · wide (≥1600px). Sélecteurs de palier positifs seulement
+   (charte d'implémentation, IMPLEMENTATION_UI.md). Compact et
    Intermediate partagent les bascules de VUE (mois→agenda, semaine→1 col,
    hebdo→cartes) : c'est ce qui corrige l'incohérence tablette portrait
    (~810px), qui avant ce lot bascultait l'hebdo en cartes mais laissait le
-   mois en grille 7 col tassée. Cf. GUIDE_DE_STYLE_READY_ROOM_v2 §7 pour le
-   détail du système.
+   mois en grille 7 col tassée. Cf. IMPLEMENTATION_UI.md (ReadyRoom/Design)
+   pour le détail du système.
 
    Chrome par palier (Lot 5 · v0.49, clôture de la refonte planning) :
    remplace l'interim L1 qui étendait la condensation de la top bar à tout
