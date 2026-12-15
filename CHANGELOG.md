@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Runway hits in the session's destruction summary**
+- The session's destruction summary now shows its flights' runway hits under the bars, as each flight's summary does, still outside the kill count.
+
 **Destroyed buildings and runway hits count in a flight's results**
 - When the DCS server log of the Ready Room agent 1.2.0 or later names the map object destroyed, buildings now count as ground kills in two new categories, Airfield facilities and Buildings, also among the wrecks and on the operations map; trees, walls, fences and small objects still do not count. A pass that destroys runway lights shows as a runway hit in the flight's log and under its destruction summary, outside the kill count.
 

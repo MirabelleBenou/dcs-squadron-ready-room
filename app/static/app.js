@@ -8473,6 +8473,8 @@ function sessionGraveyardPanelHtml(s, titre){
   // `.frat` et les deux mêmes clés i18n que l'écran vol (R159 étendu).
   const groups = s.kills_by_category || [];
   const frat = s.n_fratricides || 0;
+  // Lot « La touche de piste au bilan de la séance » (rr-v1.3.0+18, R1439) : la somme des passes de ses vols, hors bilan.
+  const pistes = (s.flights || []).reduce((n, f)=> n + ((f.stats || {}).pistes_touchees || []).length, 0);
   const maxCount = groups.length ? groups[0].count : 0;
   const rows = groups.map(g=>{
     const width = maxCount>0 ? Math.round((g.count/maxCount)*100) : 0;
@@ -8480,9 +8482,10 @@ function sessionGraveyardPanelHtml(s, titre){
   }).join("");
   const motFrat = t(frat > 1 ? "flight_kills_frat" : "flight_kills_frat_un");
   const ligneFrat = frat ? `<p class="frat">${frat} ${escapeHtml(motFrat)}</p>` : "";
+  const lignePiste = pistes ? `<p class="pst">${pistes} ${escapeHtml(t(pistes > 1 ? "flight_piste" : "flight_piste_un"))}</p>` : "";
   return `<div class="framed">
     <div class="sec ink">${escapeHtml(titre || t("session_graveyard_title"))}<b class="tot">${escapeHtml(String(s.n_kills_validated!=null ? s.n_kills_validated : groups.reduce((n,g)=> n+g.count, 0)))}</b></div>
-    ${rows}${ligneFrat}
+    ${rows}${lignePiste}${ligneFrat}
   </div>`;
 }
 
