@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map plays back and shows a pilot's altitude**
+- The operations map can now replay the mission: a play button at the top of the time bar moves the slider on its own, ten, thirty or sixty times faster than the flight, and stops at the end; taking the slider by hand pauses it. When a pilot is chosen, their altitude profile above sea level shows under the map, with the slider's time marked on it.
+
 **The operations map fills large screens**
 - On a computer or a tablet held landscape, the operations map and its panel now take the whole width of the window and the height of the screen, where they used to stay in a narrow frame in the middle; phones and upright tablets are unchanged.
 

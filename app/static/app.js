@@ -497,6 +497,13 @@ const I18N = {
     carte_grille:"Grille",
     carte_reperes:"Repères de 5 minutes",
     carte_fin_fenetre:"Jusqu'à",
+    carte_lire:"Lire",
+    carte_pause:"Pause",
+    carte_vitesse:"Vitesse de lecture",
+    carte_profil:"Profil d'altitude",
+    carte_profil_vide:"Choisissez un pilote (« Pilote affiché ») pour voir son profil d'altitude.",
+    carte_alt_max:"max {m} m",
+    carte_alt_aucune:"aucune altitude dans la piste de ce pilote",
     carte_tir:"Tir",
     carte_touche:"Coup au but",
     carte_touches_n:"Coups au but ×{n}",
@@ -2040,6 +2047,13 @@ const I18N = {
     carte_grille:"Grid",
     carte_reperes:"5-minute marks",
     carte_fin_fenetre:"Up to",
+    carte_lire:"Play",
+    carte_pause:"Pause",
+    carte_vitesse:"Playback speed",
+    carte_profil:"Altitude profile",
+    carte_profil_vide:"Pick a pilot (“Pilot shown”) to see their altitude profile.",
+    carte_alt_max:"max {m} m",
+    carte_alt_aucune:"no altitude in this pilot's track",
     carte_tir:"Shot",
     carte_touche:"Hit",
     carte_touches_n:"Hits ×{n}",
@@ -11595,15 +11609,138 @@ function carteDensiteSvg(){
     return `<rect x="${i + .1}" y="${y}" width=".8" height="${20 - y}" fill="${encre}" opacity="${dedans ? .75 : .18}"/>`;
   }).join("") + `</svg>`;
 }
+// Lot « La carte d'opérations, v2 » : la barre de lecture tient en tête de « Quand » — Lire/Pause et trois vitesses.
 function carteQuandHtml(){
   const e = carteEtat;
   return `<div class="carte-quand">
+      ${carteJeuHtml()}
       ${carteDensiteSvg()}
       <div class="carte-curseurs">
         <input type="range" id="carte-t" min="0" max="${e.tmax}" step="10" value="${e.t}" aria-label="${escapeAttr(t("carte_fin_fenetre"))}">
       </div>
       <div class="carte-bornes"><span id="carte-b0">${escapeHtml(carteHeure(0))}</span><span id="carte-b1">${escapeHtml(carteHeure(e.t))}</span></div>
     </div>`;
+}
+
+/* ---------- La lecture animée ---------- */
+// Le temps avance de `v` secondes de session par seconde d'écran ; la carte se redessine dix fois par seconde au plus.
+// L'état vit hors de `carteEtat` : un redessin de l'écran (thème, langue, palier) ne coupe pas la lecture.
+const CARTE_JEU = {joue:false, v:30, raf:0, dernier:0, maj:0};
+const CARTE_VITESSES = [10, 30, 60];
+function carteSvgJouer(){ return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M6 4 L16 10 L6 16 Z" fill="currentColor"/></svg>`; }
+function carteSvgPause(){ return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M5.5 4 H8.5 V16 H5.5 Z M11.5 4 H14.5 V16 H11.5 Z" fill="currentColor"/></svg>`; }
+function carteJeuHtml(){
+  return `<div class="carte-lecture">
+      <button type="button" class="carte-jouer" data-carte-jouer aria-pressed="${CARTE_JEU.joue}" aria-label="${escapeAttr(t(CARTE_JEU.joue ? "carte_pause" : "carte_lire"))}">${CARTE_JEU.joue ? carteSvgPause() : carteSvgJouer()}</button>
+      <div class="carte-vitesses" role="group" aria-label="${escapeAttr(t("carte_vitesse"))}">
+        ${CARTE_VITESSES.map(v=> `<button type="button" class="carte-vitesse" data-carte-vitesse="${v}" aria-pressed="${CARTE_JEU.v === v}">×${v}</button>`).join("")}
+      </div>
+    </div>`;
+}
+function carteJeuBouton(){
+  document.querySelectorAll("#carte-mount [data-carte-jouer]").forEach(b=>{
+    b.setAttribute("aria-pressed", String(CARTE_JEU.joue));
+    b.setAttribute("aria-label", t(CARTE_JEU.joue ? "carte_pause" : "carte_lire"));
+    b.innerHTML = CARTE_JEU.joue ? carteSvgPause() : carteSvgJouer();
+  });
+}
+function carteJeuVitesse(v){
+  CARTE_JEU.v = v;
+  document.querySelectorAll("#carte-mount [data-carte-vitesse]").forEach(b=> b.setAttribute("aria-pressed", String(+b.dataset.carteVitesse === v)));
+}
+// Le curseur, la borne droite, et (complet) la densité et la carte suivent l'heure de la lecture.
+function carteJeuTemps(complet){
+  const s = $("#carte-t"); if(s) s.value = carteEtat.t;
+  const b = $("#carte-b1"); if(b) b.textContent = carteHeure(carteEtat.t);
+  if(complet){
+    const d = document.querySelector("#carte-mount .carte-densite");
+    if(d) d.outerHTML = carteDensiteSvg();
+    carteRafraichirMarques();
+  }
+}
+function carteJeuArreter(){
+  CARTE_JEU.joue = false;
+  if(CARTE_JEU.raf) cancelAnimationFrame(CARTE_JEU.raf);
+  CARTE_JEU.raf = 0;
+  CARTE_JEU.dernier = 0;
+  carteJeuBouton();
+}
+function carteJeuBoucle(ts){
+  if(!CARTE_JEU.joue || !carteEtat || !carteMap){ carteJeuArreter(); return; }   // l'écran quitté ou une autre session : la lecture s'arrête
+  const dt = CARTE_JEU.dernier ? Math.min(0.25, (ts - CARTE_JEU.dernier) / 1000) : 0;
+  CARTE_JEU.dernier = ts;
+  carteEtat.t = Math.min(carteEtat.tmax, carteEtat.t + dt * CARTE_JEU.v);
+  const fin = carteEtat.t >= carteEtat.tmax;
+  const complet = fin || ts - CARTE_JEU.maj > 100;
+  if(complet) CARTE_JEU.maj = ts;
+  carteJeuTemps(complet);
+  if(fin){ carteJeuArreter(); return; }
+  CARTE_JEU.raf = requestAnimationFrame(carteJeuBoucle);
+}
+function carteJeuJouer(){
+  if(!carteEtat) return;
+  if(carteEtat.t >= carteEtat.tmax){ carteEtat.t = 0; carteJeuTemps(true); }   // au bout : la lecture repart du début
+  CARTE_JEU.joue = true;
+  CARTE_JEU.dernier = 0;
+  carteJeuBouton();
+  CARTE_JEU.raf = requestAnimationFrame(carteJeuBoucle);
+}
+
+/* ---------- Le profil d'altitude du pilote affiché ---------- */
+// L'altitude des morceaux de `/pistes`, au-dessus de la mer, en mètres ; le passé en encre, l'avenir pâli, un curseur
+// à l'heure de la fenêtre. Sans pilote choisi, une ligne d'aide.
+function carteProfilPas(max){ return max <= 1500 ? 250 : max <= 3000 ? 500 : max <= 8000 ? 1000 : 2000; }
+function carteProfilHtml(){
+  const e = carteEtat;
+  if(!e || !e.pilote) return `<p class="carte-profil-vide">${escapeHtml(t("carte_profil_vide"))}</p>`;
+  const vols = carteVolsDuPilote(e.pilote);
+  const objets = carteObjets().filter(o=> o.vol && vols.has(o.vol) && o.categorie !== "arme");
+  const g = CARTE_DERIVE.pilotes.find(p=> p.cle === e.pilote);
+  const nom = g ? flightLabelOf(g.v0) : "";
+  let amax = 0;
+  objets.forEach(o=> o.morceaux.forEach(m=> (m.alt || []).forEach(a=>{ if(a != null && a > amax) amax = a; })));
+  const tete = `<div class="carte-profil-tete"><span class="carte-profil-titre">${escapeHtml(t("carte_profil"))}</span><span class="carte-profil-nom">${escapeHtml(nom)}</span>`
+    + `<span class="carte-profil-max">${escapeHtml(amax ? carteFmt("carte_alt_max", {m: amax.toLocaleString(currentLang)}) : t("carte_alt_aucune"))}</span></div>`;
+  if(!amax) return tete;
+  const pas = carteProfilPas(amax), haut = Math.ceil(amax / pas) * pas, T = e.tmax || 1;
+  const X = (s)=> (s / T * 1000).toFixed(1), Y = (a)=> (100 - a / haut * 100).toFixed(2);
+  const chemins = [];
+  let aT = null, tT = -1;
+  objets.forEach(o=> o.morceaux.forEach(m=>{
+    let d = "", leve = true;
+    for(let i = 0; i < m.t.length; i++){
+      const a = m.alt ? m.alt[i] : null;
+      if(a == null){ leve = true; continue; }
+      d += (leve ? "M" : "L") + X(m.t[i]) + " " + Y(a);
+      leve = false;
+      if(m.t[i] <= e.t && m.t[i] > tT){ tT = m.t[i]; aT = a; }
+    }
+    if(d) chemins.push(d);
+  }));
+  const chemin = chemins.join(" ");
+  const grille = [];
+  for(let a = pas; a < haut; a += pas) grille.push(a);
+  const xT = X(Math.min(e.t, T));
+  const svg = `<svg class="carte-profil-svg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+      <defs><clipPath id="carte-profil-clip"><rect x="0" y="-5" width="${xT}" height="110"/></clipPath></defs>
+      ${grille.map(a=> `<line x1="0" x2="1000" y1="${Y(a)}" y2="${Y(a)}" class="carte-profil-grille"/>`).join("")}
+      <path d="${chemin}" class="carte-profil-avenir"/>
+      <path d="${chemin}" class="carte-profil-passe" clip-path="url(#carte-profil-clip)"/>
+      <line x1="${xT}" x2="${xT}" y1="0" y2="100" class="carte-profil-curseur"/>
+    </svg>`;
+  const lab = grille.concat([haut]).map(a=> `<span style="top:${Y(a)}%">${a.toLocaleString(currentLang)}</span>`).join("");
+  const quart = [];
+  for(let s = 900; s < T * 0.94; s += 900) quart.push(s);   // un repère tous les quarts d'heure, aucun contre le bord droit
+  const labT = quart.map(s=> `<span style="left:${(s / T * 100).toFixed(2)}%">${escapeHtml(carteHeure(s))}</span>`).join("");
+  const bulle = aT != null ? `<span class="carte-profil-bulle" style="left:${(Math.min(e.t, T) / T * 100).toFixed(2)}%;top:${Y(aT)}%">${aT.toLocaleString(currentLang)} m</span>` : "";
+  return tete + `<div class="carte-profil-corps"><div class="carte-profil-alt">${lab}</div><div class="carte-profil-trace">${svg}${bulle}</div>
+      <div></div><div class="carte-profil-temps">${labT}</div></div>`;
+}
+function carteProfilMaj(){
+  const el = $("#carte-profil");
+  if(!el || !carteEtat) return;
+  el.innerHTML = carteProfilHtml();
+  $("#view-carte").classList.toggle("carte-avec-profil", !!carteEtat.pilote);
 }
 function cartePanneauHtml(){
   const e = carteEtat, C = (c)=> carteCouleurCamp(c), ink = carteCouleur("--ink");
@@ -11695,11 +11832,13 @@ function renderCarte(garderVue){
         ${compact ? `<button type="button" class="btn btn-sm carte-tiroir-btn" data-carte-tiroir aria-expanded="${vue.classList.contains("carte-tiroir-ouvert") ? "true" : "false"}">${escapeHtml(t("carte_legende_filtres"))}</button>` : ""}
         <div id="carte-carte" class="carte-carte" role="img" aria-label="${escapeAttr(t("carte_aria"))}"></div>
         ${compact ? `<div class="carte-quand-bas">${carteQuandHtml()}</div>` : ""}
+        <div id="carte-profil" class="carte-profil"></div>
         <p class="note" id="carte-fond-note" hidden>${escapeHtml(t("carte_fond_absent"))}</p>
       </div>
       <aside class="carte-panneau" id="carte-panneau">${cartePanneauHtml()}</aside>
     </div>`;
   rrListesDessinees(mount);   // Lot « Les listes dessinées » : les listes du panneau s'ouvrent dessinées
+  carteProfilMaj();
   const boutonListe = focusListe && document.getElementById(focusListe);
   if(boutonListe) boutonListe.focus();   // la liste fermée par ce redessin tenait le focus : il va au bouton de même id
   carteSombreDessine = carteSombre();
@@ -11726,6 +11865,9 @@ function wireCarteMount(){
     }
     const ouvrir = e.target.closest("[data-carte-ouvrir]");
     if(ouvrir){ openFlight(ouvrir.dataset.carteOuvrir); return; }
+    if(e.target.closest("[data-carte-jouer]")){ CARTE_JEU.joue ? carteJeuArreter() : carteJeuJouer(); return; }
+    const vitesse = e.target.closest("[data-carte-vitesse]");
+    if(vitesse){ carteJeuVitesse(+vitesse.dataset.carteVitesse); return; }
   });
   mount.addEventListener("change", (e)=>{
     if(!CARTE || !carteEtat) return;
@@ -11761,6 +11903,7 @@ function wireCarteMount(){
   // Le curseur de temps, un seul : la borne droite, la densité et la carte suivent.
   mount.addEventListener("input", (e)=>{
     if(!carteEtat || e.target.id !== "carte-t") return;
+    if(CARTE_JEU.joue) carteJeuArreter();   // le curseur pris à la main met la lecture en pause
     carteEtat.t = +e.target.value;
     $("#carte-b1").textContent = carteHeure(carteEtat.t);
     // Les redessins se regroupent : au plus un par image, quel que soit le nombre d'évènements `input`.
@@ -11983,6 +12126,7 @@ function carteGeoMarques(){
 
 // Tout ce qui se redessine quand un filtre, la fenêtre ou un choix change : les sources, les couches du fond, les indicatifs.
 function carteRafraichirMarques(){
+  carteProfilMaj();   // Lot « La carte d'opérations, v2 » : le profil suit le pilote et l'heure, même avant que la carte soit prête
   if(!carteMap || !carteMap.getSource("epaves") || !carteMap.getSource("pistes")) return;
   const g = carteGeoPistes(), m = carteGeoMarques();
   carteMap.getSource("pistes").setData(g.lignes);
