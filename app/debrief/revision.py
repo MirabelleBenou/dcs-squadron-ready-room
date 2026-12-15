@@ -57,8 +57,9 @@ from pathlib import Path
 # sixième ; et la base des types (`app/data/`), hachée telle quelle, après les modules.
 # Lot « Le moteur des pistes et des positions » (R1) : `pistes.py` en septième et dernier ;
 # l'ordre des six autres ne bouge pas.
+# Lot « Les bâtiments détruits comptent » (`rr-v1.3.0+17`) : `decor.py` en huitième et dernier ; l'ordre des sept autres ne bouge pas.
 _MODULES: tuple[str, ...] = (
-    "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py", "pistes.py",
+    "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py", "pistes.py", "decor.py",
 )
 _DONNEES: tuple[str, ...] = ("object_db_v2_index.json",)
 

@@ -904,6 +904,9 @@ const I18N = {
     flight_kills_title:"Bilan des destructions",
     flight_kills_frat_un:"tir fratricide, hors bilan",
     flight_kills_frat:"tirs fratricides, hors bilan",
+    // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : la touche de piste, hors bilan.
+    flight_piste_un:"touche de piste, hors bilan",
+    flight_piste:"touches de piste, hors bilan",
     flight_threats_empty:"Aucune menace enregistrée pour ce vol.",
     flight_grav_aimed:"Visé",
     flight_grav_hit:"Touché",
@@ -1271,6 +1274,9 @@ const I18N = {
     cat_infanterie:"Infanterie",
     cat_vehicule:"Véhicule",
     cat_navire:"Navire",
+    // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : deux catégories de bâtiments.
+    cat_installations:"Installations aéroportuaires",
+    cat_batiments:"Bâtiments",
     cat_static:"Static",
     cat_inconnu:"Inconnu",
     cc_ref_import_bilan:"{fichier} — contrat {contrat}, version {version}. Types : {tp} libellés posés, {ti} inchangés, {tc} catégories forcées. Armes : {ap} libellés posés, {ai} inchangés. {r} refusé(s). Rien n'est supprimé : une clé absente du fichier garde son libellé.",
@@ -2412,6 +2418,9 @@ const I18N = {
     flight_kills_title:"Destruction summary",
     flight_kills_frat_un:"friendly-fire kill, excluded",
     flight_kills_frat:"friendly-fire kills, excluded",
+    // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : la touche de piste, hors bilan.
+    flight_piste_un:"runway hit, excluded",
+    flight_piste:"runway hits, excluded",
     flight_threats_empty:"No threats recorded for this flight.",
     flight_grav_aimed:"Aimed",
     flight_grav_hit:"Hit",
@@ -2776,6 +2785,9 @@ const I18N = {
     cat_infanterie:"Infantry",
     cat_vehicule:"Vehicle",
     cat_navire:"Ship",
+    // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : deux catégories de bâtiments.
+    cat_installations:"Airfield facilities",
+    cat_batiments:"Buildings",
     cat_static:"Static",
     cat_inconnu:"Unknown",
     cc_ref_import_bilan:"{fichier} — contract {contrat}, version {version}. Types: {tp} labels set, {ti} unchanged, {tc} categories forced. Weapons: {ap} labels set, {ai} unchanged. {r} refused. Nothing is deleted: a key missing from the file keeps its label.",
@@ -7615,6 +7627,9 @@ const CATEGORY_ICON = {
   "Infanterie":"target-infanterie",
   "Véhicule":"target-vehicule",
   "Navire":"target-navire",
+  // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : icônes des deux catégories.
+  "Installations aéroportuaires":"target-installations",
+  "Bâtiments":"target-batiments",
   "Hélicoptère":"target-helicoptere",
   "Avion":"target-avion",
   "Static":"target-static",
@@ -7642,6 +7657,9 @@ const CATEGORY_I18N_KEY = {
   "Infanterie":"cat_infanterie",
   "Véhicule":"cat_vehicule",
   "Navire":"cat_navire",
+  // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : libellés des deux catégories.
+  "Installations aéroportuaires":"cat_installations",
+  "Bâtiments":"cat_batiments",
   "Static":"cat_static",
   "Inconnu":"cat_inconnu",
 };
@@ -9277,6 +9295,12 @@ function flightTimelineItems(f){
     if(p.type === "saut") return;
     items.push({t: p.t||0, cls:"phase", tag: t("flight_tag_phase"), html: escapeHtml(phaseLabel(p.type))});
   });
+  // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : une ligne par passe sur le balisage de piste.
+  (stats.pistes_touchees||[]).forEach(p=>{
+    const wpn = p.weapon ? libArmeHtml(p.weapon) : null;
+    const txt = currentLang === "fr" ? (wpn ? `Piste touchée au ${wpn}` : "Piste touchée") : (wpn ? `Runway hit with ${wpn}` : "Runway hit");
+    items.push({t: p.t||0, cls:"shot", tag: t("flight_tag_touche"), html: txt});
+  });
   (stats.kills||[]).forEach(k=>{
     const collab = killCollabHtml(k);
     items.push({t: k.t||0, cls:"kill", tag: t("flight_tag_kill"), html: killLineHtml(k),
@@ -9597,7 +9621,9 @@ function flightKillsPanelHtml(f){
   // rien que la ligne « Abattages » du résumé ne dise déjà.
   const groups = f.kills_by_category || [];
   const frat = f.n_fratricides || 0;
-  if(!groups.length && !frat) return "";
+  // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : la touche de piste, hors bilan.
+  const pistes = ((f.stats||{}).pistes_touchees||[]).length;
+  if(!groups.length && !frat && !pistes) return "";
   const maxCount = groups.length ? groups[0].count : 0;
   const rows = groups.map(g=>{
     const width = maxCount>0 ? Math.round((g.count/maxCount)*100) : 0;
@@ -9606,9 +9632,10 @@ function flightKillsPanelHtml(f){
   const total = f.n_kills_validated != null ? f.n_kills_validated : groups.reduce((n,g)=> n+g.count, 0);
   const motFrat = t(frat > 1 ? "flight_kills_frat" : "flight_kills_frat_un");
   const ligneFrat = frat ? `<p class="frat">${frat} ${escapeHtml(motFrat)}</p>` : "";
+  const lignePiste = pistes ? `<p class="pst">${pistes} ${escapeHtml(t(pistes > 1 ? "flight_piste" : "flight_piste_un"))}</p>` : "";
   return `<div class="framed">
     <div class="sec ink">${escapeHtml(t("flight_kills_title"))}<b class="tot">${escapeHtml(String(total))}</b></div>
-    ${rows}${ligneFrat}
+    ${rows}${lignePiste}${ligneFrat}
   </div>`;
 }
 

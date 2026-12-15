@@ -13,7 +13,12 @@ réels anonymisés : joueurs `Joueur N`, ucid hachés, noms de mission neutralis
 5. `test_lecteur_cimetiere` -- la position des `E` de mort ; à défaut, le dernier `P`.
 6. `test_lecteur_siege_equipage` -- un joueur au slot `_2` n'est jamais le pilote.
 7. `test_lecteur_decor_ecarte` -- addendum 1 (A1) : un kill et un mort sans ligne `O` (le
-   décor) ne font ni évènement ni entrée au cimetière ; un static à ligne `O` compte.
+   décor) ne font ni évènement ni entrée au cimetière ; un static à ligne `O` compte ; un arbre
+   du décor (lot `rr-v1.3.0+17`) reste écarté de même.
+8. `test_lecteur_batiment_garde` -- lot `rr-v1.3.0+17` (R1424) : un bâtiment du décor touché puis
+   tué fait un `hit`, un `kill` et une entrée au cimetière, comme un static.
+9. `test_lecteur_balise_de_piste` -- lot `rr-v1.3.0+17` (R1430) : le kill d'une balise de piste
+   s'inscrit dans `balises_piste` ; ni évènement ni cimetière.
 """
 from __future__ import annotations
 
@@ -186,6 +191,16 @@ def test_lecteur_siege_equipage(tmp_path) -> None:
     assert demarrage and demarrage[0].initiator_pilot_name is None
 
 
+def _o_decor(oid: str, type_dcs: str, t: str = "2999.000") -> list[str]:
+    """Lot `rr-v1.3.0+17` : une ligne `O` `decor` de la v6 (14 champs ; coalition, pays, groupe, joueur, arme vides)."""
+    return ["O", t, oid, "", "decor", type_dcs, f"Objet {oid}"] + [""] * 7
+
+
+def _e(t: str, rang: str, nom: str, init: str, cible: str = "", arme: str = "", pos_i=("", "", ""), pos_c=("", "", "")) -> list[str]:
+    """Lot `rr-v1.3.0+17` : une ligne `E` de 20 champs ; `pos_i` aux champs 9 à 11, `pos_c` aux champs 12 à 14."""
+    return ["E", t, rang, nom, init, cible, "", arme, "", *pos_i, *pos_c] + [""] * 5
+
+
 def test_lecteur_decor_ecarte(tmp_path) -> None:
     texte = _texte("rrlog_v4.rrlog.gz")
     lignes = [ligne.split("\t") for ligne in texte.rstrip("\n").split("\n")]
@@ -202,6 +217,8 @@ def test_lecteur_decor_ecarte(tmp_path) -> None:
     decor = "1700000001"
     vides = [""] * 5
     ajout = [
+        # Lot `rr-v1.3.0+17` : un arbre du décor a sa ligne `O`, et reste écarté.
+        _o_decor(decor, "JUNIPERUS", "2999.000"),
         ["E", "3000.000", "28", "S_EVENT_KILL", tireur.initiator_object_id, decor, "", "Ataka_9M120", "",
          "1", "2", "3", "91000", "-2000", "10"] + vides,
         ["E", "3000.000", "8", "S_EVENT_DEAD", decor, "", "", "", "", "91000", "-2000", "10", "", "", ""] + vides,
@@ -215,3 +232,51 @@ def test_lecteur_decor_ecarte(tmp_path) -> None:
     entree = next(g for g in lu2.graveyard if (g.x, g.y) == (92000.0, -3000.0))
     assert entree.unit_type == objets[static][5]
     assert len(lu2.graveyard) == len(lu.graveyard) + 1
+
+
+def test_lecteur_batiment_garde(tmp_path) -> None:
+    # Lot `rr-v1.3.0+17` (R1424) : un hangar du décor, touché puis tué par un avion, se lit comme un static :
+    # un `hit`, un `kill` et une entrée au cimetière à la position de son `E` de mort, coalition `None`.
+    lignes = [ligne.split("\t") for ligne in _texte("rrlog_v4.rrlog.gz").rstrip("\n").split("\n")]
+    avion, hangar = "16777732", "1700000010"
+    ajout = [
+        _o_decor(hangar, "HANGAR_BOX_02"),
+        _e("3000.000", "9001", "S_EVENT_HIT", avion, hangar, "Mk-84"),
+        _e("3000.500", "9002", "S_EVENT_KILL", avion, hangar, "Mk-84"),
+        _e("3000.500", "9003", "S_EVENT_DEAD", hangar, pos_i=("91000", "-2000", "10")),
+    ]
+    lu = rrlog.lire(_ecrire(tmp_path, "\n".join("\t".join(c) for c in lignes + ajout) + "\n"))
+    sur_hangar = [e for e in lu.events if hangar in (e.initiator_object_id, e.target_object_id)]
+    assert [e.type for e in sur_hangar] == ["hit", "kill", "dead"]
+    kill = next(e for e in sur_hangar if e.type == "kill")
+    assert (kill.initiator_object_id, kill.target_object_id) == (avion, hangar)
+    assert kill.target_unit_type == "HANGAR_BOX_02" and kill.weapon == "Mk-84"
+    assert kill.target_coalition is None
+    entrees = [g for g in lu.graveyard if (g.x, g.y) == (91000.0, -2000.0)]
+    assert len(entrees) == 1
+    assert (entrees[0].unit_type, entrees[0].coalition, entrees[0].alt) == ("HANGAR_BOX_02", None, 10.0)
+    assert lu.balises_piste == []
+
+
+def test_lecteur_balise_de_piste(tmp_path) -> None:
+    # Lot `rr-v1.3.0+17` (R1430) : le kill d'une balise de piste, avec un initiateur, s'inscrit dans
+    # `balises_piste` ; ni évènement ni cimetière, ni pour ce kill ni pour le reste des `E` de la balise.
+    lignes = [ligne.split("\t") for ligne in _texte("rrlog_v4.rrlog.gz").rstrip("\n").split("\n")]
+    avion, b1, b2 = "16777732", "1700000020", "1700000021"
+    ajout = [
+        _o_decor(b1, "RUNWAY_OMNI_WHITE"), _o_decor(b2, "RUNWAY_OMNI_WHITE_YELLOW"),
+        _e("3000.000", "9101", "S_EVENT_HIT", avion, b1, "Mk-84"),
+        _e("3000.100", "9102", "S_EVENT_KILL", avion, b1, "Mk-84"),
+        _e("3000.100", "9103", "S_EVENT_DEAD", b1, pos_i=("91000", "-2000", "10")),
+        _e("3000.200", "9104", "S_EVENT_KILL", avion, b2, "Mk-82"),
+        # Sans initiateur : rien.
+        _e("3001.000", "9105", "S_EVENT_KILL", "", b2, "Mk-82"),
+    ]
+    lu = rrlog.lire(_ecrire(tmp_path, "\n".join("\t".join(c) for c in lignes + ajout) + "\n"))
+    assert lu.balises_piste == [(3000.1, avion, "Mk-84"), (3000.2, avion, "Mk-82")]
+    assert not any(e.type in ("hit", "kill", "dead") and (b1 in (e.initiator_object_id, e.target_object_id)
+                   or b2 in (e.initiator_object_id, e.target_object_id)) for e in lu.events)
+    assert not any((g.x, g.y) == (91000.0, -2000.0) for g in lu.graveyard)
+    # Sans `O` `decor` de balise, le même kill ne s'inscrit nulle part.
+    sans_o = [c for c in lignes + ajout if not (c[0] == "O" and c[2] in (b1, b2))]
+    assert rrlog.lire(_ecrire(tmp_path, "\n".join("\t".join(c) for c in sans_o) + "\n", "sans_o.rrlog.gz")).balises_piste == []

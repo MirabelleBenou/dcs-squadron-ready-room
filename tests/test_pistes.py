@@ -56,8 +56,8 @@ from test_destruction_probable import _charger
 from test_rrlog_ingestion import FIXTURES, _base, banc, chiffres, deposer, lire_rrlog  # noqa: F401 -- `banc` est une fixture pytest
 
 FIXTURE = FIXTURES / "rrlog_pistes.rrlog.gz"
-# `chiffres()` de la session de la fixture, mesuré à `RR-V1.3.0+16` (la clé agl_max de stats, R1381).
-EMPREINTE_AVANT = "86c9aae8e741c0f29de95e3fe1ba944c241019a56b231a9f01a08ba08538e8dc"
+# `chiffres()` de la session de la fixture, mesuré à `RR-V1.3.0+17` (la clé pistes_touchees de stats, R1430).
+EMPREINTE_AVANT = "6cc37d6e356136732dca8ffa2d26821df9fda4243407f580bdb50050fd99998a"
 COUPE, JOUEUR, AVION, STATIQUE = "16779268", "16779266", "17036545", "8000294"
 
 

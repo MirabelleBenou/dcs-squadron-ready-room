@@ -70,7 +70,9 @@ ligne compte pour 1) ; `O(id_)` : la ligne `O` de l'objet.
   (addendum 1, A1 : le décor)            | un `KILL`/`HIT` dont la cible, un `DEAD`/
                                          |   `CRASH`/`UNIT_LOST` dont l'objet n'a pas de
                                          |   ligne `O` (le décor de la carte) : écarté --
-                                         |   ni évènement, ni cimetière ; statics comptés
+                                         |   ni évènement, ni cimetière ; statics comptés ;
+                                         |   lot `rr-v1.3.0+17` : les bâtiments du décor
+                                         |   ont leur `O` (`decor.classer`), ils comptent
 Ignorés aussi : marques de carte, `BDA`, `WEAPON_ADD`, `NEW_ZONE`, `SIMULATION_*`,
 `MISSION_END`, `RUNWAY_*`, `LANDING_QUALITY_MARK`, `REMOVE_UNIT`, et les lignes `C`, `S`,
 `Z`, `D` (la `D` ne sert qu'à la coupe des vies, `Renaissances` ; les `P` ne servent qu'au cimetière,
@@ -100,7 +102,11 @@ Lot « Le lecteur .rrlog lit la version 5 » (`rr-v1.1.0+24`, R1074) : la v5 (ag
 n'ajoute que la catégorie `decor` au champ 4 des lignes `O` -- un objet de la carte (arbre,
 bâtiment) qu'un évènement cite, jamais suivi (ni `P`, ni `D`, ni `A`). Une `O` `decor`
 n'entre pas dans les objets : l'objet reste une cible sans `O` (A1), comme en v4 -- ni
-évènement, ni cimetière -- tant que `rr-rrlog-batiments` n'a pas tranché.
+évènement, ni cimetière. Lot « Les bâtiments détruits comptent » (`rr-v1.3.0+17`, R1424) : les
+seuls bâtiments (`decor.classer` : `INSTALLATIONS`, `BATIMENTS`) entrent dans les objets et font
+leurs `hit`, `kill`, `dead` comme un static, au cimetière à la position de leur `E` de mort ; un
+`S_EVENT_KILL` d'une balise de piste (`BALISE`) ne fait aucun évènement : il s'inscrit dans
+`RrlogData.balises_piste` (R1430).
 
 Lot « Le lecteur .rrlog lit la version 6 » (`rr-v1.2.0+11`) : la v6 (agent 1.2.0) ajoute l'`agl` en 9ᵉ
 champ de `P`, lu dans `agl_max` (lot `rr-v1.3.0+16`), et des `O` `decor` lues comme en v5 ; elle se lit comme le même journal en v5.
@@ -124,7 +130,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Union
 
-from app.debrief import lexique
+from app.debrief import decor, lexique
 from app.debrief.debriefer import (
     DebriefEvent,
     DebriefGraveyardEntry,
@@ -254,6 +260,8 @@ class RrlogData(DebriefLogData):
     maxima: dict[str, tuple[float | None, float | None]] = field(default_factory=dict)
     # Lot `rr-v1.3.0+16` : la hauteur max au-dessus du sol (m) par objet, des `P` v6 ; absent = inconnu.
     agl_max: dict[str, float] = field(default_factory=dict)
+    # Lot `rr-v1.3.0+17` : un `S_EVENT_KILL` de balise de piste du décor -> `(t, initiateur, arme)`, dans l'ordre du fichier.
+    balises_piste: list[tuple[float, str, str | None]] = field(default_factory=list)
     # Lot `rr-v1.1.0+32` : par id d'objet, ses lignes `A` dans l'ordre du fichier, chacune
     # `(t, évènement, carburant, emport brut)` ; le carburant est une fraction du plein interne
     # (`None` s'il est illisible), l'emport le champ 5 tel quel (`""` s'il manque).
@@ -592,6 +600,8 @@ def lire(source: Union[str, Path]) -> RrlogData:
             dernier_p: dict[str, list[str]] = {}
             maxima: dict[str, tuple[float | None, float | None]] = {}
             agl_max: dict[str, float] = {}
+            balises_piste: list[tuple[float, str, str | None]] = []
+            balises: set[str] = set()             # lot `rr-v1.3.0+17` : les ids des balises de piste du décor
             lignes_a: dict[str, list[tuple[float, str, float | None, str]]] = {}
             evenements: list[list[str]] = []
             joueurs: list[RrlogJoueur] = []
@@ -638,9 +648,17 @@ def lire(source: Union[str, Path]) -> RrlogData:
                             )
                 elif genre == "O":
                     # Lot `rr-v1.1.0+24` (R1074) : une `O` `decor` (v5) n'entre pas -- l'objet
-                    # reste une cible sans `O` (A1), comme en v4.
-                    if len(c) > 2 and c[2] not in objets and _champ(c, 4) != "decor":
-                        objets[c[2]] = c
+                    # reste une cible sans `O` (A1), comme en v4. Lot `rr-v1.3.0+17` (R1424) : sauf
+                    # un bâtiment (installations, bâtiments) ; une balise de piste va à `balises`.
+                    if len(c) > 2 and c[2] not in objets:
+                        if _champ(c, 4) != "decor":
+                            objets[c[2]] = c
+                        else:
+                            classe = decor.classer(_champ(c, 5))
+                            if classe in (decor.INSTALLATIONS, decor.BATIMENTS):
+                                objets[c[2]] = c
+                            elif classe == decor.BALISE:
+                                balises.add(c[2])
                 elif genre == "J":
                     slot = _champ(c, 8)
                     joueurs.append(RrlogJoueur(
@@ -696,6 +714,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
         t_sommeil=t_sommeil,
         maxima=maxima,
         agl_max=agl_max,
+        balises_piste=balises_piste,
         lignes_a=lignes_a,
         meteo=meteo,
         enregistrement=enregistrement,
@@ -705,7 +724,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
     )
     if donnees.depart_reel is not None:
         donnees.header.mission_file_mark = int(donnees.depart_reel.timestamp())
-    _construire(donnees, evenements, objets, dernier_p, joueurs, tete_vies)
+    _construire(donnees, evenements, objets, dernier_p, joueurs, tete_vies, balises)
     return donnees
 
 
@@ -857,7 +876,7 @@ def _sieges(joueurs: list[RrlogJoueur]) -> dict[str, list[tuple[float, bool]]]:
     return par_nom
 
 
-def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs, tete_vies=()) -> None:
+def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs, tete_vies=(), balises=frozenset()) -> None:
     sieges = _sieges(joueurs)
 
     def pilote(nom: str | None, t: float) -> str | None:
@@ -933,6 +952,11 @@ def _construire(donnees: RrlogData, lignes_e, objets, dernier_p, joueurs, tete_v
         for oid in (init, cible):
             if oid:
                 dernier_t[oid] = max(dernier_t.get(oid, t), t)
+        # Lot `rr-v1.3.0+17` (R1430) : un kill d'une balise de piste, avec initiateur, est une
+        # touche de piste (`balises_piste`) ; ni évènement ni cimetière.
+        if nom == "S_EVENT_KILL" and cible in balises and init:
+            donnees.balises_piste.append((t, init, _champ(c, 7)))
+            continue
         # Addendum 1 (A1) : le décor (aucune ligne `O`) ne fait ni évènement ni cimetière.
         if nom in MORTS and init not in objets:
             continue

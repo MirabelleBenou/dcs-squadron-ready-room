@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Destroyed buildings and runway hits count in a flight's results**
+- When the DCS server log of the Ready Room agent 1.2.0 or later names the map object destroyed, buildings now count as ground kills in two new categories, Airfield facilities and Buildings, also among the wrecks and on the operations map; trees, walls, fences and small objects still do not count. A pass that destroys runway lights shows as a runway hit in the flight's log and under its destruction summary, outside the kill count.
+
 **A flight's summary also gives its greatest height above the ground**
 - Under the maximum altitude above sea level (ASL), the Flight summary now shows the flight's greatest height above ground level (AGL), read from the DCS server log of the Ready Room agent 1.2.0 or later; earlier flights show the altitude as before, and the Pilot Manual says so.
 

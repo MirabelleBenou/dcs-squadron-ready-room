@@ -22,7 +22,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.debrief import categorize
+from app.debrief import categorize, decor
 from app.debrief_models import DebriefUnitCategory, ReferentielArme
 
 # Les catégories admises, dans cet ordre (celui de l'écran) : les valeurs de
@@ -37,6 +37,8 @@ CATEGORIES: list[str] = [
     "Infanterie",
     "Véhicule",
     "Navire",
+    "Installations aéroportuaires",
+    "Bâtiments",
     "Static",
     "Inconnu",
 ]
@@ -47,9 +49,13 @@ FORCEES: dict[str, str] = {}
 
 def categorie_cible(unit_type: str | None) -> str:
     """La catégorie sous laquelle un type de cible se range dans les bilans :
-    la catégorie forcée si elle est posée, sinon celle de `categorize`."""
+    la catégorie forcée si elle est posée, sinon -- lot `rr-v1.3.0+17` (R1424) -- celle du décor
+    (`decor.classer`, bâtiments seulement), sinon celle de `categorize`."""
     if unit_type and unit_type in FORCEES:
         return FORCEES[unit_type]
+    classe = decor.classer(unit_type)
+    if classe in (decor.INSTALLATIONS, decor.BATIMENTS):
+        return classe
     return categorize.categorize(unit_type)[1]
 
 

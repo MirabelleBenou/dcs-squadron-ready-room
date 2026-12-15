@@ -2398,12 +2398,16 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
 #screen-app[data-module="debrief"] .bcat .cic.target-helicoptere{-webkit-mask-image:url(/static/assets/img/rr_target-helicoptere.png);mask-image:url(/static/assets/img/rr_target-helicoptere.png);}
 #screen-app[data-module="debrief"] .bcat .cic.target-avion{-webkit-mask-image:url(/static/assets/img/rr_target-avion.png);mask-image:url(/static/assets/img/rr_target-avion.png);}
 #screen-app[data-module="debrief"] .bcat .cic.target-static{-webkit-mask-image:url(/static/assets/img/rr_target-static.png);mask-image:url(/static/assets/img/rr_target-static.png);}
+#screen-app[data-module="debrief"] .bcat .cic.target-installations{-webkit-mask-image:url(/static/assets/img/rr_target-installations.png);mask-image:url(/static/assets/img/rr_target-installations.png);}
+#screen-app[data-module="debrief"] .bcat .cic.target-batiments{-webkit-mask-image:url(/static/assets/img/rr_target-batiments.png);mask-image:url(/static/assets/img/rr_target-batiments.png);}
 #screen-app[data-module="debrief"] .bcat .cic.target-inconnu{-webkit-mask-image:url(/static/assets/img/rr_target-inconnu.png);mask-image:url(/static/assets/img/rr_target-inconnu.png);}
 
 /* Lot « Le détecteur et l'hygiène » : la ligne des tirs fratricides, sous les
    barres du bilan, sert désormais les deux écrans -- portée au module,
    un sélecteur entier (R160), valeurs inchangées. */
 #screen-app[data-module="debrief"] .frat{font-family:var(--font-mono);font-size:.72rem;color:var(--sev-hit);margin:.5rem 0 0;}
+/* Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1431) : la ligne des touches de piste, à l'encre. */
+#screen-app[data-module="debrief"] .pst{font-family:var(--font-mono);font-size:.72rem;margin:.5rem 0 0;}
 
 /* ===================================================================
    Lot D2③ — modale Déposer (#modal-deposer)
