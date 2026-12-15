@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Colours are easier to read**
+- Every coloured text and line in the Ready Room and the Pilot Manual now stands out clearly from what it sits on, in both themes: some greens, blues, purples, reds and ambers are a little lighter at night and a little darker by day. In the dark theme, the "shot down" tag of the pilot file is now written in white on its red, and the red tags and labels have a brighter outline.
+
 **Text is easier to read**
 - Every text size in the Ready Room now comes from one scale of seven sizes, and nothing is smaller than 12 pixels: the small labels of the pilot file, the weekly board and the Command Centre grow a little, while a pilot's callsign stays large. In the Command Centre on a phone, a long label now wraps instead of running into its value.
 

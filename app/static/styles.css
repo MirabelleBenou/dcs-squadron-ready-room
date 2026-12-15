@@ -32,16 +32,16 @@
   --border:#3A4230;
   --text:#E8E6DC;
   --text-dim:#B9BAA8;
-  --text-mute:#949889;
+  --text-mute:#ABAC98;
   --accent:#E0A83A;
   --accent-ink:#1C2118;
-  --type-entrainement:#6FA85B;
+  --type-entrainement:#86BC72;
   --type-mission:#E0A83A;
-  --type-jeulibre:#5E86A8;
-  --type-campagne:#8E7BB0;
-  --rsvp-present:#6FA85B;
+  --type-jeulibre:#86AED0;
+  --type-campagne:#AE9BCB;
+  --rsvp-present:#86BC72;
   --rsvp-maybe:#E0A83A;
-  --rsvp-absent:#9E5A54;--rsvp-absent-tx:#CF877E;
+  --rsvp-absent:#9E5A54;--rsvp-absent-tx:#E3988D;
   --scrim:rgba(10,12,8,.72);
   --grain-opacity:.05;
   --today-ring:#E0A83A;
@@ -49,12 +49,13 @@
   --group-band:#15190F;
   color-scheme:dark;
   /* Lot D2②: tokens Débrief (guide §11.2), valeurs verbatim maquette. */
-  --coa-red:#B06A5C;
+  --coa-red:#D9806A;
   --sev-aimed:#C9A227;
-  --sev-hit:#C97B2C;
+  --sev-hit:#E5954A;
   --sev-down:#B4443A;
-  --ok:#6FA85B;
+  --ok:#86BC72;
   --track:#3A4230;
+  --sev-down-tx:#FC8577; --sev-down-ink:#FFFFFF;
 }
 
 /* Thème « Clair » (ex-« Greaseboard ») — GLOBAL (Lot 5 §1) : posé sur `html` (cf.
@@ -71,15 +72,15 @@ html[data-theme="light"]{
   --border:#C7BFA4;
   --text:#242217;
   --text-dim:#514C3C;
-  --text-mute:#6D6753;
-  --accent:#8A5E12;
+  --text-mute:#5A5441;
+  --accent:#8A5A10;
   --accent-ink:#FFFDF6;
-  --type-entrainement:#3E7A2E;
+  --type-entrainement:#306A23;
   --type-mission:#8A5E12;
   --type-jeulibre:#2C5A80;
-  --type-campagne:#6A5A8C;
-  --rsvp-present:#3E7A2E;
-  --rsvp-maybe:#8A5E12;
+  --type-campagne:#5F4E86;
+  --rsvp-present:#306A23;
+  --rsvp-maybe:#8A5A10;
   --rsvp-absent:#8A3A34;--rsvp-absent-tx:#8A3A34;
   --scrim:rgba(30,28,18,.55);
   --grain-opacity:.035;
@@ -90,10 +91,11 @@ html[data-theme="light"]{
   /* Lot D2②: tokens Débrief (guide §11.2), valeurs verbatim maquette. */
   --coa-red:#8A3A34;
   --sev-aimed:#8A5E12;
-  --sev-hit:#B45A18;
+  --sev-hit:#9C4400;
   --sev-down:#8A3A34;
-  --ok:#3E7A2E;
+  --ok:#306A23;
   --track:#C7BFA4;
+  --sev-down-tx:#8A3A34; --sev-down-ink:#F2EADA;
 }
 
 /* ===== Lot 1.1 — DA « Dossier OTAN » (module Débrief) — chantier C =====
@@ -121,7 +123,7 @@ html[data-theme="light"]{
   --font-typed:'Special Elite',monospace;
   --ink:#CBD8E4;
   --ink-blend:normal;
-  --ink-stamp:#C7674C;
+  --ink-stamp:#D9806A;
   --ink-stamp-tx:#EF8F74;
   --knock:#241B0F;
   --veil:rgba(14,11,7,.30);
@@ -175,7 +177,7 @@ html[data-theme="light"] #modal-report{
   --text:#221E15;
   --text-dim:#453F30;
   --text-mute:#635C47;
-  --accent:#8A5E12;
+  --accent:#845405;
   --track:#C7BFA4;
   /* Lot 1.3bis §4.3 — texte posé sur la chemise (hors .sheet), thème clair. */
   --tx-chemise:#D8CDB4;
@@ -625,7 +627,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-og.deux .esq
 /* A11 (lot Revue de fin de série) — l'issue du vol reprend son codage.
    Exige la classe d'état posée par app.js sur .etat (voir §5.1 du brief). */
 #screen-app[data-module="debrief"] .etat.rtb{border-color:var(--ok);color:var(--ok);}
-#screen-app[data-module="debrief"] .etat.kia{border-color:var(--sev-down);color:var(--sev-down);}
+#screen-app[data-module="debrief"] .etat.kia{border-color:var(--sev-down-tx);color:var(--sev-down-tx);}
 #screen-app[data-module="debrief"] .etat.eject{border-color:var(--sev-hit);color:var(--sev-hit);}
 #screen-app[data-module="debrief"] .etat.rtb::before{content:"⏎ ";}
 #screen-app[data-module="debrief"] .etat.kia::before{content:"✖ ";}
@@ -898,16 +900,16 @@ a{color:inherit;}
   --border:#3A4230;
   --text:#E8E6DC;
   --text-dim:#B9BAA8;
-  --text-mute:#949889;
+  --text-mute:#ABAC98;
   --accent:#E0A83A;
   --accent-ink:#1C2118;
-  --type-entrainement:#6FA85B;
+  --type-entrainement:#86BC72;
   --type-mission:#E0A83A;
-  --type-jeulibre:#5E86A8;
-  --type-campagne:#8E7BB0;
-  --rsvp-present:#6FA85B;
+  --type-jeulibre:#86AED0;
+  --type-campagne:#AE9BCB;
+  --rsvp-present:#86BC72;
   --rsvp-maybe:#E0A83A;
-  --rsvp-absent:#9E5A54;--rsvp-absent-tx:#CF877E;
+  --rsvp-absent:#9E5A54;--rsvp-absent-tx:#E3988D;
   --scrim:rgba(10,12,8,.72);
   --grain-opacity:.05;
   --today-ring:#E0A83A;
@@ -941,15 +943,15 @@ html[data-theme="light"] #screen-landing{
   --border:#C7BFA4;
   --text:#242217;
   --text-dim:#514C3C;
-  --text-mute:#6D6753;
-  --accent:#8A5E12;
+  --text-mute:#5A5441;
+  --accent:#8A5A10;
   --accent-ink:#FFFDF6;
-  --type-entrainement:#3E7A2E;
+  --type-entrainement:#306A23;
   --type-mission:#8A5E12;
   --type-jeulibre:#2C5A80;
-  --type-campagne:#6A5A8C;
-  --rsvp-present:#3E7A2E;
-  --rsvp-maybe:#8A5E12;
+  --type-campagne:#5F4E86;
+  --rsvp-present:#306A23;
+  --rsvp-maybe:#8A5A10;
   --rsvp-absent:#8A3A34;--rsvp-absent-tx:#8A3A34;
   --scrim:rgba(240,236,224,.60);
   --grain-opacity:.035;
@@ -2212,7 +2214,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #debrief-deposer-
    couleur neutre par défaut, n'affirme le danger qu'au survol/focus.
    Habillage Ready Room existant, hors maquette -- inchangé par le 1.4b. */
 #view-missions .sc-delete-btn{color:var(--text-mute);border-color:transparent;min-width:32px;min-height:32px;padding:.3em;}
-#view-missions .sc-delete-btn:hover,#view-missions .sc-delete-btn:focus-visible{color:var(--sev-down);border-color:color-mix(in srgb,var(--sev-down) 40%,transparent);}
+#view-missions .sc-delete-btn:hover,#view-missions .sc-delete-btn:focus-visible{color:var(--sev-down-tx);border-color:color-mix(in srgb,var(--sev-down) 40%,transparent);}
 #view-missions .sc-delete-btn .ic{width:15px;height:15px;}
 
 /* Compact (mobile_missions.css) — les 12 règles de palier portées.
@@ -2304,7 +2306,7 @@ html[data-layout="compact"] #view-session .covrow{flex-wrap:wrap;gap:.2rem .5rem
 /* A16 (lot Revue de fin de série) — l'issue du roster reprend sa couleur.
    Exige le <span class="ro …"> émis par app.js (voir §5.2 du brief). */
 #view-session .ro.rtb{color:var(--ok);}
-#view-session .ro.kia{color:var(--sev-down);font-weight:700;}
+#view-session .ro.kia{color:var(--sev-down-tx);font-weight:700;}
 #view-session .ro.eject{color:var(--sev-hit);}
 #view-session .badge2.rec{border-style:dashed;border-color:var(--text-mute);color:var(--text-mute);}
 #view-session .badge2.ano{border-style:dotted;border-color:var(--text-mute);color:var(--text-mute);}
@@ -2761,7 +2763,7 @@ html[data-layout="compact"] #modal-report .modal-head{
 #view-flight .tlrow .tt2{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);flex:0 0 6.2rem;white-space:nowrap;}
 #view-flight .tlrow .tg{font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;
   border:1px solid var(--ink);color:var(--ink);padding:.02rem .3rem;flex:0 0 auto;}
-#view-flight .tlrow .tg.k{border-color:var(--sev-down);color:var(--sev-down);}
+#view-flight .tlrow .tg.k{border-color:var(--sev-down-tx);color:var(--sev-down-tx);}
 #view-flight .tlrow .tg.m{border-style:dashed;border-color:var(--sev-hit);color:var(--sev-hit);}
 
 /* Lot Moteur : la collaboration et l'appui, sous une ligne de journal.
@@ -2843,7 +2845,7 @@ html[data-layout="compact"] #view-flight .wpn .wp{font-size:var(--fs-xs);}
 }
 /* A20 (lot Revue de fin de série) — une perte se retrouve à l'œil dans un
    rapport long. Exige tCls conditionnel (voir §5.4 du brief). */
-#modal-report .report-line .t.dead{color:var(--sev-down);font-weight:700;}
+#modal-report .report-line .t.dead{color:var(--sev-down-tx);font-weight:700;}
 #modal-report .report-line .hm+.tp{margin-left:.5rem;}
 #modal-report .report-line.hl{color:var(--ink);}
 #modal-report .report-line .dim{color:var(--text-mute);}
@@ -2877,7 +2879,7 @@ html[data-layout="compact"] #view-flight .wpn .wp{font-size:var(--fs-xs);}
 }
 #modal-report .report-gen-error, #modal-report #report-gen-busy{
   font-family:var(--font-typed); font-size:var(--fs-xs);
-  color:var(--sev-down);
+  color:var(--sev-down-tx);
 }
 /* Lot R6 §6 -- une rédaction en cours n'est pas une panne : jeton
    --text-mute (déjà employé par .bilan-note du même modal), jamais
@@ -3390,7 +3392,7 @@ html[data-layout="compact"] #view-pilotes .pil-id{display:none;}
 #view-pilotes .sev{font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.07em;text-transform:uppercase;padding:.02rem .32rem;border:1px solid var(--ink);color:var(--ink);flex:0 0 auto;}
 #view-flight .sev.am, #view-pilotes .sev.am{opacity:.55;}
 #view-flight .sev.ht, #view-pilotes .sev.ht{color:var(--sev-hit);border-color:var(--sev-hit);opacity:1;}
-#view-flight .sev.dn, #view-pilotes .sev.dn{color:var(--knock);background:var(--sev-down);border-color:var(--sev-down);opacity:1;}
+#view-flight .sev.dn, #view-pilotes .sev.dn{color:var(--sev-down-ink);background:var(--sev-down);border-color:var(--sev-down-tx);opacity:1;}
 /* Les lignes de liste se replient quand la largeur manque ; la silhouette des appareils servis prend la taille de F. */
 #view-pilotes .li{flex-wrap:wrap;}
 #pilotes-mount .li .ic.wire{width:56px;height:20px;flex:0 0 56px;}
@@ -3471,7 +3473,7 @@ html[data-layout="compact"] #view-flight .idbar .nature-tampon{margin-top:.75rem
 #view-session .cov .covitem:last-child{border-bottom:0;}
 #view-session .covrow .covact{flex:0 0 auto;}
 #view-session .covnote{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-dim);padding-left:8.9rem;}
-#view-session .covnote.doute{color:var(--sev-down);}
+#view-session .covnote.doute{color:var(--sev-down-tx);}
 #view-session .covmove{margin:.35rem 0 .2rem 8.9rem;}
 #view-session .covmove .cm-t{font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;margin-bottom:.35rem;}
 #view-session .covmove input[type=radio]{accent-color:var(--ink);}
@@ -4045,12 +4047,12 @@ html[data-layout="compact"] .rr-liste li{min-height:44px;font-size:var(--fs-xs);
 /* ---- première identification (rr-v1.1.0+17) : le nom DCS au roster et au vol, la contradiction, les noms DCS du membre ---- */
 #view-session .pn.pn-dcs{font-weight:400;}
 #view-session .sous{display:block;font-family:var(--font-mono);font-weight:400;font-size:var(--fs-xs);letter-spacing:0;text-transform:none;color:var(--text-mute);margin:.12rem 0 0 calc(11px + .35rem);overflow-wrap:anywhere;}
-#view-session .badge2.ident{border-color:var(--sev-down);color:var(--sev-down);margin-left:.45rem;}
+#view-session .badge2.ident{border-color:var(--sev-down-tx);color:var(--sev-down-tx);margin-left:.45rem;}
 #view-flight .sous-vol{display:block;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);margin-top:.35rem;overflow-wrap:anywhere;}
 /* Lot « Le vol multiplace » (rr-v1.2.0+2) : les lignes de l'équipage allongent la tête de la fiche ; son type et sa
    fiabilité restent en haut, hors de la photo posée sur la synthèse (§12.6 : une pièce ne couvre jamais un badge). */
 #view-flight .idbar.idbar-equipage .meta{align-self:flex-start;}
-#view-flight .slip .contra .ct{font-family:var(--font-label);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:var(--fs-xs);color:var(--sev-down);margin-bottom:.3rem;}
+#view-flight .slip .contra .ct{font-family:var(--font-label);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:var(--fs-xs);color:var(--sev-down-tx);margin-bottom:.3rem;}
 #view-flight .slip .contra p{margin:0 0 .6rem;font-size:var(--fs-sm);color:var(--text-dim);}
 #view-flight .slip .contra .acts{justify-content:flex-start;margin-bottom:.55rem;}
 #view-flight .slip .contra p.pied{margin:0;font-size:var(--fs-xs);color:var(--text-mute);}
