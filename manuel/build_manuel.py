@@ -368,7 +368,7 @@ def page_section(s: dict, precedente, suivante, avec_cle_revision: bool, revisio
         '<div class="perfo"></div>\n'
         f'<div class="mark top">{MARQUE}</div>\n'
         '<header class="runhead"><span>RR-1</span><span>'
-        + duo("Manuel pilote — Ready Room", "Pilot’s manual — Ready Room")
+        + duo("Manuel Pilote — Ready Room", "Pilot’s Manual — Ready Room")
         + f'</span><span>Section {num}</span></header>\n'
         f'<div class="sec-band"><span class="sec-no">{num}</span><h2 class="m-titre sec-t">{s["titre"]}</h2></div>\n'
         f'{hero}\n{avenir}\n{s["corps"]}\n{pager}\n'
@@ -637,7 +637,7 @@ def construire() -> tuple[bytes, bytes]:
     page = (
         '<!doctype html>\n<html lang="fr" data-theme="dark">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        '<title>Manuel pilote — Squadron Ready Room</title>\n'
+        '<title>Manuel Pilote — Squadron Ready Room</title>\n'
         '<link rel="icon" href="/static/assets/marque/favicon.ico" sizes="16x16 32x32 48x48">\n'
         '<link rel="icon" href="/static/assets/marque/favicon.svg" type="image/svg+xml">\n'
         '<link rel="apple-touch-icon" href="/static/assets/marque/apple-touch-icon.png">\n'

@@ -87,7 +87,7 @@ html[data-layout="compact"] #m-toc-btn{min-width:44px;justify-content:center;pad
 .m-toc[hidden]{display:none}
 .m-toc-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.16em;font-size:var(--fs-md)}
 .toc-x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.toc-x{font-family:var(--f-ui);font-weight:500;font-size:var(--fs-lg);line-height:1;background:transparent;color:inherit;border:1px solid var(--chrome-bd);border-radius:6px;width:34px;height:34px;cursor:pointer}
+.toc-x{font-family:var(--f-ui);font-weight:500;font-size:1.3rem;line-height:1;background:transparent;color:inherit;border:1px solid var(--chrome-bd);border-radius:6px;width:34px;height:34px;cursor:pointer}
 .m-toc ol{list-style:none;margin:0;padding:0}
 .m-toc a{display:flex;gap:.6rem;color:inherit;text-decoration:none;padding:.3rem 0}
 .m-toc a:hover{color:var(--accent)}
@@ -275,7 +275,7 @@ html[data-layout="compact"] .cv-plates{grid-template-columns:1fr 1fr 1fr;gap:.5r
 html[data-layout="compact"] .cv-plate .cp-t{font-size:var(--fs-xs)}
 html[data-layout="compact"] .runhead span:nth-child(2){display:none}
 html[data-layout="compact"] .two .plate.small{max-width:320px;margin:0 auto}
-html[data-layout="compact"] .cp-stamp{font-size:.6rem;letter-spacing:.06em;border-width:3px;outline-width:1px;outline-offset:2px;padding:.15rem .35rem}
+html[data-layout="compact"] .cv-plate .cp-stamp{font-size:.6rem;letter-spacing:.06em;border-width:3px;outline-width:1px;outline-offset:2px;padding:.15rem .35rem}
 html[data-layout="compact"] .para p,html[data-layout="compact"] .advis p{text-align:left}
 html[data-layout="compact"] .sec-t{font-size:var(--fs-lg);letter-spacing:.12em}
 html[data-layout="compact"] .m-pager a{max-width:49%}
