@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The pilot record's error follows the language switch**
+- When the pilot record could not be loaded, switching language now translates its message too.
+
 **Battleground drawings in Mission Plan**
 - With the new Battleground drawings setting (Configuration, Suites), the Ready Room receives from the DCS server agent the drawings your coalition makes in DCS Battleground and shows them to members in Mission Plan's Route Planner. Only the latest layer is kept; Archives › DCS server shows when it arrived. Off by default.
 

@@ -4174,7 +4174,7 @@ function setLang(lang){
   if(CURRENT_SESSION && sessionDetailLoadState === "ready") renderSession();
   if(CARTE && carteLoadState === "ready") renderCarte(true);   // Lot « La carte des destructions » : le cadrage de la carte est gardé
   if(CURRENT_FLIGHT  && flightDetailLoadState  === "ready") renderFlight();
-  if(dossierLoadState === "ready") renderPilotes(); // Lot « L'écran A »
+  if(dossierLoadState === "ready" || dossierLoadState === "error") renderPilotes(); // Lot « L'écran A »
   // Lot « L'écran C » : le registre et la fiche, s'ils ont été demandés.
   if(campagnesLoadState !== "idle") renderCampagnes();
   if(CURRENT_CAMPAIGN_ID && campagneLoadState[CURRENT_CAMPAIGN_ID]) renderCampagne();
@@ -17129,7 +17129,7 @@ async function refreshLibelles(){
   if(DEBRIEF_SESSIONS) renderMissions();
   if(CURRENT_SESSION && sessionDetailLoadState === "ready") renderSession();
   if(CURRENT_FLIGHT  && flightDetailLoadState  === "ready") renderFlight();
-  if(dossierLoadState === "ready") renderPilotes();
+  if(dossierLoadState === "ready" || dossierLoadState === "error") renderPilotes();
   if(campagnesLoadState !== "idle") renderCampagnes();
   if(CURRENT_CAMPAIGN_ID && campagneLoadState[CURRENT_CAMPAIGN_ID]) renderCampagne();
 }
