@@ -103,7 +103,7 @@ n'entre pas dans les objets : l'objet reste une cible sans `O` (A1), comme en v4
 évènement, ni cimetière -- tant que `rr-rrlog-batiments` n'a pas tranché.
 
 Lot « Le lecteur .rrlog lit la version 6 » (`rr-v1.2.0+11`) : la v6 (agent 1.2.0) ajoute l'`agl` en 9ᵉ
-champ de `P`, qui n'est pas lu, et des `O` `decor` lues comme en v5 ; elle se lit comme le même journal en v5.
+champ de `P`, lu dans `agl_max` (lot `rr-v1.3.0+16`), et des `O` `decor` lues comme en v5 ; elle se lit comme le même journal en v5.
 
 Lot « Les parties d'un enregistrement coupé complètent la session » (`rr-v1.2.0+5`) : un `.rrlog` v5
 peut n'être qu'une partie d'un enregistrement (`H` champs 10 et 11 : `enregistrement`, `partie`) ;
@@ -133,8 +133,8 @@ from app.debrief.debriefer import (
 )
 
 # Les versions du format que ce lecteur lit (R1).
-# Lot `rr-v1.2.0+11` : la v6 (agent 1.2.0) ajoute l'`agl` en 9ᵉ champ de `P`, qui n'est pas lu,
-# et des `O` `decor` lues comme en v5 ; elle se lit comme le même journal en v5.
+# Lot `rr-v1.2.0+11` : la v6 (agent 1.2.0) ajoute l'`agl` en 9ᵉ champ de `P`, lu dans `agl_max`
+# (lot `rr-v1.3.0+16`), et des `O` `decor` lues comme en v5 ; elle se lit comme le même journal en v5.
 VERSIONS = (2, 3, 4, 5, 6)
 
 # Les deux codes d'un refus (`agent_rrlog.raison`, migration 0048).
@@ -252,6 +252,8 @@ class RrlogData(DebriefLogData):
     # max en m/s)` sur tous ses `P` ; un champ illisible n'entre pas dans son max (`None` si
     # tous le sont).
     maxima: dict[str, tuple[float | None, float | None]] = field(default_factory=dict)
+    # Lot `rr-v1.3.0+16` : la hauteur max au-dessus du sol (m) par objet, des `P` v6 ; absent = inconnu.
+    agl_max: dict[str, float] = field(default_factory=dict)
     # Lot `rr-v1.1.0+32` : par id d'objet, ses lignes `A` dans l'ordre du fichier, chacune
     # `(t, évènement, carburant, emport brut)` ; le carburant est une fraction du plein interne
     # (`None` s'il est illisible), l'emport le champ 5 tel quel (`""` s'il manque).
@@ -589,6 +591,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
             objets: dict[str, list[str]] = {}
             dernier_p: dict[str, list[str]] = {}
             maxima: dict[str, tuple[float | None, float | None]] = {}
+            agl_max: dict[str, float] = {}
             lignes_a: dict[str, list[tuple[float, str, float | None, str]]] = {}
             evenements: list[list[str]] = []
             joueurs: list[RrlogJoueur] = []
@@ -620,6 +623,10 @@ def lire(source: Union[str, Path]) -> RrlogData:
                             alt if a0 is None or (alt is not None and alt > a0) else a0,
                             vit if v0 is None or (vit is not None and vit > v0) else v0,
                         )
+                        # Lot `rr-v1.3.0+16` : le max de l'`agl` (champ 8, v6) ; vide ou absent (v2 à v5), rien.
+                        agl = _nombre(_champ(c, 8))
+                        if agl is not None:
+                            agl_max[c[2]] = max(agl_max.get(c[2], agl), agl)
                 elif genre == "A":
                     # Lot `rr-v1.1.0+32` : une ligne `A` (`A t id évènement carburant emport`) ;
                     # moins de 4 champs ou un `t` illisible, elle n'entre pas.
@@ -688,6 +695,7 @@ def lire(source: Union[str, Path]) -> RrlogData:
         sommeil=sommeil,
         t_sommeil=t_sommeil,
         maxima=maxima,
+        agl_max=agl_max,
         lignes_a=lignes_a,
         meteo=meteo,
         enregistrement=enregistrement,

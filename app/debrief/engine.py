@@ -3229,6 +3229,7 @@ def _compute_flight_stats(
 
         alt_max = alt_max_by_track.get(fl.acmi_track_id) if fl.acmi_track_id else None
         vitesse_max = None
+        agl_max = None
         if source_rrlog:
             alt_max = None
             maxima_vol = None
@@ -3245,6 +3246,13 @@ def _compute_flight_stats(
             if maxima_vol is not None:
                 alt_max = maxima_vol[0]
                 vitesse_max = round(maxima_vol[1], 1) if maxima_vol[1] is not None else None
+            if fl.object_id:
+                # Lot `rr-v1.3.0+16` : la hauteur max au-dessus du sol, sur toutes les parties qui connaissent l'objet.
+                agls = [
+                    lu.agl_max[fl.object_id] for _upload, lu in debrief_pairs
+                    if isinstance(lu, rrlog_mod.RrlogData) and fl.object_id in lu.agl_max
+                ]
+                agl_max = max(agls) if agls else None
 
         # Lot `rr-v1.1.0+32` : le bilan du vol d'après les lignes `A` du `.rrlog` (temps en l'air,
         # carburant, emport) -- même parcours que les maxima ; `None` sans `.rrlog`.
@@ -3345,6 +3353,8 @@ def _compute_flight_stats(
             "weapon_families": familles_armes,
             "flight_time_s": flight_time_s,
             "alt_max": alt_max,
+            # Lot `rr-v1.3.0+16` : la hauteur max au-dessus du sol, en m, tirée d'un `.rrlog` v6 ; `None` sinon.
+            "agl_max": agl_max,
             # Lot `rr-v1.1.0+25` : la vitesse sol max, en m/s à une décimale, tirée du `.rrlog` ;
             # `None` sans `.rrlog` ou sans `P` lisible.
             "vitesse_max": vitesse_max,

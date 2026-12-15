@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**A flight's summary also gives its greatest height above the ground**
+- Under the maximum altitude above sea level (ASL), the Flight summary now shows the flight's greatest height above ground level (AGL), read from the DCS server log of the Ready Room agent 1.2.0 or later; earlier flights show the altitude as before, and the Pilot Manual says so.
+
 **DCS map names stay in English**
 - DCS map names read the same in both languages, as in the game: the mission debrief no longer translates them, and a browser's automatic translation leaves them as they are.
 

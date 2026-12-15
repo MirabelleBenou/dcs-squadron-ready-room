@@ -9,6 +9,7 @@ les prend là, ainsi que le titre, l'heure et la durée de la session, avant l'A
    heure, date, durée, altitude et vitesse viennent du `.rrlog`.
 4. `test_debrief_log_garde_l_acmi` -- un `debrief.log` seul : l'ACMI reste la source du titre,
    de l'heure et de l'altitude ; pas de vitesse.
+5. `test_rrlog_v6_donne_l_agl` -- le même `.rrlog` en v6 (lot `rr-v1.3.0+16`) : `stats["agl_max"]`.
 """
 from __future__ import annotations
 
@@ -27,6 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app.debrief import engine, rrlog
 from app.debrief_models import DebriefFlight, DebriefSession, DebriefUpload
 from test_rrlog_ingestion import FIXTURES, _base, banc, deposer, lire_rrlog  # noqa: F401 -- `banc` est une fixture pytest
+from test_rrlog_v5 import _en_v5, _v4
+from test_rrlog_v6 import _en_v6
 
 ACMI_TITRE = "Titre_ACMI"
 ACMI_HEURE = datetime(2026, 11, 24, 8, 15, 0, tzinfo=timezone.utc)
@@ -132,10 +135,28 @@ def test_rrlog_passe_avant_l_acmi(banc) -> None:
     for oid, (alt, vit) in MAXIMA_V4.items():
         assert vols[oid].stats["alt_max"] == alt
         assert vols[oid].stats["vitesse_max"] == vit
+        # Lot `rr-v1.3.0+16` : le fichier est une v4 -- pas d'`agl`.
+        assert vols[oid].stats["agl_max"] is None
     # Lot « Le journal du serveur DCS remplace l'ACMI » : l'ACMI n'est plus lu -- aucun vol ne
     # le rejoint, et aucun ne porte son altitude.
     assert not any(f.acmi_track_id for f in vols.values())
     assert all(f.stats["alt_max"] not in (ACMI_ALT_F1, ACMI_ALT_F16) for f in vols.values())
+
+
+def test_rrlog_v6_donne_l_agl(banc) -> None:
+    # Lot `rr-v1.3.0+16` : la même fixture en v6 (`agl` = `int(alt) - 100` des avions et hélicoptères) ;
+    # le vol porte `agl_max`, l'altitude max tronquée moins 100 ; l'`alt_max` ne bouge pas.
+    db = _base()
+    recu = lire_rrlog(db, banc, _en_v6(_en_v5(_v4())[0]).encode("utf-8"))
+    vols = _vols(db, recu.session_id)
+    connus = 0
+    for oid, (alt, _vit) in MAXIMA_V4.items():
+        stats = vols[oid].stats
+        assert stats["alt_max"] == alt
+        if stats["alt_max"] is not None:
+            connus += 1
+            assert stats["agl_max"] == int(stats["alt_max"]) - 100, oid
+    assert connus == len(MAXIMA_V4)
 
 
 def test_debrief_log_garde_l_acmi(banc) -> None:

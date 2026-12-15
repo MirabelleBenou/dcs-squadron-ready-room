@@ -9700,6 +9700,9 @@ function flightViewHtml(f){
   const issue = flightIssue(stats);
   const altFmt = fmtAltM(synth.alt_max);
   const altHtml = altFmt!=null ? `${altFmt}&nbsp;<small>m ASL</small>` : "—";
+  // Lot rr-v1.3.0+16 : la hauteur max au-dessus du sol (`.rrlog` v6) sur sa ligne sous l'ASL ; inconnue -> aucune ligne (R1381).
+  const aglFmt = fmtAltM(synth.agl_max);
+  const aglHtml = aglFmt!=null ? `<div class="v v-agl">${aglFmt}&nbsp;<small>m AGL</small></div>` : "";
 
   // .kick = titre de mission · date (brief §4). Session déjà chargée par
   // ④ (renderFlight() la résout de même) ; pas de repli inventé -- pas de
@@ -9741,7 +9744,7 @@ function flightViewHtml(f){
     <div class="stats${f.periode ? " jn-large" : ""}">
       <div class="stat"><div class="v">${killsN}</div><div class="l">${escapeHtml(t("flight_stat_kills"))}</div></div>
       <div class="stat${f.periode ? " jn-vol" : ""}"><div class="v">${escapeHtml(fmtDuree(synth.rrlog_vol && !auSiege ? synth.rrlog_vol.temps_vol_s : synth.flight_time_s))}${periodeEtiquetteHtml(f)}</div><div class="l">${escapeHtml(t(synth.rrlog_vol && !auSiege ? "flight_stat_airtime" : "flight_stat_time"))}</div>${synth.rrlog_vol && !auSiege && synth.rrlog_vol.sorties > 1 ? `<div class="v v-vit">${escapeHtml(t("flight_sorties_n").replace("{n}", synth.rrlog_vol.sorties))}</div>` : ""}</div>
-      <div class="stat"><div class="v">${altHtml}</div><div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit">${fmtVitesseMax(synth.vitesse_max)}</div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
+      <div class="stat"><div class="v">${altHtml}</div>${aglHtml}<div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit">${fmtVitesseMax(synth.vitesse_max)}</div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
       <div class="stat"><div class="v">${escapeHtml(bilanText)}</div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
     </div>
     ${auSiege ? `<p class="note">${escapeHtml(t("eq_synthese").replace("{de}", fmtTplus(auSiege.t_debut)).replace("{a}", fmtTplus(auSiege.t_fin)))} · ${escapeHtml(siegeLibelle(f.aircraft_type, auSiege.siege))}</p>` : ""}

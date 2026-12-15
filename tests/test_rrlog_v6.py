@@ -1,15 +1,16 @@
 """Lot « Le lecteur .rrlog lit la version 6 » (`rr-v1.2.0+11`) -- `app/debrief/rrlog.py`.
 
 La v6 (agent 1.2.0) ajoute l'`agl` en 9ᵉ champ de `P` et le `6` de la ligne `H` ; ses `O` `decor`
-sont celles de la v5. Le lecteur ne lit ni l'`agl` ni le décor : un `.rrlog` v6 donne ce que donne
-le même journal en v5.
+sont celles de la v5. Le lecteur lit l'`agl` dans `agl_max` (lot `rr-v1.3.0+16`) mais pas le
+décor : un `.rrlog` v6 donne ce que donne le même journal en v5, `agl_max` mis à part.
 
-Trois tests, hors ligne, sur la fixture `tests/fixtures/rrlog/rrlog_v4.rrlog.gz` (anonymisée),
+Quatre tests, hors ligne, sur la fixture `tests/fixtures/rrlog/rrlog_v4.rrlog.gz` (anonymisée),
 passée en v5 par la construction de `tests/test_rrlog_v5.py`, puis en v6 en mémoire.
 
 1. `test_v6_se_lit_comme_v5` -- `lire` et `pistes.extraire` du v6 égalent ceux du v5.
 2. `test_v6_fait_foi` -- un `.rrlog` v6 sans `Z` fait foi ; sa version se lit ; avec un `Z`, non.
 3. `test_v7_refuse` -- une version 7 lève `version`.
+4. `test_v6_lit_l_agl` -- `agl_max` : le max de l'`agl` des seuls avions et hélicoptères ; vide en v5.
 """
 from __future__ import annotations
 
@@ -99,3 +100,22 @@ def test_v7_refuse(tmp_path) -> None:
     assert err.value.code == "version"
     assert rrlog.version_du_fichier(v7) == 7
     assert rrlog.fait_foi(v7) is False
+
+
+def test_v6_lit_l_agl(tmp_path) -> None:
+    # Lot `rr-v1.3.0+16` : `agl_max` rend le max de l'`agl` (9ᵉ champ de `P`) de chaque avion ou
+    # hélicoptère qui a des `P` ; `_en_v6` pose `int(alt) - 100`, donc le max est celui de l'altitude.
+    texte5, _ = _en_v5(_v4())
+    texte6 = _en_v6(texte5)
+    lignes = [l.split("\t") for l in texte6.split("\n")]
+    aeriens = {c[2] for c in lignes if c[0] == "O" and c[4] in ("avion", "helico")}
+    avec_p = {c[2] for c in lignes if c[0] == "P"}
+    lu5 = rrlog.lire(_ecrire(tmp_path, texte5, "v5.rrlog.gz"))
+    lu6 = rrlog.lire(_ecrire(tmp_path, texte6, "v6.rrlog.gz"))
+    attendus = aeriens & avec_p
+    assert attendus and set(lu6.agl_max) == attendus
+    for oid in attendus:
+        assert lu6.agl_max[oid] == int(lu5.maxima[oid][0]) - 100, oid
+    # Aucun autre objet (un objet au sol a un champ vide) ; la v5 n'a pas de 9ᵉ champ.
+    assert avec_p - attendus and not (set(lu6.agl_max) & (avec_p - attendus))
+    assert lu5.agl_max == {}
