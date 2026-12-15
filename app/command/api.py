@@ -77,6 +77,7 @@ from app.realtime import publish_invalidate
 from app.squadron import joindre_escadrilles, sync_squadron_membership
 from app.models import (
     AccountCapability,
+    AgentCalque,
     AgentJeton,
     AgentRrlog,
     AgentVersionDesignee,
@@ -3512,6 +3513,9 @@ async def get_agent(
         # Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : ce que le serveur annonce, la
         # version désignée, le mode imposé et la demande « maintenant ».
         "maj": await _agent_maj(db),
+        # Lot « Le calque Battleground » : `null` quand le réglage est éteint ; sinon ce que dit la ligne unique du
+        # dernier calque reçu (`recu_le` à `null` sans ligne).
+        "battleground": await _agent_battleground(db),
         "recus": [
             {
                 "recu_le": r.recu_le.astimezone(timezone.utc).isoformat(),
@@ -3526,6 +3530,21 @@ async def get_agent(
             }
             for r in recus
         ],
+    }
+
+
+async def _agent_battleground(db: AsyncSession) -> dict | None:
+    """La clé `battleground` de `GET /agent` : `null` si `BATTLEGROUND_LAYER_ENABLED` est éteint ;
+    `{"recu_le": null}` sans calque reçu ; sinon `{"recu_le", "objets", "ignores"}` du dernier calque reçu."""
+    if not settings.BATTLEGROUND_LAYER_ENABLED:
+        return None
+    ligne = (await db.execute(select(AgentCalque).where(AgentCalque.id == 1))).scalars().first()
+    if ligne is None:
+        return {"recu_le": None}
+    return {
+        "recu_le": ligne.recu_le.astimezone(timezone.utc).isoformat(),
+        "objets": ligne.objets,
+        "ignores": ligne.ignores,
     }
 
 

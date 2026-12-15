@@ -5,7 +5,7 @@ capacités dans `/api/me` + `GET /api/stream` (cf. `app/realtime.py`). Lot 8 :
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +28,7 @@ from app.debrief import referentiel
 from app.debrief.api import router as debrief_router
 from app.depots import router as depots_router
 from app.events import router as events_router
-from app.models import Profile, Squadron, SquadronMembership, Wing
+from app.models import AgentCalque, Profile, Squadron, SquadronMembership, Wing
 from app.realtime import router as realtime_router
 from app.squadron import get_name_strip_tokens
 
@@ -330,3 +330,30 @@ async def read_wing_emblem(db: AsyncSession = Depends(get_db)):
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
+
+
+# Lot « Le calque Battleground » (`rr-v1.3.0+20`) -- le dernier calque de dessins de Battleground que l'agent du
+# serveur DCS a envoyé (`POST /api/agent/battleground`, `app.agent`), servi aux membres : Mission Plan (Route
+# Planner) le lit à l'ouverture et à chaque ⟳. Un invité n'est pas un membre : 403, sans lire la base.
+@router.get("/calques/battleground")
+async def read_calque_battleground(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """`200` : le JSON reçu, à l'octet (`application/json`), avec `ETag: "<sha256>"` et `Cache-Control: private,
+    no-cache` ; `304` sans corps si `If-None-Match` porte cet `ETag`. `404` quand le réglage
+    `BATTLEGROUND_LAYER_ENABLED` est éteint ou qu'aucun calque n'a été reçu. `401` sans session, `403` à un invité."""
+    if est_invite(user):
+        raise HTTPException(status_code=403, detail="Réservé aux membres")
+    if not settings.BATTLEGROUND_LAYER_ENABLED:
+        raise HTTPException(status_code=404, detail="Aucun calque.")
+    ligne = (await db.execute(select(AgentCalque).where(AgentCalque.id == 1))).scalars().first()
+    if ligne is None:
+        raise HTTPException(status_code=404, detail="Aucun calque.")
+    etiquette = f'"{ligne.sha256}"'
+    en_tetes = {"ETag": etiquette, "Cache-Control": "private, no-cache"}
+    proposees = [e.strip().removeprefix("W/") for e in request.headers.get("if-none-match", "").split(",")]
+    if etiquette in proposees:
+        return Response(status_code=304, headers=en_tetes)
+    return Response(content=ligne.contenu.encode("utf-8"), media_type="application/json", headers=en_tetes)

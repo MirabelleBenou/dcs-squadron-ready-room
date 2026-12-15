@@ -1472,6 +1472,10 @@ const I18N = {
     cc_agent_maj_maintenant:"Mettre à jour maintenant",
     cc_agent_maj_demande:"Mise à jour demandée le {date} à {heure} : le serveur la fera à son prochain appel, dans l'heure.",
     cc_agent_maj_pas_pilote:"Le serveur n'a pas coché « Laisser la Ready Room piloter » dans son assistant : il garde son mode, et ne se met pas à jour sur demande d'ici.",
+    // Lot « Le calque Battleground » : la ligne du dernier calque reçu.
+    cc_agent_bg_recu:"Dessins de Battleground : dernier calque reçu le {date} à {heure}, {objets} objets",
+    cc_agent_bg_recu_ignores:"Dessins de Battleground : dernier calque reçu le {date} à {heure}, {objets} objets ({n} sautés par l'agent)",
+    cc_agent_bg_aucun:"Dessins de Battleground : aucun calque reçu.",
     cc_jr_a_agent_version_designee:"Version de l'agent désignée",
     cc_jr_a_agent_version_retiree:"Version de l'agent retirée",
     cc_jr_a_agent_mode_impose:"Mode du serveur DCS changé",
@@ -1618,6 +1622,9 @@ const I18N = {
     cc_cfg_h_TILES_SHARED:"Lues en premier : les tuiles de la carte DCS (le miroir, le cache et le serveur de tuiles en secours) et les fonds de la carte d'opérations (sans secours). https:// seulement ; vaut au prochain chargement de la page.",
     cc_cfg_l_WING_ID:"Identifiant de l'escadre",
     cc_cfg_h_WING_ID:"Le nom sous lequel Mission Plan et HQ rangent les réglages de l'escadre dans le navigateur des membres. Écrit par la Ready Room à la première désignation de l'escadre (les espaces devenus des tirets), puis figé : renommer l'escadre ne le change pas. Le changer fait perdre ces réglages. Lettres, chiffres, « . », « _ » et « - », 64 caractères au plus, le premier une lettre ou un chiffre.",
+    // Lot « Le calque Battleground » : le réglage qui reçoit et sert les dessins de Battleground.
+    cc_cfg_l_BATTLEGROUND_LAYER_ENABLED:"Dessins de Battleground",
+    cc_cfg_h_BATTLEGROUND_LAYER_ENABLED:"Reçoit de l'agent du serveur DCS les dessins de Battleground de votre coalition et les montre aux membres dans le Route Planner de Mission Plan. Éteint : l'envoi de l'agent est refusé et Mission Plan n'affiche aucun calque.",
     cc_cfg_s_rempli:"Renseigné",
     cc_cfg_s_vide:"Vide",
     cc_cfg_s_remplace:"Remplacé",
@@ -2981,6 +2988,10 @@ const I18N = {
     cc_agent_maj_maintenant:"Update now",
     cc_agent_maj_demande:"Update requested on {date} at {heure}: the server will do it at its next call, within the hour.",
     cc_agent_maj_pas_pilote:"The server has not ticked “Let the Ready Room manage” in its assistant: it keeps its own mode, and does not update on request from here.",
+    // Lot « Le calque Battleground » : the line for the last layer received.
+    cc_agent_bg_recu:"Battleground drawings: last layer received {date} at {heure}, {objets} items",
+    cc_agent_bg_recu_ignores:"Battleground drawings: last layer received {date} at {heure}, {objets} items ({n} skipped by the agent)",
+    cc_agent_bg_aucun:"Battleground drawings: no layer received yet.",
     cc_jr_a_agent_version_designee:"Agent version designated",
     cc_jr_a_agent_version_retiree:"Agent version withdrawn",
     cc_jr_a_agent_mode_impose:"DCS server mode changed",
@@ -3127,6 +3138,9 @@ const I18N = {
     cc_cfg_h_TILES_SHARED:"Read first: the DCS map tiles (with the mirror, the cache and the tile server as fallback) and the operations map backgrounds (no fallback). https:// only; applies on the next page load.",
     cc_cfg_l_WING_ID:"Wing ID",
     cc_cfg_h_WING_ID:"The name under which Mission Plan and HQ store the wing's settings in members' browsers. Written by the Ready Room from the wing's first designation (spaces turned into hyphens), then fixed: renaming the wing does not change it. Changing it loses those settings. Letters, digits, “.”, “_” and “-”, at most 64 characters, starting with a letter or a digit.",
+    // Lot « Le calque Battleground » : the setting that receives and serves Battleground drawings.
+    cc_cfg_l_BATTLEGROUND_LAYER_ENABLED:"Battleground drawings",
+    cc_cfg_h_BATTLEGROUND_LAYER_ENABLED:"Receives your coalition's Battleground drawings from the DCS server agent and shows them to members in Mission Plan's Route Planner. Off: the agent's upload is refused and Mission Plan shows no layer.",
     cc_cfg_s_rempli:"Set",
     cc_cfg_s_vide:"Empty",
     cc_cfg_s_remplace:"Replaced",
@@ -17601,6 +17615,16 @@ function commandAgentMajHtml(){
   return `<h3 class="cc-sub cc-agent-maj">${escapeHtml(t("cc_agent_maj_titre"))}</h3>${annonce}${ligneDesignee}${sha}${githubKo}${plusRecente}${confirmation}${pilote}`;
 }
 
+// Lot « Le calque Battleground » : la ligne du dernier calque reçu, sous l'état du jeton (rien si le réglage est éteint).
+function commandAgentBgHtml(){
+  const b = COMMAND_AGENT && COMMAND_AGENT.battleground;
+  if(!b) return "";
+  if(!b.recu_le) return `<div class="cc-note"><span>${escapeHtml(t("cc_agent_bg_aucun"))}</span></div>`;
+  const texte = escFill(t(b.ignores > 0 ? "cc_agent_bg_recu_ignores" : "cc_agent_bg_recu"),
+    {date: fmtLocalDate(b.recu_le), heure: fmtLocalTime(b.recu_le), objets: b.objets, n: b.ignores});
+  return `<div class="cc-note"><span${chezVousTitre(b.recu_le)}>${escapeHtml(texte)}</span></div>`;
+}
+
 function commandAgentHtml(){
   const entete = `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>`;
   let corps;
@@ -17637,7 +17661,7 @@ function commandAgentHtml(){
           <th>${escapeHtml(t("cc_agent_col_date"))}</th><th>${escapeHtml(t("cc_agent_col_taille"))}</th><th>${escapeHtml(t("cc_agent_col_etat"))}</th></tr></thead>
           <tbody>${r.map(commandAgentRecuHtml).join("")}</tbody></table></div>`
       : `<div class="cc-state">${escapeHtml(t("cc_agent_vide"))}</div>`;
-    corps = `${boutons}${etat}${refus}${confirm}${emis}${commandAgentMajHtml()}<h3 class="cc-sub cc-agent-recus">${escapeHtml(t("cc_agent_recus"))}</h3>${liste}`;
+    corps = `${boutons}${etat}${commandAgentBgHtml()}${refus}${confirm}${emis}${commandAgentMajHtml()}<h3 class="cc-sub cc-agent-recus">${escapeHtml(t("cc_agent_recus"))}</h3>${liste}`;
   }
   return `<div class="cc-block" id="cc-arch-agent">${ccFoldBox("cc-arch-agent", "cc_agent_title", entete + corps)}</div>`;
 }

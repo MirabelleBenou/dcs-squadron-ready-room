@@ -14,6 +14,10 @@ Lot « Les parties d'un enregistrement coupé complètent la session » (`rr-v1.
 n >= 2 attend, à la lecture, que la partie n - 1 de son enregistrement soit lue
 (`ATTENTE_PARTIE_S`), puis le moteur la rattache (`engine._ingest_rrlog_sous_verrou`).
 
+Lot « Le calque Battleground » (`rr-v1.3.0+20`) : `POST /api/agent/battleground`, sur le même jeton, reçoit
+le dernier calque de dessins de Battleground (`dcs-layers-v1`, un seul calque) et le garde -- une ligne, jamais
+d'historique (`agent_calque`) ; le corps n'est pas de confiance, l'App revérifie son format.
+
 Ce module sert aussi les routes du Centre (`app.command.api`) : fabrication et empreinte
 du jeton.
 """
@@ -22,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -43,8 +48,8 @@ from app import taches
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
-from app.defense import PLAFOND_AGENT
-from app.models import AgentJeton, AgentRrlog, AgentVersionDesignee
+from app.defense import PLAFOND_AGENT, PLAFOND_CALQUE
+from app.models import AgentCalque, AgentJeton, AgentRrlog, AgentVersionDesignee
 
 logger = logging.getLogger(__name__)
 
@@ -358,6 +363,203 @@ async def recevoir_rrlog(request: Request, db: AsyncSession = Depends(get_db)):
         raise
     finally:
         _retirer(temporaire)
+
+
+# --- Le calque Battleground ----------------------------------------------------------------
+# Lot « Le calque Battleground » (`rr-v1.3.0+20`) : l'agent (`RRA-V1.4.0`) envoie toutes les 5 minutes le calque des
+# dessins de Battleground de la coalition de l'escadre (`dcs-layers-v1`, un seul calque, gzip). L'App garde le
+# dernier reçu, sans historique, et le sert aux membres (`GET /api/calques/battleground`, `app.api`).
+
+_IGNORES = re.compile(r"[0-9]{1,4}")
+CALQUE_OBJETS_MAX = 2_000
+_TYPES_OBJET = ("point", "zone", "circle")
+_CLES_INTERDITES = ("side", "avatar")
+
+
+async def _lire_le_calque(request: Request) -> bytes:
+    """Lot « Le calque Battleground » : lit le corps gzip en mémoire, par morceaux, et rend le JSON décompressé. Mêmes
+    gardes que `_lire_le_corps` : au plus `PLAFOND_CALQUE` octets gzip (413), décompression par `max_length` à
+    chaque appel et jamais plus de `PLAFOND_CALQUE` octets décompressés (413) ; un gzip invalide, tronqué ou suivi
+    de données : 422. Lève `_Refus`."""
+    decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    taille_gz = 0
+    sortie = bytearray()
+    async for morceau in request.stream():
+        if not morceau:
+            continue
+        taille_gz += len(morceau)
+        if taille_gz > PLAFOND_CALQUE:
+            raise _Refus(413, "Requête trop volumineuse.")
+        restant = bytes(morceau)
+        while restant:
+            avant = len(restant)
+            try:
+                # Au plus ce que le plafond laisse, plus un octet pour voir qu'il est dépassé.
+                sorti = decomp.decompress(restant, min(PLAFOND_CALQUE - len(sortie) + 1, _PAS_DECOMPRESSION))
+            except zlib.error:
+                raise _Refus(422, "Fichier gzip invalide.") from None
+            sortie += sorti
+            if len(sortie) > PLAFOND_CALQUE:
+                raise _Refus(413, "Calque décompressé trop volumineux.")
+            restant = decomp.unconsumed_tail
+            if decomp.eof:
+                break
+            if not sorti and len(restant) >= avant:
+                raise _Refus(422, "Fichier gzip invalide.")  # aucun progrès : pas un gzip
+        if decomp.eof and (decomp.unused_data or restant):
+            raise _Refus(422, "Fichier gzip invalide.")
+    if not decomp.eof:
+        raise _Refus(422, "Fichier gzip tronqué.")
+    if decomp.unused_data:
+        raise _Refus(422, "Fichier gzip invalide.")
+    return bytes(sortie)
+
+
+def _refuser_constante(constante: str):
+    raise ValueError(f"constante JSON refusée : {constante}")
+
+
+def _porte_une_cle_interdite(valeur) -> bool:
+    """Vrai si une clé `side` ou `avatar` figure dans `valeur`, à quelque profondeur que ce soit (parcours à pile,
+    sans récursion : la profondeur du JSON ne borne pas l'interpréteur)."""
+    pile = [valeur]
+    while pile:
+        courant = pile.pop()
+        if isinstance(courant, dict):
+            if any(cle in courant for cle in _CLES_INTERDITES):
+                return True
+            pile.extend(courant.values())
+        elif isinstance(courant, list):
+            pile.extend(courant)
+    return False
+
+
+def valider_calque(octets: bytes) -> tuple[str, int]:
+    """Le format d'un calque reçu (`dcs-layers-v1`, un seul calque `battleground-…`) : rend `(serveur, nombre d'objets)`
+    ou lève `ValueError`. Fonction pure : le corps n'est pas de confiance. UTF-8 strict, ni `NaN` ni `Infinity` ;
+    `format`, `layers` (exactement un calque : `id`, `source.kind`, `source.server`, `source.updated` en UTC, `items`
+    de 2 000 objets au plus, chacun un dictionnaire de `type` `point`, `zone` ou `circle`) ; jamais de clé `side` ni
+    `avatar` (la coalition de l'escadre est filtrée chez l'agent : une fuite est la règle n° 1). Les champs des objets
+    ne se vérifient pas : le lecteur (Mission Plan) est tolérant."""
+    try:
+        doc = json.loads(octets.decode("utf-8"), parse_constant=_refuser_constante)
+    except RecursionError:
+        raise ValueError("JSON trop profond") from None
+    if not isinstance(doc, dict) or doc.get("format") != "dcs-layers-v1":
+        raise ValueError("format")
+    couches = doc.get("layers")
+    if not isinstance(couches, list) or len(couches) != 1 or not isinstance(couches[0], dict):
+        raise ValueError("layers")
+    calque = couches[0]
+    ident = calque.get("id")
+    if not isinstance(ident, str) or not ident.startswith("battleground-") or len(ident) > 200:
+        raise ValueError("id")
+    source = calque.get("source")
+    if not isinstance(source, dict) or source.get("kind") != "battleground":
+        raise ValueError("source")
+    serveur = source.get("server")
+    if not isinstance(serveur, str) or not serveur or len(serveur) > 200:
+        raise ValueError("source.server")
+    maj = source.get("updated")
+    if not isinstance(maj, str) or not maj.endswith("Z"):
+        raise ValueError("source.updated")
+    datetime.fromisoformat(maj[:-1] + "+00:00")      # `ValueError` si illisible
+    objets = calque.get("items")
+    if not isinstance(objets, list) or len(objets) > CALQUE_OBJETS_MAX:
+        raise ValueError("items")
+    for objet in objets:
+        if not isinstance(objet, dict) or not isinstance(objet.get("type"), str) or objet["type"] not in _TYPES_OBJET:
+            raise ValueError("items.type")
+    if _porte_une_cle_interdite(doc):
+        raise ValueError("clé interdite")
+    return serveur, len(objets)
+
+
+async def _ecrire_le_calque(
+    db: AsyncSession, jeton_id: int, sha: str, contenu: str, serveur: str, objets: int, ignores: int
+) -> int:
+    """Range le calque reçu, sûr en concurrence : la ligne unique (`id = 1`) se lit sous verrou ; sans ligne, elle
+    s'insère (`201`) -- si un envoi simultané l'a insérée entre-temps, la contrainte tranche et celui qui perd reprend
+    en mise à jour ; même `sha256`, seuls `recu_le`, `ignores` et `jeton_id` bougent (`200`) ; sinon tout est remplacé
+    (`201`). Rend le code de la réponse. `agent_jeton.dernier_envoi_le` ne bouge pas."""
+    for essai in (1, 2):
+        maintenant = datetime.now(timezone.utc)
+        ligne = (
+            await db.execute(select(AgentCalque).where(AgentCalque.id == 1).with_for_update())
+        ).scalars().first()
+        try:
+            if ligne is None:
+                db.add(
+                    AgentCalque(
+                        id=1, jeton_id=jeton_id, sha256=sha, contenu=contenu, serveur=serveur, objets=objets,
+                        ignores=ignores, recu_le=maintenant, change_le=maintenant,
+                    )
+                )
+                await db.flush()
+                await db.commit()
+                return 201
+            ligne.jeton_id = jeton_id
+            ligne.recu_le = maintenant
+            ligne.ignores = ignores
+            if ligne.sha256 == sha:
+                await db.commit()
+                return 200
+            ligne.sha256 = sha
+            ligne.contenu = contenu
+            ligne.serveur = serveur
+            ligne.objets = objets
+            ligne.change_le = maintenant
+            await db.commit()
+            return 201
+        except IntegrityError:
+            await db.rollback()
+            if essai == 2:
+                raise
+    raise AssertionError("inatteignable")      # pragma: no cover
+
+
+@router.post("/battleground")
+async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db)):
+    """Lot « Le calque Battleground » : reçoit le calque gzip de l'agent. Dans l'ordre : le jeton, avant toute lecture
+    du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ; les en-têtes `X-RR-Sha256` et
+    `X-RR-Calque-Ignores` (422) ; le corps (413 · 422) ; le sha256 (422) ; le format (422) ; le jeton relu
+    avant l'écriture (401) ; puis `201` reçu et changé, `200` inchangé. Rien du contenu au journal."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    if not settings.BATTLEGROUND_LAYER_ENABLED:
+        return _refus(403, "Calque non activé.")
+    await db.rollback()
+
+    sha_annonce = request.headers.get("x-rr-sha256")
+    if sha_annonce is None or not _SHA256.fullmatch(sha_annonce):
+        return _refus(422, "En-tête X-RR-Sha256 absent ou invalide.")
+    brut_ignores = request.headers.get("x-rr-calque-ignores")
+    if brut_ignores is None:
+        ignores = 0
+    elif _IGNORES.fullmatch(brut_ignores) and int(brut_ignores) <= CALQUE_OBJETS_MAX:
+        ignores = int(brut_ignores)
+    else:
+        return _refus(422, "En-tête X-RR-Calque-Ignores invalide.")
+
+    try:
+        octets = await _lire_le_calque(request)
+    except _Refus as refus:
+        return _refus(refus.code, refus.detail)
+    sha = hashlib.sha256(octets).hexdigest()
+    if sha != sha_annonce:
+        return _refus(422, "Le sha256 ne correspond pas au calque.")
+    try:
+        serveur, objets = valider_calque(octets)
+    except ValueError:
+        return _refus(422, "Calque hors format.")
+
+    # Comme `rrlog` : avant l'écriture, le jeton est relu et doit être encore actif.
+    if jeton_id not in [j.id for j in await _jetons_actifs(db)]:
+        await db.rollback()
+        return _refus_jeton()
+    code = await _ecrire_le_calque(db, jeton_id, sha, octets.decode("utf-8"), serveur, objets, ignores)
+    return JSONResponse({"statut": "recu" if code == 201 else "inchange"}, status_code=code)
 
 
 # --- La mise à jour de l'agent ------------------------------------------------------------

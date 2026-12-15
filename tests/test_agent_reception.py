@@ -629,7 +629,8 @@ def test_centre_admin_seul(banc):
     en_tant_que(banc, ADMIN)
     assert c.get("/api/command/agent").json() == {
         "jeton": None, "recus": [],
-        "maj": {"serveur": None, "designee": None, "mode_impose": None, "maintenant": None}}
+        "maj": {"serveur": None, "designee": None, "mode_impose": None, "maintenant": None},
+        "battleground": None}      # lot « Le calque Battleground » : `null`, le réglage est éteint
     jeton = donner_un_jeton(banc.db)
     base = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
     for i in range(25):
@@ -638,7 +639,7 @@ def test_centre_admin_seul(banc):
             recu_le=base + timedelta(hours=i), jeton_id=1, mission=f"M{i}", theatre="SYRIA", date_mission="1985-06-14",
             etat="en_attente"))
     etat = c.get("/api/command/agent").json()
-    assert set(etat) == {"jeton", "recus", "maj"}
+    assert set(etat) == {"jeton", "recus", "maj", "battleground"}
     assert set(etat["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
     assert etat["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and etat["jeton"]["dernier_envoi_le"] is None
     assert jeton not in json.dumps(etat)

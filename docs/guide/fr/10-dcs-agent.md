@@ -153,6 +153,8 @@ ordinateur › Paramètres Windows › Scripts (démarrage/arrêt) › Arrêt**,
 chemin complet de `readyroom_envoi.ps1`, avec le paramètre `-Mode extinction`. Sans lui, le démarrage suivant envoie ce
 qui reste.
 
+**Les dessins de Battleground** (facultatif, agent `RRA-V1.4.0` et suivants) : si DCS Battleground tourne sur la machine du serveur DCS, l'envoi transmet à la Ready Room les dessins de la coalition de votre escadre, que les membres retrouvent dans le Route Planner de Mission Plan. Deux interrupteurs, éteints par défaut : dans l'assistant de l'envoi, le cadre **Dessins de Battleground** (la case, le dossier de Battleground, la coalition) ; dans la Ready Room, **Configuration › Les suites (Mission Plan) › Dessins de Battleground**. **Archives › Serveur DCS** dit quand le dernier calque est arrivé.
+
 **Arrêter l'envoi** : dans un PowerShell en administrateur, depuis le dossier de `envoi\` :
 
 ```powershell

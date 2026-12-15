@@ -69,6 +69,8 @@ DEFINITIONS: tuple[Definition, ...] = (
     # Lot « rr-tuiles-adresse-publique » : le service de tuiles partagé, lu en premier (vide : éteint).
     Definition("TILES_SHARED", "tuiles", "url", "https://dcs-tools-4thveaw.tail777510.ts.net/tuiles", False),
     Definition("WING_ID", "suites", "texte", "", False, motif=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"),
+    # Lot « Le calque Battleground » : reçoit et sert les dessins de Battleground (éteint par défaut).
+    Definition("BATTLEGROUND_LAYER_ENABLED", "suites", "booleen", False, False),
 )
 PAR_CLE: dict[str, Definition] = {d.cle: d for d in DEFINITIONS}
 

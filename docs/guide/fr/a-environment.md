@@ -67,6 +67,7 @@ seulement **Renseigné**, **Vide** ou **Remplacé**.
 | `TILES_UPSTREAM` | Serveur de tuiles | Les tuiles de la carte | `https://maps.dcsolympus.com/maps` | |
 | `TILES_SHARED` | Tuiles partagées | Les tuiles de la carte | `https://dcs-tools-4thveaw.tail777510.ts.net/tuiles` | |
 | `WING_ID` | Identifiant de l'escadre | Les suites (Mission Plan) | vide : écrit à la première désignation de l'escadre, puis figé | |
+| `BATTLEGROUND_LAYER_ENABLED` | Dessins de Battleground | Les suites (Mission Plan) | Désactivé | |
 
 !!! warning "Attention"
     Les secrets sont chiffrés par `CONFIG_KEY` ([§5.4](05-configure.md#config-key)) : sans elle, ils ne peuvent être ni

@@ -581,6 +581,33 @@ class AgentVersionDesignee(Base):
     designee_par: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class AgentCalque(Base):
+    """Lot « Le calque Battleground » (rr-v1.3.0+20, migration 0064) -- le dernier calque de dessins de Battleground
+    que l'agent du serveur DCS a envoyé à `POST /api/agent/battleground` : une ligne au plus (`id = 1`, garanti par
+    la contrainte `ck_agent_calque_unique`), le dernier calque reçu, jamais d'historique. `contenu` est le JSON
+    non compressé tel que reçu (`dcs-layers-v1`, un seul calque), `sha256` son empreinte ; `jeton_id` le jeton du
+    dernier envoi accepté (sans `ON DELETE`, comme `agent_rrlog`) ; `serveur` et `objets` sont lus dans le corps
+    à la réception, `ignores` est annoncé par l'agent. `recu_le` est l'heure du dernier envoi accepté, `change_le`
+    celle du dernier envoi qui a changé le contenu."""
+
+    __tablename__ = "agent_calque"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_agent_calque_unique"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    jeton_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("agent_jeton.id"), nullable=False
+    )
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    contenu: Mapped[str] = mapped_column(Text, nullable=False)
+    serveur: Mapped[str] = mapped_column(Text, nullable=False)
+    objets: Mapped[int] = mapped_column(Integer, nullable=False)
+    ignores: Mapped[int] = mapped_column(Integer, nullable=False)
+    recu_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    change_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class AgentRrlog(Base):
     """Lot « La réception du .rrlog de l'agent » (v1.0089, migration 0043) -- le
     registre des fichiers reçus de l'agent, sans session : une ligne par

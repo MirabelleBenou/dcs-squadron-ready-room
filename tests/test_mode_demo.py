@@ -101,7 +101,7 @@ def test_demo_mur_route_par_route(monkeypatch):
         assert reponse.json() == MUR_DEMO, (methode, chemin)
         eprouvees += 1
     # Toutes : les chemins machine, `/auth/logout` et `/auth/lien` compris (le mur invité, lui, en laisse 67).
-    assert eprouvees == 71
+    assert eprouvees == 72      # lot « Le calque Battleground » : `POST /api/agent/battleground`, un chemin machine de plus
 
 
 def test_demo_mur_avec_cookie_membre(monkeypatch):

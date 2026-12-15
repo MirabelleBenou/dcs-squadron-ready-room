@@ -251,6 +251,11 @@ class Settings(BaseSettings):
     # `/outils/wing-config.json`). En base (rr-public-sans-escadre) : vide = tirée de la désignation.
     WING_ID: str = ""
 
+    # Lot « Le calque Battleground » : la Ready Room reçoit les dessins de Battleground de l'agent du
+    # serveur DCS (`POST /api/agent/battleground`) et les sert aux membres. Éteint par défaut ; en base
+    # (Centre › Configuration), lu sur `settings` à chaque requête.
+    BATTLEGROUND_LAYER_ENABLED: bool = False
+
     @model_validator(mode="after")
     def _composer_database_url(self):
         """Lot « rr-env-epure » : `DATABASE_URL` vide -> composée des `POSTGRES_*` (le

@@ -246,6 +246,11 @@ def test_jeton_en_entete(monkeypatch):
     assert r.status_code == 401 and r.json() == refus_agent
     r = client.post("/api/agent/rrlog", headers={"Authorization": "Bearer pas-un-jeton"})
     assert r.status_code == 401 and r.json() == refus_agent
+    # Lot « Le calque Battleground » : `/api/agent/battleground` est lui aussi un chemin machine (exact).
+    assert defense.chemin_machine("/api/agent/battleground") is True
+    assert defense.chemin_machine("/api/agent/battleground/autre") is False
+    r = client.post("/api/agent/battleground")
+    assert r.status_code == 401 and r.json() == refus_agent
 
 
 def test_secret_refuse():
@@ -359,6 +364,9 @@ def test_plafond_du_corps():
     assert defense.plafond_du_corps("/api/events") == 8_388_608
     # Lot « La réception du .rrlog de l'agent » (R1, R19) : la route de l'agent a le sien, 32 Mio.
     assert defense.plafond_du_corps("/api/agent/rrlog") == 33_554_432
+    # Lot « Le calque Battleground » : le chemin neuf a le sien, 1 Mio (le chemin exact seulement).
+    assert defense.plafond_du_corps("/api/agent/battleground") == 1_048_576
+    assert defense.plafond_du_corps("/api/agent/battleground/autre") == 8_388_608
 
 
 def test_compression_et_cache():

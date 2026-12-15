@@ -68,6 +68,7 @@ Emptying a setting gives it back its default. A secret is never shown again: the
 | `TILES_UPSTREAM` | Tile server | Map tiles | `https://maps.dcsolympus.com/maps` | |
 | `TILES_SHARED` | Shared tiles | Map tiles | `https://dcs-tools-4thveaw.tail777510.ts.net/tuiles` | |
 | `WING_ID` | Wing ID | Suites (Mission Plan) | empty: written from the wing's first designation, then fixed | |
+| `BATTLEGROUND_LAYER_ENABLED` | Battleground drawings | Suites (Mission Plan) | off | |
 
 !!! warning "Warning"
     Secrets are encrypted with `CONFIG_KEY` ([§5.4](05-configure.md#config-key)): without it, they can be neither read

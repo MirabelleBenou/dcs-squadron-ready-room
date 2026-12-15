@@ -152,6 +152,8 @@ second, the time spent in the agent; if you notice a slowdown, switch to `"evene
 Settings › Scripts (Startup/Shutdown) › Shutdown**, tab **PowerShell Scripts**, **Add**: the full path of
 `readyroom_envoi.ps1`, with the parameter `-Mode extinction`. Without it, the next start-up sends what is left.
 
+**Battleground drawings** (optional, agent `RRA-V1.4.0` and later): if DCS Battleground runs on the DCS server's machine, the sender passes your wing's coalition drawings to the Ready Room, and members find them in Mission Plan's Route Planner. Two switches, both off by default: in the sender's assistant, the **Battleground drawings** frame (the box, Battleground's folder, the coalition); in the Ready Room, **Configuration › Suites (Mission Plan) › Battleground drawings**. **Archives › DCS server** shows when the last layer arrived.
+
 **Stop the sender**: in a PowerShell as administrator, from the `envoi\` folder:
 
 ```powershell

@@ -360,7 +360,7 @@ def test_reglage_tiles_shared(monkeypatch):
     assert (d.groupe, d.type, d.secret) == ("tuiles", "url", False)
     assert d.defaut == Settings.model_fields["TILES_SHARED"].default == _ADRESSE_AUTEUR
     cles = [x.cle for x in reglages.DEFINITIONS]
-    assert cles.index("TILES_SHARED") == cles.index("TILES_UPSTREAM") + 1 and len(cles) == 16
+    assert cles.index("TILES_SHARED") == cles.index("TILES_UPSTREAM") + 1 and len(cles) == 17      # lot « Le calque Battleground » : un réglage de plus
     # La route : `https://` accepté, `http://` refusé (`422`). Une base factice, sans réseau.
 
     class _Resultat:
