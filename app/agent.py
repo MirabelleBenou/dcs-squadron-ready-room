@@ -460,6 +460,12 @@ def valider_calque(octets: bytes) -> tuple[str, int]:
     serveur = source.get("server")
     if not isinstance(serveur, str) or not serveur or len(serveur) > 200:
         raise ValueError("source.server")
+    # `serveur` s'écrit en base (texte) : ni octet nul ni caractère de contrôle, ni demi-substitut (`\ud800`) que
+    # l'UTF-8 ne sait pas encoder -- `UnicodeEncodeError` est une `ValueError`. `contenu`, lui, est le JSON brut,
+    # décodé en UTF-8 strict : il ne porte que les échappements.
+    if any(unicodedata.category(c) == "Cc" for c in serveur):
+        raise ValueError("source.server")
+    serveur.encode("utf-8")
     maj = source.get("updated")
     if not isinstance(maj, str) or not maj.endswith("Z"):
         raise ValueError("source.updated")
@@ -481,8 +487,9 @@ async def _ecrire_le_calque(
     """Range le calque reçu, sûr en concurrence : la ligne unique (`id = 1`) se lit sous verrou ; sans ligne, elle
     s'insère (`201`) -- si un envoi simultané l'a insérée entre-temps, la contrainte tranche et celui qui perd reprend
     en mise à jour ; même `sha256`, seuls `recu_le`, `ignores` et `jeton_id` bougent (`200`) ; sinon tout est remplacé
-    (`201`). Rend le code de la réponse. `agent_jeton.dernier_envoi_le` ne bouge pas."""
-    for essai in (1, 2):
+    (`201`). Rend le code de la réponse -- `503` si l'écriture échoue deux fois sur une contrainte (panne passagère,
+    reprise par l'agent au passage suivant, jamais un `500`). `agent_jeton.dernier_envoi_le` ne bouge pas."""
+    for _ in (1, 2):
         maintenant = datetime.now(timezone.utc)
         ligne = (
             await db.execute(select(AgentCalque).where(AgentCalque.id == 1).with_for_update())
@@ -513,9 +520,7 @@ async def _ecrire_le_calque(
             return 201
         except IntegrityError:
             await db.rollback()
-            if essai == 2:
-                raise
-    raise AssertionError("inatteignable")      # pragma: no cover
+    return 503
 
 
 @router.post("/battleground")
@@ -523,7 +528,8 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
     """Lot « Le calque Battleground » : reçoit le calque gzip de l'agent. Dans l'ordre : le jeton, avant toute lecture
     du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ; les en-têtes `X-RR-Sha256` et
     `X-RR-Calque-Ignores` (422) ; le corps (413 · 422) ; le sha256 (422) ; le format (422) ; le jeton relu
-    avant l'écriture (401) ; puis `201` reçu et changé, `200` inchangé. Rien du contenu au journal."""
+    avant l'écriture (401) ; puis `201` reçu et changé, `200` inchangé, `503` si l'écriture échoue deux fois. Rien du
+    contenu au journal."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
         return _refus_jeton()
@@ -559,6 +565,8 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
         await db.rollback()
         return _refus_jeton()
     code = await _ecrire_le_calque(db, jeton_id, sha, octets.decode("utf-8"), serveur, objets, ignores)
+    if code == 503:
+        return _refus(503, "Écriture du calque impossible, réessayer.")
     return JSONResponse({"statut": "recu" if code == 201 else "inchange"}, status_code=code)
 
 

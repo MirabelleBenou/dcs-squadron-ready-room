@@ -255,9 +255,9 @@ _METHODES_SANS_CORPS = ("GET", "HEAD", "OPTIONS")
 
 
 def plafond_du_corps(chemin: str) -> int:
-    """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 1 Mio à celle de son calque Battleground, 10 Mio au dépôt d'un travail à
-    une occurrence (un motif : l'évènement et la date varient) et à son remplacement (`/api/depots/<uuid>`),
-    8 Mio ailleurs."""
+    """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 1 Mio à celle de son calque Battleground,
+    10 Mio au dépôt d'un travail à une occurrence (un motif : l'évènement et la date varient) et à son remplacement
+    (`/api/depots/<uuid>`), 8 Mio ailleurs."""
     if chemin == _CHEMIN_AGENT:
         return PLAFOND_AGENT
     if chemin == _CHEMIN_CALQUE:

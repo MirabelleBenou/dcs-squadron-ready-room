@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Battleground drawings in Mission Plan**
+- With the new Battleground drawings setting (Configuration, Suites), the Ready Room receives from the DCS server agent the drawings your coalition makes in DCS Battleground and shows them to members in Mission Plan's Route Planner. Only the latest layer is kept; Archives › DCS server shows when it arrived. Off by default.
+
 **The operations map uses your labels**
 - In the operations map's pop-ups, wrecks, AI shooters, aircraft at airfields and weapons now show the labels set in the Command Center's Reference lists, as the flight's log does; without a label, the name the server knows is kept.
 

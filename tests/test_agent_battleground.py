@@ -121,12 +121,14 @@ class FausseBase:
         self.calques: list = []          # la table `agent_calque` : une ligne au plus
         self.en_attente: list = []
         self.profils = {int(ADMIN["id"]): SimpleNamespace(global_name="Kestrel", username="kestrel")}
+        self.echecs = 0                  # les prochains `flush` lèvent un conflit d'unicité sans qu'aucune ligne n'apparaisse
         self.conflit = None              # un calque (dict) : au prochain `flush`, il vient d'être inséré par un envoi simultané
         self.sur_rollback = None         # un geste joué une fois, au prochain `rollback` (une révocation « entre-temps »)
         self.commits = 0
         self.rollbacks = 0
         self.lectures = 0                # les `select` reçus
         self.tables: set = set()
+        self.exige_verrou = False        # la route d'écriture lit `agent_calque` sous `FOR UPDATE`
         self._id = 0
 
     def prochain(self) -> int:
@@ -141,6 +143,10 @@ class FausseBase:
         return self.profils.get(cle)
 
     async def flush(self):
+        if self.echecs:
+            self.echecs -= 1
+            self.en_attente = []
+            raise IntegrityError("INSERT INTO agent_calque", {}, Exception("duplicate key"))
         if self.conflit is not None:
             gagnant, self.conflit = self.conflit, None
             self.en_attente = []
@@ -173,6 +179,9 @@ class FausseBase:
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentCalque:
+            # A3 : la ligne unique se lit sous verrou (`SELECT … FOR UPDATE`) -- la fausse base lève sinon, mais pas la lecture du Centre.
+            if self.exige_verrou and instruction._for_update_arg is None:
+                raise AssertionError("le select de agent_calque doit porter FOR UPDATE")
             return _Resultat(list(self.calques))
         return _Resultat([])           # les reçus du Centre, etc. : aucun
 
@@ -434,6 +443,9 @@ FORMES_REFUSEES = {
     "server manque": corps_json(_avec(lambda d, c: c["source"].pop("server"))),
     "server vide": corps_json(_avec(lambda d, c: c["source"].update(server=""))),
     "server n'est pas du texte": corps_json(_avec(lambda d, c: c["source"].update(server=["x"]))),
+    # Les échappements `\u0000` et `\ud800` s'écrivent en ASCII : `json.loads` les accepte, `valider_calque` les refuse.
+    "server avec un octet nul": json.dumps(_avec(lambda d, c: c["source"].update(server="Serveur\u0000Essai"))).encode(),
+    "server avec un demi-substitut": json.dumps(_avec(lambda d, c: c["source"].update(server="Serveur\ud800Essai"))).encode(),
     "server de 201 caractères": corps_json(_avec(lambda d, c: c["source"].update(server="s" * 201))),
     "updated manque": corps_json(_avec(lambda d, c: c["source"].pop("updated"))),
     "updated n'est pas du texte": corps_json(_avec(lambda d, c: c["source"].update(updated=1765790000))),
@@ -671,3 +683,49 @@ def test_centre_cle_battleground_trois_etats(banc, monkeypatch):
     attendu = ligne.recu_le.astimezone(timezone.utc).isoformat()
     assert r.json()["battleground"] == {"recu_le": attendu, "objets": 6, "ignores": 2}
     assert attendu.endswith("+00:00")
+
+
+# --- Addendum 1 : A2 · A3 · A4 -------------------------------------------------------------------------------
+
+
+def test_ecriture_qui_echoue_deux_fois_503(banc):
+    """A2 : au second conflit, la ligne n'apparaissant toujours pas, la route rend 503 (panne passagère), jamais un 500."""
+    jeton = donner_un_jeton(banc.db)
+    octets = corps_json(calque())
+    banc.db.echecs = 2
+    r = envoyer(banc, octets, jeton)
+    assert r.status_code == 503 and r.json() == {"detail": "Écriture du calque impossible, réessayer."}
+    assert not banc.db.calques and banc.db.commits == 0 and not banc.db.en_attente and banc.db.rollbacks >= 3
+    # Un seul échec : la reprise réussit (201).
+    banc.db.echecs = 1
+    assert envoyer(banc, octets, jeton).status_code == 201
+
+
+def test_la_ligne_se_lit_sous_verrou(banc):
+    """A3 : sans `.with_for_update()`, le `select` de la ligne `agent_calque` n'a pas de `_for_update_arg` : la base lève."""
+    jeton = donner_un_jeton(banc.db)
+    banc.db.exige_verrou = True
+    octets = corps_json(calque())
+    assert envoyer(banc, octets, jeton).status_code == 201          # premier envoi : lecture sous verrou, puis insertion
+    assert envoyer(banc, octets, jeton).status_code == 200          # même contenu : lecture sous verrou, mise à jour
+    assert envoyer(banc, corps_json(calque(2)), jeton).status_code == 201
+    # L'épreuve de la fausse base elle-même : un `select` sans verrou la fait lever.
+    from sqlalchemy import select
+    with pytest.raises(AssertionError, match="FOR UPDATE"):
+        asyncio.run(banc.db.execute(select(AgentCalque).where(AgentCalque.id == 1)))
+    asyncio.run(banc.db.execute(select(AgentCalque).where(AgentCalque.id == 1).with_for_update()))
+
+
+def test_entetes_avant_le_corps_non_lu(banc):
+    """A4 : un `X-RR-Sha256` absent ou mal formé, un `X-RR-Calque-Ignores` invalide : 422 sans lire le corps."""
+    jeton = donner_un_jeton(banc.db)
+    base = {"Authorization": f"Bearer {jeton}"}
+    bon = sha(b"x")
+    cas = [
+        {}, {"X-RR-Sha256": "pas-un-sha"}, {"X-RR-Sha256": bon.upper()},
+        {"X-RR-Sha256": bon, "X-RR-Calque-Ignores": "abc"}, {"X-RR-Sha256": bon, "X-RR-Calque-Ignores": "2001"},
+    ]
+    for plus in cas:
+        statut, corps = appeler_asgi({**base, **plus}, _lit_et_leve)
+        assert statut == 422 and "detail" in corps, plus
+    assert not banc.db.calques and banc.db.commits == 0
