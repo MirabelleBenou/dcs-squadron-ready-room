@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**DCS map names stay in English**
+- DCS map names read the same in both languages, as in the game: the mission debrief no longer translates them, and a browser's automatic translation leaves them as they are.
+
 **Clearer on a phone, plainer for pilots**
 - On the home screen, the settings button stays at the top right while you scroll and also picks the language; in the modules, the version now sits in the settings menu (at the foot of the page on wide screens only); on a phone, a report's stamp no longer covers its title, and pages end clear of the round + button.
 - Pilots no longer see "needs recompute", which only administrators can act on; side markers are named and explained in the mission's highlights; avatars show the initial and number after squadron tags; carried weapons use the weapon labels, and Reference data lists them; the Record says when an account has none and offers Retry on other errors; the Command Center names a missing Discord role, says when no roll call has been made yet and shows No in the Admin column.
