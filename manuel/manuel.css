@@ -265,7 +265,7 @@ html[data-layout="compact"] .sheet{padding:.8rem 1rem 1rem 1.3rem;font-size:var(
 html[data-layout="compact"] .perfo{display:none}
 html[data-layout="compact"] .sec-hero,html[data-layout="compact"] .two{grid-template-columns:1fr}
 html[data-layout="compact"] .taped{max-width:220px;margin:.6rem auto .4rem}
-html[data-layout="compact"] .taped .cp-stamp{font-size:.85rem}
+html[data-layout="compact"] .taped .cp-stamp{font-size:.85rem;letter-spacing:.06em}
 html[data-layout="compact"] .legend.c2{grid-template-columns:1fr}
 html[data-layout="compact"] .advis{margin:1rem .2rem}
 html[data-layout="compact"] .para.rev::after{left:-.75rem}
