@@ -425,12 +425,12 @@ def page_couverture(h: str, revision: str) -> str:
 BARRE = r'''<header class="mbar">
 <a class="mb-btn mb-icon" href="/" title="Ready Room" aria-label="Ready Room"><span aria-hidden="true">‹</span></a>
 <img class="mb-logo" alt="" src="/static/assets/img/emblem-default.png">
-<span class="mb-brand"><span data-lang="fr">Manuel pilote</span><span data-lang="en">Pilot’s manual</span></span>
+<span class="mb-brand"><span data-lang="fr">Manuel Pilote</span><span data-lang="en">Pilot’s Manual</span></span>
 <span class="mb-sp"></span>
 <div class="mb-act">
-<button type="button" class="mb-btn" id="m-toc-btn" aria-expanded="false" aria-controls="m-toc"><span aria-hidden="true">≡</span><span class="mb-toc-l"><span data-lang="fr">Sommaire</span><span data-lang="en">Contents</span></span></button>
+<button type="button" class="mb-btn" id="m-toc-btn" aria-label="Sommaire" aria-expanded="false" aria-controls="m-toc"><span aria-hidden="true">≡</span><span class="mb-toc-l"><span data-lang="fr">Sommaire</span><span data-lang="en">Contents</span></span></button>
 <div class="mb-set"><button type="button" class="mb-btn mb-icon mb-gear" aria-haspopup="true" aria-expanded="false" title="Réglages" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
-<div class="mb-menu"><span class="mb-lang" role="group" aria-label="Langue · Language"><button type="button" data-set-lang="fr">FR</button><button type="button" data-set-lang="en">EN</button></span><span class="mb-thm" role="group" aria-label="Thème · Theme"><button type="button" data-theme-pref="dark"><span data-lang="fr">Sombre</span><span data-lang="en">Dark</span></button><button type="button" data-theme-pref="light"><span data-lang="fr">Clair</span><span data-lang="en">Light</span></button><button type="button" data-theme-pref="system"><span data-lang="fr">Système</span><span data-lang="en">System</span></button></span></div></div>
+<div class="mb-menu"><span class="mb-lang" role="group" aria-label="Langue"><button type="button" data-set-lang="fr">FR</button><button type="button" data-set-lang="en">EN</button></span><span class="mb-thm" role="group" aria-label="Thème"><button type="button" data-theme-pref="dark"><span data-lang="fr">Sombre</span><span data-lang="en">Dark</span></button><button type="button" data-theme-pref="light"><span data-lang="fr">Clair</span><span data-lang="en">Light</span></button><button type="button" data-theme-pref="system"><span data-lang="fr">Système</span><span data-lang="en">System</span></button></span></div></div>
 <div class="mb-chip"><span class="mb-av">··</span><span class="mb-name"></span></div>
 </div>
 </header>'''
@@ -443,9 +443,9 @@ def barre_et_sommaire(sections: list[dict]) -> str:
         sous = "".join(f'<li class="t2"><a href="#{i}"><span class="tn">{hn}</span>{t}</a></li>' for i, hn, t in s["h3"])
         li.append(f'<li class="t1"><a href="#{s["attrs"]["id"]}"><span class="tn">{s["attrs"]["data-num"]}</span>{s["titre"]}</a>'
                   + (f"<ol>{sous}</ol>" if sous else "") + "</li>")
-    toc = ('<aside class="m-toc" id="m-toc" hidden aria-label="Sommaire · Contents">\n'
+    toc = ('<aside class="m-toc" id="m-toc" hidden aria-label="Sommaire">\n'
            '<div class="m-toc-h"><span>' + duo("Sommaire", "Contents") + '</span>'
-           '<button type="button" class="toc-x" aria-label="Fermer · Close">×</button></div>\n'
+           '<button type="button" class="toc-x" aria-label="Fermer">×</button></div>\n'
            "<ol>" + "\n".join(li) + "</ol>\n</aside>")
     return barre + "\n" + toc
 

@@ -25,7 +25,7 @@
     return pref;
   }
 
-  var TITRES = { fr: "Manuel pilote — Squadron Ready Room", en: "Pilot’s manual — Squadron Ready Room" };
+  var TITRES = { fr: "Manuel Pilote — Squadron Ready Room", en: "Pilot’s Manual — Squadron Ready Room" };
 
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", effectiveTheme());
@@ -45,10 +45,15 @@
     if (retour) { retour.setAttribute("title", "Ready Room"); retour.setAttribute("aria-label", "Ready Room"); }
     var roue = document.querySelector(".mb-gear");
     if (roue) {
-      var lib = lang === "en" ? "Settings" : "Réglages";
-      roue.setAttribute("title", lib);
-      roue.setAttribute("aria-label", lib);
+      roue.setAttribute("title", zt("settings"));
+      roue.setAttribute("aria-label", zt("settings"));
     }
+    // Lot « Le Manuel Pilote aligné sur l'app » : les noms accessibles de la barre et du sommaire, dans la seule langue choisie.
+    var nomme = function (sel, cle) { var e = document.querySelector(sel); if (e) { e.setAttribute("aria-label", zt(cle)); } };
+    nomme(".mb-lang", "language");
+    nomme(".mb-thm", "theme");
+    nomme("#m-toc-btn", "contents");
+    nomme("#m-toc", "contents");
     var fermer = document.querySelector(".toc-x");
     if (fermer) { fermer.setAttribute("aria-label", zt("close")); fermer.setAttribute("title", zt("close")); }
     var bs = document.querySelectorAll("[data-set-lang]");
@@ -66,16 +71,16 @@
   document.documentElement.setAttribute("data-theme", effectiveTheme());
   document.documentElement.setAttribute("lang", lang);
 
-  // ---------- le palier de la barre : la règle de resolveLayout() d'app.js (addendum 1) ----------
-  // compact < 720 ; wide >= 1440 ; large >= 1080 sauf portrait <= 1024 ; intermediate sinon.
-  // Il ne gouverne que la barre ; le reste du manuel garde ses @media.
+  // ---------- les paliers : la règle de resolveLayout() d'app.js, reprise telle quelle ----------
+  // compact < 720 ; wide >= 1600 ; large >= 1024 sauf portrait < 1080 ; intermediate sinon.
+  // Lot « Le Manuel Pilote aligné sur l'app » : ce palier gouverne la barre et toute la feuille (html[data-layout="…"]).
   function resolveLayout() {
     var w = window.innerWidth;
     var portrait = false;
     try { portrait = window.matchMedia("(orientation:portrait)").matches; } catch (e) { portrait = false; }
     if (w < 720) { return "compact"; }
-    if (w >= 1440) { return "wide"; }
-    if (w >= 1080 && !(portrait && w <= 1024)) { return "large"; }
+    if (w >= 1600) { return "wide"; }
+    if (w >= 1024 && !(portrait && w < 1080)) { return "large"; }
     return "intermediate";
   }
   function applyLayout() {
@@ -202,8 +207,8 @@
 
   // ---------- le zoom (Field Manual, adapté) ----------
   var ZT = {
-    fr: { open: "Agrandir", close: "Fermer", "in": "Agrandir", out: "Réduire", fit: "Ajuster" },
-    en: { open: "Enlarge", close: "Close", "in": "Zoom in", out: "Zoom out", fit: "Fit" }
+    fr: { open: "Agrandir", close: "Fermer", "in": "Agrandir", out: "Réduire", fit: "Ajuster", settings: "Réglages", language: "Langue", theme: "Thème", contents: "Sommaire" },
+    en: { open: "Enlarge", close: "Close", "in": "Zoom in", out: "Zoom out", fit: "Fit", settings: "Settings", language: "Language", theme: "Theme", contents: "Contents" }
   };
   function zt(k) { return ZT[lang][k]; }
 

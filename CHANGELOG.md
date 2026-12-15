@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Pilot’s Manual follows the Ready Room’s layout and text sizes**
+- The Pilot’s Manual now changes layout at the same screen widths as the Ready Room: a tablet held sideways gets the full layout, and the language and theme settings sit in the bar from 1,600 pixels wide. Its text uses the Ready Room’s seven sizes, never below 12 pixels, and its colours match the Ready Room’s in both themes. The buttons of its bar are read aloud in the chosen language, and the glossary now says “La Planche” and “The Board”.
+
 **Tablets get the full layout and larger touch targets**
 - On a tablet held sideways (1,024 pixels wide and more), the Ready Room now shows the full layout: the month grid and the week columns of the Board, the attendance matrix of the weekly board, and the operations map beside its controls. On any touch screen, every button, field and control you tap is now at least 44 pixels high, whatever the screen size; with a mouse, nothing changes. The small entries of the month grid stay as they are.
 
