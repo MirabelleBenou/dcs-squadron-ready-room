@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map fills large screens**
+- On a computer or a tablet held landscape, the operations map and its panel now take the whole width of the window and the height of the screen, where they used to stay in a narrow frame in the middle; phones and upright tablets are unchanged.
+
 **Attaching a flight by hand says what it entails; detaching undoes it**
 - Before attaching a flight to a member, a confirmation now says which name will be retained, whether the flight's DCS account will be linked (and taken from another member if so), and how many other missions will be recalculated.
 - Detaching a flight that was attached by hand now also undoes the retained name and the DCS account link that attachment set, giving the account back to its previous member, unless they have changed since; the confirmation says what will be undone. Attachments made before this version keep the former behaviour.

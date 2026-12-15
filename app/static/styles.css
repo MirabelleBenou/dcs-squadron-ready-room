@@ -4183,3 +4183,19 @@ html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn
   html[data-layout="intermediate"] #screen-app[data-module="planif"]:has(#add-event-btn:not(.hidden)) .view{padding-bottom:calc(var(--bottom-tabs-h) + 56px + 1.8rem);}
 }
 .dossier-vide{padding:1.2rem;border:1px dashed var(--border);border-radius:var(--radius);}
+
+/* Lot « rr-carte-ops-ecrans » (RR-V1.3.0+23) : aux paliers large et wide, la feuille de la carte d'opérations prend la
+   largeur de la fenêtre, la carte et son panneau la hauteur de l'écran, jamais moins qu'avant : le plus grand de
+   min(74vh,760px) et de ce qui reste sous l'en-tête de la feuille (380 px, page en haut). Le garde de module bat
+   la largeur de .view et de .stage du Débrief, comme la pièce de RR-V1.2.0+10. Compact et intermediate inchangés. */
+html[data-layout="large"] #screen-app[data-module="debrief"] #view-carte,
+html[data-layout="wide"] #screen-app[data-module="debrief"] #view-carte{max-width:none;}
+html[data-layout="large"] #screen-app[data-module="debrief"] #view-carte .stage,
+html[data-layout="wide"] #screen-app[data-module="debrief"] #view-carte .stage{max-width:none;}
+html[data-layout="large"] #view-carte,
+html[data-layout="wide"] #view-carte{--carte-h:max(min(74vh,760px), calc(100svh - 380px));}
+html[data-layout="large"] #view-carte .carte-carte,
+html[data-layout="wide"] #view-carte .carte-carte{height:var(--carte-h);}
+html[data-layout="large"] #view-carte .carte-panneau,
+html[data-layout="wide"] #view-carte .carte-panneau{max-height:var(--carte-h);}
+html[data-layout="wide"] #view-carte .carte-corps{grid-template-columns:minmax(0,1fr) clamp(340px,15vw,420px);}
