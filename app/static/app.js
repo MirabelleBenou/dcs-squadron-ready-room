@@ -134,6 +134,20 @@ const MAPS = [
   "Afghanistan","Persian Gulf","Sinai","Iraq","Kola",
   "South Atlantic","Nevada","The Channel","Marianas WWII"
 ];
+// Lot « Les noms de carte restent en anglais » : l'identifiant de théâtre du jeu (minuscules) -> un nom de MAPS.
+// Une carte porte un seul nom dans toute l'App, dans les deux langues, sous translate="no".
+const THEATRE_CARTES = {
+  syria:"Syria", germanycw:"Germany (Cold War)", caucasus:"Caucasus", marianaislands:"Marianas",
+  marianaislandswwii:"Marianas WWII", normandy:"Normandy", thechannel:"The Channel", sinai:"Sinai",
+  sinaimap:"Sinai", falklands:"South Atlantic", iraq:"Iraq", kola:"Kola", afghanistan:"Afghanistan",
+  nevada:"Nevada", persiangulf:"Persian Gulf"
+};
+function nomCarte(theatre){ const s = String(theatre || ""); return THEATRE_CARTES[s.toLowerCase()] || s; }
+function carteNomHtml(nom){ return `<span translate="no">${escapeHtml(nom)}</span>`; }
+// Le sous-titre « jeu · carte » d'un évènement : le jeu échappé, le nom de carte sous translate="no".
+function jeuCarteHtml(occ){
+  return [occ.game_label ? escapeHtml(occ.game_label) : "", occ.map_name ? carteNomHtml(occ.map_name) : ""].filter(Boolean).join(" · ");
+}
 let mapSelected = null;   // valeur exacte de MAPS, ou null
 // État du sélecteur pour la modale actuellement ouverte (re-résolu à
 // chaque buildEventFormHTML, cf. plus bas).
@@ -441,33 +455,8 @@ const I18N = {
     jeu_brouillard:"Brouillard",
     jeu_poussiere:"Poussière",
     jeu_turbulence:"Turbulence",
-    jeu_theatre_Syria:"Syrie",
-    jeu_theatre_Caucasus:"Caucase",
-    jeu_theatre_GermanyCW:"Allemagne (Guerre froide)",
-    jeu_theatre_PersianGulf:"Golfe Persique",
-    jeu_theatre_MarianaIslands:"Îles Mariannes",
-    jeu_theatre_Normandy:"Normandie",
-    jeu_theatre_TheChannel:"La Manche",
-    jeu_theatre_SinaiMap:"Sinaï",
-    jeu_theatre_Falklands:"Atlantique Sud",
-    jeu_theatre_Iraq:"Irak",
-    jeu_theatre_Kola:"Kola",
-    jeu_theatre_Afghanistan:"Afghanistan",
-    jeu_theatre_Nevada:"Nevada",
     cart_title_carte:"CARTE",
     cart_sub_carte:"Carte d'opérations",
-    theatre_syria:"Syrie",
-    theatre_germanycw:"Allemagne (guerre froide)",
-    theatre_caucasus:"Caucase",
-    theatre_kola:"Kola",
-    theatre_afghanistan:"Afghanistan",
-    theatre_sinai:"Sinaï",
-    theatre_marianaislands:"Îles Mariannes",
-    theatre_persiangulf:"Golfe Persique",
-    theatre_nevada:"Nevada",
-    theatre_falklands:"Atlantique Sud",
-    theatre_normandy:"Normandie",
-    theatre_thechannel:"La Manche",
     carte_tous_pilotes:"Tous les pilotes",
     carte_camp_bleu:"Camp bleu",
     carte_camp_rouge:"Camp rouge",
@@ -1979,33 +1968,8 @@ const I18N = {
     jeu_brouillard:"Fog",
     jeu_poussiere:"Dust",
     jeu_turbulence:"Turbulence",
-    jeu_theatre_Syria:"Syria",
-    jeu_theatre_Caucasus:"Caucasus",
-    jeu_theatre_GermanyCW:"Cold War Germany",
-    jeu_theatre_PersianGulf:"Persian Gulf",
-    jeu_theatre_MarianaIslands:"Mariana Islands",
-    jeu_theatre_Normandy:"Normandy",
-    jeu_theatre_TheChannel:"The Channel",
-    jeu_theatre_SinaiMap:"Sinai",
-    jeu_theatre_Falklands:"South Atlantic",
-    jeu_theatre_Iraq:"Iraq",
-    jeu_theatre_Kola:"Kola",
-    jeu_theatre_Afghanistan:"Afghanistan",
-    jeu_theatre_Nevada:"Nevada",
     cart_title_carte:"MAP",
     cart_sub_carte:"Operations map",
-    theatre_syria:"Syria",
-    theatre_germanycw:"Germany (Cold War)",
-    theatre_caucasus:"Caucasus",
-    theatre_kola:"Kola",
-    theatre_afghanistan:"Afghanistan",
-    theatre_sinai:"Sinai",
-    theatre_marianaislands:"Mariana Islands",
-    theatre_persiangulf:"Persian Gulf",
-    theatre_nevada:"Nevada",
-    theatre_falklands:"South Atlantic",
-    theatre_normandy:"Normandy",
-    theatre_thechannel:"The Channel",
     carte_tous_pilotes:"All pilots",
     carte_camp_bleu:"Blue side",
     carte_camp_rouge:"Red side",
@@ -4476,7 +4440,7 @@ function renderAVenir(){
 function carteAVenir(o){
   const etat = monEtat(o);
   const sel = (etat==="present" || etat==="maybe" || etat==="absent") ? etat : null;
-  const texte = [typeLabel(o.type), o.game_label, o.map_name].filter(Boolean).join(" · ");
+  const texteHtml = [escapeHtml(typeLabel(o.type)), o.game_label ? escapeHtml(o.game_label) : "", o.map_name ? carteNomHtml(o.map_name) : ""].filter(Boolean).join(" · ");
   const pc = o.presence_counts || {};
   let rsvp = "";
   if(!estInviteEcran()){
@@ -4486,7 +4450,7 @@ function carteAVenir(o){
     rsvp = `<div class="pl-rsvp" role="group" aria-label="${escapeAttr(t("my_answer"))}">${boutons}</div>`;
   }
   return `<div class="pl-ev${o.type==="jeulibre" ? " jeulibre" : ""}${etat==="todo" ? " pl-todo" : ""}" data-k="${escapeAttr(occKey(o.event_id, o.occ_date))}" style="--chip-color:var(${TYPE_VAR[o.type]})" tabindex="0">`
-    + `<div class="pl-ev-l1">${estInviteEcran() ? "" : maPastille(o)}<span class="pl-ev-heure">${fmtParisTime(o.start_at_utc)}</span><span class="pl-ev-type">${TYPE_ICON[o.type]}${escapeHtml(texte)}</span>${newDot(o)}</div>`
+    + `<div class="pl-ev-l1">${estInviteEcran() ? "" : maPastille(o)}<span class="pl-ev-heure">${fmtParisTime(o.start_at_utc)}</span><span class="pl-ev-type">${TYPE_ICON[o.type]}${texteHtml}</span>${newDot(o)}</div>`
     + `<div class="pl-ev-titre" title="${escapeAttr(o.title)}">${escapeHtml(o.title)}${o.recurring ? ` <span class="pl-rec">↻</span>` : ""}</div>`
     + `<div class="pl-ev-escadre"><span class="p">${pc.present||0} ✓</span> · <span class="m">${pc.maybe||0} ~</span> · <span class="a">${pc.absent||0} ✗</span></div>`
     + rsvp
@@ -4914,7 +4878,7 @@ function renderHebdoSection(container, titleKey, week){
     th.innerHTML = `<div class="hebdo-col-head" style="--chip-color:var(${TYPE_VAR[occ.type]})">
         <span class="ico">${TYPE_ICON[occ.type]}</span>
         <span class="hebdo-col-name" title="${escapeAttr(occ.title)}">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}${priveTag(occ)}</span>
-        ${sub ? `<span class="hebdo-col-sub" title="${escapeAttr(sub)}">${escapeHtml(sub)}</span>` : ""}
+        ${sub ? `<span class="hebdo-col-sub" title="${escapeAttr(sub)}">${jeuCarteHtml(occ)}</span>` : ""}
         <span class="d">${d}/${m} · ${fmtParisTime(occ.start_at_utc)}</span>
         ${presenceGaugeHtml(c)}
       </div>`;
@@ -5008,7 +4972,7 @@ function renderHebdoSection(container, titleKey, week){
     });
     const [y,m,d]=occ.occ_date.split("-");
     const sub = [occ.game_label, occ.map_name].filter(Boolean).join(" · ");
-    const metaStr = `${d}/${m} · ${fmtParisTime(occ.start_at_utc)}` + (sub? ` · ${escapeHtml(sub)}` : "");
+    const metaStr = `${d}/${m} · ${fmtParisTime(occ.start_at_utc)}` + (sub? ` · ${jeuCarteHtml(occ)}` : "");
 
     const stateBlocks = ["present","maybe","absent"].map(st=>{
       const list = buckets[st];
@@ -5172,7 +5136,7 @@ function renderModalView(occ){
   $("#modal-accent-bar").style.setProperty("--modal-accent", `var(${TYPE_VAR[occ.type]})`); // Lot R3 §A1
   $("#modal-type-ico").innerHTML = TYPE_ICON[occ.type];
   $("#modal-type-ico").style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
-  $("#modal-type-label").textContent = typeLabel(occ.type) + (occ.game_label? " · "+occ.game_label : "") + (occ.map_name? " · "+occ.map_name : "");
+  $("#modal-type-label").innerHTML = escapeHtml(typeLabel(occ.type)) + (occ.game_label? " · "+escapeHtml(occ.game_label) : "") + (occ.map_name? " · "+carteNomHtml(occ.map_name) : "");
   $("#modal-type-label").style.color = `var(${TYPE_VAR[occ.type]})`;
   $("#modal-title").innerHTML = escapeHtml(occ.title) + priveTag(occ);   // Lot « L'évènement privé » (F4)
 
@@ -5735,7 +5699,7 @@ function renderMapChips(){
   const wrap = $("#map-chips");
   if(!wrap) return;
   wrap.innerHTML = mapSelected ? `
-    <span class="chip-picker-chip">${escapeHtml(mapSelected)}<button type="button" class="chip-picker-chip-remove" aria-label="×" data-clear="1">×</button></span>
+    <span class="chip-picker-chip">${carteNomHtml(mapSelected)}<button type="button" class="chip-picker-chip-remove" aria-label="×" data-clear="1">×</button></span>
   ` : "";
   const removeBtn = $(".chip-picker-chip-remove", wrap);
   if(removeBtn) removeBtn.addEventListener("click", ()=>{
@@ -5757,7 +5721,7 @@ function renderMapOptions(){
   }
   wrap.innerHTML = filtered.map(name=>{
     const sel = mapSelected === name;
-    return `<button type="button" class="chip-picker-option${sel?" sel":""}" role="option" aria-selected="${sel}" data-code="${escapeAttr(name)}">${escapeHtml(name)}</button>`;
+    return `<button type="button" class="chip-picker-option${sel?" sel":""}" role="option" aria-selected="${sel}" data-code="${escapeAttr(name)}">${carteNomHtml(name)}</button>`;
   }).join("");
   $$(".chip-picker-option", wrap).forEach(btn=>{
     btn.addEventListener("click", ()=>{
@@ -5887,7 +5851,7 @@ function dayEventCardFull(occ){
         <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
         <span style="margin-left:auto;font-family:var(--font-mono);font-size:.76rem;color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
-      ${sub? `<div class="day-event-sub">${escapeHtml(sub)}</div>` : ""}
+      ${sub? `<div class="day-event-sub">${jeuCarteHtml(occ)}</div>` : ""}
       ${dayRosterHtml(occ.roster)}
     </div>`;
 }
@@ -5905,7 +5869,7 @@ function dayEventCardFallback(occ){
         <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
         <span style="margin-left:auto;font-family:var(--font-mono);font-size:.76rem;color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
-      ${sub? `<div class="day-event-sub">${escapeHtml(sub)}</div>` : ""}
+      ${sub? `<div class="day-event-sub">${jeuCarteHtml(occ)}</div>` : ""}
       <div class="day-event-sub"><b style="color:var(--rsvp-present)">${counts.present} ✓</b> · <i style="color:var(--rsvp-maybe)">${counts.maybe} ~</i></div>
     </div>`;
 }
@@ -7502,8 +7466,7 @@ function jeuMeteoHtml(s){
   const u = x=> `&nbsp;<small>${x}</small>`;
   const parts = [];
   if(j.theatre){
-    const k = "jeu_theatre_" + j.theatre, nom = t(k);
-    parts.push(`<b>${escapeHtml(nom === k ? j.theatre : nom)}</b>`);
+    parts.push(`<b translate="no">${escapeHtml(nomCarte(j.theatre))}</b>`);
   }
   if(j.date){
     const [ya, mo, da] = j.date.split("-").map(Number), mois = MONTHS[currentLang][mo-1];
@@ -11578,13 +11541,13 @@ function renderCarte(garderVue){
     return;
   }
   const compact = document.documentElement.dataset.layout === "compact";   // le téléphone : la légende s'ouvre en tiroir
-  const meta = `${t("theatre_" + CARTE.theatre)} · ${fmtDuree(CARTE.duration_s)} · ${carteFmt("carte_resume", {h: (CARTE.vols_session || []).length, m: CARTE_DERIVE.mobiles.filter(o=> o.categorie !== "arme").length})}`;
+  const metaReste = `${fmtDuree(CARTE.duration_s)} · ${carteFmt("carte_resume", {h: (CARTE.vols_session || []).length, m: CARTE_DERIVE.mobiles.filter(o=> o.categorie !== "arme").length})}`;
   mount.innerHTML = `<div class="idbar">
       <div>
         <div class="kick">${escapeHtml(fmtSessionDateFull(CARTE.mission_date))}</div>
         <div class="callsign ink worn">${escapeHtml(CARTE.display_title)}</div>
       </div>
-      <div class="meta"><b>${escapeHtml(meta)}</b></div>
+      <div class="meta"><b>${carteNomHtml(nomCarte(CARTE.theatre))}${escapeHtml(" · " + metaReste)}</b></div>
     </div>
     <div class="rule2 ink"></div>
     <div class="carte-corps">
@@ -12592,7 +12555,7 @@ function cartesVueHtml(cartes){
   const rot = [-1.6, 1.2, -0.8, 1.6, -1.2, 0.6];
   const vignettes = liste.map((c, i) => {
     const code = CARTES_CODES[c];
-    return `<figure class="cd-insigne" style="--rot:${rot[i % 6]}deg"><img src="/static/assets/img/cartes/${code}.webp" alt="" loading="lazy"><figcaption><span class="cd-in-code">${escapeHtml(code)}</span><span class="cd-in-nom">${escapeHtml(c)}</span></figcaption>${CARTES_GRATUITES.has(c) ? `<span class="cd-in-free">${escapeHtml(t("cd_gratuite"))}</span>` : ""}</figure>`;
+    return `<figure class="cd-insigne" style="--rot:${rot[i % 6]}deg"><img src="/static/assets/img/cartes/${code}.webp" alt="" loading="lazy"><figcaption><span class="cd-in-code">${escapeHtml(code)}</span><span class="cd-in-nom" translate="no">${escapeHtml(c)}</span></figcaption>${CARTES_GRATUITES.has(c) ? `<span class="cd-in-free">${escapeHtml(t("cd_gratuite"))}</span>` : ""}</figure>`;
   }).join("");
   return `<div class="cd-insignes">${vignettes}</div>`;
 }
@@ -13063,7 +13026,7 @@ function pilotesHtml(d){
     : t("cd_non_declarees");
   const choix = c => {
     const coche = cdBrouillon.has(c);
-    return `<button type="button" class="btn btn-sm${coche ? " btn-accent" : ""}" data-cd-carte="${escapeAttr(c)}" aria-pressed="${coche}">${coche ? "✓ " : ""}${escapeHtml(c)}</button>`;
+    return `<button type="button" class="btn btn-sm${coche ? " btn-accent" : ""}" data-cd-carte="${escapeAttr(c)}" aria-pressed="${coche}">${coche ? "✓ " : ""}${carteNomHtml(c)}</button>`;
   };
   const pied = `<div class="cd-pied"><span class="cd-etat">${escapeHtml(etat)}</span>${cdEdition ? `<button type="button" class="btn btn-accent btn-sm" data-cd-enregistrer>${escapeHtml(t("cd_enregistrer"))}</button>` : ""}</div>`;
   const edition = `<div class="cd-edition">
@@ -13468,7 +13431,7 @@ function escadreHtml(d){
   const tous = groupes.flatMap(g => g.membres);
   const colonnes = MAPS.map((c, i) => ({c, i, n: compte(tous, c)})).sort((a, b) => (b.n - a.n) || (a.i - b.i)).map(x => x.c);
   const nb = n => n ? String(n) : `<span class="cd-zero">0</span>`;
-  const entete = colonnes.map(c => `<th scope="col" title="${escapeAttr(c)}"><span class="cd-col-code">${escapeHtml(CARTES_CODES[c])}</span><span class="cd-col-nom">${escapeHtml(c)}</span></th>`).join("");
+  const entete = colonnes.map(c => `<th scope="col" title="${escapeAttr(c)}" translate="no"><span class="cd-col-code">${escapeHtml(CARTES_CODES[c])}</span><span class="cd-col-nom" translate="no">${escapeHtml(c)}</span></th>`).join("");
   const lignes = groupes.map(g => {
     const ouverte = cdLignesOuvertes.has(g.cle);
     const tete = `<tr class="cd-sqrow${ouverte ? " ouverte" : ""}" data-cd-sq="${escapeAttr(g.cle)}" role="button" tabindex="0" aria-expanded="${ouverte}"><th scope="row"><span class="cd-chev" aria-hidden="true">${ouverte ? "▾" : "▸"}</span>${escapeHtml(g.nom)}<span class="cd-sq-n">${g.membres.filter(declare).length}/${g.membres.length}</span></th>${colonnes.map(c => `<td>${nb(compte(g.membres, c))}</td>`).join("")}</tr>`;
