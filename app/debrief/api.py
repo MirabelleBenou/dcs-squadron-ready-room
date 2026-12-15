@@ -27,7 +27,7 @@ import zlib
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
@@ -2920,14 +2920,13 @@ async def _noms_dcs(db: AsyncSession, profile_id: int) -> list[dict]:
     return [{"id": ligne.id, "nom": ligne.libelle or ligne.alias_segment} for ligne in lignes]
 
 
-async def _perimer_sessions_du_segment(db: AsyncSession, segment: str) -> int:
+async def _sessions_du_segment(db: AsyncSession, segment: str) -> set[uuid.UUID]:
     """B4 : les sessions qui ont un vol dont l'indicatif, en minuscules, contient ce
-    segment (`LIKE`, `%` et `_` échappés) passent périmées. Une session de trop se
-    recalcule pour rien : sans effet."""
+    segment (`LIKE`, `%` et `_` échappés)."""
     echappe = (
         segment.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     )
-    sessions = {
+    return {
         sid
         for (sid,) in (
             await db.execute(
@@ -2937,7 +2936,12 @@ async def _perimer_sessions_du_segment(db: AsyncSession, segment: str) -> int:
             )
         ).all()
     }
-    return await _perimer_sessions(db, sessions)
+
+
+async def _perimer_sessions_du_segment(db: AsyncSession, segment: str) -> int:
+    """B4 : les sessions qui ont un vol dont l'indicatif, en minuscules, contient ce
+    segment passent périmées. Une session de trop se recalcule pour rien : sans effet."""
+    return await _perimer_sessions(db, await _sessions_du_segment(db, segment))
 
 
 @router.post("/membres/{profile_id}/noms-dcs", status_code=201)
@@ -3734,22 +3738,47 @@ async def _record_alias(db: AsyncSession, profile_id: int, segment: str) -> None
     if existing is not None and existing.profile_id == profile_id:
         return
     # Lot « La première identification d'un pilote » (B4) : le segment observé, pour
-    # l'affichage.
-    db.add(ProfileDcsAlias(profile_id=profile_id, alias_segment=seg_lower, libelle=segment))
+    # l'affichage. Lot « Le garde-fou du rattachement » : la ligne que ce geste insère le
+    # note (`pose_par_rattachement`), pour que « Détacher » la retire.
+    db.add(ProfileDcsAlias(
+        profile_id=profile_id, alias_segment=seg_lower, libelle=segment, pose_par_rattachement=True
+    ))
 
 
 async def _lier_ucid(db: AsyncSession, ucid: str, profile_id: int) -> None:
     """U5 (ADDENDUM 1, A4) : pose la ligne de cet `ucid` vers `profile_id`, ou la remplace
     quelle qu'en soit l'origine -- `origine="identifier"`. Le seul geste qui rouvre un compte
     oublié. `INSERT … ON CONFLICT (ucid) DO UPDATE` (addendum 2, D2) : deux gestes
-    concurrents ne se heurtent pas à l'unicité de l'`ucid`."""
+    concurrents ne se heurtent pas à l'unicité de l'`ucid`.
+
+    Lot « Le garde-fou du rattachement » : la ligne pose aussi sa trace -- `pose_par_rattachement`,
+    et le profil et l'origine qu'elle avait avant (`profile_id_avant`, `origine_avant`), nuls
+    s'il n'y en avait pas -- pour que « Détacher » rende l'état d'avant. Déjà au même profil en
+    `identifier` : rien ne s'écrit, la ligne garde sa trace, ou son absence."""
+    ucid = ucid.lower()
+    avant = (
+        await db.execute(select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == ucid))
+    ).scalars().first()
+    if avant is not None and avant.profile_id == profile_id and avant.origine == "identifier":
+        return
     stmt = pg_insert(ProfileDcsUcid).values(
-        ucid=ucid.lower(), profile_id=profile_id, origine="identifier"
+        ucid=ucid,
+        profile_id=profile_id,
+        origine="identifier",
+        pose_par_rattachement=True,
+        profile_id_avant=avant.profile_id if avant is not None else None,
+        origine_avant=avant.origine if avant is not None else None,
     )
     await db.execute(
         stmt.on_conflict_do_update(
             index_elements=["ucid"],
-            set_={"profile_id": stmt.excluded.profile_id, "origine": stmt.excluded.origine},
+            set_={
+                "profile_id": stmt.excluded.profile_id,
+                "origine": stmt.excluded.origine,
+                "pose_par_rattachement": stmt.excluded.pose_par_rattachement,
+                "profile_id_avant": stmt.excluded.profile_id_avant,
+                "origine_avant": stmt.excluded.origine_avant,
+            },
         )
     )
 
@@ -3922,12 +3951,80 @@ async def forget_flight_alias(
     return summary
 
 
+# --- Ce que « Détacher » défait (lot « Le garde-fou du rattachement ») ---------------------
+
+
+class _CeQueDetacherDefait(NamedTuple):
+    """Ce que « Détacher » défait pour un vol : les lignes visées, de quoi les rendre, et les
+    sessions qu'il remet en calcul. `reste` : un nom ou un compte existe, mais ne se défait pas."""
+
+    ligne_nom: "ProfileDcsAlias | None"
+    ligne_compte: "ProfileDcsUcid | None"
+    compte_rendu_a: int | None
+    reste: bool
+    sessions: set
+
+
+async def _ce_que_detacher_defait(db: AsyncSession, flight: DebriefFlight) -> _CeQueDetacherDefait:
+    """Lot « Le garde-fou du rattachement » : la SEULE source de vérité de ce que « Détacher »
+    défait -- l'aperçu et le geste la lisent tous deux. Un vol `manuel` rattaché à un membre X,
+    sinon rien ne se défait. Le nom : la ligne du segment du vol, si elle est à X et posée par
+    un rattachement. Le compte : la ligne de l'`ucid` du vol, si elle est à X, en `identifier`
+    et posée par un rattachement ; rendue si son profil d'avant existe, supprimée sinon. Les
+    sessions touchées : celles des vols de ce segment et de cet `ucid`, hors celle du vol.
+    Ne fait aucune écriture."""
+    vide = _CeQueDetacherDefait(None, None, None, False, set())
+    x = flight.pilote_profile_id
+    if flight.identity_source != "manuel" or x is None:
+        return vide
+    segment = engine._extract_name_segment(flight.pilot_callsign)
+    ligne_nom = None
+    if segment:
+        ligne = (
+            await db.execute(
+                select(ProfileDcsAlias).where(ProfileDcsAlias.alias_segment == segment.lower())
+            )
+        ).scalars().first()
+        if ligne is not None and ligne.profile_id == x and ligne.pose_par_rattachement:
+            ligne_nom = ligne
+    ligne_compte = None
+    if flight.ucid:
+        ligne = (
+            await db.execute(
+                select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == flight.ucid.lower())
+            )
+        ).scalars().first()
+        if (
+            ligne is not None
+            and ligne.profile_id == x
+            and ligne.origine == "identifier"
+            and ligne.pose_par_rattachement
+        ):
+            ligne_compte = ligne
+    sessions: set = set()
+    if ligne_nom is not None:
+        sessions |= await _sessions_du_segment(db, segment)
+    if ligne_compte is not None:
+        sessions |= await _sessions_de_l_ucid(db, flight.ucid)
+    sessions.discard(flight.session_id)
+    reste = bool(segment or flight.ucid) and ligne_nom is None and ligne_compte is None
+    return _CeQueDetacherDefait(
+        ligne_nom,
+        ligne_compte,
+        ligne_compte.profile_id_avant if ligne_compte is not None else None,
+        reste,
+        sessions,
+    )
+
+
 # --- DELETE /sessions/{id}/flights/{flight_id}/identify (admin only) --------
 # Lot « Le nom qu'on retient » v0.9917, brief §5 : sémantique élargie --
 # ne « annule » plus une identification manuelle, DÉTACHE DÉFINITIVEMENT
 # le vol quelle que soit son origine (moteur, nom retenu ou main). Le 404
 # « hors manuel » disparaît : on détache un vol quel que soit son
 # `identity_source` de départ, y compris déjà "detache" (idempotent).
+# Lot « Le garde-fou du rattachement » : un vol rattaché à la main (`manuel`) défait aussi le nom
+# et le compte DCS que ce rattachement a posés, s'ils n'ont pas changé depuis ; tout autre vol garde le détachement d'avant.
 
 
 @router.delete("/sessions/{session_id}/flights/{flight_id}/identify")
@@ -3945,6 +4042,24 @@ async def unidentify_flight(
     if flight is None or flight.session_id != session_id:
         raise HTTPException(status_code=404, detail="Vol introuvable")
 
+    # Lot « Le garde-fou du rattachement » : avant de détacher, défait ce que le rattachement à la
+    # main a posé (le nom retiré, le compte rendu à son ancien membre ou supprimé) ; les autres
+    # sessions touchées passent périmées et se recalculent en fond. Rien ne se défait si le lien
+    # a changé depuis (`_ce_que_detacher_defait`).
+    defait = await _ce_que_detacher_defait(db, flight)
+    if defait.ligne_nom is not None:
+        await db.delete(defait.ligne_nom)
+    if defait.ligne_compte is not None:
+        if defait.compte_rendu_a is not None:
+            defait.ligne_compte.profile_id = defait.compte_rendu_a
+            defait.ligne_compte.origine = defait.ligne_compte.origine_avant
+            defait.ligne_compte.pose_par_rattachement = False
+            defait.ligne_compte.profile_id_avant = None
+            defait.ligne_compte.origine_avant = None
+        else:
+            await db.delete(defait.ligne_compte)
+    perimees = await _perimer_sessions(db, defait.sessions)
+
     # Pose le détachement sur la ligne du vol elle-même (brief §2 : aucune
     # table pour ça, c'est une troisième valeur d'identity_source, au même
     # endroit que "manuel"). `_apply_manual_overrides` (engine.py) la
@@ -3956,7 +4071,110 @@ async def unidentify_flight(
     await db.flush()
     summary = await engine.recompute_session(db, session_id)
     await db.commit()
+    if perimees:
+        _lancer_le_recalcul()
     return summary
+
+
+# --- GET .../identify/apercu et .../identify/apercu-detacher (admin only, lecture seule) --------
+# Lot « Le garde-fou du rattachement » : ce que la confirmation de chaque geste annonce, lu avant
+# qu'il parte. Aucune écriture, aucun `flush`.
+
+
+@router.get("/sessions/{session_id}/flights/{flight_id}/identify/apercu")
+async def apercu_rattacher(
+    session_id: uuid.UUID,
+    flight_id: uuid.UUID,
+    pilote_profile_id: int,
+    user: dict = Depends(_exiger_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ce que « Rattacher » ce vol à `pilote_profile_id` entraîne : le nom qui sera retenu
+    (`nom_statut` : `neuf`, `deja`, ou `pris` par `nom_pris_par` -- le rattachement rendra 409),
+    le compte DCS du vol (`compte` : `aucun`, `neuf`, `deja`, ou `retire` à `compte_retire_a`),
+    le nombre d'autres missions de ce compte que le geste remet en calcul. N'écrit rien."""
+    await _session_or_404(db, session_id)
+    flight = await db.get(DebriefFlight, flight_id)
+    if flight is None or flight.session_id != session_id:
+        raise HTTPException(status_code=404, detail="Vol introuvable")
+    profil = await db.get(Profile, pilote_profile_id)
+    if profil is None:
+        raise HTTPException(status_code=422, detail="profile_id inconnu")
+
+    segment = engine._extract_name_segment(flight.pilot_callsign)
+    nom_statut, nom_pris_par_id = None, None
+    if segment:
+        ligne = (
+            await db.execute(
+                select(ProfileDcsAlias).where(ProfileDcsAlias.alias_segment == segment.lower())
+            )
+        ).scalars().first()
+        if ligne is None:
+            nom_statut = "neuf"
+        elif ligne.profile_id == pilote_profile_id:
+            nom_statut = "deja"
+        else:
+            nom_statut, nom_pris_par_id = "pris", ligne.profile_id
+
+    compte, retire_a_id, autres = "aucun", None, 0
+    if flight.ucid:
+        ligne = (
+            await db.execute(
+                select(ProfileDcsUcid).where(ProfileDcsUcid.ucid == flight.ucid.lower())
+            )
+        ).scalars().first()
+        if ligne is None or ligne.origine == "oublie":
+            compte = "neuf"
+        elif ligne.profile_id == pilote_profile_id:
+            compte = "deja"
+        else:
+            compte, retire_a_id = "retire", ligne.profile_id
+        autres = len(await _sessions_de_l_ucid(db, flight.ucid, sauf=session_id))
+
+    noms = await _noms_membres_bulk(db, {pilote_profile_id, nom_pris_par_id, retire_a_id})
+    return {
+        "membre": noms.get(pilote_profile_id),
+        "nom": segment or None,
+        "nom_statut": nom_statut,
+        "nom_pris_par": noms.get(nom_pris_par_id) if nom_statut == "pris" else None,
+        "compte": compte,
+        "compte_retire_a": noms.get(retire_a_id) if compte == "retire" else None,
+        "autres_missions": autres,
+    }
+
+
+@router.get("/sessions/{session_id}/flights/{flight_id}/identify/apercu-detacher")
+async def apercu_detacher(
+    session_id: uuid.UUID,
+    flight_id: uuid.UUID,
+    user: dict = Depends(_exiger_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ce que « Détacher » ce vol défait, tiré de `_ce_que_detacher_defait` : le nom qui ne sera
+    plus retenu (`nom_defait`), le compte (`compte` : `aucun`, `supprime` ou `rendu` à
+    `compte_rendu_a`), `reste` (un nom ou un compte reste en place), le nombre d'autres missions
+    remises en calcul. N'écrit rien."""
+    await _session_or_404(db, session_id)
+    flight = await db.get(DebriefFlight, flight_id)
+    if flight is None or flight.session_id != session_id:
+        raise HTTPException(status_code=404, detail="Vol introuvable")
+    defait = await _ce_que_detacher_defait(db, flight)
+    noms = await _noms_membres_bulk(db, {flight.pilote_profile_id, defait.compte_rendu_a})
+    if defait.ligne_compte is None:
+        compte = "aucun"
+    else:
+        compte = "rendu" if defait.compte_rendu_a is not None else "supprime"
+    return {
+        "membre": noms.get(flight.pilote_profile_id) if flight.pilote_profile_id else None,
+        "nom_defait": (
+            (defait.ligne_nom.libelle or defait.ligne_nom.alias_segment)
+            if defait.ligne_nom is not None else None
+        ),
+        "compte": compte,
+        "compte_rendu_a": noms.get(defait.compte_rendu_a) if compte == "rendu" else None,
+        "reste": defait.reste,
+        "autres_missions": len(defait.sessions),
+    }
 
 
 # --- POST /sessions/{id}/recompute (admin only) ------------------------------

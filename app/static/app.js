@@ -1701,6 +1701,16 @@ const I18N = {
     slip_attach_error:"Choisissez un membre avant de rattacher.",
     slip_attach_done:"Vol rattaché ✓",
     slip_attach_fail:"Échec du rattachement.",
+    slip_attach_titre:"Rattacher ce vol à {who} ?",
+    slip_attach_nom_neuf:"Le nom {nom} sera retenu pour {who} : ses prochains vols sous ce nom lui seront rattachés.",
+    slip_attach_nom_deja:"Le nom {nom} est déjà retenu pour {who}.",
+    slip_attach_nom_pris:"Le nom {nom} est retenu pour {autre} : le rattachement sera refusé.",
+    slip_attach_compte_neuf:"Le compte DCS de ce vol sera lié à {who}.",
+    slip_attach_compte_deja:"Le compte DCS de ce vol est déjà lié à {who}.",
+    slip_attach_compte_retire:"Le compte DCS de ce vol, lié aujourd'hui à {autre}, passera à {who}.",
+    slip_attach_missions_un:"1 autre mission de ce compte sera recalculée.",
+    slip_attach_missions:"{n} autres missions de ce compte seront recalculées.",
+    slip_apercu_fail:"Impossible de préparer la confirmation.",
     slip_done_alias:"Rattaché à {who} par un nom retenu, d'après l'indicatif {callsign}.",
     slip_done_ucid:"Rattaché à {who} par son compte DCS, d'après l'indicatif {callsign}.",
     slip_done_engine:"Rattaché à {who} par le moteur, d'après l'indicatif {callsign}.",
@@ -1710,6 +1720,12 @@ const I18N = {
     slip_detach_running:"Détachement en cours…",
     slip_detach_done:"Vol détaché ✓",
     slip_detach_fail:"Échec du détachement.",
+    slip_detach_nom:"Le nom {nom} ne sera plus retenu pour {who}.",
+    slip_detach_compte:"Le compte DCS de ce vol ne sera plus lié à {who}.",
+    slip_detach_compte_rendu:"Le compte DCS de ce vol reviendra à {autre}.",
+    slip_detach_reste:"Le nom et le compte DCS retenus restent : ce rattachement ne les a pas posés, ou ils ont changé depuis.",
+    slip_detach_missions_un:"1 autre mission sera recalculée.",
+    slip_detach_missions:"{n} autres missions seront recalculées.",
     slip_forget:"Oublier ce nom",
     slip_forget_ucid:"Oublier ce compte",
     slip_forget_running:"Oubli en cours…",
@@ -3212,6 +3228,16 @@ const I18N = {
     slip_attach_error:"Choose a member before attaching.",
     slip_attach_done:"Flight attached ✓",
     slip_attach_fail:"Attachment failed.",
+    slip_attach_titre:"Attach this flight to {who}?",
+    slip_attach_nom_neuf:"The name {nom} will be retained for {who}: their next flights under this name will be attached to them.",
+    slip_attach_nom_deja:"The name {nom} is already retained for {who}.",
+    slip_attach_nom_pris:"The name {nom} is retained for {autre}: the attachment will be refused.",
+    slip_attach_compte_neuf:"This flight's DCS account will be linked to {who}.",
+    slip_attach_compte_deja:"This flight's DCS account is already linked to {who}.",
+    slip_attach_compte_retire:"This flight's DCS account, linked today to {autre}, will move to {who}.",
+    slip_attach_missions_un:"1 other mission of this account will be recalculated.",
+    slip_attach_missions:"{n} other missions of this account will be recalculated.",
+    slip_apercu_fail:"The confirmation couldn't be prepared.",
     slip_done_alias:"Attached to {who} by a retained name, from the callsign {callsign}.",
     slip_done_ucid:"Attached to {who} by their DCS account, from the callsign {callsign}.",
     slip_done_engine:"Attached to {who} by the engine, from the callsign {callsign}.",
@@ -3221,6 +3247,12 @@ const I18N = {
     slip_detach_running:"Detaching…",
     slip_detach_done:"Flight detached ✓",
     slip_detach_fail:"Detachment failed.",
+    slip_detach_nom:"The name {nom} will no longer be retained for {who}.",
+    slip_detach_compte:"This flight's DCS account will no longer be linked to {who}.",
+    slip_detach_compte_rendu:"This flight's DCS account will go back to {autre}.",
+    slip_detach_reste:"The retained name and DCS account stay: this attachment didn't set them, or they've changed since.",
+    slip_detach_missions_un:"1 other mission will be recalculated.",
+    slip_detach_missions:"{n} other missions will be recalculated.",
     slip_forget:"Forget this name",
     slip_forget_ucid:"Forget this account",
     slip_forget_running:"Forgetting…",
@@ -10038,7 +10070,7 @@ function wireFlightMount(){
     const periodeBtn = e.target.closest("[data-periode-basculer]");
     if(periodeBtn){ basculerPeriodeVol(periodeBtn.dataset.periodeBasculer); return; }
     const slipAttach = e.target.closest("[data-slip-attach]");
-    if(slipAttach){ saveSlipAttach(); return; }
+    if(slipAttach){ saveSlipAttach(slipAttach); return; }
     const slipDetach = e.target.closest("[data-slip-detach]");
     if(slipDetach){ slipDetachFlight(slipDetach); return; }
     const slipForget = e.target.closest("[data-slip-forget]");
@@ -10077,12 +10109,35 @@ async function basculerPeriodeVol(periode){
   }
 }
 
+// Lot « Le garde-fou du rattachement » : une ligne de la note de confirmation -- le texte de la clé, ses
+// marques ({who}, {nom}, {autre}, {n}) remplacées par `split/join` (jamais `replace` : un nom peut porter `$&`),
+// puis échappé. Rend un `<p>`.
+function slipLigne(cle, marques){
+  let txt = t(cle);
+  for(const [m, v] of Object.entries(marques)) txt = txt.split("{" + m + "}").join(v == null ? "" : String(v));
+  return `<p>${escapeHtml(txt)}</p>`;
+}
+
+// Lot « Le garde-fou du rattachement » : l'aperçu du serveur (lecture seule) pour la note d'un geste ; `null`
+// si le serveur le refuse -- le geste ne s'ouvre pas, le message bref `slip_apercu_fail` le dit.
+async function slipApercu(chemin){
+  try {
+    return await apiFetch(`/api/debrief/sessions/${CURRENT_SESSION_ID}/flights/${CURRENT_FLIGHT_ID}/identify/${chemin}`);
+  } catch(e){
+    showToast(t("slip_apercu_fail"), "erreur");
+    return null;
+  }
+}
+
 // "Rattacher"/"Corriger" -- POST .../identify avec pilote_profile_id
 // (aucune saisie libre, brief §1). Même patron que les autres actions
 // d'écriture de cette vue : rechargement forcé fiche + session (l'identité
 // et ses effets -- roster, groupement -- sont recalculés côté serveur, on
 // ne les devine jamais côté client).
-async function saveSlipAttach(){
+// Lot « Le garde-fou du rattachement » : avant le POST, la note commune dit ce que le geste entraîne
+// (le nom retenu, le compte DCS lié -- et à qui il est retiré --, les autres missions recalculées),
+// d'après l'aperçu du serveur, qui n'écrit rien.
+async function saveSlipAttach(btn){
   const f = CURRENT_FLIGHT;
   if(!f) return;
   const selection = slipEffectiveSelection(f, !!f.pilote_profile_id);
@@ -10090,10 +10145,30 @@ async function saveSlipAttach(){
     showToast(t("slip_attach_error"), "erreur");
     return;
   }
+  const ap = await slipApercu(`apercu?pilote_profile_id=${encodeURIComponent(selection)}`);
+  if(!ap) return;
+  const m = {who: ap.membre, nom: ap.nom, n: ap.autres_missions};
+  const lignes = [];
+  if(ap.nom_statut === "neuf") lignes.push(slipLigne("slip_attach_nom_neuf", m));
+  else if(ap.nom_statut === "deja") lignes.push(slipLigne("slip_attach_nom_deja", m));
+  else if(ap.nom_statut === "pris") lignes.push(slipLigne("slip_attach_nom_pris", {...m, autre: ap.nom_pris_par}));
+  if(ap.compte === "neuf") lignes.push(slipLigne("slip_attach_compte_neuf", m));
+  else if(ap.compte === "deja") lignes.push(slipLigne("slip_attach_compte_deja", m));
+  else if(ap.compte === "retire") lignes.push(slipLigne("slip_attach_compte_retire", {...m, autre: ap.compte_retire_a}));
+  if(ap.autres_missions === 1) lignes.push(slipLigne("slip_attach_missions_un", m));
+  else if(ap.autres_missions > 1) lignes.push(slipLigne("slip_attach_missions", m));
+  const ok = await rrConfirmer({
+    ancre: btn.closest(".acts"), geste: btn,
+    titre: t("slip_attach_titre").split("{who}").join(ap.membre == null ? "" : String(ap.membre)),
+    texte: lignes.join(""), libelle: t("slip_attach"), danger: ap.compte === "retire",
+    action: async ()=>{
+      await apiFetch(`/api/debrief/sessions/${CURRENT_SESSION_ID}/flights/${CURRENT_FLIGHT_ID}/identify`, {
+        method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({pilote_profile_id: selection})
+      });
+    }
+  });
+  if(!ok) return;
   try {
-    await apiFetch(`/api/debrief/sessions/${CURRENT_SESSION_ID}/flights/${CURRENT_FLIGHT_ID}/identify`, {
-      method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({pilote_profile_id: selection})
-    });
     identifyFlightOpen = false;
     slipSelectedProfileId = null;
     showToast(t("slip_attach_done"));
@@ -10110,10 +10185,22 @@ async function saveSlipAttach(){
 // détachement DÉFINITIF, quelle que soit l'origine. Confirmation explicite
 // (brief §6 : "dit ce qui va se passer").
 // Lot « La charte commune, au Débrief » (v1.0080) : la note commune sous le geste remplace la boîte grise.
+// Lot « Le garde-fou du rattachement » : la note ajoute, d'après l'aperçu du serveur, ce que le détachement
+// défait (le nom, le compte DCS rendu ou délié) et le nombre d'autres missions recalculées.
 async function slipDetachFlight(btn){
+  const ap = await slipApercu("apercu-detacher");
+  if(!ap) return;
+  const m = {who: ap.membre, nom: ap.nom_defait, n: ap.autres_missions, autre: ap.compte_rendu_a};
+  const lignes = [slipLigne("slip_detach_texte", m)];
+  if(ap.nom_defait) lignes.push(slipLigne("slip_detach_nom", m));
+  if(ap.compte === "supprime") lignes.push(slipLigne("slip_detach_compte", m));
+  else if(ap.compte === "rendu") lignes.push(slipLigne("slip_detach_compte_rendu", m));
+  if(ap.reste) lignes.push(slipLigne("slip_detach_reste", m));
+  if(ap.autres_missions === 1) lignes.push(slipLigne("slip_detach_missions_un", m));
+  else if(ap.autres_missions > 1) lignes.push(slipLigne("slip_detach_missions", m));
   const ok = await rrConfirmer({
     ancre: btn.closest(".done"), geste: btn,
-    titre: t("slip_detach_titre"), texte: escapeHtml(t("slip_detach_texte")), libelle: t("slip_detach"), danger: true,
+    titre: t("slip_detach_titre"), texte: lignes.join(""), libelle: t("slip_detach"), danger: true,
     action: async ()=>{
       showToast(t("slip_detach_running"));
       try {

@@ -435,7 +435,10 @@ class ProfileDcsAlias(Base):
     par un index fonctionnel ici -- contrairement à `campaign.name`,
     migration 0012, la valeur d'origine n'a pas besoin d'être préservée
     pour l'affichage) : l'unicité est en base, pas dans le code -- deux
-    membres ne peuvent jamais retenir le même nom (brief §7 P2)."""
+    membres ne peuvent jamais retenir le même nom (brief §7 P2).
+
+    Lot « Le garde-fou du rattachement » (migration 0065) : `pose_par_rattachement` dit qu'un
+    rattachement à la main a inséré cette ligne ; seul ce cas est défait au détachement."""
 
     __tablename__ = "profile_dcs_alias"
     __table_args__ = (
@@ -451,6 +454,11 @@ class ProfileDcsAlias(Base):
     # saisi ou observé, pour l'affichage ; nul sur les lignes d'avant (l'écran montre alors
     # `alias_segment`).
     libelle: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Lot « Le garde-fou du rattachement » (migration 0065) : vrai quand un rattachement à la main
+    # (`POST .../identify`) a inséré cette ligne ; « Détacher » ne retire un nom que dans ce cas.
+    pose_par_rattachement: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -472,7 +480,12 @@ class ProfileDcsUcid(Base):
     - `debrief` (lot « La première identification d'un pilote », migration 0050) : posée
       par le moteur pour un vol qu'un `debrief.log` attribue à son déposant, seulement si
       l'`ucid` n'avait aucune ligne (`engine._poser_liaisons_ucid`).
-    Consultée par `engine._attach_profiles_by_ucid`, avant la passe par le nom."""
+    Consultée par `engine._attach_profiles_by_ucid`, avant la passe par le nom.
+
+    Lot « Le garde-fou du rattachement » (migration 0065) : `pose_par_rattachement` dit qu'un
+    rattachement à la main a posé ou remplacé cette ligne ; `profile_id_avant` et `origine_avant`
+    gardent le membre et l'origine qu'elle avait avant ce geste (nuls s'il n'y en avait pas), de
+    quoi rendre le compte à son ancien membre au détachement."""
 
     __tablename__ = "profile_dcs_ucid"
     __table_args__ = (
@@ -480,6 +493,10 @@ class ProfileDcsUcid(Base):
         CheckConstraint(
             "origine IN ('alias','identifier','oublie','debrief')",
             name="ck_profile_dcs_ucid_origine",
+        ),
+        CheckConstraint(
+            "origine_avant IS NULL OR origine_avant IN ('alias','identifier','oublie','debrief')",
+            name="ck_profile_dcs_ucid_origine_avant",
         ),
         Index("ix_profile_dcs_ucid_profile_id", "profile_id"),
     )
@@ -490,6 +507,13 @@ class ProfileDcsUcid(Base):
         BigInteger, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     origine: Mapped[str] = mapped_column(Text, nullable=False)
+    pose_par_rattachement: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    profile_id_avant: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    origine_avant: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

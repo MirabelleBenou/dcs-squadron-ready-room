@@ -45,6 +45,9 @@
  "POST /api/debrief/sessions/{session_id}/flights/{flight_id}/identify": {
   "json": {}
  },
+ "GET /api/debrief/sessions/{session_id}/flights/{flight_id}/identify/apercu": {
+  "query": "pilote_profile_id=1"
+ },
  "POST /api/debrief/sessions/{session_id}/flights/{flight_id}/contradiction": {
   "json": {
    "geste": "garder"

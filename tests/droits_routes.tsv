@@ -49,6 +49,8 @@ GET	/api/debrief/campagnes/{campaign_id}	401	L	403	403	403	L	L	403	403	L
 POST	/api/debrief/sessions/{session_id}/flights/{flight_id}/identify	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/debrief/sessions/{session_id}/flights/{flight_id}/alias	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/debrief/sessions/{session_id}/flights/{flight_id}/identify	401	403	403	403	403	403	403	403	403	E
+GET	/api/debrief/sessions/{session_id}/flights/{flight_id}/identify/apercu	401	403	403	403	403	403	403	403	403	L
+GET	/api/debrief/sessions/{session_id}/flights/{flight_id}/identify/apercu-detacher	401	403	403	403	403	403	403	403	403	L
 POST	/api/debrief/sessions/{session_id}/flights/{flight_id}/contradiction	401	403	403	403	403	403	403	403	403	E
 POST	/api/debrief/sessions/{session_id}/recompute	401	403	403	403	403	403	403	403	403	E
 POST	/api/debrief/sessions/recompute-stale	401	403	403	403	403	403	403	403	403	E
