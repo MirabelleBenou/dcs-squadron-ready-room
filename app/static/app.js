@@ -4051,7 +4051,8 @@ document.addEventListener("click", e => {
   const lien = e.target.closest && e.target.closest(".rr-evitement");
   if(!lien) return;
   e.preventDefault();
-  const titre = document.querySelector("#screen-app .view:not(.hidden) h1");
+  const vue = Array.from(document.querySelectorAll("#screen-app .view")).find(v => v.getClientRects().length > 0);   // la vue visible (une seule)
+  const titre = vue && vue.querySelector("h1");
   if(titre) titre.focus();
 });
 
