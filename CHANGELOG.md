@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Scheduling in the file style; Upcoming on its own sheet**
+- The Board and the Weekly Table now sit on the same paper sheet as the Command Center. On a PC, Upcoming is its own sheet beside the Board, and an event title too long for its line moves to the next one instead of being cut.
+
 **The version moves into the settings menu; a wider Command Center on PC**
 - The small version badge at the bottom right of the modules is gone. The settings wheel now shows at every screen size, with the version last in its menu; on a PC, language and theme move into that menu too. On a PC, the Command Center sheets are as wide as the Squadron files.
 
