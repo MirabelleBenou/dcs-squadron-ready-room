@@ -2918,7 +2918,6 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:var(--fs-xs); paddin
 #screen-app[data-module="command"] .sqn-status.actif{color:var(--ok);}
 #screen-app[data-module="command"] .sqn-status.sommeil{color:var(--text-mute);}
 #screen-app[data-module="command"] .cc-state{padding:2.2rem 1rem;text-align:center;color:var(--text-mute);font-size:var(--fs-md);border:1px dashed var(--border);border-radius:var(--radius);}
-#screen-app[data-module="command"] .cc-state .cc-state-act{margin-top:.8rem;}
 
 /* Geste F — squelette de chargement. Le squelette du Débrief (.bar,
    styles.css:438) est scopé debrief et n'est pas réutilisable ici. */
@@ -3165,12 +3164,10 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:var(--fs-xs); paddin
 #modal-deposer .btn:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
 
 #screen-app[data-module="debrief"] .view .btn.btn-accent,
-#modal-deposer .btn.btn-accent,
-#modal-deposer .btn.btn-primary{border-color:var(--ink-stamp-tx);color:var(--ink-stamp-tx);background:none;}
+#modal-deposer .btn.btn-accent{border-color:var(--ink-stamp-tx);color:var(--ink-stamp-tx);background:none;}
 
 #screen-app[data-module="debrief"] .view .btn.btn-accent:hover,
-#modal-deposer .btn.btn-accent:hover,
-#modal-deposer .btn.btn-primary:hover{filter:none;background:color-mix(in srgb,var(--ink-stamp-tx) 10%,transparent);}
+#modal-deposer .btn.btn-accent:hover{filter:none;background:color-mix(in srgb,var(--ink-stamp-tx) 10%,transparent);}
 
 #screen-app[data-module="debrief"] .view .btn.btn-quiet{border-color:color-mix(in srgb,var(--ink) 40%,transparent);color:var(--text-mute);}
 
@@ -3756,7 +3753,7 @@ html[data-layout="intermediate"] #screen-app[data-module="command"] .cc-row,
 html[data-layout="compact"] #screen-app[data-module="command"] td:has(> .cc-act),
 html[data-layout="intermediate"] #screen-app[data-module="command"] td:has(> .cc-act){gap:8px;}
 html[data-layout="compact"] #screen-app[data-module="command"] #cc-sqn-create .cc-row > *,
-html[data-layout="compact"] #screen-app[data-module="command"] #cc-camp-create .cc-row > *{flex:1 1 100%;}
+html[data-layout="compact"] #screen-app[data-module="command"] #cc-camp-create .cc-row:not(.rr-actions) > *{flex:1 1 100%;}
 /* R5 — chercher un membre. */
 #screen-app[data-module="command"] .cc-search-row{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:.2rem 0 .8rem;}
 #screen-app[data-module="command"] .cc-search-row .cc-set{flex:1 1 240px;max-width:420px;}
@@ -4267,6 +4264,7 @@ html[data-layout="compact"] .rr-actions > .rr-principal{flex:1 1 100%;order:9;mi
 /* L'Escadre : le titre du cartouche est un h1, au style calculé du span qu'il remplace. */
 #screen-app[data-module="debrief"] .cartouche h1.c-title{margin:0;letter-spacing:inherit;}
 
+#screen-app[data-module="debrief"] .rr-squelette{display:grid;gap:.6rem;padding:1rem 0;}
 /* Le système demande moins de mouvement : plus de transition ni d'animation CSS (la lecture animée de la carte est une boucle du navigateur, hors de ce bloc). */
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:0s !important;transition-duration:0s !important;}

@@ -4035,6 +4035,8 @@ function rrRetenirFocus(zone){
   }
   return () => {
     if(!retrouver) return;
+    const a = document.activeElement;
+    if(a && a !== document.body && document.contains(a)) return;   // l'utilisateur a déplacé le focus entre-temps
     const e = retrouver();
     if(e && e !== document.activeElement) e.focus({preventScroll:true});
   };
@@ -4060,10 +4062,23 @@ document.addEventListener("click", e => {
 // chargé ; le détail, sans statut ou à 500 et plus, est la clé `load_error_detail`, sous 500 le `detail` de l'API s'il y en a un
 // (sinon pas de ligne). `detail` : indéfini ou nul = le défaut ; une chaîne = cette ligne (vide : pas de ligne).
 // « Réessayer » est l'action principale ; `attrRetry` est l'attribut qui l'identifie (`data-…-retry`, ou `data-act="…"`).
+// Le chargement des six écrans de l'Escadre qui écrivaient « Chargement… » : trois barres `.bar`.
+function rrSqueletteHtml(){
+  return `<div class="rr-squelette" aria-hidden="true"><div class="bar" style="width:80%"></div><div class="bar" style="width:60%"></div><div class="bar" style="width:70%"></div></div>`;
+}
 function rrDetailErreur(e){
   const statut = e && e.status;
   if(!statut || statut >= 500) return undefined;
   return typeof e.detail === "string" && e.detail ? e.detail : "";
+}
+// Chaque écran garde le détail de sa dernière erreur de chargement (`rrDetailErreur`), à côté de son état.
+const rrErreurs = {};
+// Les quatre blocs d'erreur écrits dans index.html : le texte de leur ligne de détail suit la dernière erreur.
+function rrPoserDetail(bloc, detail){
+  const d = bloc && bloc.querySelector(".rr-etat-detail");
+  if(!d) return;
+  if(detail === undefined){ d.setAttribute("data-i18n", "load_error_detail"); d.textContent = t("load_error_detail"); d.hidden = false; }
+  else { d.removeAttribute("data-i18n"); d.textContent = detail; d.hidden = detail === ""; }
 }
 function rrEtatErreurHtml(titre, attrRetry, detail){
   const ligne = detail == null ? t("load_error_detail") : detail;
@@ -6064,6 +6079,7 @@ async function openDayModal(dateStr){
 
   $("#modal-accent-bar").style.setProperty("--modal-accent", "var(--accent)"); // Lot R3 §A1
   $("#modal-type-ico").innerHTML = "";
+  rrNommerIcone($("#modal-type-ico"), "");
   $("#modal-type-label").textContent = fmtDayWeekday(dateStr); // Lot R3 §B1
   $("#modal-type-label").style.color = "var(--accent)";
   $("#modal-title").textContent = fmtDayDateLabel(dateStr); // Lot R3 §B1
@@ -12591,6 +12607,7 @@ async function ensureEscadreLoaded(){
     escadreLoadState = "ready";
   } catch(e){
     escadreLoadState = "error";
+    rrErreurs["escadre"] = rrDetailErreur(e);
   }
   renderEscadre();
 }
@@ -12610,6 +12627,7 @@ async function ensureAccueilLoaded(){
     accueilLoadState = "ready";
   } catch(e){
     accueilLoadState = "error";
+    rrErreurs["accueil"] = rrDetailErreur(e);
   }
   renderAccueil();
 }
@@ -12626,7 +12644,7 @@ function renderAccueil(){
   }
   const erreur = accueilLoadState === "error" || escadreLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-accueil-retry") : missionsSkeletonHtml();
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-accueil-retry", accueilLoadState === "error" ? rrErreurs.accueil : rrErreurs.escadre) : rrSqueletteHtml();
 }
 
 // La photo du haut (le porteur, 1er octobre) : en haut à droite, elle chevauche le cadre
@@ -12741,7 +12759,7 @@ function renderEscadre(){
   if(escadreLoadState === "ready" && ESCADRE){ rrOccupe(mount, false); mount.innerHTML = escadreHtml(ESCADRE); return; }
   const erreur = escadreLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry") : missionsSkeletonHtml();
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry", rrErreurs.escadre) : rrSqueletteHtml();
 }
 
 
@@ -12765,7 +12783,7 @@ function renderEscadrille(){
   if(escadreLoadState === "ready" && sq){ rrChargeFaite("escadrille", CURRENT_SQUADRON_ID); rrOccupe(mount, false); mount.innerHTML = escadrilleHtml(sq, ESCADRE); return; }
   const erreur = escadreLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry") : missionsSkeletonHtml();
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry", rrErreurs.escadre) : rrSqueletteHtml();
 }
 
 function fmtHeures(h){
@@ -12849,6 +12867,7 @@ async function ensureMembreLoaded(id){
     rrChargeFaite("membre", id);   // lot « Le retour et l'adresse »
   } catch(e){
     membreLoadState[id] = "error";
+    rrErreurs["membre:" + id] = rrDetailErreur(e);
     if(rrChargeRefusee("membre", id, e)) return;   // ouverte par l'adresse : une 4xx ramène à Escadrilles
   }
   renderMembre();
@@ -12861,7 +12880,7 @@ function renderMembre(){
   if(membreLoadState[id] === "ready" && MEMBRES[id]){ rrOccupe(mount, false); mount.innerHTML = membreHtml(MEMBRES[id]); equilibrerDuos(mount); return; }
   const erreur = membreLoadState[id] === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("mbr_error"), "data-membre-retry") : missionsSkeletonHtml();
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("mbr_error"), "data-membre-retry", rrErreurs["membre:" + id]) : rrSqueletteHtml();
 }
 
 // Une barrette par campagne : sa teinte, tirée de la palette de la maquette
@@ -13150,6 +13169,7 @@ async function ensureDossierLoaded(){
   } catch(e){
     dossierLoadState = "error";
     dossierErreur = (e && e.status) || 0;
+    rrErreurs.dossier = rrDetailErreur(e);
   }
   renderPilotes();
 }
@@ -13171,7 +13191,7 @@ function renderPilotes(){
   if(dossierLoadState === "error"){
     mount.innerHTML = dossierErreur === 404
       ? `<div class="state empty dossier-vide"><p>${escapeHtml(t("dossier_sans_pilote"))}</p></div>`
-      : rrEtatErreurHtml(t("dossier_erreur"), "data-pil-retry", dossierErreur && dossierErreur < 500 ? "" : undefined);
+      : rrEtatErreurHtml(t("dossier_erreur"), "data-pil-retry", rrErreurs.dossier);
     if(attente) attente.hidden = true;
     return;
   }
@@ -13538,6 +13558,7 @@ async function ensureCampagnesLoaded(){
     campagnesLoadState = "ready";
   } catch(e){
     campagnesLoadState = "error";
+    rrErreurs["campagnes"] = rrDetailErreur(e);
   }
   renderCampagnes();
 }
@@ -13554,6 +13575,7 @@ async function ensureCampagneLoaded(id){
   } catch(e){
     // apiFetch porte le statut sur l'erreur : un 404 se reconnaît à lui, jamais au texte de la route.
     campagneLoadState[id] = e.status === 404 ? "introuvable" : "error";
+    rrErreurs["campagne:" + id] = rrDetailErreur(e);
     if(rrChargeRefusee("campagne", id, e)) return;   // ouverte par l'adresse : une 4xx ramène à Campagnes
   }
   renderCampagne();
@@ -13565,7 +13587,7 @@ function renderCampagnes(){
   if(campagnesLoadState === "ready" && CAMPAGNES){ rrOccupe(mount, false); mount.innerHTML = campagnesHtml(CAMPAGNES); return; }
   const erreur = campagnesLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagnes-retry") : missionsSkeletonHtml();
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagnes-retry", rrErreurs.campagnes) : rrSqueletteHtml();
 }
 
 function renderCampagne(){
@@ -13588,7 +13610,7 @@ function renderCampagne(){
   const etat = campagneLoadState[id];
   rrOccupe(mount, etat !== "introuvable" && etat !== "error");
   mount.innerHTML = etat === "introuvable" ? `<p class="muted">${escapeHtml(t("cmp_introuvable"))}</p>`
-    : (etat === "error" ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagne-retry") : missionsSkeletonHtml());
+    : (etat === "error" ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagne-retry", rrErreurs["campagne:" + id]) : rrSqueletteHtml());
 }
 
 // Lot « L'accessibilité et les patrons communs » : « Réessayer » des écrans de l'Escadre qui lisent la charge de D ou une route à eux
@@ -13977,6 +13999,7 @@ async function loadCommandSquadrons(){
     commandSquadronsLoadState = "ready";
   } catch(e){
     commandSquadronsLoadState = "error";
+    rrErreurs["squadrons"] = rrDetailErreur(e);
     commandSquadronsError = e.message || t("error_generic");
   }
   renderCommandSquadrons();
@@ -14456,6 +14479,7 @@ function renderCommandSquadrons(){
   }
   if(commandSquadronsLoadState === "error"){
     errorEl.classList.remove("hidden");
+    rrPoserDetail(errorEl, rrErreurs.squadrons);
     renderCommandSquadronsCreate();
     return;
   }
@@ -15239,6 +15263,7 @@ async function loadCommandMembers(){
     commandMembersLoadState = "ready";
   } catch(e){
     commandMembersLoadState = "error";
+    rrErreurs["members"] = rrDetailErreur(e);
     commandMembersError = e.message || t("error_generic");
   }
   renderCommandMembers();
@@ -15376,6 +15401,7 @@ function renderCommandMembers(){
   }
   if(commandMembersLoadState === "error"){
     errorEl.classList.remove("hidden");
+    rrPoserDetail(errorEl, rrErreurs.members);
     return;
   }
   const list = COMMAND_MEMBERS || [];
@@ -15600,6 +15626,7 @@ async function loadCommandRights(){
     }
   } catch(e){
     commandRightsLoadState = "error";
+    rrErreurs["droits"] = rrDetailErreur(e);
     commandRightsError = e.message || t("error_generic");
   }
   renderCommandRights();
@@ -15887,6 +15914,7 @@ function renderCommandRights(){
   }
   if(commandRightsLoadState === "error"){
     errorEl.classList.remove("hidden");
+    rrPoserDetail(errorEl, rrErreurs.droits);
     return;
   }
   const data = COMMAND_RIGHTS;
@@ -16823,6 +16851,7 @@ async function loadCommandCampaigns(){
     commandCampaignsLoadState = "ready";
   } catch(e){
     commandCampaignsLoadState = "error";
+    rrErreurs["camps"] = rrDetailErreur(e);
     commandCampaignsError = e.message || t("error_generic");
   }
   renderCommandCampaigns();
@@ -16948,6 +16977,7 @@ function renderCommandCampaigns(){
   }
   if(commandCampaignsLoadState === "error"){
     errorEl.classList.remove("hidden");
+    rrPoserDetail(errorEl, rrErreurs.camps);
     renderCommandCampaignsForm();
     return;
   }
@@ -17136,6 +17166,7 @@ async function loadCommandEscadre(){
     commandEscadreLoadState = "ready";
   } catch(e){
     commandEscadreLoadState = "error";
+    rrErreurs["esc"] = rrDetailErreur(e);
   }
   renderCommandEscadre();
 }
@@ -17172,7 +17203,7 @@ function renderCommandEscadre(){
     return;
   }
   if(commandEscadreLoadState === "error"){
-    box.innerHTML = rrEtatErreurHtml(t("cc_esc_error"), 'data-act="esc-retry"');
+    box.innerHTML = rrEtatErreurHtml(t("cc_esc_error"), 'data-act="esc-retry"', rrErreurs.esc);
     renderCommandEscadreNote();
     return;
   }
@@ -17471,6 +17502,7 @@ async function loadCommandRef(){
     commandRefLoadState = "ready";
   } catch(e){
     commandRefLoadState = "error";
+    rrErreurs["ref"] = rrDetailErreur(e);
   }
   renderCommandRef();
 }
@@ -17491,6 +17523,7 @@ async function reloadCommandRef(){
     commandRefLoadState = "ready";
   } catch(e){
     commandRefLoadState = "error";
+    rrErreurs["ref"] = rrDetailErreur(e);
   }
   await refreshLibelles();
   renderCommandRef();
@@ -17569,7 +17602,7 @@ function renderCommandRef(){
     return;
   }
   if(commandRefLoadState === "error" || !COMMAND_REF){
-    box.innerHTML = rrEtatErreurHtml(t("cc_ref_error"), 'data-act="ref-retry"');
+    box.innerHTML = rrEtatErreurHtml(t("cc_ref_error"), 'data-act="ref-retry"', rrErreurs.ref);
     renderCommandRefNote();
     return;
   }
@@ -18004,7 +18037,7 @@ function commandAgentHtml(){
   const entete = `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>`;
   let corps;
   if(commandAgentEtat === "error"){
-    corps = rrEtatErreurHtml(t("cc_arch_error"), 'data-act="agent-retry"');
+    corps = rrEtatErreurHtml(t("cc_arch_error"), 'data-act="agent-retry"', rrErreurs.agent);
   } else if(!COMMAND_AGENT){
     corps = `<div class="cc-fiche" aria-busy="true"><span class="skel" style="width:80%"></span><span class="skel" style="width:60%"></span></div>`;
   } else {
@@ -18051,6 +18084,7 @@ async function loadCommandAgent(){
     commandAgentEtat = "ready";
   } catch(e){
     commandAgentEtat = "error";
+    rrErreurs["agent"] = rrDetailErreur(e);
   }
   renderCommandArchives();
   if(commandAgentEtat === "ready") loadCommandAgentReleases();
@@ -18228,7 +18262,7 @@ function renderCommandArchivesDessin(box){
     return;
   }
   if(commandArchLoadState === "error" || !COMMAND_ARCH){
-    box.innerHTML = rrEtatErreurHtml(t("cc_arch_error"), 'data-act="arch-retry"');
+    box.innerHTML = rrEtatErreurHtml(t("cc_arch_error"), 'data-act="arch-retry"', rrErreurs.arch);
     return;
   }
   const d = COMMAND_ARCH;
@@ -18326,7 +18360,7 @@ function commandJrRowHtml(e){
 function commandJrHtml(){
   let corps;
   if(commandJrState === "error"){
-    corps = rrEtatErreurHtml(t("cc_jr_error"), 'data-act="jr-retry"');
+    corps = rrEtatErreurHtml(t("cc_jr_error"), 'data-act="jr-retry"', rrErreurs.jr);
   } else if(!COMMAND_JR.length && commandJrState !== "ready"){
     corps = `<div class="cc-fiche" aria-busy="true"><span class="skel" style="width:80%"></span><span class="skel" style="width:60%"></span></div>`;
   } else if(!COMMAND_JR.length){
@@ -18356,6 +18390,7 @@ async function loadCommandJournal(plus){
     commandJrState = "ready";
   } catch(e){
     commandJrState = "error";
+    rrErreurs["jr"] = rrDetailErreur(e);
   }
   renderCommandArchives();
 }
@@ -18370,6 +18405,7 @@ async function loadCommandArchives(){
     commandArchLoadState = "ready";
   } catch(e){
     commandArchLoadState = "error";
+    rrErreurs["arch"] = rrDetailErreur(e);
   }
   renderCommandArchives();
   if(commandArchLoadState === "ready" && COMMAND_ARCH.you.is_admin){
@@ -18778,7 +18814,7 @@ function renderCommandConfigDessin(box){
     return;
   }
   if(commandCfgLoadState === "error" || !COMMAND_CFG || !COMMAND_CFG_ADM){
-    box.innerHTML = rrEtatErreurHtml(t("cc_cfg_error"), 'data-act="cfg-retry"');
+    box.innerHTML = rrEtatErreurHtml(t("cc_cfg_error"), 'data-act="cfg-retry"', rrErreurs.cfg);
     return;
   }
   box.innerHTML = `<p class="cc-hint">${escapeHtml(t("cc_cfg_hint"))}</p>`
@@ -18874,6 +18910,7 @@ async function loadCommandConfig(){
     rrChargeFaite("configuration", "configuration");   // lot « La page Configuration du Centre » : ouverte par l'adresse
   } catch(e){
     commandCfgLoadState = "error";
+    rrErreurs["cfg"] = rrDetailErreur(e);
     if(rrChargeRefusee("configuration", "configuration", e)) return;   // sans être administrateur : la 403 ramène à l'Escadre
   }
   renderCommandConfig();
