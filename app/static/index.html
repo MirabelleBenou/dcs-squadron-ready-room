@@ -692,21 +692,16 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        Colonne d'actions posée et vide (R2 couvre son gabarit, boutons au
        3.2e). -->
   <div id="view-cc-escadrilles" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_squadrons_title" tabindex="-1">Escadrilles</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_squadrons_title" class="c-title ink worn" tabindex="-1">Escadrilles</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
 
     <div class="cc-wrap">
       <table class="cc-table" id="cc-sqn-table">
@@ -762,6 +757,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <div id="cc-sqn-create-note"></div>
     </div>
   </div>
+      </section>
+    </div>
+  </div>
 
   <!-- ---- Vue : Centre de Commandement / Membres (Lot 3.2c) ----
        #view-cc-membres. En-tête .section-head recopié verbatim de
@@ -772,21 +770,16 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        §6.6). Quatre colonnes, l'escadrille étant portée par la bande de
        groupe et non par une colonne (leçon du lot v0.21). -->
   <div id="view-cc-membres" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_members_title" tabindex="-1">Membres</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_members_title" class="c-title ink worn" tabindex="-1">Membres</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
 
     <!-- Lot « L'appel » : la ligne d'appel, remplie par app.js
          (renderCommandAppel). En tête : sous le tableau, elle serait à
@@ -829,6 +822,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       </div>
     </div>
   </div>
+      </section>
+    </div>
+  </div>
 
   <!-- ---- Vue : Centre de Commandement / Droits (Lot 3.2d, premier temps) ----
        #view-cc-droits. En-tête .section-head recopié verbatim de
@@ -843,21 +839,16 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        résolu. Blocs 1 et 3 (réservés à l'administrateur) sont retirés par
        `hidden` en vue chef -- jamais grisés (brief §8.2). -->
   <div id="view-cc-droits" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_rights_title" tabindex="-1">Droits</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_rights_title" class="c-title ink worn" tabindex="-1">Droits</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
 
     <div id="cc-droits-loading"></div>
 
@@ -1023,6 +1014,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 
     </div>
   </div>
+      </section>
+    </div>
+  </div>
 
   <!-- ---- Vue : Centre de Commandement / Escadre (lot « L'écran Escadre du Centre ») ----
        #view-cc-escadre. En-tête .section-head recopié verbatim de
@@ -1030,23 +1024,21 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        rempli par app.js (renderCommandEscadre), en quatre états : chargement,
        erreur, vue administrateur, lecture seule. -->
   <div id="view-cc-escadre" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_escadre_title" tabindex="-1">Escadre</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_escadre_title" class="c-title ink worn" tabindex="-1">Escadre</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
     <div class="cc-block" id="cc-esc-fiche"></div>
     <div id="cc-esc-note-zone"></div>
+  </div>
+      </section>
+    </div>
   </div>
 
   <!-- ---- Vue : Centre de Commandement / Référentiels (lot « Les référentiels : types et armes ») ----
@@ -1056,65 +1048,59 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        (renderCommandRef), en quatre états : chargement, erreur, vue
        administrateur, lecture seule. -->
   <div id="view-cc-referentiels" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_ref_title" tabindex="-1">Référentiels</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_ref_title" class="c-title ink worn" tabindex="-1">Référentiels</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
     <div id="cc-ref-note-zone"></div>
     <div id="cc-ref-fiche"></div>
+  </div>
+      </section>
+    </div>
   </div>
 
   <!-- ---- Vue : Centre de Commandement / Archives (lot « L'écran Archives du Centre ») ---- -->
   <div id="view-cc-archives" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_arch_title" tabindex="-1">Archives</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_arch_title" class="c-title ink worn" tabindex="-1">Archives</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
     <div id="cc-arch-fiche"></div>
+  </div>
+      </section>
+    </div>
   </div>
 
   <!-- ---- Vue : Centre de Commandement / Configuration (lot « La page Configuration du Centre », v1.0106) ----
        #view-cc-configuration. En-tête .section-head recopié verbatim de #view-cc-archives ; la page (les
        administrateurs, puis les réglages du serveur) est remplie par app.js (renderCommandConfig). -->
   <div id="view-cc-configuration" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_cfg_title" tabindex="-1">Configuration</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_cfg_title" class="c-title ink worn" tabindex="-1">Configuration</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
     <div id="cc-cfg-fiche"></div>
+  </div>
+      </section>
+    </div>
   </div>
 
   <!-- ---- Vue : Centre de Commandement / Campagnes (Lot 3.4) ----
@@ -1128,21 +1114,16 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        critique) : l'inventaire de la maquette validée est vide, tout le
        mobilier existe déjà. -->
   <div id="view-cc-campagnes" class="view hidden" role="main">
-    <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
-  <line x1="4" y1="8" x2="356" y2="8"></line>
-  <path d="M4 8 L4 22"></path>
-  <path d="M4 22 L14 22"></path>
-  <path d="M356 8 L356 22"></path>
-  <path d="M356 22 L346 22"></path>
-  <line x1="10" y1="8" x2="10" y2="2.5"></line>
-  <line x1="18" y1="8" x2="18" y2="2.5"></line>
-  <line x1="4" y1="40" x2="356" y2="40" stroke-width="1" opacity="0.5"></line>
-  <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
-  <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
-</svg>
-      <h1 data-i18n="cc_campaigns_title" tabindex="-1">Campagnes</h1>
-    </div>
+    <div class="stage">
+      <section class="sheet">
+        <div class="cartouche">
+          <div class="c-tt">
+            <h1 data-i18n="cc_campaigns_title" class="c-title ink worn" tabindex="-1">Campagnes</h1>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body">
+    
 
     <div class="cc-wrap">
       <table class="cc-table" id="cc-camp-table">
@@ -1197,6 +1178,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <button type="button" class="btn btn-sm btn-accent cc-act rr-principal" id="cc-camp-submit" data-act="camp-submit" data-i18n="cc_camp_submit_create">Créer</button>
       </div>
       <div id="cc-camp-form-note"></div>
+    </div>
+  </div>
+      </section>
     </div>
   </div>
 

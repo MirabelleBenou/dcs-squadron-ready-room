@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Command Center in the squadron-file style**
+- Each Command Center tab now sits on a plain paper sheet with a title block, like the Squadron files. The Squadron files lose their inner double frames, and "Upcoming" on the Board uses the same title font as the other panels.
+
 **More even spacing across the Ready Room**
 - Margins, padding and gaps now follow one scale of seven steps, from 4 to 32 pixels, in the app and in the Pilot Manual. Most spacings move by one or two pixels; nothing else changes.
 
