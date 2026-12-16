@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Weekly Table fits the screen again on a PC**
+- On a PC, the Weekly Table no longer scrolls the whole page: both weeks scroll inside their tables, as before.
+
 **Scheduling in the file style; Upcoming on its own sheet**
 - The Board and the Weekly Table now sit on the same paper sheet as the Command Center. On a PC, Upcoming is its own sheet beside the Board, and an event title too long for its line moves to the next one instead of being cut.
 

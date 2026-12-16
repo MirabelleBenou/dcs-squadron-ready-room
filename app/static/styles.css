@@ -4273,6 +4273,12 @@ html[data-layout="wide"] #view-planche .stage{flex:1 1 auto;min-height:0;display
 html[data-layout="wide"] #view-planche .sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:var(--sp-16) var(--sp-20) var(--sp-8);}
 html[data-layout="wide"] #view-planche .cartouche{flex:none;}
 html[data-layout="wide"] #view-hebdo .stage{padding:0;}
+/* rr-v1.3.0+35 : la feuille de l'Hebdo prend la hauteur de la .view, comme la Planche ; les deux semaines défilent
+   dans leurs tableaux, la page ne défile pas. */
+html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
+html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
+html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .cartouche{flex:none;}
+html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
 /* « À venir », la seconde feuille : titre et double filet de la cartouche. */
 html[data-layout="wide"] #view-planche .pl-aside.sheet{grid-area:auto;margin-bottom:var(--sp-12);padding:0;border-radius:0;
   border:1px solid color-mix(in srgb,var(--ink) 26%,transparent);overflow:hidden;}
