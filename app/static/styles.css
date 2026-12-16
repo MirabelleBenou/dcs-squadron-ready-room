@@ -203,13 +203,13 @@ html[data-theme="light"] #modal-report{
    inchangé depuis, cf. RAPPORT_LOT_1_2.md).
 
    Aucune media query : les seuls paliers du socle v19 qui modifiaient une
-   propriété listée ici (padding/--hang de .stage, gap de .cartouche)
+   propriété listée ici (padding de .stage, gap de .cartouche)
    n'intervenaient qu'en-deçà de 700px, donc dans la feuille mobile_* — hors
    périmètre de ce lot (cf. rapport). Entre 1024px et 720px (palier
    "intermediate"), le socle v19 ne fait varier que des variables
    d'accessoires : rien à porter ici pour ce palier. */
 #screen-app[data-module="debrief"] .stage{
-  max-width:1080px;margin:0 auto;padding:1.2rem 3.4rem 3.4rem;--hang:-26px;
+  max-width:1080px;margin:0 auto;padding:1.2rem 3.4rem 3.4rem;
   line-height:1.5;
 }
 #screen-app[data-module="debrief"] .screen-label{
@@ -697,7 +697,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .duo{grid-templat
    les seules surcharges du socle à ce palier portent sur des variables
    d'accessoires, hors périmètre de ce lot. */
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stage{
-  padding:.8rem .5rem 2rem;--hang:0px;
+  padding:.8rem .5rem 2rem;
 }
 html[data-layout="compact"] #screen-app[data-module="debrief"] .sheet{
   padding:1rem .75rem 1.1rem 1.6rem;
@@ -1020,15 +1020,10 @@ html[data-theme="light"] #screen-landing{
   display:flex;flex-direction:column;justify-content:flex-end;
   text-align:left;
 }
-/* Fonds .active/.veiled (sombre + clair) : bloc <style> inline d'index.html
-   (cache-bust ?v=__ASSET_VERSION__ + variantes par thème, cf. v0.55). */
-.station-tile.veiled{filter:grayscale(.55) brightness(.75);}
-html[data-theme="light"] .station-tile.veiled{filter:grayscale(.2) brightness(.92);}
 
 /* v0.76 -- Module Debriefing "en chantier" : état verrouillé appliqué
    uniquement aux non-admins (arbitrage A1, cf. brief Chantier Debrief).
-   `.station-locked` reste distinct de `.veiled` (sémantique différente :
-   état d'accès, pas un fond partagé) pour ne jamais recroiser ce dernier. */
+   `.station-locked` est un état d'accès, pas un fond partagé. */
 .station-tile.station-locked{filter:grayscale(1);opacity:.7;cursor:not-allowed;}
 .station-tile.station-locked .btn{cursor:not-allowed;}
 .station-body{padding:1rem 1.1rem 1.2rem;position:relative;z-index:2;}
@@ -1254,7 +1249,7 @@ html[data-layout="compact"] .topbar-nav button .lock{display:block;font-size:var
    largeur, flexible quelle que soit la longueur du titre FR/EN. */
 .section-head{position:relative;height:56px;display:flex;align-items:center;justify-content:center;margin-bottom:1.2rem;}
 .section-head svg{position:absolute;inset:0;width:100%;height:100%;color:var(--accent);opacity:.75;}
-.section-head h2{position:relative;z-index:2;font-size:var(--fs-xl);color:var(--text);text-transform:uppercase;letter-spacing:.06em;text-align:center;}
+.section-head h1{position:relative;z-index:2;font-size:var(--fs-xl);color:var(--text);text-transform:uppercase;letter-spacing:.06em;text-align:center;}
 
 /* ===== Toolbar (La Planche) ===== */
 .toolbar{
@@ -3519,7 +3514,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .stat.jn-vol .v{f
 html[data-layout="compact"] #view-planche > .section-head,
 html[data-layout="intermediate"] #view-planche > .section-head,
 html[data-layout="compact"] #view-hebdo > .section-head,
-html[data-layout="intermediate"] #view-hebdo > .section-head{display:none}
+html[data-layout="intermediate"] #view-hebdo > .section-head{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}   /* lot « L'accessibilité… » : hors de l'écran, lisible au lecteur d'écran (les quatre déclarations de .sr-only) */
 html[data-layout="compact"] #view-planche .toolbar,
 html[data-layout="intermediate"] #view-planche .toolbar{padding:.45rem .5rem;margin-top:.5rem;gap:.4rem;row-gap:.45rem}
 html[data-layout="compact"] #view-planche .agenda-scope-toggle,
@@ -3627,7 +3622,7 @@ html[data-layout="wide"] .pl-aside{anchor-name:--pl-aside;grid-area:aside;displa
 html[data-layout="wide"] #view-hebdo.view{max-width:none;padding:.8rem 1.5rem 2rem;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] > #view-hebdo{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding-bottom:.8rem;}
 html[data-layout="wide"] #view-hebdo .section-head{height:52px;margin-bottom:.7rem;}
-html[data-layout="wide"] #view-hebdo .section-head h2{font-size:var(--fs-lg);}
+html[data-layout="wide"] #view-hebdo .section-head h1{font-size:var(--fs-lg);}
 html[data-layout="wide"] #hebdo-sections{display:grid;grid-template-columns:repeat(2, minmax(0,1fr));gap:1.5rem;align-items:start;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #hebdo-sections{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch;}
 html[data-layout="wide"] #hebdo-sections .hebdo-section{margin-bottom:0;min-width:0;}
@@ -3778,7 +3773,6 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-camp-create .
 #screen-app[data-module="command"] .ui-foldic:hover{background:var(--panel-raised);}
 #screen-app[data-module="command"] .ui-foldic:focus-visible{outline-offset:-3px;}
 #screen-app[data-module="command"] .ui-foldic svg{flex:none;width:18px;height:18px;pointer-events:none;}
-@media (prefers-reduced-motion:reduce){#screen-app[data-module="command"] .ui-fold-head::before{transition:none;}}
 
 /* Lot « Les cartes DCS de chaque pilote » (v1.0085, rr-dossier-cartes-dcs) : le bloc du Dossier, celui de la fiche F, le tableau d'Escadrilles. */
 #screen-app[data-module="debrief"] .cd-choix{display:flex;flex-wrap:wrap;gap:.4rem;margin:.35rem 0 .7rem;}
@@ -4245,4 +4239,35 @@ html[data-layout="compact"] #view-carte .carte-vitesse{min-height:44px;}
   #view-missions .chip.simsw .rr-lb,#view-carte .chip.simsw .rr-lb{min-height:44px;}
   #view-carte .maplibregl-ctrl-group button{width:44px;height:44px;}
   #view-carte .carte-curseurs input[type=range]::-webkit-slider-thumb{width:24px;height:40px;margin-top:-19px;}
+}
+
+/* Lot « L'accessibilité et les patrons communs » : la rangée d'actions et l'état d'erreur communs, le lien d'évitement, le titre principal de l'Escadre. */
+.rr-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:flex-end;}
+.rr-actions > .rr-pousse{margin-right:auto;}
+html[data-layout="compact"] .rr-actions > .rr-principal{flex:1 1 100%;order:9;min-height:44px;}
+.rr-actions .btn.btn-accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+#screen-app .rr-etat{padding:2rem 1rem;text-align:center;color:var(--text-dim);font-size:var(--fs-md);border:1px dashed var(--border);border-radius:var(--radius);background:var(--panel);}
+#screen-app .rr-etat-erreur{border-style:solid;border-color:var(--rsvp-absent);border-left-width:4px;}
+#screen-app .rr-etat-titre{color:var(--text);font-weight:600;margin:0 0 .35rem;font-size:var(--fs-base);}
+#screen-app .rr-etat-detail{margin:0 0 1rem;color:var(--text-dim);font-size:var(--fs-sm);}
+#screen-app .rr-etat .rr-actions{justify-content:center;}
+/* L'Escadre : l'accent des rangées gagne contre le restylage des boutons du dossier (patron de .rr-confirm) ; l'état d'erreur y prend le papier. */
+#screen-app[data-module="debrief"] .view .rr-actions .btn.btn-accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+#screen-app[data-module="debrief"] .view .rr-actions .btn.btn-accent:hover{background:var(--accent);border-color:var(--accent);filter:brightness(1.08);}
+#screen-app[data-module="debrief"] .rr-etat{background:transparent;color:inherit;border-color:currentColor;border-style:dashed;border-left-width:1px;}
+#screen-app[data-module="debrief"] .rr-etat-titre,#screen-app[data-module="debrief"] .rr-etat-detail{color:inherit;}
+#screen-app[data-module="debrief"] .view .rr-etat .rr-actions .btn.btn-accent{background:none;border-color:var(--ink-stamp-tx);color:var(--ink-stamp-tx);}
+#screen-app[data-module="debrief"] .view .rr-etat .rr-actions .btn.btn-accent:hover{background:color-mix(in srgb,var(--ink-stamp-tx) 10%,transparent);border-color:var(--ink-stamp-tx);filter:none;}
+/* Déposer : « Déposer » en accent plein dans les deux thèmes (le restylage du papier le laissait au trait). */
+#modal-deposer .rr-actions .btn.btn-accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+#modal-deposer .rr-actions .btn.btn-accent:hover{background:var(--accent);border-color:var(--accent);filter:brightness(1.08);}
+/* Le lien « Aller au contenu » : hors de l'écran tant qu'il n'a pas le focus, puis en haut à gauche, au-dessus de la barre. */
+.rr-evitement{position:fixed;left:.75rem;top:-6rem;z-index:3000;display:inline-flex;align-items:center;min-height:44px;padding:.5rem 1rem;background:var(--accent);color:var(--accent-ink);border-radius:var(--radius);font-family:var(--font-title);font-weight:600;text-decoration:none;}
+.rr-evitement:focus{top:.75rem;}
+/* L'Escadre : le titre du cartouche est un h1, au style calculé du span qu'il remplace. */
+#screen-app[data-module="debrief"] .cartouche h1.c-title{margin:0;letter-spacing:inherit;}
+
+/* Le système demande moins de mouvement : plus de transition ni d'animation CSS (la lecture animée de la carte est une boucle du navigateur, hors de ce bloc). */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:0s !important;transition-duration:0s !important;}
 }

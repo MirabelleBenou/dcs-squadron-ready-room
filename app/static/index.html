@@ -70,8 +70,7 @@ html[data-theme="light"] #screen-landing{background-image:linear-gradient(var(--
    cache navigateur que les fonds landing (cf. commentaire ci-dessus).
    Correctif ②.1 (le porteur) : chaque tuile de module porte SA propre image
    (tile-planning / tile-debrief) -- ce ne sont pas des états actif/voilé
-   partagés (le filtre grayscale .veiled reste un état orthogonal,
-   image-agnostique, cf. styles.css l.286-287). Gradient bas plus opaque
+   partagés. Gradient bas plus opaque
    en clair (jusqu'à .80/.85 contre .92/.94 en sombre) : le fond clair est
    naturellement plus lumineux, il faut donc plus d'obscurcissement bas
    pour garder le texte blanc lisible. */
@@ -112,12 +111,6 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 <filter id="nature-usure"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7"/><feComponentTransfer><feFuncA type="discrete" tableValues="0 1 1 1 1 1"/></feComponentTransfer><feComposite in="SourceGraphic" operator="in"/></filter>
 </defs></svg>
 
-<!-- Sprite d'icônes inline Débrief (Lot D2②, guide §11.2) : point de vérité
-     unique, servi inline (aucun fichier séparé, aucune requête HTTP). Copié
-     verbatim depuis debrief_d2_mockup_v2.html (l.553). Référencé partout par
-     <svg class="ic"><use href="#id"/></svg>, teinté currentColor. -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="target-aa" viewBox="0 0 24 24"><path d="M4 18h11v-3H4z"/><circle cx="6.5" cy="18.5" r="1.3"/><circle cx="12.5" cy="18.5" r="1.3"/><path d="M9 15l7-8M11 15.5l7-8"/><path d="M14.5 6.5l1.5.5.5 1.5"/></symbol><symbol id="target-artillerie" viewBox="0 0 24 24"><circle cx="8" cy="15" r="3.2"/><path d="M9 13L20 5.5"/><path d="M18.5 4.5l1.5 1 .5 1.7"/><path d="M7.5 16.5L3 20M9 16L5.5 20"/><path d="M6 14.5l3 1"/></symbol><symbol id="target-avion" viewBox="0 0 24 24"><path d="M12 3c1 0 1.3 1.5 1.3 3.5v3.5l7 4v2l-7-2v4l2 1.5v1.5l-3.3-1-3.3 1v-1.5l2-1.5v-4l-7 2v-2l7-4V6.5C10.7 4.5 11 3 12 3z"/></symbol><symbol id="target-blinde-leger" viewBox="0 0 24 24"><path d="M3 14l2.5-4.5h9L18 14"/><path d="M3 14v2h15v-2"/><path d="M11 9.5V7h3.5"/><circle cx="7" cy="16.5" r="1.6"/><circle cx="14.5" cy="16.5" r="1.6"/></symbol><symbol id="target-char" viewBox="0 0 24 24"><path d="M5 15.5h8.5a2 2 0 0 1 0 4H5a2 2 0 0 1 0-4z"/><path d="M4 15.5v-3h11v3"/><path d="M7 12.5v-2h4v2"/><path d="M11 11h9.5"/></symbol><symbol id="target-helicoptere" viewBox="0 0 24 24"><path d="M3 7h14M9 7v3"/><rect x="4" y="10" width="8" height="5" rx="2.2"/><path d="M12 12.5h8M20 11v3"/><path d="M6 15v1.5M10 15v1.5"/></symbol><symbol id="target-inconnu" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.5a2.8 2.8 0 0 1 5.4 1c0 1.9-2.4 2-2.4 3.7"/><circle cx="12" cy="16.8" r=".4"/></symbol><symbol id="target-infanterie" viewBox="0 0 24 24"><circle cx="10" cy="5" r="2"/><path d="M10 7v6M10 13l-2.5 6M10 13l2.5 6"/><path d="M10 9l7-2M15 6.2v3"/></symbol><symbol id="target-navire" viewBox="0 0 24 24"><path d="M3 15h18l-2.5 4H5.5z"/><path d="M6 15v-3h7v3M9.5 12V9h3v3"/><path d="M11 9V5"/><path d="M2 21c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1"/></symbol><symbol id="target-static" viewBox="0 0 24 24"><path d="M4 18v-4a8 4 0 0 1 16 0v4"/><path d="M3 18h18"/><path d="M8 13.5h8"/></symbol><symbol id="target-vehicule" viewBox="0 0 24 24"><path d="M2 8h10v7H2z"/><path d="M12 10h3l2.5 2.5V15h-5.5"/><circle cx="6" cy="16.5" r="1.6"/><circle cx="15" cy="16.5" r="1.6"/></symbol><symbol id="coa-friend" viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="17" height="11" rx="1.5"/></symbol><symbol id="coa-hostile" viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/></symbol><symbol id="coa-unknown" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="1"/></symbol><symbol id="sev-aimed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/></symbol><symbol id="sev-hit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol><symbol id="sev-down" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M9 9l6 6M15 9l-6 6"/></symbol><symbol id="m-pilots" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><path d="M3.5 19a5.5 5.5 0 0 1 11 0"></path><path d="M16 5.4a3 3 0 0 1 0 5.2"></path><path d="M17.5 13.6a5.5 5.5 0 0 1 3 5.4"></path></symbol><symbol id="m-flights" viewBox="0 0 24 24"><path d="M3.5 12.8l15.5-4.1a1.6 1.6 0 0 0-.9-3l-2.7.5-5.8-3.4-1.9.5 3.4 4.2-3.7 1-2.3-1.7-1.6.4 1.4 3.4z"></path><path d="M4 20h13"></path></symbol><symbol id="m-kills" viewBox="0 0 24 24"><path d="M12 3l2.5 5.3 5.7.7-4.2 4 1.1 5.7-5.1-2.8-5.1 2.8 1.1-5.7-4.2-4 5.7-.7z"></path></symbol><symbol id="m-duration" viewBox="0 0 24 24"><circle cx="12" cy="12.5" r="8"></circle><path d="M12 8v4.5l3 2"></path><path d="M9.5 2.5h5"></path><path d="M12 2.5v2"></path></symbol></defs></svg>
-
 <!-- ============ ÉCRAN 1 : LANDING (hub des stations) ============ -->
 <section id="screen-landing">
   <!-- Lot 7 §5 : 2e instance du contrôle de thème sur la landing (roue
@@ -127,7 +120,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        préférence en localStorage, le réglage se propage instantanément
        entre landing et app et persiste, sans logique dupliquée. -->
   <div id="landing-settings-wrap" class="settings-wrap landing-settings-wrap">
-    <button id="landing-settings-btn" type="button" class="btn btn-icon btn-sm settings-btn" aria-haspopup="true" aria-expanded="false" aria-controls="landing-theme-control" title="Réglages" aria-label="Réglages">
+    <button id="landing-settings-btn" type="button" class="btn btn-icon btn-sm settings-btn" aria-haspopup="true" aria-expanded="false" aria-controls="landing-theme-control" data-i18n-aria="settings" data-i18n-title="settings" title="Réglages" aria-label="Réglages">
       <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
     </button>
     <div id="landing-theme-control" class="theme-control landing-theme-control">
@@ -234,6 +227,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 
 <!-- ============ APP SHELL (La Planche / Tableau hebdo) ============ -->
 <section id="screen-app" class="hidden" data-module="planif" data-view="planche">
+  <a class="rr-evitement" href="#" data-i18n="skip_to_content">Aller au contenu</a>
   <header class="topbar">
     <button id="back-to-landing" class="btn btn-icon btn-sm" title="Retour" aria-label="Retour">
       <span aria-hidden="true">‹</span>
@@ -322,7 +316,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <span class="tab-label" data-i18n="nav_cc_archives">Archives</span>
       </button>
       <!-- Lot « La page Configuration du Centre » (v1.0106) : réservé aux administrateurs (`data-cc-admin`, `hidden` tant que ME n'est pas chargé). -->
-      <button data-cc-nav="configuration" class="rr-deborde" data-cc-admin hidden title="Configuration">
+      <button data-cc-nav="configuration" class="rr-deborde" data-cc-admin hidden data-i18n-title="cc_cfg_title" title="Configuration">
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9"></path><path d="M17 6h3"></path><circle cx="15" cy="6" r="2"></circle><path d="M4 12h2"></path><path d="M10 12h10"></path><circle cx="8" cy="12" r="2"></circle><path d="M4 18h7"></path><path d="M15 18h5"></path><circle cx="13" cy="18" r="2"></circle></svg>
         <span class="tab-label" data-i18n="nav_cc_configuration">Configuration</span>
       </button>
@@ -347,7 +341,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7"></path><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"></circle></svg>
       </a>
       <div id="settings-wrap" class="settings-wrap">
-        <button id="settings-btn" type="button" class="btn btn-icon btn-sm settings-btn" aria-haspopup="true" aria-expanded="false" aria-controls="settings-menu" title="Réglages" aria-label="Réglages">
+        <button id="settings-btn" type="button" class="btn btn-icon btn-sm settings-btn" aria-haspopup="true" aria-expanded="false" aria-controls="settings-menu" data-i18n-aria="settings" data-i18n-title="settings" title="Réglages" aria-label="Réglages">
           <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
         </button>
         <div id="settings-menu" class="settings-menu">
@@ -372,9 +366,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <div class="guest-strip hidden">Accès invité · démonstration en lecture seule — jusqu'au {date}</div>
 
   <!-- ---- Vue : La Planche ---- -->
-  <div id="view-planche" class="view">
+  <div id="view-planche" class="view" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -386,14 +380,14 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="section_planche">La Planche</h2>
+      <h1 data-i18n="section_planche" tabindex="-1">La Planche</h1>
     </div>
 
     <div class="toolbar">
       <div class="month-nav">
-        <button id="month-prev" class="btn btn-icon btn-sm" aria-label="précédent">‹</button>
+        <button id="month-prev" class="btn btn-icon btn-sm" data-i18n-aria="month_prev" aria-label="Mois précédent">‹</button>
         <span id="month-label" class="month-label">Juillet 2026</span>
-        <button id="month-next" class="btn btn-icon btn-sm" aria-label="suivant">›</button>
+        <button id="month-next" class="btn btn-icon btn-sm" data-i18n-aria="month_next" aria-label="Mois suivant">›</button>
       </div>
       <div class="view-toggle">
         <button class="active" data-viewmode="month" data-i18n="view_month">Mois</button>
@@ -416,9 +410,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   </div>
 
   <!-- ---- Vue : Tableau hebdo ---- -->
-  <div id="view-hebdo" class="view hidden">
+  <div id="view-hebdo" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -430,7 +424,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="section_hebdo">Tableau de présences hebdo</h2>
+      <h1 data-i18n="section_hebdo" tabindex="-1">Tableau de présences hebdo</h1>
     </div>
     <div id="hebdo-sections"></div>
   </div>
@@ -440,7 +434,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        #screen-app[data-module="debrief"], cf. Volet 7). Peuplement réel :
        ③ (Missions), ④ (Session), ⑤ (Vol). Les 4 entrées verrouillées = stub
        "À venir" (décision du porteur, pas d'aperçu riche, lot 1.5b §14). -->
-  <div id="view-missions" class="view hidden">
+  <div id="view-missions" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -448,7 +442,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_missions">MISSIONS</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_missions" tabindex="-1">MISSIONS</h1>
             <span class="c-sub" data-i18n="cart_sub_missions">Registre des missions volées</span>
           </div>
           <span class="c-stamp copie"></span>
@@ -462,7 +456,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
     </div>
   </div>
 
-  <div id="view-session" class="view hidden">
+  <div id="view-session" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -470,7 +464,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_session">SESSION</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_session" tabindex="-1">SESSION</h1>
             <span class="c-sub" data-i18n="cart_sub_session">Compte rendu de mission</span>
           </div>
           <span class="c-stamp secret"></span>
@@ -482,14 +476,14 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   </div>
 
   <!-- ---- Lot « La carte des destructions » : l'écran carte de l'Escadre, au-dessus de la session ---- -->
-  <div id="view-carte" class="view hidden">
+  <div id="view-carte" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_carte">CARTE</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_carte" tabindex="-1">CARTE</h1>
             <span class="c-sub" data-i18n="cart_sub_carte">Carte des destructions</span>
           </div>
           <span class="c-stamp secret"></span>
@@ -500,7 +494,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
     </div>
   </div>
 
-  <div id="view-flight" class="view hidden">
+  <div id="view-flight" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -509,7 +503,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_flight">VOL</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_flight" tabindex="-1">VOL</h1>
             <span class="c-sub" data-i18n="cart_sub_flight">Fiche de vol</span>
           </div>
           <span class="c-stamp secret"></span>
@@ -521,7 +515,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   </div>
 
   <!-- ---- Lot « L'écran B » : l'accueil du Débrief, poste de commandement de l'escadre ---- -->
-  <div id="view-accueil" class="view hidden">
+  <div id="view-accueil" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -529,7 +523,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_accueil">POSTE DE COMMANDEMENT</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_accueil" tabindex="-1">POSTE DE COMMANDEMENT</h1>
             <span class="c-sub" data-i18n="cart_sub_accueil">Tableau de bord de l'escadre</span>
           </div>
           <span class="c-stamp copie"></span>
@@ -548,7 +542,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <!-- ---- Lot « L'écran A » : le dossier personnel du pilote connecté (R208, R209) --
        Lui seul le voit, admins compris (la route ne prend aucun identifiant). Même feuille que
        #view-membre (F) ; ses blocs sont les enfants directs de #pilotes-mount. ---- -->
-  <div id="view-pilotes" class="view hidden">
+  <div id="view-pilotes" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -556,7 +550,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_pilotes">Dossier personnel</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_pilotes" tabindex="-1">Dossier personnel</h1>
             <span class="c-sub" data-i18n="cart_sub_pilotes">Réservé au titulaire</span>
           </div>
           <span class="c-stamp secret"></span>
@@ -574,7 +568,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <!-- ---- Lot « L'écran C — la fiche campagne » : le registre des campagnes (#view-campagnes,
        même feuille que #view-missions) et la fiche d'une campagne (#view-campagne, même
        feuille que #view-accueil, décorum compris). ---- -->
-  <div id="view-campagnes" class="view hidden">
+  <div id="view-campagnes" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -582,7 +576,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_campagnes">CAMPAGNES</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_campagnes" tabindex="-1">CAMPAGNES</h1>
             <span class="c-sub" data-i18n="cart_sub_campagnes">Registre des campagnes</span>
           </div>
           <span class="c-stamp copie"></span>
@@ -596,7 +590,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
     </div>
   </div>
 
-  <div id="view-campagne" class="view hidden">
+  <div id="view-campagne" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -604,7 +598,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_campagne">CAMPAGNE</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_campagne" tabindex="-1">CAMPAGNE</h1>
             <span class="c-sub" data-i18n="cart_sub_campagne">Dossier de campagne</span>
           </div>
           <span class="c-stamp secret"></span>
@@ -623,7 +617,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <!-- Lot « L'écran D » (R177) : l'escadre sur une page -- état civil, ordre de
        bataille, activité, organigramme --, rendue par renderEscadre() dans
        #escadrilles-mount. Même feuille que #view-missions. -->
-  <div id="view-escadrilles" class="view hidden">
+  <div id="view-escadrilles" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -631,7 +625,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_escadre">ESCADRE</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_escadre" tabindex="-1">ESCADRE</h1>
             <span class="c-sub" data-i18n="cart_sub_escadre">Ordre de bataille</span>
           </div>
           <span class="c-stamp copie"></span>
@@ -647,7 +641,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 
   <!-- ---- Lot « Les écrans E et F » : l'écran E, fiche d'une escadrille active,
        et l'écran F, synthèse d'un membre -- sous-pages de l'onglet Escadrilles. ---- -->
-  <div id="view-escadrille" class="view hidden">
+  <div id="view-escadrille" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -655,7 +649,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_escadrille">ESCADRILLE</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_escadrille" tabindex="-1">ESCADRILLE</h1>
             <span class="c-sub" data-i18n="cart_sub_escadrille">Dossier d'unité</span>
           </div>
           <span class="c-stamp copie"></span>
@@ -668,7 +662,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       </section>
     </div>
   </div>
-  <div id="view-membre" class="view hidden">
+  <div id="view-membre" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
         <div class="perfo"></div>
@@ -676,7 +670,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="cartouche">
           <span class="emb otan"></span>
           <div class="c-tt">
-            <span class="c-title ink worn" data-i18n="cart_title_membre">FICHE DE SYNTHÈSE</span>
+            <h1 class="c-title ink worn" data-i18n="cart_title_membre" tabindex="-1">FICHE DE SYNTHÈSE</h1>
             <span class="c-sub" data-i18n="cart_sub_membre">Consultable par l'escadre</span>
           </div>
           <span class="c-stamp copie"></span>
@@ -697,9 +691,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        + .skel), vide, erreur, partiel (table + bandeau sous le tableau).
        Colonne d'actions posée et vide (R2 couvre son gabarit, boutons au
        3.2e). -->
-  <div id="view-cc-escadrilles" class="view hidden">
+  <div id="view-cc-escadrilles" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -711,7 +705,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_squadrons_title">Escadrilles</h2>
+      <h1 data-i18n="cc_squadrons_title" tabindex="-1">Escadrilles</h1>
     </div>
 
     <div class="cc-wrap">
@@ -734,10 +728,11 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 
     <div id="cc-sqn-empty" class="cc-state hidden" data-i18n="cc_sqn_empty">Aucune escadrille enregistrée.</div>
 
-    <div id="cc-sqn-error" class="cc-state hidden">
-      <div data-i18n="cc_sqn_error">Impossible de charger les escadrilles.</div>
-      <div class="cc-state-act">
-        <button type="button" id="cc-sqn-retry" class="btn btn-sm" data-i18n="cc_sqn_retry">Réessayer</button>
+    <div id="cc-sqn-error" class="rr-etat rr-etat-erreur hidden" role="alert">
+      <p class="rr-etat-titre" data-i18n="cc_sqn_error">Impossible de charger les escadrilles.</p>
+      <p class="rr-etat-detail" data-i18n="load_error_detail">Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.</p>
+      <div class="rr-actions">
+        <button type="button" id="cc-sqn-retry" class="btn btn-sm btn-accent rr-principal" data-i18n="retry">Réessayer</button>
       </div>
     </div>
 
@@ -776,9 +771,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        (aucune définition honnête n'est atteignable à ce lot, cf. brief
        §6.6). Quatre colonnes, l'escadrille étant portée par la bande de
        groupe et non par une colonne (leçon du lot v0.21). -->
-  <div id="view-cc-membres" class="view hidden">
+  <div id="view-cc-membres" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -790,7 +785,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_members_title">Membres</h2>
+      <h1 data-i18n="cc_members_title" tabindex="-1">Membres</h1>
     </div>
 
     <!-- Lot « L'appel » : la ligne d'appel, remplie par app.js
@@ -826,10 +821,11 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 
     <div id="cc-mbr-empty" class="cc-state hidden" data-i18n="cc_mbr_empty">Aucun membre enregistré.</div>
 
-    <div id="cc-mbr-error" class="cc-state hidden">
-      <div data-i18n="cc_mbr_error">Impossible de charger les membres.</div>
-      <div class="cc-state-act">
-        <button type="button" id="cc-mbr-retry" class="btn btn-sm" data-i18n="cc_mbr_retry">Réessayer</button>
+    <div id="cc-mbr-error" class="rr-etat rr-etat-erreur hidden" role="alert">
+      <p class="rr-etat-titre" data-i18n="cc_mbr_error">Impossible de charger les membres.</p>
+      <p class="rr-etat-detail" data-i18n="load_error_detail">Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.</p>
+      <div class="rr-actions">
+        <button type="button" id="cc-mbr-retry" class="btn btn-sm btn-accent rr-principal" data-i18n="retry">Réessayer</button>
       </div>
     </div>
   </div>
@@ -846,9 +842,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        #cc-droits-content, réservé au rendu réel une fois GET /rights
        résolu. Blocs 1 et 3 (réservés à l'administrateur) sont retirés par
        `hidden` en vue chef -- jamais grisés (brief §8.2). -->
-  <div id="view-cc-droits" class="view hidden">
+  <div id="view-cc-droits" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -860,15 +856,16 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_rights_title">Droits</h2>
+      <h1 data-i18n="cc_rights_title" tabindex="-1">Droits</h1>
     </div>
 
     <div id="cc-droits-loading"></div>
 
-    <div id="cc-droits-error" class="cc-state hidden">
-      <div data-i18n="cc_rights_error">Impossible de charger les droits.</div>
-      <div class="cc-state-act">
-        <button type="button" id="cc-droits-retry" class="btn btn-sm" data-i18n="cc_rights_retry">Réessayer</button>
+    <div id="cc-droits-error" class="rr-etat rr-etat-erreur hidden" role="alert">
+      <p class="rr-etat-titre" data-i18n="cc_rights_error">Impossible de charger les droits.</p>
+      <p class="rr-etat-detail" data-i18n="load_error_detail">Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.</p>
+      <div class="rr-actions">
+        <button type="button" id="cc-droits-retry" class="btn btn-sm btn-accent rr-principal" data-i18n="retry">Réessayer</button>
       </div>
     </div>
 
@@ -1032,9 +1029,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        #view-cc-campagnes ; le contenu (tête, fiche, confirmation) est
        rempli par app.js (renderCommandEscadre), en quatre états : chargement,
        erreur, vue administrateur, lecture seule. -->
-  <div id="view-cc-escadre" class="view hidden">
+  <div id="view-cc-escadre" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -1046,7 +1043,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_escadre_title">Escadre</h2>
+      <h1 data-i18n="cc_escadre_title" tabindex="-1">Escadre</h1>
     </div>
     <div class="cc-block" id="cc-esc-fiche"></div>
     <div id="cc-esc-note-zone"></div>
@@ -1058,9 +1055,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        est en tête, la fiche (barre, deux tableaux) est remplie par app.js
        (renderCommandRef), en quatre états : chargement, erreur, vue
        administrateur, lecture seule. -->
-  <div id="view-cc-referentiels" class="view hidden">
+  <div id="view-cc-referentiels" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -1072,16 +1069,16 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_ref_title">Référentiels</h2>
+      <h1 data-i18n="cc_ref_title" tabindex="-1">Référentiels</h1>
     </div>
     <div id="cc-ref-note-zone"></div>
     <div id="cc-ref-fiche"></div>
   </div>
 
   <!-- ---- Vue : Centre de Commandement / Archives (lot « L'écran Archives du Centre ») ---- -->
-  <div id="view-cc-archives" class="view hidden">
+  <div id="view-cc-archives" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -1093,7 +1090,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_arch_title">Archives</h2>
+      <h1 data-i18n="cc_arch_title" tabindex="-1">Archives</h1>
     </div>
     <div id="cc-arch-fiche"></div>
   </div>
@@ -1101,9 +1098,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <!-- ---- Vue : Centre de Commandement / Configuration (lot « La page Configuration du Centre », v1.0106) ----
        #view-cc-configuration. En-tête .section-head recopié verbatim de #view-cc-archives ; la page (les
        administrateurs, puis les réglages du serveur) est remplie par app.js (renderCommandConfig). -->
-  <div id="view-cc-configuration" class="view hidden">
+  <div id="view-cc-configuration" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -1115,7 +1112,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_cfg_title">Configuration</h2>
+      <h1 data-i18n="cc_cfg_title" tabindex="-1">Configuration</h1>
     </div>
     <div id="cc-cfg-fiche"></div>
   </div>
@@ -1130,9 +1127,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
        une escadrille » (3.2e ①). Zéro règle CSS neuve (§8 P2, porte
        critique) : l'inventaire de la maquette validée est vide, tout le
        mobilier existe déjà. -->
-  <div id="view-cc-campagnes" class="view hidden">
+  <div id="view-cc-campagnes" class="view hidden" role="main">
     <div class="section-head">
-      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" role="img" aria-label="Cadre d&#39;entête de section">
+      <svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
   <line x1="4" y1="8" x2="356" y2="8"></line>
   <path d="M4 8 L4 22"></path>
   <path d="M4 22 L14 22"></path>
@@ -1144,7 +1141,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <line x1="4" y1="40" x2="4" y2="34" opacity="0.5"></line>
   <line x1="356" y1="40" x2="356" y2="34" opacity="0.5"></line>
 </svg>
-      <h2 data-i18n="cc_campaigns_title">Campagnes</h2>
+      <h1 data-i18n="cc_campaigns_title" tabindex="-1">Campagnes</h1>
     </div>
 
     <div class="cc-wrap">
@@ -1165,10 +1162,11 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
 
     <div id="cc-camp-empty" class="cc-state hidden" data-i18n="cc_camp_empty">Aucune campagne enregistrée. Une mission déposée sans campagne reste une mission normale — le rattachement est facultatif.</div>
 
-    <div id="cc-camp-error" class="cc-state hidden">
-      <div data-i18n="cc_camp_error">Impossible de charger les campagnes.</div>
-      <div class="cc-state-act">
-        <button type="button" id="cc-camp-retry" class="btn btn-sm" data-i18n="cc_camp_retry">Réessayer</button>
+    <div id="cc-camp-error" class="rr-etat rr-etat-erreur hidden" role="alert">
+      <p class="rr-etat-titre" data-i18n="cc_camp_error">Impossible de charger les campagnes.</p>
+      <p class="rr-etat-detail" data-i18n="load_error_detail">Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.</p>
+      <div class="rr-actions">
+        <button type="button" id="cc-camp-retry" class="btn btn-sm btn-accent rr-principal" data-i18n="retry">Réessayer</button>
       </div>
     </div>
 
@@ -1193,8 +1191,10 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       </div>
       <div class="cc-row" style="margin-top:.5rem">
         <input class="cc-set" id="cc-camp-desc" type="text" size="52" data-i18n-ph="cc_camp_field_desc_ph" placeholder="Description — apparaîtra sur l'écran Campagnes du module Escadre" data-i18n-aria="cc_camp_field_desc" aria-label="Description">
-        <button type="button" class="btn btn-sm btn-accent cc-act" id="cc-camp-submit" data-act="camp-submit" data-i18n="cc_camp_submit_create">Créer</button>
-        <button type="button" class="btn btn-sm cc-act hidden" id="cc-camp-cancel" data-act="camp-cancel" data-i18n="cc_rights_cancel">Annuler</button>
+      </div>
+      <div class="cc-row rr-actions" style="margin-top:.5rem">
+        <button type="button" class="btn btn-sm cc-act rr-pousse hidden" id="cc-camp-cancel" data-act="camp-cancel" data-i18n="cc_rights_cancel">Annuler</button>
+        <button type="button" class="btn btn-sm btn-accent cc-act rr-principal" id="cc-camp-submit" data-act="camp-submit" data-i18n="cc_camp_submit_create">Créer</button>
       </div>
       <div id="cc-camp-form-note"></div>
     </div>
@@ -1225,7 +1225,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
           <div id="fiche-soiree" class="hidden"></div>
         </div>
       </div>
-      <button id="modal-close" class="modal-close" aria-label="fermer">×</button>
+      <button id="modal-close" class="modal-close" data-i18n-aria="close" aria-label="Fermer">×</button>
     </div>
     <div class="modal-body">
       <div id="modal-rsvp-section">
@@ -1295,12 +1295,11 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
           <option value="series" data-i18n="recurrence_all">Toute la série</option>
         </select>
       </div>
-      <div class="modal-actions">
-        <button id="modal-edit-btn" class="btn btn-ghost btn-sm hidden" data-i18n="edit">Éditer</button>
+      <div class="modal-actions rr-actions">
+        <button class="btn btn-sm rr-pousse" id="modal-secondary-close" data-i18n="close">Fermer</button>
         <button id="modal-delete-btn" class="btn btn-ghost btn-sm hidden" data-i18n="delete">Supprimer</button>
-        <button id="modal-save-btn" class="btn btn-accent btn-sm hidden" data-i18n="save">Enregistrer</button>
-        <div class="toolbar-spacer"></div>
-        <button class="btn btn-sm" id="modal-secondary-close" data-i18n="close">Fermer</button>
+        <button id="modal-edit-btn" class="btn btn-accent btn-sm hidden rr-principal" data-i18n="edit">Éditer</button>
+        <button id="modal-save-btn" class="btn btn-accent btn-sm hidden rr-principal" data-i18n="save">Enregistrer</button>
       </div>
     </div>
   </div>
@@ -1321,7 +1320,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="modal-type-label ink" data-i18n="deposer_modal_type">Alimenter le débrief</div>
         <div class="modal-title ink worn" data-i18n="deposer_modal_title">Déposer des fichiers</div>
       </div>
-      <button type="button" class="modal-close" data-close aria-label="Fermer">×</button>
+      <button type="button" class="modal-close" data-close data-i18n-aria="close" aria-label="Fermer">×</button>
     </div>
     <div class="modal-body">
       <div class="dropzone" id="dz">
@@ -1352,10 +1351,10 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <p class="modal-hint" data-i18n="deposer_depositor_note">Un débrief ne contient pas d'identité fiable : vous devez déclarer le pilote. La mission est rattachée automatiquement (aucun choix à faire).</p>
       <div id="deposer-results"></div>
     </div>
-    <div class="modal-footer">
+    <div class="modal-footer rr-actions">
       <span class="deposer-status hidden" id="deposer-status" data-i18n="deposer_in_progress">Dépôt en cours…</span>
-      <button type="button" class="btn" data-close data-i18n="close">Fermer</button>
-      <button type="button" class="btn btn-primary modal-submit" id="btn-do-upload" data-i18n="deposer_submit">Déposer</button>
+      <button type="button" class="btn rr-pousse" data-close data-i18n="close">Fermer</button>
+      <button type="button" class="btn btn-accent rr-principal modal-submit" id="btn-do-upload" data-i18n="deposer_submit">Déposer</button>
     </div>
   </div>
 </div>
@@ -1373,7 +1372,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="modal-title" data-i18n="report_modal_title">Rapport de mission</div>
         <div class="modal-subject" id="report-subject"></div>
       </div>
-      <button type="button" class="modal-close" data-close aria-label="Fermer">×</button>
+      <button type="button" class="modal-close" data-close data-i18n-aria="close" aria-label="Fermer">×</button>
     </div>
     <div class="modal-body">
       <div class="report-toggle">

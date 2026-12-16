@@ -7,7 +7,7 @@
 "use strict";
 
 /* ---------- Icônes SVG (DA validée, inchangées) ---------- */
-const SVG_PIP_PRESENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Présent">
+const SVG_PIP_PRESENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
   <mask id="glyph">
     <rect width="24" height="24" fill="#fff"></rect>
     <path d="M8 12.3 10.9 15.3 16.2 9" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -16,7 +16,7 @@ const SVG_PIP_PRESENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24
   <circle cx="12" cy="12" r="6.6" opacity="0.28"></circle>
   <circle cx="12" cy="12" r="6.6" mask="url(#glyph)"></circle>
 </svg>`;
-const SVG_PIP_MAYBE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Peut-être">
+const SVG_PIP_MAYBE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
   <mask id="glyph">
     <rect width="24" height="24" fill="#fff"></rect>
     <path d="M8.4 12.9c1.1-1.5 2.3-1.6 3.6-.8s2.5.7 3.6-.8" fill="none" stroke="#000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -25,7 +25,7 @@ const SVG_PIP_MAYBE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 2
   <circle cx="12" cy="12" r="6.6" opacity="0.28"></circle>
   <circle cx="12" cy="12" r="6.6" mask="url(#glyph)"></circle>
 </svg>`;
-const SVG_PIP_ABSENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Absent">
+const SVG_PIP_ABSENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
   <mask id="glyph">
     <rect width="24" height="24" fill="#fff"></rect>
     <path d="M8.6 8.6 15.4 15.4 M15.4 8.6 8.6 15.4" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"></path>
@@ -41,7 +41,7 @@ const SVG_PIP_ABSENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 
    globale .ic, viewBox 24, traits arrondis, aucun texte/emoji. */
 const SVG_ICON_TRASH = `<svg class="ic" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M7 7l1 13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/></svg>`;
 const SVG_ICON_CHEVRON = `<svg class="ic group-chevron" viewBox="0 0 24 24"><path d="M8 5l8 7-8 7"/></svg>`;
-const SVG_TYPE_ENTRAINEMENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Entraînement">
+const SVG_TYPE_ENTRAINEMENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
   <circle cx="12" cy="12" r="7.25"></circle>
   <circle cx="12" cy="12" r="2.7"></circle>
   <line x1="12" y1="1.9" x2="12" y2="5.6"></line>
@@ -49,23 +49,23 @@ const SVG_TYPE_ENTRAINEMENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="
   <line x1="1.9" y1="12" x2="5.6" y2="12"></line>
   <line x1="18.4" y1="12" x2="22.1" y2="12"></line>
 </svg>`;
-const SVG_TYPE_MISSION = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Mission">
+const SVG_TYPE_MISSION = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
   <path d="M12 2.4 13.55 10.45 21.6 12 13.55 13.55 12 21.6 10.45 13.55 2.4 12 10.45 10.45 Z"></path>
   <circle cx="12" cy="12" r="1.5"></circle>
 </svg>`;
-const SVG_TYPE_JEULIBRE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Jeu libre">
+const SVG_TYPE_JEULIBRE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
   <circle cx="12" cy="6.6" r="2.9"></circle>
   <line x1="12" y1="9.5" x2="12" y2="17.4"></line>
   <rect x="5.8" y="17.2" width="12.4" height="3.6" rx="1.8"></rect>
   <line x1="8.6" y1="20.8" x2="8" y2="22.1"></line>
   <line x1="15.4" y1="20.8" x2="16" y2="22.1"></line>
 </svg>`;
-const SVG_TYPE_CAMPAGNE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Campagne"><path d="M4 22V3"/><path d="M4 3h13l-2.5 4L17 11H4"/></svg>`;
+const SVG_TYPE_CAMPAGNE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 22V3"/><path d="M4 3h13l-2.5 4L17 11H4"/></svg>`;
 
 const TYPE_ICON = {entrainement:SVG_TYPE_ENTRAINEMENT, mission:SVG_TYPE_MISSION, jeulibre:SVG_TYPE_JEULIBRE, campagne:SVG_TYPE_CAMPAGNE};
 const TYPE_VAR = {entrainement:"--type-entrainement", mission:"--type-mission", jeulibre:"--type-jeulibre", campagne:"--type-campagne"};
 // Lot « Ma réponse sur la Planche » (v1.0073) : la pastille « à répondre » — cercle pointillé, « ? » au trait, sans masque.
-const SVG_PIP_TODO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" role="img" aria-label="À répondre">
+const SVG_PIP_TODO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" focusable="false">
   <circle cx="12" cy="12" r="8.6" stroke-width="1.5" stroke-dasharray="2.6 2.2"></circle>
   <path d="M9.7 9.7a2.4 2.4 0 1 1 3.5 2.2c-.8.5-1.2.9-1.2 1.8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"></path>
   <circle cx="12" cy="16.3" r="1" fill="currentColor" stroke="none"></circle>
@@ -430,12 +430,15 @@ const I18N = {
     cc_sqn_amie_retirer_n:"Ôter la marque retire {n} réponses à venir de {p} pilotes aux évènements privés qui l'admettent.",
     cc_sqn_empty:"Aucune escadrille enregistrée.",
     cc_sqn_error:"Impossible de charger les escadrilles.",
-    cc_sqn_retry:"Réessayer",
     cc_sqn_partial:"Au moins une escadrille active n'a pas de rôle Discord associé — ses membres ne sont pas rattachés automatiquement.",
     deposer:"Déposer",
     deposer_soon:"Dépôt disponible au prochain lot",
     module_soon:"À venir",
     retry:"Réessayer",
+    // Lot « L'accessibilité et les patrons communs » : le nom des réglages, le lien d'évitement, le détail d'une erreur de chargement.
+    settings:"Réglages",
+    skip_to_content:"Aller au contenu",
+    load_error_detail:"Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.",
     // Lot D2③ — écran Missions
     // Lot 1.5b §10 — cartouche (chassis de feuille), Missions/Session/Vol.
     // Session créée maintenant bien que son écran soit porté au 1.4d.
@@ -558,7 +561,6 @@ const I18N = {
     acmi_on:"ACMI",
     acmi_off:"Sans ACMI",
     doc_label:"documenté",
-    session_error_retry:"Réessayer",
     session_report_cta:"▸ Rapport",
     session_doc_title:"Documentation de la mission",
     session_doc_cap:"des pilotes sont documentés",
@@ -1020,7 +1022,6 @@ const I18N = {
     cc_mbr_admin_yes:"Administrateur",
     cc_mbr_empty:"Aucun membre enregistré.",
     cc_mbr_error:"Impossible de charger les membres.",
-    cc_mbr_retry:"Réessayer",
     cc_appel_last:"Dernier appel",
     cc_appel_btn:"Faire l'appel",
     cc_appel_running:"Appel en cours…",
@@ -1182,7 +1183,6 @@ const I18N = {
     cc_rights_no_squadron:"Vous ne commandez aucune escadrille. Les chefs et les adjoints sont désignés à cet écran par un administrateur.",
     cc_rights_cmd_empty:"Aucune escadrille active : créez-en une dans l'onglet Escadrilles, puis désignez ici son chef et son adjoint.",
     cc_rights_error:"Impossible de charger les droits.",
-    cc_rights_retry:"Réessayer",
     cc_rights_confirm_chef:"Désigner {name} chef de {squadron} ?",
     cc_rights_confirm_chef_takeover:"Désigner {name} chef de {squadron} ? {previous} redevient simple membre.",
     cc_rights_confirm_chef_none:"Retirer {previous} du commandement de {squadron} ? L'escadrille n'aura plus de chef.",
@@ -1233,7 +1233,6 @@ const I18N = {
     cc_camp_status_close:"Close",
     cc_camp_empty:"Aucune campagne enregistrée. Une mission déposée sans campagne reste une mission normale — le rattachement est facultatif.",
     cc_camp_error:"Impossible de charger les campagnes.",
-    cc_camp_retry:"Réessayer",
     cc_escadre_title:"Escadre",
     cc_esc_emblem_btn:"Emblème…",
     cc_esc_emblem_alt:"Emblème de {wing}",
@@ -1980,12 +1979,15 @@ const I18N = {
     cc_sqn_amie_retirer_n:"Removing the mark removes {n} upcoming answers of {p} pilots from the private events that admit it.",
     cc_sqn_empty:"No squadron registered.",
     cc_sqn_error:"Couldn't load squadrons.",
-    cc_sqn_retry:"Retry",
     cc_sqn_partial:"At least one active squadron has no linked Discord role — its members won't resolve automatically.",
     deposer:"Upload",
     deposer_soon:"Upload available in the next batch",
     module_soon:"Coming soon",
     retry:"Retry",
+    // Lot « L'accessibilité et les patrons communs »
+    settings:"Settings",
+    skip_to_content:"Skip to content",
+    load_error_detail:"The server did not answer. Check your connection, then try again.",
     // Lot D2③ — Missions screen
     // Lot 1.5b §10 — masthead (sheet chassis), Missions/Session/Flight.
     // Session created now even though its screen ships in 1.4d.
@@ -2107,7 +2109,6 @@ const I18N = {
     acmi_on:"ACMI",
     acmi_off:"No ACMI",
     doc_label:"documented",
-    session_error_retry:"Retry",
     session_report_cta:"▸ Report",
     session_doc_title:"Mission documentation",
     session_doc_cap:"of pilots are documented",
@@ -2565,7 +2566,6 @@ const I18N = {
     cc_mbr_admin_yes:"Admin",
     cc_mbr_empty:"No members registered.",
     cc_mbr_error:"Unable to load members.",
-    cc_mbr_retry:"Retry",
     cc_appel_last:"Last roll call",
     cc_appel_btn:"Call the roll",
     cc_appel_running:"Roll call running…",
@@ -2724,7 +2724,6 @@ const I18N = {
     cc_rights_no_squadron:"You don't lead any squadron. Leaders and deputies are appointed on this screen by an administrator.",
     cc_rights_cmd_empty:"No active squadron: create one in the Squadrons tab, then appoint its leader and deputy here.",
     cc_rights_error:"Unable to load rights.",
-    cc_rights_retry:"Retry",
     cc_rights_confirm_chef:"Appoint {name} as leader of {squadron}?",
     cc_rights_confirm_chef_takeover:"Appoint {name} as leader of {squadron}? {previous} returns to plain member.",
     cc_rights_confirm_chef_none:"Remove {previous} from command of {squadron}? The squadron will have no leader.",
@@ -2775,7 +2774,6 @@ const I18N = {
     cc_camp_status_close:"Closed",
     cc_camp_empty:"No campaign registered. A mission deposited without a campaign remains a normal mission — attaching one is optional.",
     cc_camp_error:"Couldn't load campaigns.",
-    cc_camp_retry:"Retry",
     cc_escadre_title:"Wing",
     cc_esc_emblem_btn:"Emblem…",
     cc_esc_emblem_alt:"Emblem of {wing}",
@@ -3417,6 +3415,14 @@ function t(key){
   return v.indexOf("{wing}") === -1 ? v : v.split("{wing}").join(wingDesignation());
 }
 function typeLabel(type){ return t("type_"+type); }
+// Lot « L'accessibilité et les patrons communs » : une icône sans texte voisin qui dise la même chose prend un nom dans la langue de
+// l'écran, au même endroit que l'infobulle -- l'élément qui la porte, pas le dessin (les SVG sont des décors).
+function rrNomIcone(nom){ const n = escapeAttr(nom); return `role="img" aria-label="${n}" title="${n}"`; }
+function rrNommerIcone(el, nom){
+  if(!el) return;
+  if(nom){ el.setAttribute("role", "img"); el.setAttribute("aria-label", nom); el.setAttribute("title", nom); }
+  else { el.removeAttribute("role"); el.removeAttribute("aria-label"); el.removeAttribute("title"); }
+}
 
 /* ---------- Identité de l'escadre (lot « L'écran Escadre du Centre ») ----------
    `ME.wing` (`/api/me`) est la SEULE source du front ; `applyWingIdentity()` la pose partout et
@@ -3480,7 +3486,7 @@ function maPastille(occ){
   const etat = monEtat(occ);
   if(!etat) return "";
   const lib = etat==="todo" ? t('to_answer') : t('rsvp_'+etat);
-  return `<span class="mr-pip pip-${etat}" title="${escapeAttr(t('my_answer'))} : ${escapeAttr(lib)}">${pip(etat)}</span>`;
+  return `<span class="mr-pip pip-${etat}" ${rrNomIcone(t('my_answer') + " : " + lib)}>${pip(etat)}</span>`;
 }
 function newDot(occ){
   return isNewOcc(occ) ? `<span class="new-dot" title="${escapeAttr(t('new_tag'))}" aria-label="${escapeAttr(t('new_tag'))}"></span>` : "";
@@ -4008,6 +4014,71 @@ function ccFoldBox(id, cle, corps){
     + `<div class="cc-fold-corps" id="${id}-corps" hidden>${corps}</div>`;
 }
 
+// Lot « L'accessibilité et les patrons communs » : le focus survit à la réécriture d'une zone. Avant la réécriture, si le
+// focus est dans la zone, on retient l'identité de l'élément (son `id`, sinon l'`aria-controls` d'un `[data-fold]`, sinon la
+// clé d'un `[data-group-toggle]`) ; après, l'élément de même identité reprend le focus, sans défilement. `rrRetenirFocus`
+// rend la fonction qui le redonne (pour une réécriture en deux temps) ; `rrGarderFocus(zone, rendre)` enveloppe une réécriture.
+function rrRetenirFocus(zone){
+  const actif = document.activeElement;
+  let retrouver = null;
+  if(zone && actif && actif !== document.body && zone.contains(actif)){
+    if(actif.id){
+      const id = actif.id;
+      retrouver = () => { const e = document.getElementById(id); return e && zone.contains(e) ? e : null; };
+    } else if(actif.matches("[data-fold]") && actif.getAttribute("aria-controls")){
+      const cible = actif.getAttribute("aria-controls");
+      retrouver = () => Array.from(zone.querySelectorAll("[data-fold]")).find(e => e.getAttribute("aria-controls") === cible) || null;
+    } else if(actif.matches("[data-group-toggle]")){
+      const cle = actif.dataset.groupToggle;
+      retrouver = () => Array.from(zone.querySelectorAll("[data-group-toggle]")).find(e => e.dataset.groupToggle === cle) || null;
+    }
+  }
+  return () => {
+    if(!retrouver) return;
+    const e = retrouver();
+    if(e && e !== document.activeElement) e.focus({preventScroll:true});
+  };
+}
+function rrGarderFocus(zone, rendre){
+  const rendreFocus = rrRetenirFocus(zone);
+  rendre();
+  rendreFocus();
+}
+
+// Lot « L'accessibilité et les patrons communs » : le lien « Aller au contenu » (premier enfant de `#screen-app`) donne le focus
+// au titre principal de la vue visible, sans changer l'adresse (`href="#"` : le clic est retenu).
+document.addEventListener("click", e => {
+  const lien = e.target.closest && e.target.closest(".rr-evitement");
+  if(!lien) return;
+  e.preventDefault();
+  const titre = document.querySelector("#screen-app .view:not(.hidden) h1");
+  if(titre) titre.focus();
+});
+
+// Lot « L'accessibilité et les patrons communs » : l'état d'erreur de chargement commun. Le titre dit ce qui n'a pas pu être
+// chargé ; le détail, sans statut ou à 500 et plus, est la clé `load_error_detail`, sous 500 le `detail` de l'API s'il y en a un
+// (sinon pas de ligne). `detail` : indéfini ou nul = le défaut ; une chaîne = cette ligne (vide : pas de ligne).
+// « Réessayer » est l'action principale ; `attrRetry` est l'attribut qui l'identifie (`data-…-retry`, ou `data-act="…"`).
+function rrDetailErreur(e){
+  const statut = e && e.status;
+  if(!statut || statut >= 500) return undefined;
+  return typeof e.detail === "string" && e.detail ? e.detail : "";
+}
+function rrEtatErreurHtml(titre, attrRetry, detail){
+  const ligne = detail == null ? t("load_error_detail") : detail;
+  return `<div class="rr-etat rr-etat-erreur" role="alert">
+    <p class="rr-etat-titre">${escapeHtml(titre)}</p>
+    ${ligne ? `<p class="rr-etat-detail">${escapeHtml(ligne)}</p>` : ""}
+    <div class="rr-actions"><button type="button" class="btn btn-sm btn-accent rr-principal" ${attrRetry}>${escapeHtml(t("retry"))}</button></div>
+  </div>`;
+}
+// Un conteneur qui charge porte `aria-busy="true"` jusqu'à la réponse.
+function rrOccupe(conteneur, occupe){
+  if(!conteneur) return;
+  if(occupe) conteneur.setAttribute("aria-busy", "true");
+  else conteneur.removeAttribute("aria-busy");
+}
+
 // Les parties d'un résumé : `{n}` et `{s}` (« s » au-delà de 1) se remplissent chacun par split/join -- une clé peut en porter plusieurs.
 function ccSumFill(cle, vars){
   let s = t(cle);
@@ -4404,13 +4475,20 @@ function indexOccurrences(occs){
 async function doFetchRange(from, to){
   const fromISO = toISODate(from), toISO_ = toISODate(to);
   let occs = [];
+  // Lot « L'accessibilité et les patrons communs » : le calendrier charge jusqu'à la réponse (rien de visible n'y change).
+  const calendrier = ["#cal-grid", "#agenda-list", "#week-strip"].map(sel => $(sel));
+  calendrier.forEach(c => rrOccupe(c, true));
   try {
-    occs = await apiFetch(`/api/events?from=${fromISO}&to=${toISO_}`);
-  } catch(e){
-    showToast(t("error_generic"), "erreur");
+    try {
+      occs = await apiFetch(`/api/events?from=${fromISO}&to=${toISO_}`);
+    } catch(e){
+      showToast(t("error_generic"), "erreur");
+    }
+    indexOccurrences(occs);
+    renderAll();
+  } finally {
+    calendrier.forEach(c => rrOccupe(c, false));
   }
-  indexOccurrences(occs);
-  renderAll();
   majCompteur();
 }
 
@@ -4653,7 +4731,7 @@ function renderDayBlock(dateStr){
     occs.forEach(occ=>{
       const ev=document.createElement("div"); ev.className="agenda-ev"+(occ.type==="jeulibre"?" jeulibre":"")+(monEtat(occ)==="todo"?" mr-todo":"");
       ev.style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
-      ev.innerHTML = `<div class="agenda-ev-title">${maPastille(occ)}<span class="ico">${TYPE_ICON[occ.type]}</span>`
+      ev.innerHTML = `<div class="agenda-ev-title">${maPastille(occ)}<span class="ico" ${rrNomIcone(typeLabel(occ.type))}>${TYPE_ICON[occ.type]}</span>`
         + `<span>${escapeHtml(occ.title)}</span>${occ.recurring?' <span style="opacity:.7">↻</span>':''}`
         + `${typeof newTag==="function"?newTag(occ):""}${priveTag(occ)}</div>`
         + `<div class="agenda-ev-meta"><span class="ev-time">${fmtParisTime(occ.start_at_utc)}</span> · <b>${occ.presence_counts.present} ✓</b> · <i>${occ.presence_counts.maybe} ~</i></div>`;
@@ -4951,7 +5029,7 @@ function renderHebdoSection(container, titleKey, week){
     membresUniques.forEach(m=>{ const s=(occ.states||{})[m.id]; if(s) c[s]++; });
     const th=document.createElement("th");
     th.innerHTML = `<div class="hebdo-col-head" style="--chip-color:var(${TYPE_VAR[occ.type]})">
-        <span class="ico">${TYPE_ICON[occ.type]}</span>
+        <span class="ico" ${rrNomIcone(typeLabel(occ.type))}>${TYPE_ICON[occ.type]}</span>
         <span class="hebdo-col-name" title="${escapeAttr(occ.title)}">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}${priveTag(occ)}</span>
         ${sub ? `<span class="hebdo-col-sub" title="${escapeAttr(sub)}">${jeuCarteHtml(occ)}</span>` : ""}
         <span class="d">${d}/${m} · ${fmtParisTime(occ.start_at_utc)}</span>
@@ -5006,7 +5084,7 @@ function renderHebdoSection(container, titleKey, week){
         } else {
           const choice = (occ.choices||{})[member.id];
           const choiceLine = (state==="present"||state==="maybe") ? formatChoiceLine(choice) : "";
-          td.innerHTML = `<span class="pip-${state}" title="${t('rsvp_'+state)}">${pip(state)}</span>`
+          td.innerHTML = `<span class="pip-${state}" ${rrNomIcone(t('rsvp_'+state))}>${pip(state)}</span>`
             + (choiceLine ? `<div class="hebdo-cell-choice">${choiceLine}</div>` : "");
         }
         tr.appendChild(td);
@@ -5075,7 +5153,7 @@ function renderHebdoSection(container, titleKey, week){
     cardEl.style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
     cardEl.innerHTML = `
       <div class="hebdo-card-head">
-        <span class="ico">${TYPE_ICON[occ.type]}</span>
+        <span class="ico" ${rrNomIcone(typeLabel(occ.type))}>${TYPE_ICON[occ.type]}</span>
         <span class="hebdo-card-title">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}${priveTag(occ)}</span>
         ${presenceGaugeHtml(cCard)}
       </div>
@@ -5210,6 +5288,7 @@ function renderPresenceSummary(roster){
 function renderModalView(occ){
   $("#modal-accent-bar").style.setProperty("--modal-accent", `var(${TYPE_VAR[occ.type]})`); // Lot R3 §A1
   $("#modal-type-ico").innerHTML = TYPE_ICON[occ.type];
+  rrNommerIcone($("#modal-type-ico"), "");   // le libellé voisin dit déjà le type
   $("#modal-type-ico").style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
   $("#modal-type-label").innerHTML = escapeHtml(typeLabel(occ.type)) + (occ.game_label? " · "+escapeHtml(occ.game_label) : "") + (occ.map_name? " · "+carteNomHtml(occ.map_name) : "");
   $("#modal-type-label").style.color = `var(${TYPE_VAR[occ.type]})`;
@@ -5632,7 +5711,7 @@ function updatePrefsVisibility(forcePopulate){
 function renderAircraftChips(){
   const wrap = $("#aircraft-chips");
   wrap.innerHTML = prefsAircraft.map(code=>`
-    <span class="chip-picker-chip">${escapeHtml(code)}<button type="button" class="chip-picker-chip-remove" aria-label="×" data-code="${escapeAttr(code)}">×</button></span>
+    <span class="chip-picker-chip">${escapeHtml(code)}<button type="button" class="chip-picker-chip-remove" aria-label="${escapeAttr(t("cc_rights_chip_remove"))}" data-code="${escapeAttr(code)}">×</button></span>
   `).join("");
   $$(".chip-picker-chip-remove", wrap).forEach(btn=>{
     btn.addEventListener("click", ()=>{
@@ -5679,7 +5758,7 @@ function renderGameChips(){
   const wrap = $("#game-chips");
   if(!wrap) return;
   wrap.innerHTML = gameSelected ? `
-    <span class="chip-picker-chip">${escapeHtml(gameLabelDisplay(gameSelected))}<button type="button" class="chip-picker-chip-remove" aria-label="×" data-clear="1">×</button></span>
+    <span class="chip-picker-chip">${escapeHtml(gameLabelDisplay(gameSelected))}<button type="button" class="chip-picker-chip-remove" aria-label="${escapeAttr(t("cc_rights_chip_remove"))}" data-clear="1">×</button></span>
   ` : "";
   const removeBtn = $(".chip-picker-chip-remove", wrap);
   if(removeBtn) removeBtn.addEventListener("click", ()=>{
@@ -5774,7 +5853,7 @@ function renderMapChips(){
   const wrap = $("#map-chips");
   if(!wrap) return;
   wrap.innerHTML = mapSelected ? `
-    <span class="chip-picker-chip">${carteNomHtml(mapSelected)}<button type="button" class="chip-picker-chip-remove" aria-label="×" data-clear="1">×</button></span>
+    <span class="chip-picker-chip">${carteNomHtml(mapSelected)}<button type="button" class="chip-picker-chip-remove" aria-label="${escapeAttr(t("cc_rights_chip_remove"))}" data-clear="1">×</button></span>
   ` : "";
   const removeBtn = $(".chip-picker-chip-remove", wrap);
   if(removeBtn) removeBtn.addEventListener("click", ()=>{
@@ -5922,7 +6001,7 @@ function dayEventCardFull(occ){
   return `
     <div class="day-event-card" data-event-id="${occ.event_id}" data-occ-date="${occ.occ_date}" style="--chip-color:var(${TYPE_VAR[occ.type]})">
       <div class="day-event-head">
-        <span class="ico">${TYPE_ICON[occ.type]}</span>
+        <span class="ico" ${rrNomIcone(typeLabel(occ.type))}>${TYPE_ICON[occ.type]}</span>
         <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
         <span style="margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
@@ -5940,7 +6019,7 @@ function dayEventCardFallback(occ){
   return `
     <div class="day-event-card" data-event-id="${occ.event_id}" data-occ-date="${occ.occ_date}" style="--chip-color:var(${TYPE_VAR[occ.type]})">
       <div class="day-event-head">
-        <span class="ico">${TYPE_ICON[occ.type]}</span>
+        <span class="ico" ${rrNomIcone(typeLabel(occ.type))}>${TYPE_ICON[occ.type]}</span>
         <span>${escapeHtml(occ.title)}${newTag(occ)}${priveTag(occ)}</span>
         <span style="margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
@@ -5998,7 +6077,7 @@ async function openDayModal(dateStr){
   $("#modal-delete-btn").classList.add("hidden");
   $("#modal-save-btn").classList.add("hidden");
   $("#recurrence-note").classList.add("hidden");
-  $("#modal-desc").innerHTML = `<div style="padding:1rem 0;color:var(--text-mute);">${t("loading")}</div>`;
+  $("#modal-desc").innerHTML = `<div role="status" style="padding:1rem 0;color:var(--text-mute);">${t("loading")}</div>`;
   $("#rsvp-prefs").classList.add("hidden"); // Correctif R6 §1 : fuite fix R3.1
   showModalShell({t:"jour", date:dateStr});
 
@@ -6234,6 +6313,7 @@ function openCreateModal(prefillDate){
 
   $("#modal-accent-bar").style.setProperty("--modal-accent", "var(--type-mission)"); // Lot R3 §A1
   $("#modal-type-ico").innerHTML = TYPE_ICON["mission"];
+  rrNommerIcone($("#modal-type-ico"), typeLabel("mission"));
   $("#modal-type-ico").style.setProperty("--chip-color", "var(--type-mission)");
   $("#modal-type-label").textContent = t("new_event_title");
   $("#modal-type-label").style.color = "var(--type-mission)";
@@ -6290,6 +6370,7 @@ async function openEditModal(scope){
 
   $("#modal-accent-bar").style.setProperty("--modal-accent", `var(${TYPE_VAR[occ.type]})`); // Lot R3 §A1
   $("#modal-type-ico").innerHTML = TYPE_ICON[occ.type];
+  rrNommerIcone($("#modal-type-ico"), typeLabel(occ.type));
   $("#modal-type-ico").style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
   $("#modal-type-label").textContent = t("edit_event_title");
   $("#modal-type-label").style.color = `var(${TYPE_VAR[occ.type]})`;
@@ -6320,7 +6401,7 @@ async function openEditModal(scope){
     // effective. En portée "occurrence" ces champs restent absents du
     // formulaire (hors périmètre : pas d'édition de date pour une seule
     // occurrence, cf. brief).
-    $("#modal-desc").innerHTML = `<div style="padding:1rem 0;color:var(--text-mute);">${t("loading")}</div>`;
+    $("#modal-desc").innerHTML = `<div role="status" style="padding:1rem 0;color:var(--text-mute);">${t("loading")}</div>`;
     showModalShell({t:"edition", ev:eventId, date:currentModalOccDate, portee:scope});
     let seriesEvent;
     try {
@@ -6653,9 +6734,9 @@ function rrConfirmer({ancre, geste, titre, texte, libelle, danger=false, action}
       `<div class="rr-confirm-titre">${escapeHtml(titre)}</div>` +
       `<div class="rr-confirm-texte">${texte}</div>` +
       `<div class="rr-confirm-err" role="alert" hidden></div>` +
-      `<div class="rr-confirm-actions">` +
-        `<button type="button" class="btn btn-sm" data-rr="annuler">${escapeHtml(t("cancel"))}</button>` +
-        `<button type="button" class="btn btn-sm ${danger ? "btn-danger" : "btn-accent"}" data-rr="ok">${escapeHtml(libelle)}</button>` +
+      `<div class="rr-confirm-actions rr-actions">` +
+        `<button type="button" class="btn btn-sm rr-pousse" data-rr="annuler">${escapeHtml(t("cancel"))}</button>` +
+        `<button type="button" class="btn btn-sm ${danger ? "btn-danger" : "btn-accent"} rr-principal" data-rr="ok">${escapeHtml(libelle)}</button>` +
       `</div>`;
     ancre.insertAdjacentElement("afterend", note);
     if(geste) geste.setAttribute("aria-expanded", "true");
@@ -6931,7 +7012,7 @@ async function loadMissions(garderPeriodes){
   } catch(e){
     if(seq !== missionsSeq) return;
     missionsLoadState = "error";
-    missionsError = e.message || t("error_generic");
+    missionsError = rrDetailErreur(e);
   }
   renderMissions();
   missionsFocus = null;
@@ -7311,20 +7392,20 @@ function missionsSkeletonHtml(){
 function renderMissions(){
   const mount = $("#missions-mount");
   if(!mount) return;
+  rrOccupe(mount, false);
   const focusListe = rrListeFermerDans($("#view-missions"));   // Lot « Les listes dessinées » : un redessin ferme la liste de sa vue
 
   if(missionsLoadState === "loading" && !DEBRIEF_SESSIONS){
+    rrOccupe(mount, true);
     mount.innerHTML = missionsSkeletonHtml();
     return;
   }
   if(missionsLoadState === "error"){
-    mount.innerHTML = `<div class="state fail">
-      <p>${escapeHtml(missionsError || t("error_generic"))}</p>
-      <button type="button" class="btn btn-sm" data-missions-retry>${escapeHtml(t("retry"))}</button>
-    </div>`;
+    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-missions-retry", missionsError);
     return;
   }
   if(!DEBRIEF_SESSIONS){
+    rrOccupe(mount, true);
     mount.innerHTML = missionsSkeletonHtml();
     return;
   }
@@ -7415,7 +7496,7 @@ async function ensureSessionLoaded(id){
     rrChargeFaite("session", id);   // lot « Le retour et l'adresse »
   } catch(e){
     sessionDetailLoadState = "error";
-    sessionDetailError = e.message || t("error_generic");
+    sessionDetailError = rrDetailErreur(e);
     if(rrChargeRefusee("session", id, e)) return;   // ouverte par l'adresse : une 4xx ramène à Missions
   }
   renderSession();
@@ -7449,19 +7530,19 @@ function renderSession(){
 
   const mount = $("#session-mount");
   if(!mount) return;
+  rrOccupe(mount, false);
 
   if(sessionDetailLoadState === "loading" && !(CURRENT_SESSION && CURRENT_SESSION.id===CURRENT_SESSION_ID)){
+    rrOccupe(mount, true);
     mount.innerHTML = sessionSkeletonHtml();
     return;
   }
   if(sessionDetailLoadState === "error"){
-    mount.innerHTML = `<div class="state fail">
-      <p>${escapeHtml(sessionDetailError || t("error_generic"))}</p>
-      <button type="button" class="btn btn-sm" data-session-retry>${escapeHtml(t("session_error_retry"))}</button>
-    </div>`;
+    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-session-retry", sessionDetailError);
     return;
   }
   if(!CURRENT_SESSION || CURRENT_SESSION.id !== CURRENT_SESSION_ID){
+    rrOccupe(mount, true);
     mount.innerHTML = sessionSkeletonHtml();
     return;
   }
@@ -7845,9 +7926,9 @@ function sessionHeaderHtml(s){
           <select id="session-edit-nature-select" data-initial="${escapeAttr(s.nature||"mission")}">${natureOptionsHtml(s.nature||"mission")}</select>
         </div>
         ${sessionMergeFieldHtml(s)}
-        <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.6rem">
-          <button type="button" class="btn btn-sm" data-cancel-session-edit>${escapeHtml(t("session_edit_cancel"))}</button>
-          <button type="button" class="btn btn-sm btn-accent" data-save-session-edit>${escapeHtml(t("session_edit_save"))}</button>
+        <div class="rr-actions" style="margin-top:.6rem">
+          <button type="button" class="btn btn-sm rr-pousse" data-cancel-session-edit>${escapeHtml(t("session_edit_cancel"))}</button>
+          <button type="button" class="btn btn-sm btn-accent rr-principal" data-save-session-edit>${escapeHtml(t("session_edit_save"))}</button>
         </div>
       </div>`
     : "";
@@ -8133,9 +8214,9 @@ function sessionMovePanelHtml(s, u){
     ${opts}
     <label class="cm-o"><input type="radio" name="cm-cible" value=""${autres.length ? "" : " checked"}><span>${escapeHtml(t("src_move_new"))}</span></label>
     <div class="cm-n">${escapeHtml(t("src_move_note"))}</div>
-    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.6rem">
-      <button type="button" class="btn btn-sm" data-move-cancel>${escapeHtml(t("session_edit_cancel"))}</button>
-      <button type="button" class="btn btn-sm btn-accent" data-move-go>${escapeHtml(t("src_move_go"))}</button>
+    <div class="rr-actions" style="margin-top:.6rem">
+      <button type="button" class="btn btn-sm rr-pousse" data-move-cancel>${escapeHtml(t("session_edit_cancel"))}</button>
+      <button type="button" class="btn btn-sm btn-accent rr-principal" data-move-go>${escapeHtml(t("src_move_go"))}</button>
     </div>
   </div>`;
 }
@@ -8189,9 +8270,9 @@ function sessionMergeActHtml(){
     const txt = (n === 1 ? t("merge_confirm_un") : t("merge_confirm"))
       .replace("{t}", x.display_title).replace("{n}", n).replace("{s}", n > 1 ? "s" : "");
     return `<div class="merge-confirm">${escapeHtml(txt)}
-      <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
-        <button type="button" class="btn btn-sm" data-merge-cancel>${escapeHtml(t("session_edit_cancel"))}</button>
-        <button type="button" class="btn btn-sm btn-accent" data-merge-go>${escapeHtml(t("merge_go"))}</button>
+      <div class="rr-actions" style="margin-top:.5rem">
+        <button type="button" class="btn btn-sm rr-pousse" data-merge-cancel>${escapeHtml(t("session_edit_cancel"))}</button>
+        <button type="button" class="btn btn-sm btn-accent rr-principal" data-merge-go>${escapeHtml(t("merge_go"))}</button>
       </div></div>`;
   }
   return `<div style="display:flex;justify-content:flex-end;margin-top:.4rem"><button type="button" class="btn btn-sm" data-merge-cta${sessionMergeChoice ? "" : " disabled"}>${escapeHtml(t("merge_cta"))}</button></div>`;
@@ -8774,7 +8855,7 @@ async function ensureFlightLoaded(flightId){
     rrChargeFaite("flight", flightId);   // lot « Le retour et l'adresse »
   } catch(e){
     flightDetailLoadState = "error";
-    flightDetailError = e.message || t("error_generic");
+    flightDetailError = rrDetailErreur(e);
     if(rrChargeRefusee("flight", flightId, e)) return;   // ouvert par l'adresse : une 4xx ramène à Missions
   }
   renderFlight();
@@ -8950,21 +9031,21 @@ function renderFlight(){
 
   const mount = $("#flight-mount");
   if(!mount) return;
+  rrOccupe(mount, false);
 
   if(flightDetailLoadState === "loading" && !(CURRENT_FLIGHT && CURRENT_FLIGHT.id===CURRENT_FLIGHT_ID)){
+    rrOccupe(mount, true);
     mount.innerHTML = flightSkeletonHtml();
     updateFlightCrest(null);
     return;
   }
   if(flightDetailLoadState === "error"){
-    mount.innerHTML = `<div class="state fail">
-      <p>${escapeHtml(flightDetailError || t("error_generic"))}</p>
-      <button type="button" class="btn btn-sm" data-flight-retry>${escapeHtml(t("session_error_retry"))}</button>
-    </div>`;
+    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-flight-retry", flightDetailError);
     updateFlightCrest(null);
     return;
   }
   if(!CURRENT_FLIGHT || CURRENT_FLIGHT.id !== CURRENT_FLIGHT_ID){
+    rrOccupe(mount, true);
     mount.innerHTML = flightSkeletonHtml();
     updateFlightCrest(null);
     return;
@@ -9961,9 +10042,9 @@ function slipEditPanelHtml(f, isAttached){
       ${selectHtml}
     </div>
     ${memoHtml}
-    <div class="acts">
-      <button type="button" class="btn btn-sm" data-slip-cancel>${escapeHtml(t("slip_cancel"))}</button>
-      <button type="button" class="btn btn-sm btn-accent" data-slip-attach>${escapeHtml(t("slip_attach"))}</button>
+    <div class="acts rr-actions">
+      <button type="button" class="btn btn-sm rr-pousse" data-slip-cancel>${escapeHtml(t("slip_cancel"))}</button>
+      <button type="button" class="btn btn-sm btn-accent rr-principal" data-slip-attach>${escapeHtml(t("slip_attach"))}</button>
     </div>
   </div>`;
 }
@@ -10466,7 +10547,7 @@ function wireSessionMount(){
         const key = groupToggle.dataset.groupToggle;
         if(rosterExpandedGroups.has(key)) rosterExpandedGroups.delete(key);
         else rosterExpandedGroups.add(key);
-        renderSession();
+        rrGarderFocus(mount, renderSession);   // lot « L'accessibilité… » : le groupe replié garde le focus
         return;
       }
       const row = e.target.closest("[data-open-flight]");
@@ -10495,7 +10576,7 @@ function wireSessionMount(){
         const key = groupToggle.dataset.groupToggle;
         if(rosterExpandedGroups.has(key)) rosterExpandedGroups.delete(key);
         else rosterExpandedGroups.add(key);
-        renderSession();
+        rrGarderFocus(mount, renderSession);
       }
     });
   }
@@ -11306,7 +11387,7 @@ async function ensureCarteLoaded(id){
     if(CARTE_ID !== id || lecture !== carteLecture) return;
     if(affichee && !(e && e.status >= 400 && e.status < 500)) return;   // une panne passagère n'efface pas la carte affichée
     carteLoadState = "error";
-    carteError = e.message || t("error_generic");
+    carteError = rrDetailErreur(e);
     if(rrChargeRefusee("carte", id, e)) return;   // ouverte par l'adresse : une 4xx ramène à Missions
   }
   renderCarte();
@@ -11802,15 +11883,14 @@ function renderCarte(garderVue){
   if(carteEtat) carteEtat.surligne = "";
   carteFicheVol = null;
   carteJeton++;
+  rrOccupe(mount, false);
   if(carteLoadState === "loading" || (carteLoadState === "ready" && !CARTE)){
+    rrOccupe(mount, true);
     mount.innerHTML = `<div class="idbar"><div><div class="kick"><span class="bar" style="width:8rem;height:.9rem"></span></div><div class="callsign ink worn"><span class="bar" style="width:14rem;height:2rem"></span></div></div></div><div class="rule2 ink"></div>`;
     return;
   }
   if(carteLoadState === "error"){
-    mount.innerHTML = `<div class="state fail">
-      <p>${escapeHtml(carteError || t("error_generic"))}</p>
-      <button type="button" class="btn btn-sm" data-carte-retry>${escapeHtml(t("session_error_retry"))}</button>
-    </div>`;
+    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-carte-retry", carteError);
     return;
   }
   if(!CARTE) return;
@@ -12537,13 +12617,15 @@ function renderAccueil(){
   const mount = $("#accueil-mount");
   if(!mount) return;
   if(accueilLoadState === "ready" && escadreLoadState === "ready" && ACCUEIL && ESCADRE){
+    rrOccupe(mount, false);
     mount.innerHTML = accueilHtml(ACCUEIL, ESCADRE);
     const souvenir = $("#accueil-souvenir");
     if(souvenir) souvenir.innerHTML = accueilDecorHtml();
     return;
   }
   const erreur = accueilLoadState === "error" || escadreLoadState === "error";
-  mount.innerHTML = `<p class="muted">${escapeHtml(t(erreur ? "escadre_error" : "loading"))}</p>`;
+  rrOccupe(mount, !erreur);
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-accueil-retry") : missionsSkeletonHtml();
 }
 
 // La photo du haut (le porteur, 1er octobre) : en haut à droite, elle chevauche le cadre
@@ -12655,9 +12737,10 @@ function renderEscadre(){
   renderEscadrille(); // Lot « Les écrans E et F » : E se lit dans la même charge.
   const mount = $("#escadrilles-mount");
   if(!mount) return;
-  if(escadreLoadState === "ready" && ESCADRE){ mount.innerHTML = escadreHtml(ESCADRE); return; }
-  const cle = escadreLoadState === "error" ? "escadre_error" : "loading";
-  mount.innerHTML = `<p class="muted">${escapeHtml(t(cle))}</p>`;
+  if(escadreLoadState === "ready" && ESCADRE){ rrOccupe(mount, false); mount.innerHTML = escadreHtml(ESCADRE); return; }
+  const erreur = escadreLoadState === "error";
+  rrOccupe(mount, !erreur);
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry") : missionsSkeletonHtml();
 }
 
 
@@ -12678,8 +12761,10 @@ function renderEscadrille(){
   // Lot « Le retour et l'adresse » : l'escadrille se lit dans la charge de D ; ouverte par l'adresse, une escadrille absente
   // de la charge vaut une 404 (retour à Escadrilles).
   if(escadreLoadState === "ready" && !sq && rrChargeRefusee("escadrille", CURRENT_SQUADRON_ID, {status:404})) return;
-  if(escadreLoadState === "ready" && sq){ rrChargeFaite("escadrille", CURRENT_SQUADRON_ID); mount.innerHTML = escadrilleHtml(sq, ESCADRE); return; }
-  mount.innerHTML = `<p class="muted">${escapeHtml(t(escadreLoadState === "error" ? "escadre_error" : "loading"))}</p>`;
+  if(escadreLoadState === "ready" && sq){ rrChargeFaite("escadrille", CURRENT_SQUADRON_ID); rrOccupe(mount, false); mount.innerHTML = escadrilleHtml(sq, ESCADRE); return; }
+  const erreur = escadreLoadState === "error";
+  rrOccupe(mount, !erreur);
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry") : missionsSkeletonHtml();
 }
 
 function fmtHeures(h){
@@ -12772,8 +12857,10 @@ function renderMembre(){
   const mount = $("#membre-mount");
   if(!mount) return;
   const id = CURRENT_MEMBER_ID;
-  if(membreLoadState[id] === "ready" && MEMBRES[id]){ mount.innerHTML = membreHtml(MEMBRES[id]); equilibrerDuos(mount); return; }
-  mount.innerHTML = `<p class="muted">${escapeHtml(t(membreLoadState[id] === "error" ? "mbr_error" : "loading"))}</p>`;
+  if(membreLoadState[id] === "ready" && MEMBRES[id]){ rrOccupe(mount, false); mount.innerHTML = membreHtml(MEMBRES[id]); equilibrerDuos(mount); return; }
+  const erreur = membreLoadState[id] === "error";
+  rrOccupe(mount, !erreur);
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("mbr_error"), "data-membre-retry") : missionsSkeletonHtml();
 }
 
 // Une barrette par campagne : sa teinte, tirée de la palette de la maquette
@@ -13070,6 +13157,7 @@ function renderPilotes(){
   const mount = $("#pilotes-mount");
   if(!mount) return;
   const attente = $("#pilotes-attente"); // « Chargement… » : hors du montage, dont les enfants sont les blocs.
+  rrOccupe(mount, false);
   // La photo lit l'appareil de l'escadrille dans la charge de D : on attend qu'elle ait répondu (ou échoué :
   // sans escadre, la photo se tire alors parmi les douze).
   const escadreRepondue = escadreLoadState === "ready" || escadreLoadState === "error";
@@ -13082,10 +13170,11 @@ function renderPilotes(){
   if(dossierLoadState === "error"){
     mount.innerHTML = dossierErreur === 404
       ? `<div class="state empty dossier-vide"><p>${escapeHtml(t("dossier_sans_pilote"))}</p></div>`
-      : `<div class="state fail"><p>${escapeHtml(t("dossier_erreur"))}</p><button class="btn btn-sm" data-pil-retry>${escapeHtml(t("retry"))}</button></div>`;
+      : rrEtatErreurHtml(t("dossier_erreur"), "data-pil-retry", dossierErreur && dossierErreur < 500 ? "" : undefined);
     if(attente) attente.hidden = true;
     return;
   }
+  rrOccupe(mount, true);
   mount.innerHTML = "";
   if(attente) attente.hidden = false;
 }
@@ -13472,8 +13561,10 @@ async function ensureCampagneLoaded(id){
 function renderCampagnes(){
   const mount = $("#campagnes-mount");
   if(!mount) return;
-  if(campagnesLoadState === "ready" && CAMPAGNES){ mount.innerHTML = campagnesHtml(CAMPAGNES); return; }
-  mount.innerHTML = `<p class="muted">${escapeHtml(t(campagnesLoadState === "error" ? "cmp_erreur" : "loading"))}</p>`;
+  if(campagnesLoadState === "ready" && CAMPAGNES){ rrOccupe(mount, false); mount.innerHTML = campagnesHtml(CAMPAGNES); return; }
+  const erreur = campagnesLoadState === "error";
+  rrOccupe(mount, !erreur);
+  mount.innerHTML = erreur ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagnes-retry") : missionsSkeletonHtml();
 }
 
 function renderCampagne(){
@@ -13485,6 +13576,7 @@ function renderCampagne(){
   const c = CAMPAGNE[id];
   if(campagneLoadState[id] === "ready" && c){
     if(mref) mref.textContent = mrefText("CMP/" + String(c.rang).padStart(4, "0"));
+    rrOccupe(mount, false);
     mount.innerHTML = campagneHtml(c);
     equilibrerDuos(mount);
     if(souvenir) souvenir.innerHTML = decorPhotoBasHtml(`campagne|${c.id}`);
@@ -13493,9 +13585,35 @@ function renderCampagne(){
   if(mref) mref.textContent = mrefText("CMP/NNNN");
   if(souvenir) souvenir.innerHTML = "";
   const etat = campagneLoadState[id];
-  const cle = etat === "introuvable" ? "cmp_introuvable" : (etat === "error" ? "cmp_erreur" : "loading");
-  mount.innerHTML = `<p class="muted">${escapeHtml(t(cle))}</p>`;
+  rrOccupe(mount, etat !== "introuvable" && etat !== "error");
+  mount.innerHTML = etat === "introuvable" ? `<p class="muted">${escapeHtml(t("cmp_introuvable"))}</p>`
+    : (etat === "error" ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagne-retry") : missionsSkeletonHtml());
 }
+
+// Lot « L'accessibilité et les patrons communs » : « Réessayer » des écrans de l'Escadre qui lisent la charge de D ou une route à eux
+// (accueil, escadre, escadrille, membre, campagnes, campagne) : l'état de chargement revient à `idle` et le chargement repart.
+document.addEventListener("click", e=>{
+  const b = e.target.closest && e.target.closest("[data-accueil-retry],[data-escadre-retry],[data-membre-retry],[data-campagnes-retry],[data-campagne-retry]");
+  if(!b) return;
+  if(b.hasAttribute("data-accueil-retry")){
+    if(accueilLoadState === "error") accueilLoadState = "idle";
+    if(escadreLoadState === "error") escadreLoadState = "idle";
+    ensureEscadreLoaded();
+    ensureAccueilLoaded();
+  } else if(b.hasAttribute("data-escadre-retry")){
+    escadreLoadState = "idle";
+    ensureEscadreLoaded();
+  } else if(b.hasAttribute("data-membre-retry")){
+    membreLoadState[CURRENT_MEMBER_ID] = "idle";
+    ensureMembreLoaded(CURRENT_MEMBER_ID);
+  } else if(b.hasAttribute("data-campagnes-retry")){
+    campagnesLoadState = "idle";
+    ensureCampagnesLoaded();
+  } else {
+    campagneLoadState[CURRENT_CAMPAIGN_ID] = "idle";
+    ensureCampagneLoaded(CURRENT_CAMPAIGN_ID);
+  }
+});
 
 // Une date de C s'écrit comme le visa de B : jour sur deux chiffres, mois court,
 // année, en majuscules, sans point (« 17 AOÛT 2026 »).
@@ -14106,9 +14224,10 @@ function commandSquadronRowHtml(sq){
     // Lot « plusieurs escadrilles » : la marque « réserve », administrateur seul, sur une escadrille active qui n'est pas amie.
     if(you.is_admin && (sq.status === "actif" || sq.reserve) && !sq.amie) marques += `<label class="cc-champ"><input type="checkbox" data-act="ed-reserve"${commandSquadronsEditReserve ? " checked" : ""}> ${escapeHtml(t("cc_sqn_reserve"))}</label>`;
     if(marques) cRole += `<div class="sqn-marques">${marques}</div>`;   // les deux cases l'une sous l'autre, chacune avec son libellé à côté
-    cAct   = `<div class="cc-row">
-      <button type="button" class="btn btn-sm cc-act" data-act="sqn-save" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_save"))}</button>
-      <button type="button" class="btn btn-sm cc-act" data-act="sqn-cancel" data-id="${sq.id}">${escapeHtml(t("cc_rights_cancel"))}</button>
+    // Lot « L'accessibilité et les patrons communs » : une seule rangée d'actions -- Annuler à gauche, Enregistrer à droite, en accent.
+    cAct   = `<div class="cc-row rr-actions">
+      <button type="button" class="btn btn-sm cc-act rr-pousse" data-act="sqn-cancel" data-id="${sq.id}">${escapeHtml(t("cc_rights_cancel"))}</button>
+      <button type="button" class="btn btn-sm btn-accent cc-act rr-principal" data-act="sqn-save" data-id="${sq.id}">${escapeHtml(t("cc_sqn_act_save"))}</button>
     </div>`;
   } else {
     const avions = commandSquadronAircraftText(sq);
@@ -14175,9 +14294,9 @@ function ccConfirmHtml({titre, texte, choix = "", err = null, danger = false, an
     `<div class="rr-confirm-titre">${escapeHtml(titre)}</div>` +
     `<div class="rr-confirm-texte">${texte}</div>${choix}` +
     `<div class="rr-confirm-err" role="alert"${err ? "" : " hidden"}>${err ? escapeHtml(err) : ""}</div>` +
-    `<div class="rr-confirm-actions">` +
-      `<button type="button" class="btn btn-sm" data-act="${annuler}"${dis}>${escapeHtml(t("cc_rights_cancel"))}</button>` +
-      `<button type="button" class="btn btn-sm ${danger ? "btn-danger" : "btn-accent"}" data-act="${ok}"${attrs}${dis}>${escapeHtml(libelle)}</button>` +
+    `<div class="rr-confirm-actions rr-actions">` +
+      `<button type="button" class="btn btn-sm rr-pousse" data-act="${annuler}"${dis}>${escapeHtml(t("cc_rights_cancel"))}</button>` +
+      `<button type="button" class="btn btn-sm ${danger ? "btn-danger" : "btn-accent"} rr-principal" data-act="${ok}"${attrs}${dis}>${escapeHtml(libelle)}</button>` +
     `</div></div>`;
 }
 // Les boutons et le `select` de la note sont `disabled` pendant l'appel (R5, addendum 1).
@@ -14324,8 +14443,10 @@ function renderCommandSquadrons(){
   emptyEl.classList.add("hidden");
   errorEl.classList.add("hidden");
   partialEl.classList.add("hidden");
+  rrOccupe(wrap, false);
 
   if(commandSquadronsLoadState === "loading"){
+    rrOccupe(wrap, true);
     wrap.classList.remove("hidden");
     tbody.innerHTML = commandSquadronsSkeletonRowsHtml();
     ccStampLabels();
@@ -15047,6 +15168,10 @@ function relancesJourMois(iso){
 function renderCommandRelances(){
   const zone = $("#cc-mbr-relances");
   if(!zone) return;
+  rrGarderFocus(zone, () => renderCommandRelancesDessin(zone));
+}
+
+function renderCommandRelancesDessin(zone){
   const r = COMMAND_RELANCES;
   if(!r){ zone.classList.remove("cc-block"); zone.innerHTML = ""; ccFoldApply($("#view-cc-membres")); return; }
   const ligne = html => `<span class="cc-appel-bilan">${html}</span>`;
@@ -15238,8 +15363,10 @@ function renderCommandMembers(){
   emptyEl.classList.add("hidden");
   errorEl.classList.add("hidden");
   suivreTableau();
+  rrOccupe(wrap, false);
 
   if(commandMembersLoadState === "loading"){
+    rrOccupe(wrap, true);
     wrap.classList.remove("hidden");
     suivreTableau();
     tbody.innerHTML = commandMembersSkeletonRowsHtml();
@@ -15297,7 +15424,7 @@ function commandLienHtml(){
   }
   return `<div class="cc-block"><h3 class="cc-sub">${escapeHtml(t("cc_lien_title"))}</h3>
     <p class="cc-hint">${escapeHtml(t("cc_lien_hint"))}</p>
-    <div class="cc-row"><button type="button" class="btn btn-sm cc-act" data-act="lien-emettre"${l && l.etat === "loading" ? " disabled" : ""}>${escapeHtml(t("cc_lien_btn"))}</button></div>
+    <div class="cc-row"><button type="button" class="btn btn-sm cc-act" id="cc-lien-emettre" data-act="lien-emettre"${l && l.etat === "loading" ? " disabled" : ""}>${escapeHtml(t("cc_lien_btn"))}</button></div>
     ${suite}</div>`;
 }
 
@@ -15308,7 +15435,7 @@ function commandAccesHtml(){
   ).join("");
   let corps = "";
   if(commandAccesPid && commandAccesState === "loading"){
-    corps = `<div class="cc-fiche"><span class="skel" style="width:70%"></span><span class="skel" style="width:55%"></span></div>`;
+    corps = `<div class="cc-fiche" aria-busy="true"><span class="skel" style="width:70%"></span><span class="skel" style="width:55%"></span></div>`;
   } else if(commandAccesPid && commandAccesState === "error"){
     corps = `<div class="cc-note deny">${escapeHtml(t("cc_diag_error"))}</div>`;
   } else if(commandAccesPid && COMMAND_ACCES){
@@ -15325,17 +15452,19 @@ function commandAccesHtml(){
   }
   // Lot « Les boîtes repliables du Centre » : le diagnostic est une boîte repliable (aucun résumé).
   return `<div class="cc-block">${ccFoldBox("cc-mbr-acces", "cc_diag_title", `<p class="cc-hint">${escapeHtml(t("cc_diag_hint"))}</p>
-    <div class="cc-row"><select class="cc-set" data-act="acces-pick" aria-label="${escapeAttr(t("cc_diag_title"))}">${options}</select></div>
+    <div class="cc-row"><select class="cc-set" id="cc-acces-pick" data-act="acces-pick" aria-label="${escapeAttr(t("cc_diag_title"))}">${options}</select></div>
     ${corps}`)}</div>`;
 }
 
 function renderCommandAcces(){
   const box = $("#cc-mbr-acces");
   if(!box) return;
-  if(!(ME && ME.is_admin === true) || commandMembersLoadState !== "ready"){ box.innerHTML = ""; ccFoldApply($("#view-cc-membres")); return; }
-  box.innerHTML = commandAccesHtml();
-  ccStampLabels(box);
-  ccFoldApply($("#view-cc-membres"));
+  rrGarderFocus(box, () => {
+    if(!(ME && ME.is_admin === true) || commandMembersLoadState !== "ready"){ box.innerHTML = ""; ccFoldApply($("#view-cc-membres")); return; }
+    box.innerHTML = commandAccesHtml();
+    ccStampLabels(box);
+    ccFoldApply($("#view-cc-membres"));
+  });
 }
 
 async function loadCommandAcces(pid){
@@ -15365,6 +15494,7 @@ document.addEventListener("change", e=>{
 async function emettreLienSecours(){
   const pid = commandAccesPid;
   if(!pid || (commandLien && commandLien.etat === "loading")) return;
+  const garderFocus = rrRetenirFocus($("#cc-mbr-acces"));   // le bouton est désactivé le temps de l'appel : le focus se redonne à la réponse
   commandLien = {etat:"loading"};
   renderCommandAcces();
   let res;
@@ -15377,6 +15507,7 @@ async function emettreLienSecours(){
   if(String(pid) !== String(commandAccesPid)) return;   // un autre membre choisi entre-temps
   commandLien = res;
   renderCommandAcces();
+  garderFocus();
 }
 
 // Copie du lien : presse-papiers, repli par sélection du champ et `execCommand("copy")`.
@@ -15744,10 +15875,12 @@ function renderCommandRights(){
   if(!loadingEl || !errorEl || !contentEl) return;
 
   loadingEl.innerHTML = "";
+  rrOccupe(loadingEl, false);
   errorEl.classList.add("hidden");
   contentEl.classList.add("hidden");
 
   if(commandRightsLoadState === "loading"){
+    rrOccupe(loadingEl, true);
     loadingEl.innerHTML = commandRightsSkeletonHtml();
     return;
   }
@@ -16802,8 +16935,10 @@ function renderCommandCampaigns(){
   wrap.classList.add("hidden");
   emptyEl.classList.add("hidden");
   errorEl.classList.add("hidden");
+  rrOccupe(wrap, false);
 
   if(commandCampaignsLoadState === "loading"){
+    rrOccupe(wrap, true);
     wrap.classList.remove("hidden");
     tbody.innerHTML = commandCampaignsSkeletonRowsHtml();
     ccStampLabels();
@@ -17027,14 +17162,16 @@ function commandEscadreAideText(kind, vals){
 function renderCommandEscadre(){
   const box = $("#cc-esc-fiche");
   if(!box) return;
+  rrOccupe(box, false);
   if(commandEscadreLoadState === "loading" || commandEscadreLoadState === "idle"){
+    rrOccupe(box, true);
     const rows = ["70%","90%","60%","85%","75%"].map((w,i)=>`<span class="skel" style="width:${w}"></span><span class="skel" style="width:${i%2?"55%":"80%"}"></span>`).join("");
     box.innerHTML = `<div class="cc-fiche">${rows}</div>`;
     renderCommandEscadreNote();
     return;
   }
   if(commandEscadreLoadState === "error"){
-    box.innerHTML = `<div class="cc-state"><div>${escapeHtml(t("cc_esc_error"))}</div><div class="cc-state-act"><button type="button" class="btn btn-sm" data-act="esc-retry">${escapeHtml(t("cc_camp_retry"))}</button></div></div>`;
+    box.innerHTML = rrEtatErreurHtml(t("cc_esc_error"), 'data-act="esc-retry"');
     renderCommandEscadreNote();
     return;
   }
@@ -17066,9 +17203,9 @@ function renderCommandEscadre(){
     <h3 class="cc-sub">${escapeHtml(t("cc_esc_id_title"))}</h3>
     <p class="cc-hint">${escapeHtml((admin ? t("cc_esc_admin_only") + " " : "") + t("cc_esc_id_hint"))}</p>
     <div class="cc-fiche">${ESC_FIELDS.map(champ).join("")}</div>
-    ${admin ? `<div class="cc-row" style="margin-top:.9rem">
-      <button type="button" class="btn btn-sm cc-act" id="cc-esc-save" data-act="esc-save"${dirty ? "" : " disabled"}>${escapeHtml(t("cc_esc_save"))}</button>
-      ${commandEscadreNote && commandEscadreNote.kind === "confirm" ? `<button type="button" class="btn btn-sm cc-act" data-act="esc-cancel">${escapeHtml(t("cc_rights_cancel"))}</button>` : ""}
+    ${admin ? `<div class="cc-row rr-actions" style="margin-top:.9rem">
+      ${commandEscadreNote && commandEscadreNote.kind === "confirm" ? `<button type="button" class="btn btn-sm cc-act rr-pousse" data-act="esc-cancel">${escapeHtml(t("cc_rights_cancel"))}</button>` : ""}
+      <button type="button" class="btn btn-sm btn-accent cc-act rr-principal" id="cc-esc-save" data-act="esc-save"${dirty ? "" : " disabled"}>${escapeHtml(t("cc_esc_save"))}</button>
     </div>` : ""}`;
   renderCommandEscadreNote();
 }
@@ -17391,7 +17528,7 @@ function commandRefLigne(liste, e, admin){
     return `<tr class="cc-you" data-liste="${liste}"><td>${cle}</td>
       <td><input class="cc-set" type="text" size="20" maxlength="60" data-act="ref-f" data-f="libelle" aria-label="${escapeAttr(t("cc_ref_col_libelle"))}" value="${escapeAttr(ed.libelle)}"></td>
       ${isTypes ? `<td><select class="cc-set" data-act="ref-f" data-f="categorie" aria-label="${escapeAttr(t("cc_ref_col_categorie"))}">${cats}${auto}</select></td>` : ""}
-      <td><button type="button" class="btn btn-sm cc-act arm" data-act="ref-save">${escapeHtml(t("cc_esc_save"))}</button> <button type="button" class="btn btn-sm cc-act" data-act="ref-cancel">${escapeHtml(t("cc_rights_cancel"))}</button></td></tr>`;
+      <td><div class="rr-actions"><button type="button" class="btn btn-sm cc-act rr-pousse" data-act="ref-cancel">${escapeHtml(t("cc_rights_cancel"))}</button> <button type="button" class="btn btn-sm btn-accent cc-act arm rr-principal" data-act="ref-save">${escapeHtml(t("cc_esc_save"))}</button></div></td></tr>`;
   }
   const lib = e.libelle ? escapeHtml(e.libelle) : `<span class="ref-vide">${escapeHtml(t("cc_ref_cle_affichee"))}</span>`;
   const cat = isTypes ? `<td>${escapeHtml(catLabel(e.categorie))}${e.forcee ? ` <span class="ref-force">${escapeHtml(t("cc_ref_forcee"))}</span>` : ""}</td>` : "";
@@ -17422,14 +17559,16 @@ function renderCommandRefBlocs(){
 function renderCommandRef(){
   const box = $("#cc-ref-fiche");
   if(!box) return;
+  rrOccupe(box, false);
   if(commandRefLoadState === "loading" || commandRefLoadState === "idle"){
+    rrOccupe(box, true);
     const rows = ["70%","90%","60%","85%","75%"].map((w,i)=>`<span class="skel" style="width:${w}"></span><span class="skel" style="width:${i%2?"55%":"80%"}"></span>`).join("");
     box.innerHTML = `<div class="cc-fiche">${rows}</div>`;
     renderCommandRefNote();
     return;
   }
   if(commandRefLoadState === "error" || !COMMAND_REF){
-    box.innerHTML = `<div class="cc-state"><div>${escapeHtml(t("cc_ref_error"))}</div><div class="cc-state-act"><button type="button" class="btn btn-sm" data-act="ref-retry">${escapeHtml(t("cc_camp_retry"))}</button></div></div>`;
+    box.innerHTML = rrEtatErreurHtml(t("cc_ref_error"), 'data-act="ref-retry"');
     renderCommandRefNote();
     return;
   }
@@ -17864,9 +18003,9 @@ function commandAgentHtml(){
   const entete = `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>`;
   let corps;
   if(commandAgentEtat === "error"){
-    corps = `<div class="cc-state"><div>${escapeHtml(t("cc_arch_error"))}</div><div class="cc-state-act"><button type="button" class="btn btn-sm" data-act="agent-retry">${escapeHtml(t("cc_camp_retry"))}</button></div></div>`;
+    corps = rrEtatErreurHtml(t("cc_arch_error"), 'data-act="agent-retry"');
   } else if(!COMMAND_AGENT){
-    corps = `<div class="cc-fiche"><span class="skel" style="width:80%"></span><span class="skel" style="width:60%"></span></div>`;
+    corps = `<div class="cc-fiche" aria-busy="true"><span class="skel" style="width:80%"></span><span class="skel" style="width:60%"></span></div>`;
   } else {
     const j = COMMAND_AGENT.jeton;
     const dis = commandAgentOccupe ? " disabled" : "";
@@ -18076,13 +18215,19 @@ function commandAgentClic(b){
 function renderCommandArchives(){
   const box = $("#cc-arch-fiche");
   if(!box) return;
+  rrGarderFocus(box, () => renderCommandArchivesDessin(box));
+}
+
+function renderCommandArchivesDessin(box){
+  rrOccupe(box, false);
   if(commandArchLoadState === "loading" || commandArchLoadState === "idle"){
+    rrOccupe(box, true);
     const rows = ["70%","90%","60%","85%","75%"].map((w,i)=>`<span class="skel" style="width:${w}"></span><span class="skel" style="width:${i%2?"55%":"80%"}"></span>`).join("");
     box.innerHTML = `<div class="cc-fiche">${rows}</div>`;
     return;
   }
   if(commandArchLoadState === "error" || !COMMAND_ARCH){
-    box.innerHTML = `<div class="cc-state"><div>${escapeHtml(t("cc_arch_error"))}</div><div class="cc-state-act"><button type="button" class="btn btn-sm" data-act="arch-retry">${escapeHtml(t("cc_camp_retry"))}</button></div></div>`;
+    box.innerHTML = rrEtatErreurHtml(t("cc_arch_error"), 'data-act="arch-retry"');
     return;
   }
   const d = COMMAND_ARCH;
@@ -18180,9 +18325,9 @@ function commandJrRowHtml(e){
 function commandJrHtml(){
   let corps;
   if(commandJrState === "error"){
-    corps = `<div class="cc-state"><div>${escapeHtml(t("cc_jr_error"))}</div><div class="cc-state-act"><button type="button" class="btn btn-sm" data-act="jr-retry">${escapeHtml(t("cc_camp_retry"))}</button></div></div>`;
+    corps = rrEtatErreurHtml(t("cc_jr_error"), 'data-act="jr-retry"');
   } else if(!COMMAND_JR.length && commandJrState !== "ready"){
-    corps = `<div class="cc-fiche"><span class="skel" style="width:80%"></span><span class="skel" style="width:60%"></span></div>`;
+    corps = `<div class="cc-fiche" aria-busy="true"><span class="skel" style="width:80%"></span><span class="skel" style="width:60%"></span></div>`;
   } else if(!COMMAND_JR.length){
     corps = `<div class="cc-state">${escapeHtml(t("cc_jr_empty"))}</div>`;
   } else {
@@ -18481,8 +18626,8 @@ function commandCfgActionClairHtml(e, occupe){
   if(commandCfgDiffere(e)){
     const inc = commandCfgIncompatible(e);
     const raison = inc ? `<div class="cc-hint">${escapeHtml(escFill(t("cc_cfg_effort_incompatible"), {effort: t("cc_cfg_effort_" + commandCfgTexte(commandCfgElement("ANTHROPIC_EFFORT")))}))}</div>` : "";
-    return commandCfgBouton("cfg-save", e.cle, t("cc_cfg_enregistrer"), "btn-accent", occupe || inc)
-      + commandCfgBouton("cfg-annuler", e.cle, t("cc_rights_cancel"), "", occupe) + raison;
+    return `<div class="rr-actions">` + commandCfgBouton("cfg-annuler", e.cle, t("cc_rights_cancel"), "rr-pousse", occupe)
+      + commandCfgBouton("cfg-save", e.cle, t("cc_cfg_enregistrer"), "btn-accent rr-principal", occupe || inc) + `</div>` + raison;
   }
   return e.rempli && e.cle !== "ANTHROPIC_MODEL" && e.cle !== "WING_ID" ? commandCfgBouton("cfg-defaut", e.cle, t("cc_cfg_defaut"), "", occupe) : "";
 }
@@ -18506,8 +18651,8 @@ function commandCfgSecretValeurHtml(e, occupe){
 
 function commandCfgSecretActionHtml(e, occupe){
   if(commandCfgSecret === e.cle){
-    return commandCfgBouton("cfg-secret-save", e.cle, t("cc_cfg_enregistrer"), "btn-accent", true)
-      + commandCfgBouton("cfg-secret-annuler", e.cle, t("cc_rights_cancel"), "", occupe);
+    return `<div class="rr-actions">` + commandCfgBouton("cfg-secret-annuler", e.cle, t("cc_rights_cancel"), "rr-pousse", occupe)
+      + commandCfgBouton("cfg-secret-save", e.cle, t("cc_cfg_enregistrer"), "btn-accent rr-principal", true) + `</div>`;
   }
   const sansCle = !COMMAND_CFG.cle_presente;
   return commandCfgBouton("cfg-secret-ouvrir", e.cle, t(e.rempli ? "cc_cfg_remplacer" : "cc_cfg_saisir"), "", occupe || sansCle)
@@ -18610,21 +18755,29 @@ function commandCfgAdmHtml(){
 function renderCommandConfigAdm(){
   const box = $("#cc-cfg-adm");
   if(box && COMMAND_CFG_ADM){
-    box.innerHTML = commandCfgAdmHtml();
-    ccFoldApply($("#view-cc-configuration"));   // lot « Les boîtes repliables du Centre »
+    rrGarderFocus(box, () => {
+      box.innerHTML = commandCfgAdmHtml();
+      ccFoldApply($("#view-cc-configuration"));   // lot « Les boîtes repliables du Centre »
+    });
   }
 }
 
 function renderCommandConfig(){
   const box = $("#cc-cfg-fiche");
   if(!box) return;
+  rrGarderFocus(box, () => renderCommandConfigDessin(box));
+}
+
+function renderCommandConfigDessin(box){
+  rrOccupe(box, false);
   if(commandCfgLoadState === "loading" || commandCfgLoadState === "idle"){
+    rrOccupe(box, true);
     const rows = ["70%","90%","60%","85%","75%"].map((w,i)=>`<span class="skel" style="width:${w}"></span><span class="skel" style="width:${i%2?"55%":"80%"}"></span>`).join("");
     box.innerHTML = `<div class="cc-fiche">${rows}</div>`;
     return;
   }
   if(commandCfgLoadState === "error" || !COMMAND_CFG || !COMMAND_CFG_ADM){
-    box.innerHTML = `<div class="cc-state"><div>${escapeHtml(t("cc_cfg_error"))}</div><div class="cc-state-act"><button type="button" class="btn btn-sm" data-act="cfg-retry">${escapeHtml(t("cc_camp_retry"))}</button></div></div>`;
+    box.innerHTML = rrEtatErreurHtml(t("cc_cfg_error"), 'data-act="cfg-retry"');
     return;
   }
   box.innerHTML = `<p class="cc-hint">${escapeHtml(t("cc_cfg_hint"))}</p>`

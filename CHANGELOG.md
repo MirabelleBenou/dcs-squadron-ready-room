@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Clearer buttons and error messages, and better screen-reader support**
+- In every window and form, Cancel or Close now sits on the left and the main action on the right, highlighted; on a phone the main action spans the full width at the bottom. When a page cannot load, it says so in the same way everywhere, with a Retry button. Screen readers hear every button in the chosen language, each screen has one main title, and a “Skip to content” link comes first when moving with the keyboard. When the system asks for reduced motion, the Ready Room drops its transitions; the operations map can still be played back. A section header that has the focus keeps it when its content refreshes.
+
 **The Pilot’s Manual follows the Ready Room’s layout and text sizes**
 - The Pilot’s Manual now changes layout at the same screen widths as the Ready Room: a tablet held sideways gets the full layout, and the language and theme settings sit in the bar from 1,600 pixels wide. Its text uses the Ready Room’s seven sizes, never below 12 pixels, and its colours match the Ready Room’s in both themes. The buttons of its bar are read aloud in the chosen language, and the glossary now says “La Planche” and “The Board”.
 

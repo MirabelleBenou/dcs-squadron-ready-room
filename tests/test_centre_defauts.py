@@ -136,10 +136,12 @@ def test_attributs():
     for ident, cle in huit:
         balise = _balise(r'<(?:input|select)[^>]*\bid="%s"[^>]*>' % re.escape(ident))
         assert 'data-i18n-aria="%s"' % cle in balise, ident
-    # 10 : les neuf champs, plus le « ? » de la barre (lot v1.0063).
-    assert INDEX.count("data-i18n-aria=") == 10
+    # 17 : les neuf champs, plus le « ? » de la barre (lot v1.0063) ; plus les deux réglages, les trois « Fermer » et le mois
+    # précédent et suivant (lot « L'accessibilité et les patrons communs »).
+    assert INDEX.count("data-i18n-aria=") == 17
     for nav, cle in (("referentiels", "cc_ref_title"), ("archives", "cc_arch_title")):
         balise = _balise(r'<button[^>]*data-cc-nav="%s"[^>]*>' % nav)
         assert 'data-i18n-title="%s"' % cle in balise, nav
-    # 3 : « Réf » et « Arch », plus le « ? » de la barre (lot v1.0063).
-    assert INDEX.count("data-i18n-title=") == 3
+    # 6 : « Réf » et « Arch », plus le « ? » de la barre (lot v1.0063) ; plus les deux réglages et « Configuration »
+    # (lot « L'accessibilité et les patrons communs »).
+    assert INDEX.count("data-i18n-title=") == 6
