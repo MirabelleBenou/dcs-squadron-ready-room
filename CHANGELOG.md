@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The version moves into the settings menu; a wider Command Center on PC**
+- The small version badge at the bottom right of the modules is gone. The settings wheel now shows at every screen size, with the version last in its menu; on a PC, language and theme move into that menu too. On a PC, the Command Center sheets are as wide as the Squadron files.
+
 **The Command Center in the squadron-file style**
 - Each Command Center tab now sits on a plain paper sheet with a title block, like the Squadron files. The Squadron files lose their inner double frames, and "Upcoming" on the Board uses the same title font as the other panels.
 

@@ -197,8 +197,9 @@ def test_app_js_une_fonction_unique():
     corps = js[js.index("function versionAffichee("):]
     corps = corps[:corps.index("\n}\n") + 3]
     assert 'startsWith("RR-V")' in corps and "`v${v}`" in corps
-    # le pied et les éléments `data-rr-version` passent par elle ; plus aucun `v${data.version}` en dur
-    assert "el.textContent = versionAffichee(data.version)" in js
+    # les éléments `data-rr-version` passent par elle ; plus aucun `v${data.version}` en dur ;
+    # plus de pied de version dans les modules (rr-v1.3.0+33, R1501)
+    assert "app-version-footer" not in js
     assert 'forEach((e) => { e.textContent = versionAffichee(data.version); })' in js
     assert "`v${data.version}`" not in js
 

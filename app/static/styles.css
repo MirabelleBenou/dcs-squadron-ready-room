@@ -137,7 +137,7 @@ html[data-theme="light"]{
   --accent:#E0A83A;
   --track:#4A4636;
   /* Lot 1.3bis §4.3 — texte posé sur la chemise (hors .sheet) : .crumbs et
-     #app-version-footer. Contraste vérifié WCAG contre --surface ci-dessus. */
+     le pied des modules. Contraste vérifié WCAG contre --surface ci-dessus. */
   --tx-chemise:#ABAA9A;
   /* Lot 1.4a, avenant 1 §C.1 — tokens de la modale « imprimé » (Déposer/
      Rapport). Portés ici, dans la même liste de sélecteurs que le reste du
@@ -395,13 +395,6 @@ html[data-theme="light"] #screen-app[data-module="debrief"] .emb.otan{
 #screen-app:is([data-module="debrief"],[data-module="command"]) .ink,
 #modal-deposer .ink,
 #modal-report .ink{mix-blend-mode:var(--ink-blend);}
-
-/* ===== Lot 1.3bis §4.3 — Le pied de page posé sur la chemise =====
-   #app-version-footer est hors de .sheet (frère de #screen-app), donc
-   directement sur la chemise posée en §4.1. Le pied de page est un frère,
-   pas un descendant — même patron que la règle du palier compact déjà en
-   service sur cet élément. */
-#screen-app[data-module="debrief"]:not(.hidden) ~ #app-version-footer{ color:var(--tx-chemise); }
 
 /* ===== Lot 1.4c-1 §3 — Mobilier partagé Vol + Session =====
    Étage du module (#screen-app[data-module="debrief"]), pas de l'écran :
@@ -736,13 +729,6 @@ html[data-layout="compact"] #screen-app:is([data-module="debrief"],[data-module=
    de socle_patch.css). .c-stamp et .c-right y sont redéclarés à des valeurs
    différentes du premier bloc ci-dessus : conforme à la maquette, non fusionné. */
 html[data-layout="compact"] #screen-app[data-module="debrief"] .mref{
-  display:none;
-}
-/* Lot M2, geste 4 — le pied de version ne se pose plus sur le papier au
-   palier compact. Même logique que .mref ci-dessus : une marque de
-   classement décorative se masque quand il n'y a plus de place (§12.5 du
-   guide). Le pied reste visible sur la Planification et le Commandement. */
-html[data-layout="compact"] #screen-app[data-module="debrief"]:not(.hidden) ~ #app-version-footer{
   display:none;
 }
 html[data-layout="compact"] #screen-app:is([data-module="debrief"],[data-module="command"]) .c-sub{
@@ -1096,11 +1082,10 @@ html[data-theme="light"] #screen-landing{
 .tab-icon{display:none;width:18px;height:18px;flex-shrink:0;}
 .topbar-spacer{flex:1;}
 .topbar-actions{display:flex;align-items:center;gap:var(--sp-8);}
-/* Menu réglages (Lot 5 §C) : engrenage + dropdown contenant langue+thème.
-   Base = comportement Large : engrenage masqué, dropdown affiché en ligne
-   (mêmes éléments .lang-toggle/#theme-toggle qu'avant, juste réenveloppés
-   dans #settings-menu -- câblage toggleTheme/setLang inchangé). Le palier
-   non-large bascule ça en vrai dropdown (cf. plus bas). */
+/* Menu réglages (Lot 5 §C) : engrenage + dropdown contenant langue, thème
+   et version. Base sans palier : engrenage masqué, menu en ligne ; chacun
+   des quatre paliers le bascule en vrai dropdown (cf. plus bas ; le palier
+   wide les a rejoints au rr-v1.3.0+33, R1501). */
 .settings-wrap{position:relative;display:flex;align-items:center;}
 .settings-btn{display:none;}
 .settings-icon{width:19px;height:19px;flex-shrink:0;}
@@ -1930,19 +1915,21 @@ html[data-layout="intermediate"] .account-name{display:none;}
    52 px, et les onglets du Centre en demandent 602 à 1 150 px. */
 html[data-layout="large"] .account-name{display:none;}
 
-/* §C : menu réglages (langue+thème) -- non-large seulement. Mêmes éléments
-   .lang-toggle/#theme-toggle qu'en Large, simplement affichés en dropdown
-   plutôt qu'inline. Ouverture/fermeture : cf. app.js (classe .open, clic
+/* §C : menu réglages (langue, thème, version) -- à tous les paliers depuis
+   le rr-v1.3.0+33 (R1501). Affichés en dropdown plutôt qu'inline.
+   Ouverture/fermeture : cf. app.js (classe .open, clic
    extérieur + Échap, pattern repris des dropdowns existants #aircraft-
    dropdown/#game-dropdown/#map-dropdown). */
 html[data-layout="compact"] .settings-btn,
 html[data-layout="intermediate"] .settings-btn,
-html[data-layout="large"] .settings-btn{
+html[data-layout="large"] .settings-btn,
+html[data-layout="wide"] .settings-btn{
   display:flex;align-items:center;justify-content:center;
 }
 html[data-layout="compact"] .settings-menu,
 html[data-layout="intermediate"] .settings-menu,
-html[data-layout="large"] .settings-menu{
+html[data-layout="large"] .settings-menu,
+html[data-layout="wide"] .settings-menu{
   display:none;position:absolute;top:calc(100% + .5rem);right:0;z-index:600;
   flex-direction:column;align-items:stretch;gap:var(--sp-8);min-width:168px;
   background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);
@@ -1950,16 +1937,20 @@ html[data-layout="large"] .settings-menu{
 }
 html[data-layout="compact"] .settings-menu.open,
 html[data-layout="intermediate"] .settings-menu.open,
-html[data-layout="large"] .settings-menu.open{display:flex;}
+html[data-layout="large"] .settings-menu.open,
+html[data-layout="wide"] .settings-menu.open{display:flex;}
 html[data-layout="compact"] .settings-menu .lang-toggle,
 html[data-layout="intermediate"] .settings-menu .lang-toggle,
-html[data-layout="large"] .settings-menu .lang-toggle{align-self:flex-start;}
+html[data-layout="large"] .settings-menu .lang-toggle,
+html[data-layout="wide"] .settings-menu .lang-toggle{align-self:flex-start;}
 html[data-layout="compact"] .settings-menu .theme-control,
 html[data-layout="intermediate"] .settings-menu .theme-control,
-html[data-layout="large"] .settings-menu .theme-control{width:100%;}
+html[data-layout="large"] .settings-menu .theme-control,
+html[data-layout="wide"] .settings-menu .theme-control{width:100%;}
 html[data-layout="compact"] .settings-menu .theme-control button,
 html[data-layout="intermediate"] .settings-menu .theme-control button,
-html[data-layout="large"] .settings-menu .theme-control button{flex:1;}
+html[data-layout="large"] .settings-menu .theme-control button,
+html[data-layout="wide"] .settings-menu .theme-control button{flex:1;}
 
 /* §D : filtres en rangée scrollable (non-large), remplace l'ancienne règle
    compact `.filter-chips{width:100%;order:5}`. Scope sur l'ID (#filter-chips,
@@ -2070,14 +2061,6 @@ html[data-layout="compact"] .rr-cta .cta-label{
 html[data-layout="compact"] .rr-cta .cta-plus{
   display:block;font-size:var(--fs-xl);line-height:1;
 }
-/* Non-régression : le footer de version (préexistant, position fixe
-   bas-droite) se retrouverait sous la nouvelle tab bar basse compacte.
-   Relevé uniquement quand l'écran app est actif (le landing/login n'a pas
-   de tab bar et garde sa position d'origine). */
-html[data-layout="compact"] #screen-app:not(.hidden) ~ #app-version-footer{
-  bottom:calc(var(--bottom-tabs-h) + .3rem);
-}
-
 /* Correctif v0.56 §B : FAB étendu au palier intermediate en portrait
    (tablette portrait) -- le patron du FAB compact ci-dessus ; depuis
    rr-socle-charte, au-dessus des onglets du bas (--bottom-tabs-h). */
@@ -2115,15 +2098,6 @@ html[data-layout="compact"] .rsvp-control{gap:var(--sp-4);}
    courts) -- .form-row-inline exclu de l'empilement vertical général. */
 html[data-layout="compact"] .form-row:not(.form-row-inline){flex-direction:column;gap:0;}
 
-/* Lot 8 : footer discret affichant la version du package (v0.20…), coin
-   bas-droit. Pas d'i18n (juste "v{version}"). Visible dans l'app ; un
-   footer visuellement équivalent (mêmes règles) est injecté par un petit
-   script inline sur l'écran de login (app.js n'y est pas chargé). */
-.app-version-footer{
-  position:fixed;right:.6rem;bottom:.4rem;z-index:5;
-  font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);
-  pointer-events:none;user-select:none;
-}
 
 /* v0.36 : tag "NOUVEAU" -- événements créés depuis la dernière visite
    (cf. SINCE/isNewOcc/newTag dans app.js). Posé sur 4+ surfaces (chip
@@ -3186,12 +3160,11 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:var(--fs-xs); paddin
 #view-missions .chip.simsw select:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
 
 
-/* Lot E2 (v0.9930) : quatrième palier `wide`, >= 1440px. Le papier du
-   module Débriefing seul s'élargit -- Planification et Commandement
-   (R17, porte V5) ne bougent pas d'un pixel. Remplace la règle
-   html[data-layout="large"] #screen-app:is([data-module="debrief"],[data-module="command"]) .stage,
-   qui ne reçoit pas de branche wide (cf. brief §6.1, exception unique). */
-html[data-layout="wide"] #screen-app[data-module="debrief"] .view{ max-width:1560px; }
+/* Lot E2 (v0.9930) : quatrième palier `wide` (>= 1600px depuis). Le papier
+   de l'Escadre s'élargit, et celui du Commandement depuis le rr-v1.3.0+33
+   (R1501 : sa scène de 1440px était bornée par la .view de 1180px) ; la
+   Planification ne bouge pas. */
+html[data-layout="wide"] #screen-app:is([data-module="debrief"],[data-module="command"]) .view{ max-width:1560px; }
 html[data-layout="wide"] #screen-app:is([data-module="debrief"],[data-module="command"]) .stage{ max-width:1440px; padding:var(--sp-20) 3rem 3.4rem; }
 
 /* Lot M4 (v0.9933) : en tablette portrait la rangée s'empile, comme en
@@ -3835,7 +3808,6 @@ html[data-layout="compact"] #fiche-soiree .soiree-meta{flex:1;}
 .rr-signature img{width:24px;height:24px;flex-shrink:0;}
 .rr-signature-version::before{content:" · ";}
 .rr-signature-version:empty::before{content:none;}
-#screen-app.hidden ~ #app-version-footer{display:none;}
 .rr-signature-version{text-transform:none;}
 
 /* Lot rr-public-licence (v1.0117) — la ligne de crédit de la licence (AGPL-3.0-or-later, terme 7(b)) sous la
@@ -3843,13 +3815,6 @@ html[data-layout="compact"] #fiche-soiree .soiree-meta{flex:1;}
 .rr-credit{max-width:36rem;margin:var(--sp-8) auto 0;text-align:center;font-size:var(--fs-xs);line-height:1.5;color:var(--text-mute);}
 .rr-credit a{display:inline-block;white-space:nowrap;color:inherit;text-decoration:underline;text-underline-offset:2px;}
 .rr-credit a:hover,.rr-credit a:focus-visible{color:var(--text-dim);}
-
-/* Lot rr-marque-pied-modules (v1.0113) — le pictogramme de la marque devant la version, au pied des écrans des
-   modules (R839) ; masqué avec le pied (l'accueil, l'Escadre en compact), rien quand la version n'est pas lue. */
-#app-version-footer{display:flex;align-items:center;gap:var(--sp-4);}
-#app-version-footer::before{content:"";width:16px;height:16px;flex-shrink:0;
-  background:url(/static/assets/marque/pictogramme-16.svg) center/contain no-repeat;}
-#app-version-footer:empty::before{content:none;}
 
 /* Le fuseau de l'escadre (rr-planif-fuseau-paris) : l'heure locale en détail */
 .chez-vous{margin-left:.6em;font-size:.85em;color:var(--text-mute);font-style:italic}
@@ -4147,9 +4112,6 @@ button.cal-chip{font:inherit;font-size:var(--fs-xs);text-align:left;width:100%;m
 .landing-theme-control .lang-toggle{display:flex;gap:var(--sp-4);margin-bottom:var(--sp-4);padding-bottom:var(--sp-8);border-bottom:1px solid var(--border);}
 .landing-theme-control .lang-toggle button{flex:1;}
 .settings-version{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);text-align:center;padding-top:var(--sp-8);border-top:1px solid var(--border);}
-html[data-layout="wide"] .settings-version{display:none;}
-html[data-layout="compact"] #app-version-footer,html[data-layout="intermediate"] #app-version-footer,
-html[data-layout="large"] #app-version-footer{display:none !important;}
 html[data-layout="compact"] #screen-app:is([data-module="debrief"],[data-module="command"]) .cartouche{grid-template-areas:"emb titre titre" "sub sub tampon";}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .view:not(#view-carte),
 html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn:not(.hidden)) .view{padding-bottom:calc(var(--bottom-tabs-h) + 56px + 1.8rem);}

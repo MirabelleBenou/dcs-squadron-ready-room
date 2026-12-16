@@ -19977,9 +19977,8 @@ function wireStaticUI(){
     rrPile("planif", [{e:b.dataset.view}]);   // lot « Le retour et l'adresse » : un onglet remplace l'entrée du module
   }));
 
-  // Lot 5 §C : menu réglages (langue+thème), non-large uniquement -- en
-  // Large #settings-menu reste affiché inline en CSS, ce toggle est alors
-  // sans effet visuel (classe .open ignorée par la règle Large). Fermeture
+  // Lot 5 §C : menu réglages (langue, thème, version), à tous les paliers
+  // depuis le rr-v1.3.0+33 (R1501). Fermeture
   // au clic extérieur / Échap, même pattern que les dropdowns existants
   // (#aircraft-dropdown/#game-dropdown/#map-dropdown, cf. plus bas).
   $("#settings-btn").addEventListener("click", ()=>{
@@ -20154,26 +20153,25 @@ function wireStaticUI(){
   wireCommandNav();
 }
 
-/* Lot 8 : footer de version, non authentifié côté API (le footer doit
-   s'afficher aussi sur l'écran de login -- cf. script inline dans
-   login.html pour ce cas, qui duplique ce fetch minimal car app.js n'y
-   est pas chargé). Échec silencieux (pas de footer plutôt qu'une erreur
-   visible) : l'info n'est pas critique au fonctionnement de l'app. */
+/* Lot 8 : la version, non authentifiée côté API (l'écran de login a son
+   propre pied -- cf. script inline dans login.html, qui duplique ce fetch
+   minimal car app.js n'y est pas chargé). Échec silencieux (rien plutôt
+   qu'une erreur visible) : l'info n'est pas critique au fonctionnement de
+   l'app. rr-v1.3.0+33 (R1501) : le pied des modules est retiré, la version
+   se lit au menu des réglages et sur la signature de l'accueil. */
 // Lot « rr-release-auto » (v1.0118) : une version qui commence par `RR-V` s'affiche telle quelle (`RR-V1.0.0+3`), une autre
-// garde le `v` (`v1.0118`). Règle unique : le pied et les éléments `data-rr-version` passent par elle.
+// garde le `v` (`v1.0118`). Règle unique : les éléments `data-rr-version` passent par elle.
 function versionAffichee(version){
   const v = String(version);
   return v.startsWith("RR-V") ? v : `v${v}`;
 }
 
-async function loadVersionFooter(){
+async function loadVersionLabels(){
   try {
     const res = await fetch("/api/version");
     if(!res.ok) return;
     const data = await res.json();
-    const el = $("#app-version-footer");
-    if(el && data && data.version) el.textContent = versionAffichee(data.version);
-    // Lot « rr-marque-signature » : chaque élément `data-rr-version` reçoit le même texte que le pied.
+    // Lot « rr-marque-signature » : chaque élément `data-rr-version` reçoit le texte de la version.
     if(data && data.version) document.querySelectorAll("[data-rr-version]").forEach((e) => { e.textContent = versionAffichee(data.version); });
   } catch(e){ /* silencieux, cf. commentaire ci-dessus */ }
 }
@@ -20248,7 +20246,7 @@ async function init(){
   initPanneauAVenir();   // Lot « La Planification en grand écran » (v1.0077)
   initLanding();
   initInvitesBlock(); // lot « L'accès invité » (R12)
-  loadVersionFooter();
+  loadVersionLabels();
 
   try {
     await loadMe();
