@@ -4327,3 +4327,14 @@ html[data-layout="compact"] .station-body>:not(.btn){grid-column:1;}
 html[data-layout="compact"] .station-tile .btn{grid-column:2;grid-row:1/span 3;}
 html[data-layout="compact"] .station-name{font-size:var(--fs-lg);margin-bottom:0;}
 html[data-layout="compact"] .station-usage{font-size:var(--fs-xs);margin-bottom:0;}
+
+/* rr-v1.3.0+38 — les cartes de l'accueil alignées : la photo garde 200 px de haut sur chaque carte, l'étiquette
+   commence au même endroit et grandit vers le bas, les cartes d'un rang prennent la hauteur de la plus haute et
+   « Ouvrir » se pose en bas de chacune, même quand un nom passe sur deux lignes (la tablette). */
+.stations-grid{align-items:stretch;}
+.station-tile{height:auto;min-height:360px;justify-content:flex-start;}
+.station-body{flex:1 1 auto;margin-top:200px;display:flex;flex-direction:column;align-items:flex-start;}
+.station-tile .btn{margin-top:auto;}
+html[data-layout="compact"] .station-tile{min-height:0;}
+html[data-layout="compact"] .station-body{margin-top:0;}
+html[data-layout="compact"] .station-tile .btn{margin-top:0;}

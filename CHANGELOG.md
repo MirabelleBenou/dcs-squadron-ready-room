@@ -15,7 +15,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 ## Unreleased
 
 **Pictures on the home page and the mission report**
-- On the home page, each station shows its picture above a paper label that says what it holds; "Operational" is gone, and on a phone the three stations fit on the first screen, one per line. The mission report gets a taped photo, the same one each time for a given mission.
+- On the home page, each station shows its picture above a paper label that says what it holds, and the three cards stay aligned even when a name takes two lines; "Operational" is gone, and on a phone the three stations fit on the first screen, one per line. The mission report gets a taped photo, the same one each time for a given mission.
 
 **The Weekly Table without inner scroll bars on a PC**
 - On a PC, the Weekly Table scrolls with the page instead of inside its tables, and its headers stay solid on the paper sheet.
