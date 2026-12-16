@@ -7,8 +7,8 @@
 2. aucune déclaration d'espacement (margin, padding, gap, row-gap, column-gap, scroll-margin, scroll-padding)
    des deux feuilles, hors commentaires, ni d'un attribut `style="…"` d'`app.js` ou d'`index.html`, ne porte de
    valeur en px ou en rem entre 2,4 et 32 px : elle s'écrit `var(--sp-N)`. Restent permis : 0, auto, em, %, sous
-   2,4 px, au-dessus de 32 px, une déclaration calculée (calc, var, env, min, max, clamp) ou négative, et les deux
-   dessins en bordures du Centre (`.ui-fold-head::before`, `.ui-sum`).
+   2,4 px, au-dessus de 32 px, une déclaration calculée (calc, var, env, min, max, clamp) ou négative, les deux
+   dessins en bordures du Centre (`.ui-fold-head::before`, `.ui-sum`) et les sept couplages de `COUPLAGES`.
 """
 from __future__ import annotations
 
@@ -23,6 +23,16 @@ PROPS = r"(?:margin|padding|scroll-margin|scroll-padding)(?:-top|-right|-bottom|
 DECL = re.compile(r"(?<![-\w])(" + PROPS + r")\s*:\s*([^;}\"]+)")
 # Les dessins en bordures du Centre : le triangle d'une boîte repliable et le résumé qui s'aligne sur lui.
 EXCEPTIONS = (".ui-fold-head::before", ".ui-sum")
+# Les couplages : (fin du sélecteur, propriété) dont une autre valeur, négative ou calculée, compense l'espacement.
+COUPLAGES = {
+    (".og-pil", "gap"),                    # .og-role margin-left:calc(22px + .45rem)
+    (" .esq-col", "padding"),              # .esq-mem margin-right:-.7rem
+    (".esq-mem .esq-col", "padding-right"),
+    ('[data-module="debrief"] .li', "gap"),  # .cmp-li .a padding-left:calc(44px + .35rem)
+    (".modal-head", "padding"),            # #modal-close margin:-.5rem -.6rem 0 0
+    ("#view-planche .toolbar", "row-gap"),   # #mr-compteur margin-top:-.45rem
+    ("table.cc-table tbody", "gap"),       # .sqn-liv-suite margin-top:-.6rem
+}
 
 
 def _hors_pas(valeur: str) -> list[str]:
@@ -46,6 +56,8 @@ def _feuille(css: str) -> list[str]:
         if any(e in selecteur for e in EXCEPTIONS):
             continue
         for prop, valeur in DECL.findall(corps):
+            if any(selecteur.strip().endswith(fin) and prop == p for fin, p in COUPLAGES):
+                continue
             fautes += [f"{selecteur.strip()[-60:]} {{{prop}: {v}}}" for v in _hors_pas(valeur.strip())]
     return fautes
 
