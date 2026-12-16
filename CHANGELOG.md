@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**More even spacing across the Ready Room**
+- Margins, padding and gaps now follow one scale of seven steps, from 4 to 32 pixels, in the app and in the Pilot Manual. Most spacings move by one or two pixels; nothing else changes.
+
 **Clearer buttons and error messages, and better screen-reader support**
 - In every window and form, Cancel or Close now sits on the left and the main action on the right, highlighted; on a phone the main action spans the full width at the bottom. When a page cannot load, it says so in the same way everywhere, with a Retry button. Screen readers hear every button in the chosen language, each screen has one main title, and a “Skip to content” link comes first when moving with the keyboard. When the system asks for reduced motion, the Ready Room drops its transitions; the operations map can still be played back. A section header that has the focus keeps it when its content refreshes.
 

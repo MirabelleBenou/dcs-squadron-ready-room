@@ -6054,11 +6054,11 @@ function renderDayModalBody(dateStr, occs, details){
 
   // Lot R3 §B2 : bouton créer ancré en tête (avant les cartes), visible sans dérouler.
   const createBtn = (ME && (ME.capabilities||[]).includes("event.create"))
-    ? `<button type="button" id="day-create-btn" class="btn btn-accent btn-sm" style="margin-bottom:.8rem;">${t("day_create")}</button>`
+    ? `<button type="button" id="day-create-btn" class="btn btn-accent btn-sm" style="margin-bottom:var(--sp-12);">${t("day_create")}</button>`
     : "";
 
   const empty = occs.length===0
-    ? `<div style="padding:.4rem 0 .8rem;color:var(--text-mute);">${t("day_no_events")}</div>`
+    ? `<div style="padding:var(--sp-8) 0 var(--sp-12);color:var(--text-mute);">${t("day_no_events")}</div>`
     : "";
 
   $("#modal-desc").innerHTML = createBtn + empty + cards;
@@ -6094,7 +6094,7 @@ async function openDayModal(dateStr){
   $("#modal-delete-btn").classList.add("hidden");
   $("#modal-save-btn").classList.add("hidden");
   $("#recurrence-note").classList.add("hidden");
-  $("#modal-desc").innerHTML = `<div role="status" style="padding:1rem 0;color:var(--text-mute);">${t("loading")}</div>`;
+  $("#modal-desc").innerHTML = `<div role="status" style="padding:var(--sp-16) 0;color:var(--text-mute);">${t("loading")}</div>`;
   $("#rsvp-prefs").classList.add("hidden"); // Correctif R6 §1 : fuite fix R3.1
   showModalShell({t:"jour", date:dateStr});
 
@@ -6179,7 +6179,7 @@ function buildEventFormHTML(prefill, withDateRecurrence){
             <div id="game-options" class="chip-picker-options" role="listbox"></div>
           </div>
         </div>
-        <input type="text" id="f-game-other" maxlength="60" class="${showGameOther?"":"hidden"}" style="margin-top:.5rem;" value="${escapeAttr(gameOtherText)}" placeholder="${t('field_game')}">
+        <input type="text" id="f-game-other" maxlength="60" class="${showGameOther?"":"hidden"}" style="margin-top:var(--sp-8);" value="${escapeAttr(gameOtherText)}" placeholder="${t('field_game')}">
       </div>
       <div class="form-field${showMapRow?"":" hidden"}" id="f-map-row">
         <label>${t('field_map')}</label>
@@ -6418,7 +6418,7 @@ async function openEditModal(scope){
     // effective. En portée "occurrence" ces champs restent absents du
     // formulaire (hors périmètre : pas d'édition de date pour une seule
     // occurrence, cf. brief).
-    $("#modal-desc").innerHTML = `<div role="status" style="padding:1rem 0;color:var(--text-mute);">${t("loading")}</div>`;
+    $("#modal-desc").innerHTML = `<div role="status" style="padding:var(--sp-16) 0;color:var(--text-mute);">${t("loading")}</div>`;
     showModalShell({t:"edition", ev:eventId, date:currentModalOccDate, portee:scope});
     let seriesEvent;
     try {
@@ -7533,7 +7533,7 @@ function sessionSkeletonHtml(){
   </div>`;
   return `<div class="idbar"><div><div class="kick"><span class="bar" style="width:8rem;height:.9rem"></span></div><div class="callsign ink worn"><span class="bar" style="width:14rem;height:2rem"></span></div></div></div><div class="rule2 ink"></div>`
     + panel("session_doc_title", `<span class="bar" style="width:100%;height:1.4rem"></span>`)
-    + panel("session_roster_title", `<span class="bar" style="width:100%"></span><span class="bar" style="width:100%;margin-top:.4rem"></span><span class="bar" style="width:100%;margin-top:.4rem"></span>`)
+    + panel("session_roster_title", `<span class="bar" style="width:100%"></span><span class="bar" style="width:100%;margin-top:var(--sp-8)"></span><span class="bar" style="width:100%;margin-top:var(--sp-8)"></span>`)
     + `<div class="duo">`
     + panel("session_graveyard_title", `<span class="bar" style="width:100%"></span>`)
     + panel("session_facts_title", `<span class="bar" style="width:100%"></span>`)
@@ -7943,7 +7943,7 @@ function sessionHeaderHtml(s){
           <select id="session-edit-nature-select" data-initial="${escapeAttr(s.nature||"mission")}">${natureOptionsHtml(s.nature||"mission")}</select>
         </div>
         ${sessionMergeFieldHtml(s)}
-        <div class="rr-actions" style="margin-top:.6rem">
+        <div class="rr-actions" style="margin-top:var(--sp-8)">
           <button type="button" class="btn btn-sm rr-pousse" data-cancel-session-edit>${escapeHtml(t("session_edit_cancel"))}</button>
           <button type="button" class="btn btn-sm btn-accent rr-principal" data-save-session-edit>${escapeHtml(t("session_edit_save"))}</button>
         </div>
@@ -8231,7 +8231,7 @@ function sessionMovePanelHtml(s, u){
     ${opts}
     <label class="cm-o"><input type="radio" name="cm-cible" value=""${autres.length ? "" : " checked"}><span>${escapeHtml(t("src_move_new"))}</span></label>
     <div class="cm-n">${escapeHtml(t("src_move_note"))}</div>
-    <div class="rr-actions" style="margin-top:.6rem">
+    <div class="rr-actions" style="margin-top:var(--sp-8)">
       <button type="button" class="btn btn-sm rr-pousse" data-move-cancel>${escapeHtml(t("session_edit_cancel"))}</button>
       <button type="button" class="btn btn-sm btn-accent rr-principal" data-move-go>${escapeHtml(t("src_move_go"))}</button>
     </div>
@@ -8287,12 +8287,12 @@ function sessionMergeActHtml(){
     const txt = (n === 1 ? t("merge_confirm_un") : t("merge_confirm"))
       .replace("{t}", x.display_title).replace("{n}", n).replace("{s}", n > 1 ? "s" : "");
     return `<div class="merge-confirm">${escapeHtml(txt)}
-      <div class="rr-actions" style="margin-top:.5rem">
+      <div class="rr-actions" style="margin-top:var(--sp-8)">
         <button type="button" class="btn btn-sm rr-pousse" data-merge-cancel>${escapeHtml(t("session_edit_cancel"))}</button>
         <button type="button" class="btn btn-sm btn-accent rr-principal" data-merge-go>${escapeHtml(t("merge_go"))}</button>
       </div></div>`;
   }
-  return `<div style="display:flex;justify-content:flex-end;margin-top:.4rem"><button type="button" class="btn btn-sm" data-merge-cta${sessionMergeChoice ? "" : " disabled"}>${escapeHtml(t("merge_cta"))}</button></div>`;
+  return `<div style="display:flex;justify-content:flex-end;margin-top:var(--sp-8)"><button type="button" class="btn btn-sm" data-merge-cta${sessionMergeChoice ? "" : " disabled"}>${escapeHtml(t("merge_cta"))}</button></div>`;
 }
 
 // Redessine la seule zone d'action de la fusion : les champs du panneau gardent ce qu'on y a tapé.
@@ -17228,14 +17228,14 @@ function renderCommandEscadre(){
       ${emb}
       <div>
         <div class="cc-esc-nom">${escapeHtml(w.designation)}</div>
-        <div class="cc-hint" style="margin:.15rem 0 .5rem">${escapeHtml(w.full_name || "")}</div>
+        <div class="cc-hint" style="margin:var(--sp-4) 0 var(--sp-8)">${escapeHtml(w.full_name || "")}</div>
         ${emblemBtn}
       </div>
     </div>
     <h3 class="cc-sub">${escapeHtml(t("cc_esc_id_title"))}</h3>
     <p class="cc-hint">${escapeHtml((admin ? t("cc_esc_admin_only") + " " : "") + t("cc_esc_id_hint"))}</p>
     <div class="cc-fiche">${ESC_FIELDS.map(champ).join("")}</div>
-    ${admin ? `<div class="cc-row rr-actions" style="margin-top:.9rem">
+    ${admin ? `<div class="cc-row rr-actions" style="margin-top:var(--sp-16)">
       ${commandEscadreNote && commandEscadreNote.kind === "confirm" ? `<button type="button" class="btn btn-sm cc-act rr-pousse" data-act="esc-cancel">${escapeHtml(t("cc_rights_cancel"))}</button>` : ""}
       <button type="button" class="btn btn-sm btn-accent cc-act rr-principal" id="cc-esc-save" data-act="esc-save"${dirty ? "" : " disabled"}>${escapeHtml(t("cc_esc_save"))}</button>
     </div>` : ""}`;
@@ -17609,7 +17609,7 @@ function renderCommandRef(){
   const admin = commandRefIsAdmin();
   box.innerHTML = `
     <p class="cc-hint">${escapeHtml(t("cc_ref_hint") + (admin ? " " + t("cc_esc_admin_only") : ""))}</p>
-    <div class="cc-row" style="margin:.2rem 0 .4rem">
+    <div class="cc-row" style="margin:var(--sp-4) 0 var(--sp-8)">
       <input class="cc-set" type="search" size="24" id="cc-ref-q" data-act="ref-q" placeholder="${escapeAttr(t("cc_ref_search_ph"))}" aria-label="${escapeAttr(t("cc_ref_search_ph"))}" value="${escapeAttr(commandRefFiltre.q)}">
       <button type="button" class="btn btn-sm cc-act${commandRefFiltre.sans ? " arm" : ""}" data-act="ref-sans" aria-pressed="${commandRefFiltre.sans ? "true" : "false"}">${escapeHtml(escFill(t("cc_ref_sans_libelle"), {n: commandRefSansLibelle()}))}</button>
       <span style="flex:1"></span>
