@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The event window fits a phone**
+- On a phone, an event's window now gives most of the screen to your answer: the type icon sits beside the category, the title uses the full width, the date, "Recurring" and the attendance count share one line, and the bottom bar holds the scope choice, Delete and Edit on a single row; the cross closes the window.
+
 **Pictures on the home page and the mission report**
 - On the home page, each station shows its picture above a paper label that says what it holds, and the three cards stay aligned even when a name takes two lines; "Operational" is gone, and on a phone the three stations fit on the first screen, one per line. The mission report gets a taped photo, the same one each time for a given mission.
 

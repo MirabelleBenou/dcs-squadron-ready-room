@@ -4338,3 +4338,32 @@ html[data-layout="compact"] .station-usage{font-size:var(--fs-xs);margin-bottom:
 html[data-layout="compact"] .station-tile{min-height:0;}
 html[data-layout="compact"] .station-body{margin-top:0;}
 html[data-layout="compact"] .station-tile .btn{margin-top:0;}
+
+/* rr-v1.3.0+39 — la fiche au téléphone. En-tête : l'icône de type passe sur la ligne du kicker (20 px), le titre part du
+   bord du corps et prend toute la largeur (seule la croix réserve sa place), la date, « Récurrent » et la pastille des
+   présences tiennent sur une ligne. Pied : une rangée (portée, Supprimer, Modifier), « Fermer » masqué (la croix ferme),
+   le libellé de portée reste lisible par un lecteur d'écran ; un pied sans bouton ne prend aucune hauteur. */
+html[data-layout="compact"] #modal-overlay .modal-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ico kick close" "title title title" "date date date";align-items:center;gap:0;padding:var(--sp-12) var(--sp-16);}
+html[data-layout="compact"] #modal-overlay .modal-head-text{display:contents;}
+html[data-layout="compact"] #modal-overlay .modal-type-ico{grid-area:ico;width:20px;height:20px;margin-right:var(--sp-8);}
+html[data-layout="compact"] #modal-overlay .modal-type-ico:empty{display:none;}
+html[data-layout="compact"] #modal-overlay .modal-type-label{grid-area:kick;justify-self:start;margin-bottom:0;}
+html[data-layout="compact"] #modal-overlay #modal-close{grid-area:close;align-self:start;margin:calc(-1 * var(--sp-8)) -.6rem calc(-1 * var(--sp-8)) 0;}
+html[data-layout="compact"] #modal-overlay .modal-title{grid-area:title;margin:var(--sp-8) 0 6px;}
+html[data-layout="compact"] #modal-overlay .modal-title:empty{display:none;}
+html[data-layout="compact"] #modal-overlay .modal-datetime-row{grid-area:date;min-width:0;gap:6px;}
+html[data-layout="compact"] #modal-overlay .modal-datetime{gap:var(--sp-4) 6px;}
+html[data-layout="compact"] #modal-overlay .modal-datetime::before{margin-right:-2px;}
+html[data-layout="compact"] #modal-overlay .modal-presence-pill{padding:2px 6px;}
+html[data-layout="compact"] #modal-overlay .modal-footer{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-8);padding:var(--sp-8) 1rem calc(var(--sp-8) + env(safe-area-inset-bottom,0px));}
+html[data-layout="compact"] #modal-overlay .modal-footer:has(#modal-edit-btn.hidden):has(#modal-save-btn.hidden){display:none;}
+html[data-layout="compact"] #modal-overlay .modal-footer .rr-confirm{flex:1 1 100%;margin:0;}
+html[data-layout="compact"] #modal-overlay .recurrence-note{position:relative;flex:1 1 0;min-width:0;margin:0;font-size:0;}
+html[data-layout="compact"] #modal-overlay .recurrence-note [data-i18n="recurrence_scope"]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;font-size:var(--fs-xs);}
+html[data-layout="compact"] #modal-overlay #scope-select{display:block;width:100%;min-width:0;margin:0;font-family:var(--font-title);font-size:var(--fs-md);}
+html[data-layout="compact"] #modal-overlay .modal-actions{flex:0 0 auto;flex-wrap:nowrap;padding:0;gap:var(--sp-8);}
+html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hidden) .modal-actions{flex:1 1 auto;}
+html[data-layout="compact"] #modal-overlay .modal-actions > .rr-principal{flex:0 0 auto;order:0;}
+html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hidden) .modal-actions > .rr-principal{flex:1 1 auto;}
+html[data-layout="compact"] #modal-overlay #modal-secondary-close{display:none;}
+html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
