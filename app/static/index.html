@@ -74,12 +74,12 @@ html[data-theme="light"] #screen-landing{background-image:linear-gradient(var(--
    en clair (jusqu'à .80/.85 contre .92/.94 en sombre) : le fond clair est
    naturellement plus lumineux, il faut donc plus d'obscurcissement bas
    pour garder le texte blanc lisible. */
-.station-tile.mod-planning{background-image:linear-gradient(180deg,rgba(10,12,8,.05) 30%,rgba(10,12,8,.92)),url(/static/assets/img/tile-planning.jpg?v=__ASSET_VERSION__);}
-.station-tile.mod-debrief{background-image:linear-gradient(180deg,rgba(10,12,8,.05) 30%,rgba(10,12,8,.92)),url(/static/assets/img/tile-debrief.jpg?v=__ASSET_VERSION__);}
-html[data-theme="light"] .station-tile.mod-planning{background-image:linear-gradient(180deg,rgba(10,12,8,.05) 30%,rgba(10,12,8,.80)),url(/static/assets/img/tile-planning-light.jpg?v=__ASSET_VERSION__);}
-html[data-theme="light"] .station-tile.mod-debrief{background-image:linear-gradient(180deg,rgba(10,12,8,.05) 30%,rgba(10,12,8,.80)),url(/static/assets/img/tile-debrief-light.jpg?v=__ASSET_VERSION__);}
-.station-tile.mod-command{background-image:linear-gradient(180deg,rgba(10,12,8,.05) 30%,rgba(10,12,8,.92)),url(/static/assets/img/tile-command.webp?v=__ASSET_VERSION__);}
-html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradient(180deg,rgba(10,12,8,.05) 30%,rgba(10,12,8,.80)),url(/static/assets/img/tile-command-light.webp?v=__ASSET_VERSION__);}
+.station-tile.mod-planning{background-image:linear-gradient(180deg,rgba(10,12,8,.14),rgba(10,12,8,.14)),url(/static/assets/img/tile-planning.jpg?v=__ASSET_VERSION__);}
+.station-tile.mod-debrief{background-image:linear-gradient(180deg,rgba(10,12,8,.14),rgba(10,12,8,.14)),url(/static/assets/img/tile-debrief.jpg?v=__ASSET_VERSION__);}
+html[data-theme="light"] .station-tile.mod-planning{background-image:linear-gradient(180deg,rgba(10,12,8,.08),rgba(10,12,8,.08)),url(/static/assets/img/tile-planning-light.jpg?v=__ASSET_VERSION__);}
+html[data-theme="light"] .station-tile.mod-debrief{background-image:linear-gradient(180deg,rgba(10,12,8,.08),rgba(10,12,8,.08)),url(/static/assets/img/tile-debrief-light.jpg?v=__ASSET_VERSION__);}
+.station-tile.mod-command{background-image:linear-gradient(180deg,rgba(10,12,8,.14),rgba(10,12,8,.14)),url(/static/assets/img/tile-command.webp?v=__ASSET_VERSION__);}
+html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradient(180deg,rgba(10,12,8,.08),rgba(10,12,8,.08)),url(/static/assets/img/tile-command-light.webp?v=__ASSET_VERSION__);}
 </style>
 </head>
 <body>
@@ -154,22 +154,25 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
     <div class="stations-grid">
       <div class="station-tile mod-planning">
         <div class="station-body">
-          <div class="station-status" data-i18n="status_operational">Opérationnel</div>
+          <div class="station-status"></div>
           <div class="station-name" data-i18n="station_planif">Planification</div>
+          <div class="station-usage" data-i18n="station_planif_usage">La Planche, le Tableau hebdo, les présences</div>
           <button id="station-planif-open" class="btn btn-accent btn-sm" data-i18n="open">Ouvrir</button>
         </div>
       </div>
       <div class="station-tile mod-debrief" id="station-tile-debrief">
         <div class="station-body">
-          <div class="station-status" data-i18n="status_operational">Opérationnel</div>
+          <div class="station-status"></div>
           <div class="station-name" data-i18n="station_debrief">Escadre</div>
+          <div class="station-usage" data-i18n="station_debrief_usage">Missions, dossiers, campagnes, escadrilles</div>
           <button id="station-debrief-open" class="btn btn-accent btn-sm" data-i18n="open">Ouvrir</button>
         </div>
       </div>
       <div class="station-tile mod-command hidden" id="station-tile-command">
         <div class="station-body">
-          <div class="station-status" data-i18n="status_operational">Opérationnel</div>
+          <div class="station-status"></div>
           <div class="station-name" data-i18n="station_command">Centre de Commandement</div>
+          <div class="station-usage" data-i18n="station_command_usage">Membres, droits, référentiels, archives</div>
           <button id="station-command-open" class="btn btn-accent btn-sm" data-i18n="open">Ouvrir</button>
         </div>
       </div>

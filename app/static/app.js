@@ -200,7 +200,9 @@ const I18N = {
     station_command:"Centre de Commandement",
     cc_station_sans_role:"Rôle des chefs manquant",
     cc_station_sans_role_toast:"Chef de {squadron} sans le rôle Discord des chefs : demandez-le à un administrateur.",
-    status_operational:"Opérationnel",
+    station_planif_usage:"La Planche, le Tableau hebdo, les présences",
+    station_debrief_usage:"Missions, dossiers, campagnes, escadrilles",
+    station_command_usage:"Membres, droits, référentiels, archives",
     open:"Ouvrir",
     debrief_construction_toast:"Module Escadre — l'accès est accordé par un administrateur.",
     adresse_introuvable:"Cette page n'existe plus ou ne vous est pas ouverte.",
@@ -1749,7 +1751,9 @@ const I18N = {
     station_command:"Command Center",
     cc_station_sans_role:"Leader role missing",
     cc_station_sans_role_toast:"{squadron} leader without the Discord leader role: ask an administrator for it.",
-    status_operational:"Operational",
+    station_planif_usage:"The Board, the Weekly Table, attendance",
+    station_debrief_usage:"Missions, records, campaigns, squadrons",
+    station_command_usage:"Members, rights, references, archives",
     open:"Open",
     debrief_construction_toast:"Wing module — access is granted by an administrator.",
     adresse_introuvable:"This page no longer exists or is not open to you.",
@@ -8617,6 +8621,7 @@ function sessionRosterPanelHtml(s){
       </table>
     </div>
     <div class="rost-cards">${cards}</div>
+    ${decorumPhotoHtml(s, "session", "rr-photo")}
   </div>`;
 }
 
@@ -20313,8 +20318,9 @@ async function init(){
     $("#station-command-open").disabled = chefSansRole;
     // `data-i18n` suit le libellé : un changement de langue le retraduit comme les autres.
     const statutCc = tuileCc.querySelector(".station-status");
-    statutCc.dataset.i18n = chefSansRole ? "cc_station_sans_role" : "status_operational";
-    statutCc.textContent = t(statutCc.dataset.i18n);
+    // rr-v1.3.0+37 (P1b) : plus d'« Opérationnel » ; l'étiquette ne parle que pour le chef sans rôle.
+    if(chefSansRole){ statutCc.dataset.i18n = "cc_station_sans_role"; statutCc.textContent = t("cc_station_sans_role"); }
+    else { delete statutCc.dataset.i18n; statutCc.textContent = ""; }
   }
 
   computeToday();

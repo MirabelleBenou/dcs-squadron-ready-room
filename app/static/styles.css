@@ -1892,8 +1892,6 @@ html[data-layout="compact"] .view{padding:1rem .8rem calc(var(--bottom-tabs-h) +
 html[data-layout="compact"] .toolbar{gap:var(--sp-8);}
 html[data-layout="compact"] .month-label{min-width:auto;}
 html[data-layout="compact"] table.hebdo{min-width:520px;} /* inerte : les cartes sont affichées, pas la table */
-html[data-layout="compact"] .stations-grid{gap:var(--sp-16);}
-html[data-layout="compact"] .station-tile{width:100%;max-width:340px;height:260px;}
 html[data-layout="compact"] .external-tools{margin-top:var(--sp-24);padding-top:var(--sp-16);}
 html[data-layout="compact"] .external-tiles-grid{gap:var(--sp-12);}
 html[data-layout="compact"] .external-tile{width:100%;max-width:300px;height:120px;}
@@ -4299,3 +4297,33 @@ html[data-layout="wide"] #cal-grid .cal-chip > span.mr-titre:not(.ico):not(.rec)
   background-color:var(--surface);
   background-image:linear-gradient(var(--sobre-voile),var(--sobre-voile)),var(--paper-img);
 }
+
+/* rr-v1.3.0+37 — l'accueil de la P1b (R1463 ①, R1496, R1497) : chaque station montre sa photo en haut et une
+   étiquette de papier dessous (nom, ligne d'usage, « Ouvrir ») ; « Opérationnel » est retiré (l'étiquette ne parle
+   plus que pour le chef sans rôle) ; au téléphone, chaque station devient une ligne avec sa vignette, et les trois
+   tiennent dans le premier écran (A-13). */
+#screen-landing{--station-papier:url(/static/assets/img/rr_paper_dark.webp);--station-fond:#241B0F;
+  --station-voile:rgba(30,24,15,.55);--station-encre:#E9E7DD;--station-encre-dim:#B9B8A6;}
+html[data-theme="light"] #screen-landing{--station-papier:url(/static/assets/img/rr_paper_light.webp);--station-fond:#F2EADA;
+  --station-voile:rgba(244,238,224,.35);--station-encre:#1D2B4E;--station-encre-dim:#4A4F5E;}
+.stations-grid{flex-wrap:nowrap;width:100%;max-width:900px;}
+.station-tile{flex:0 1 280px;width:auto;min-width:0;height:360px;background-position:center top;}
+.station-body{background-color:var(--station-fond);
+  background-image:linear-gradient(var(--station-voile),var(--station-voile)),var(--station-papier);
+  background-size:auto,640px auto;border-top:1px solid var(--edge,rgba(0,0,0,.5));}
+.station-status:empty{display:none;}
+.station-name{color:var(--station-encre);margin-bottom:var(--sp-4);line-height:1.15;}
+.station-usage{font-family:var(--font-mono);font-size:var(--fs-sm);line-height:1.35;color:var(--station-encre-dim);
+  margin-bottom:var(--sp-12);}
+.station-tile .btn{width:auto;}
+html[data-layout="compact"] .landing-logo{width:96px;height:96px;}
+html[data-layout="compact"] .stations-grid{flex-direction:column;align-items:stretch;gap:var(--sp-12);max-width:480px;}
+html[data-layout="compact"] .station-tile{flex:none;width:100%;height:112px;
+  background-size:112px 112px;background-repeat:no-repeat;background-position:left top;}
+html[data-layout="compact"] .station-body{height:100%;margin-left:112px;padding:var(--sp-12);border-top:0;
+  border-left:1px solid var(--edge,rgba(0,0,0,.5));
+  display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp-12);align-content:center;align-items:center;}
+html[data-layout="compact"] .station-body>:not(.btn){grid-column:1;}
+html[data-layout="compact"] .station-tile .btn{grid-column:2;grid-row:1/span 3;}
+html[data-layout="compact"] .station-name{font-size:var(--fs-lg);margin-bottom:0;}
+html[data-layout="compact"] .station-usage{font-size:var(--fs-xs);margin-bottom:0;}
