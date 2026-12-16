@@ -4273,8 +4273,10 @@ html[data-layout="wide"] #view-planche .stage{flex:1 1 auto;min-height:0;display
 html[data-layout="wide"] #view-planche .sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:var(--sp-16) var(--sp-20) var(--sp-8);}
 html[data-layout="wide"] #view-planche .cartouche{flex:none;}
 html[data-layout="wide"] #view-hebdo .stage{padding:0;}
-/* rr-v1.3.0+35 : la feuille de l'Hebdo prend la hauteur de la .view, comme la Planche ; les deux semaines défilent
-   dans leurs tableaux, la page ne défile pas. */
+/* rr-v1.3.0+35, revu au +36 : la feuille de l'Hebdo prend au moins la hauteur de la .view ; au-delà, la page défile
+   (aucun ascenseur dans les tableaux, au PC) et la chemise la suit. */
+html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"]{height:auto;min-height:100dvh;}
+html[data-layout="large"] #screen-app[data-module="planif"] #hebdo-sections .hebdo-wrap{max-height:none;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .cartouche{flex:none;}
@@ -4288,3 +4290,12 @@ html[data-layout="wide"] #view-planche .pl-aside.sheet .pl-aside-titre h3{font-f
 /* Au grand écran, le titre d'une étiquette ne se coupe plus dans un mot : trop long pour la ligne de l'heure, il passe
    à la ligne suivante, sur toute la largeur de l'étiquette (« Entraînement » entier). */
 html[data-layout="wide"] #cal-grid .cal-chip > span.mr-titre:not(.ico):not(.rec){min-width:min-content;}
+
+/* rr-v1.3.0+36 — sur la feuille, --panel est un voile : les cellules collantes du Tableau hebdo (en-têtes, colonne des
+   pilotes) reprennent le papier, opaque, pour que rien ne se lise au travers quand le tableau défile de côté. */
+#screen-app[data-module="planif"] .sheet table.hebdo thead th,
+#screen-app[data-module="planif"] .sheet table.hebdo th.col-member,
+#screen-app[data-module="planif"] .sheet table.hebdo td.col-member{
+  background-color:var(--surface);
+  background-image:linear-gradient(var(--sobre-voile),var(--sobre-voile)),var(--paper-img);
+}
