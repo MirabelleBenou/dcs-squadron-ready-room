@@ -531,6 +531,7 @@ const I18N = {
     soiree_titre:"Débrief de la soirée",
     soiree_aucune:"Aucune session déposée ce jour-là.",
     soiree_planifiee:"Soirée planifiée",
+    soiree_sessions:"{n} sessions",
     depots_titre:"Fichiers partagés",
     depots_meta:"Par {nom} · {date} · {taille}",
     depots_retirer:"Retirer",
@@ -2091,6 +2092,7 @@ const I18N = {
     soiree_titre:"The evening's debrief",
     soiree_aucune:"No session filed that day.",
     soiree_planifiee:"Planned evening",
+    soiree_sessions:"{n} sessions",
     depots_titre:"Shared files",
     depots_meta:"By {nom} · {date} · {taille}",
     depots_retirer:"Remove",
@@ -5371,7 +5373,7 @@ function renderModalView(occ){
    Une lecture (`GET /api/debrief/soiree?jour=<occ_date>`) par fiche ouverte : `ficheSoiree` est remplacé à chaque
    ouverture et à chaque fermeture, et la réponse d'une lecture qui n'est plus celle de la fiche est ignorée. Un nouveau
    rendu de la même occurrence (présences invalidées) reprend le résultat sans relire. Un échec : rien, sans message. */
-let ficheSoiree = {cle:null, etat:"rien", sessions:null};   // etat : rien | attente | ok | echec
+let ficheSoiree = {cle:null, etat:"rien", sessions:null, ouvert:false};   // etat : rien | attente | ok | echec ; ouvert : la boîte dès deux sessions
 
 function ficheSoireeCacher(){
   const el = $("#fiche-soiree");
@@ -5380,7 +5382,7 @@ function ficheSoireeCacher(){
   el.innerHTML = "";
 }
 function ficheSoireeNeuve(){
-  ficheSoiree = {cle:null, etat:"rien", sessions:null};
+  ficheSoiree = {cle:null, etat:"rien", sessions:null, ouvert:false};
   ficheSoireeCacher();
 }
 function ficheSoireeDessiner(sessions){
@@ -5395,8 +5397,27 @@ function ficheSoireeDessiner(sessions){
       + `<span class="soiree-meta">${escapeHtml(meta)}</span>`
       + `<span class="soiree-chev" aria-hidden="true">›</span></a>`;
   });
-  el.innerHTML = `<div class="modal-section-title">${escapeHtml(t("soiree_titre"))}</div>`
-    + (lignes.length ? `<div class="soiree-liste">${lignes.join("")}</div>` : `<div class="soiree-vide">${escapeHtml(t("soiree_aucune"))}</div>`);
+  if(lignes.length < 2){
+    el.innerHTML = `<div class="modal-section-title">${escapeHtml(t("soiree_titre"))}</div>`
+      + (lignes.length ? `<div class="soiree-liste">${lignes.join("")}</div>` : `<div class="soiree-vide">${escapeHtml(t("soiree_aucune"))}</div>`);
+    el.classList.remove("hidden");
+    return;
+  }
+  // rr-v1.3.0+45 (R1593) : dès deux sessions, une boîte repliable de la charte, fermée à l'ouverture de la fiche ; son état
+  // ouvert vit dans l'état de l'occurrence (`ficheSoiree.ouvert`) et survit au redessin de la même fiche.
+  const f = ficheSoiree;
+  const duree = sessions.reduce((s, x)=> s + (x.duration_s || 0), 0);
+  const vols = sessions.reduce((s, x)=> s + (x.n_flights || 0), 0);
+  const resume = [
+    escFill(t("soiree_sessions"), {n: sessions.length}),
+    duree ? fmtDuree(duree) : null,
+    `${vols} ${t("meta_flights")}`,
+  ].filter(m=> m).join(" · ");
+  el.innerHTML = `<details class="soiree-boite"${f.ouvert ? " open" : ""}>`
+    + `<summary><span class="soiree-boite-titre">${escapeHtml(t("soiree_titre"))}</span>`
+    + `<span class="soiree-boite-resume">${escapeHtml(resume)}</span></summary>`
+    + `<div class="soiree-liste">${lignes.join("")}</div></details>`;
+  el.querySelector("details.soiree-boite").addEventListener("toggle", e=>{ f.ouvert = e.target.open; });
   el.classList.remove("hidden");
 }
 function ficheSoireeRendre(occ){
@@ -5410,7 +5431,7 @@ function ficheSoireeRendre(occ){
   }
   // Une autre occurrence : un nouvel objet d'état, jamais l'ancien modifié en place (la réponse en retard de l'ancienne
   // se reconnaît à son objet et ne s'inscrit jamais comme résultat de la nouvelle).
-  const f = {cle, etat:"attente", sessions:null};
+  const f = {cle, etat:"attente", sessions:null, ouvert:false};
   ficheSoiree = f;
   ficheSoireeCacher();
   apiFetch(`/api/debrief/soiree?jour=${encodeURIComponent(occ.occ_date)}`).then(rep=>{

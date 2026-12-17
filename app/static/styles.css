@@ -3780,7 +3780,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-camp-create .
 .topbar-nav button[data-cc-admin][hidden],
 .rr-plus-feuille button[data-cc-admin][hidden]{display:none;}
 /* Lot « Les liens de la soirée » (rr-debrief-liens-temps-reel, v1.0107) : la soirée sur la fiche, la fiche sur la session */
-#fiche-soiree{margin:var(--sp-4) 0 var(--sp-16);min-width:0;max-width:100%;}
+#fiche-soiree{flex-basis:100%;margin:var(--sp-4) 0 var(--sp-16);min-width:0;max-width:100%;}
 #fiche-soiree .soiree-liste{display:flex;flex-direction:column;gap:var(--sp-4);}
 #fiche-soiree .soiree-ligne{display:flex;align-items:center;gap:var(--sp-8);box-sizing:border-box;width:100%;max-width:100%;min-height:44px;padding:var(--sp-4) var(--sp-12);border:1px solid var(--border);border-radius:6px;color:var(--text);text-decoration:none;}
 #fiche-soiree .soiree-ligne:hover,#fiche-soiree .soiree-ligne:focus-visible{border-color:var(--accent);}
@@ -3791,6 +3791,16 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-camp-create .
 html[data-layout="compact"] #fiche-soiree .soiree-ligne{flex-wrap:wrap;}
 html[data-layout="compact"] #fiche-soiree .soiree-nom{flex-basis:100%;}
 html[data-layout="compact"] #fiche-soiree .soiree-meta{flex:1;}
+/* rr-v1.3.0+45 (R1593) : dès deux sessions, la boîte repliable de la charte ; au téléphone, le résumé passe sous le titre, au retrait du titre. */
+#fiche-soiree .soiree-boite > summary{display:flex;align-items:center;flex-wrap:wrap;column-gap:var(--sp-12);row-gap:0;min-height:44px;list-style:none;cursor:pointer;}
+#fiche-soiree .soiree-boite > summary::-webkit-details-marker{display:none;}
+#fiche-soiree .soiree-boite > summary::before{content:'';flex:none;width:0;height:0;border-left:7px solid var(--accent);border-top:5px solid transparent;border-bottom:5px solid transparent;}
+#fiche-soiree .soiree-boite[open] > summary::before{transform:rotate(90deg);}
+#fiche-soiree .soiree-boite-titre{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--text-mute);font-family:var(--font-title);font-weight:600;}
+#fiche-soiree .soiree-boite-resume{font-size:.85em;color:var(--text-mute);}
+#fiche-soiree .soiree-boite > summary:hover .soiree-boite-titre{color:var(--text);}
+#fiche-soiree .soiree-boite[open] > .soiree-liste{margin-top:var(--sp-4);}
+html[data-layout="compact"] #fiche-soiree .soiree-boite-resume{flex-basis:100%;padding-left:calc(7px + var(--sp-12));}
 #screen-app[data-module="debrief"] .soiree-note a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:2px;}
 
 /* Lot rr-marque-signature (v1.0112) — l'insigne de la famille Squadron Ready Room (R833) :

@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The evening's debrief folds away**
+- On a past event's sheet, "The evening's debrief" now folds into a single line as soon as the evening has two sessions or more, giving their number, their total duration and their number of flights; a tap unfolds the list, which stays open while the sheet refreshes. The block now spans the full width of the sheet's header.
+
 **Shared files: two clear ways in**
 - In an event's shared files, the mission map line now stands in its own box with a single highlighted "Open in Mission Map" button, and Mission Plan works are listed under "Flight Leads' work", one line each with the author's callsign, day and time and "Open"; "Post on Discord" and "Remove" move into a "⋯" menu on the line, which keeps the keyboard focus and stays open when the list refreshes.
 
