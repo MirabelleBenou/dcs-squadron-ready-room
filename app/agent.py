@@ -599,7 +599,8 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
     # puis la réponse dit à l'agent lesquelles des images citées manquent.
     citees = images_citees(contenu)
     _entretenir_les_images(citees)
-    manquantes = [empreinte for empreinte in citees if image_detenue(empreinte) is None]
+    detenues = images_detenues()          # une seule lecture du dossier, après l'entretien
+    manquantes = [empreinte for empreinte in citees if empreinte not in detenues]
     return JSONResponse(
         {"statut": "recu" if code == 201 else "inchange", "images_manquantes": manquantes}, status_code=code
     )
@@ -659,15 +660,33 @@ def images_citees(contenu: str) -> list[str]:
 
 
 def image_detenue(sha: str) -> Path | None:
-    """Le fichier `<sha>.<ext>` de l'image détenue (la première extension qui existe), sinon `None`."""
+    """Le fichier `<sha>.<ext>` de l'image détenue (la première extension qui existe), sinon `None`. N'échoue jamais :
+    une `OSError` (droits, disque) rend `None`."""
     if not _SHA256.fullmatch(sha):
         return None          # jamais un chemin bâti sur autre chose que 64 hexadécimaux
     dossier = _dossier_images()
-    for extension in _TYPES_IMAGE:
-        chemin = dossier / f"{sha}.{extension}"
-        if chemin.is_file():
-            return chemin
+    try:
+        for extension in _TYPES_IMAGE:
+            chemin = dossier / f"{sha}.{extension}"
+            if chemin.is_file():
+                return chemin
+    except OSError:
+        return None
     return None
+
+
+def images_detenues() -> dict[str, Path]:
+    """Les images détenues en une seule lecture du dossier : l'empreinte vers le chemin, pour les seuls noms
+    `<64 hexadécimaux>.<extension de _TYPES_IMAGE>`. Dossier absent ou `OSError` : `{}`."""
+    detenues: dict[str, Path] = {}
+    try:
+        for chemin in _dossier_images().iterdir():
+            empreinte, point, extension = chemin.name.partition(".")
+            if point and extension in _TYPES_IMAGE and _SHA256.fullmatch(empreinte):
+                detenues[empreinte] = chemin
+    except OSError:
+        return {}
+    return detenues
 
 
 def _entretenir_les_images(citees: list[str]) -> None:

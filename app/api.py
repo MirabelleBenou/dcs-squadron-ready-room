@@ -359,7 +359,8 @@ async def read_calque_battleground(
         raise HTTPException(status_code=404, detail="Aucun calque.")
     corps = ligne.contenu.encode("utf-8")
     etiquette = f'"{ligne.sha256}"'
-    detenues = {empreinte for empreinte in agent.images_citees(ligne.contenu) if agent.image_detenue(empreinte)}
+    en_main = agent.images_detenues()
+    detenues = set(agent.images_citees(ligne.contenu)) & set(en_main)
     if detenues:
         corps = _calque_avec_les_urls(ligne.contenu, detenues)
         etiquette = f'"{hashlib.sha256(corps).hexdigest()}"'
@@ -393,7 +394,9 @@ async def read_calque_battleground_image(sha256: str, user: dict = Depends(get_c
     `403` à un invité."""
     if est_invite(user):
         raise HTTPException(status_code=403, detail="Réservé aux membres")
-    chemin = agent.image_detenue(sha256) if settings.BATTLEGROUND_LAYER_ENABLED and agent._SHA256.fullmatch(sha256) else None
+    chemin = None
+    if settings.BATTLEGROUND_LAYER_ENABLED and agent._SHA256.fullmatch(sha256):
+        chemin = agent.image_detenue(sha256)
     if chemin is None:
         raise HTTPException(status_code=404, detail="Aucune image.")
     return FileResponse(

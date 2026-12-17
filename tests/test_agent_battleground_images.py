@@ -751,3 +751,65 @@ def test_de_bout_en_bout_calque_image_service(banc, dossier):
     assert lu == [{**citation(a), "url": SERVIE + sha(a)}, citation(b, "jpg")]
     r = banc.centre.get(lu[0]["url"])
     assert r.status_code == 200 and r.content == a and r.headers["content-type"] == "image/png"
+
+
+# --- Addendum 1 : images_detenues (une lecture) et image_detenue qui n'échoue jamais ---------------------------
+
+
+def test_images_detenues_une_lecture(dossier, monkeypatch):
+    assert agent.images_detenues() == {}                                   # dossier absent
+    pose = {}
+    for extension in TYPES:
+        octets = image(extension, "detenue")
+        pose[sha(octets)] = ranger(dossier, octets, extension)
+    # Des noms étrangers sont ignorés : temporaire, texte, extension inconnue, sha mal formé, sans extension, sous-dossier.
+    (dossier / ".tmp-abc").write_bytes(b"x")
+    (dossier / "notes.txt").write_bytes(b"x")
+    (dossier / f"{'0' * 64}.svg").write_bytes(b"x")
+    (dossier / f"{'A' * 64}.png").write_bytes(b"x")
+    (dossier / f"{'1' * 63}.png").write_bytes(b"x")
+    (dossier / ("2" * 64)).write_bytes(b"x")
+    (dossier / f"{'3' * 64}.png.bak").write_bytes(b"x")
+    (dossier / f"{'4' * 64}.png").mkdir()                                  # un nom valide, mais ce n'est pas un fichier : compté (nom seul)
+    lues = agent.images_detenues()
+    assert {k: v for k, v in lues.items() if k in pose} == pose
+    assert set(lues) == set(pose) | {"4" * 64}
+    # Une `OSError` à la lecture du dossier : `{}`, jamais une exception.
+    def iterdir_qui_echoue(self):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "iterdir", iterdir_qui_echoue)
+    assert agent.images_detenues() == {}
+
+
+def test_image_detenue_n_echoue_jamais(dossier, monkeypatch):
+    a = image()
+    ranger(dossier, a)
+    assert agent.image_detenue(sha(a)) == dossier / f"{sha(a)}.png"
+    assert agent.image_detenue(sha(image("png", "autre"))) is None
+
+    def is_file_qui_echoue(self, *args, **kw):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "is_file", is_file_qui_echoue)
+    assert agent.image_detenue(sha(a)) is None
+
+
+def test_une_panne_du_dossier_ne_fait_pas_de_500(banc, dossier, monkeypatch):
+    """Ni l'envoi du calque ni les `GET` ne rendent un 500 quand le dossier est illisible."""
+    a = image()
+    doc = calque_avec([citation(a)])
+    jeton = donner_un_jeton(banc.db)
+    ranger(dossier, a)
+
+    def echoue(self, *args, **kw):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "iterdir", echoue)
+    monkeypatch.setattr(Path, "is_file", echoue)
+    r = envoyer(banc, corps_json(doc), jeton)
+    assert r.status_code == 201 and r.json() == {"statut": "recu", "images_manquantes": [sha(a)]}
+    en_tant_que(banc, MEMBRE)
+    r = banc.centre.get(LECTURE)
+    assert r.status_code == 200 and r.content == corps_json(doc) and "url" not in r.text
+    assert banc.centre.get(SERVIE + sha(a)).status_code == 404
