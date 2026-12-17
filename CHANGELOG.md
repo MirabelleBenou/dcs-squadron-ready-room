@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Battleground drawings: pictures**
+- The Ready Room now keeps the pictures attached to Battleground drawings (sent by DCS server agent RRA-V1.5.0 or later) and serves them to members with the layer, so Mission Plan can show them. Only the pictures of the latest layer are kept, 256 MiB at most.
+
 **Small controls are easier to tap on a phone**
 - On a phone, small controls now offer a 44-pixel target without changing how they look: the Debrief's campaign links, ribbons and participant rows, the close buttons of the Upload and Mission report windows, the language switch, the credit link of the home page, the remove buttons of choice chips, the mission type chips and the Pilot Manual's table of contents; a squadron's unit file without a badge no longer keeps an empty space before its title.
 
