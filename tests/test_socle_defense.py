@@ -251,6 +251,12 @@ def test_jeton_en_entete(monkeypatch):
     assert defense.chemin_machine("/api/agent/battleground/autre") is False
     r = client.post("/api/agent/battleground")
     assert r.status_code == 401 and r.json() == refus_agent
+    # Lot « Les images du calque Battleground » : `/api/agent/battleground/images` aussi (chemin exact, le jeton refuse).
+    assert defense.chemin_machine("/api/agent/battleground/images") is True
+    assert defense.chemin_machine("/api/agent/battleground/images/") is False
+    assert defense.chemin_machine("/api/agent/battleground/images/autre") is False
+    r = client.post("/api/agent/battleground/images")
+    assert r.status_code == 401 and r.json() == refus_agent
 
 
 def test_secret_refuse():
@@ -367,6 +373,9 @@ def test_plafond_du_corps():
     # Lot « Le calque Battleground » : le chemin neuf a le sien, 1 Mio (le chemin exact seulement).
     assert defense.plafond_du_corps("/api/agent/battleground") == 1_048_576
     assert defense.plafond_du_corps("/api/agent/battleground/autre") == 8_388_608
+    # Lot « Les images du calque Battleground » : l'image a le sien, 8 Mio (le chemin exact seulement).
+    assert defense.plafond_du_corps("/api/agent/battleground/images") == 8_388_608 == defense.PLAFOND_IMAGE
+    assert defense.plafond_du_corps("/api/agent/battleground/images/autre") == 8_388_608
 
 
 def test_compression_et_cache():

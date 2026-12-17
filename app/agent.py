@@ -18,6 +18,11 @@ Lot « Le calque Battleground » (`rr-v1.3.0+20`) : `POST /api/agent/battlegroun
 le dernier calque de dessins de Battleground (`dcs-layers-v1`, un seul calque) et le garde -- une ligne, jamais
 d'historique (`agent_calque`) ; le corps n'est pas de confiance, l'App revérifie son format.
 
+Lot « Les images du calque Battleground » (`rr-v1.3.0+43`) : l'agent (`RRA-V1.5.0`) joint à chaque objet les empreintes
+des images de Battleground (`images`) ; l'App répond au calque par celles qui lui manquent (`images_manquantes`), les
+reçoit une à une (`POST /api/agent/battleground/images`), les range sur le disque (`_battleground/`, hors des
+sauvegardes), ne garde que celles du dernier calque (24 h de grâce) et les sert avec lui (`app.api`).
+
 Ce module sert aussi les routes du Centre (`app.command.api`) : fabrication et empreinte
 du jeton.
 """
@@ -31,6 +36,7 @@ import logging
 import os
 import re
 import secrets
+import time
 import unicodedata
 import uuid
 import zlib
@@ -48,7 +54,7 @@ from app import taches
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
-from app.defense import PLAFOND_AGENT, PLAFOND_CALQUE
+from app.defense import PLAFOND_AGENT, PLAFOND_CALQUE, PLAFOND_IMAGE
 from app.models import AgentCalque, AgentJeton, AgentRrlog, AgentVersionDesignee
 
 logger = logging.getLogger(__name__)
@@ -440,7 +446,8 @@ def valider_calque(octets: bytes) -> tuple[str, int]:
     `format`, `layers` (exactement un calque : `id`, `source.kind`, `source.server`, `source.updated` en UTC, `items`
     de 2 000 objets au plus, chacun un dictionnaire de `type` `point`, `zone` ou `circle`) ; jamais de clé `side` ni
     `avatar` (la coalition de l'escadre est filtrée chez l'agent : une fuite est la règle n° 1). Les champs des objets
-    ne se vérifient pas : le lecteur (Mission Plan) est tolérant."""
+    ne se vérifient pas : le lecteur (Mission Plan) est tolérant -- sauf `images`, facultative : une liste de 10
+    éléments au plus, chacun exactement `sha256` et `type` (jamais une `url`, que seule l'App pose)."""
     try:
         doc = json.loads(octets.decode("utf-8"), parse_constant=_refuser_constante)
     except RecursionError:
@@ -476,9 +483,28 @@ def valider_calque(octets: bytes) -> tuple[str, int]:
     for objet in objets:
         if not isinstance(objet, dict) or not isinstance(objet.get("type"), str) or objet["type"] not in _TYPES_OBJET:
             raise ValueError("items.type")
+        if "images" in objet and not _images_valides(objet["images"]):
+            raise ValueError("items.images")
     if _porte_une_cle_interdite(doc):
         raise ValueError("clé interdite")
     return serveur, len(objets)
+
+
+def _images_valides(images) -> bool:
+    """Lot « Les images du calque Battleground » : la clé `images` d'un objet -- une liste de 10 éléments au plus,
+    chacun un dictionnaire d'exactement deux clés, `sha256` (64 hexadécimaux minuscules) et `type` (l'un des quatre
+    types d'image que l'App garde)."""
+    if not isinstance(images, list) or len(images) > IMAGES_PAR_OBJET_MAX:
+        return False
+    for image in images:
+        if not isinstance(image, dict) or set(image) != {"sha256", "type"}:
+            return False
+        empreinte, type_ = image["sha256"], image["type"]
+        if not isinstance(empreinte, str) or not _SHA256.fullmatch(empreinte):
+            return False
+        if not isinstance(type_, str) or type_ not in _TYPES_IMAGE.values():
+            return False
+    return True
 
 
 async def _ecrire_le_calque(
@@ -529,7 +555,8 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
     du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ; les en-têtes `X-RR-Sha256` et
     `X-RR-Calque-Ignores` (422) ; le corps (413 · 422) ; le sha256 (422) ; le format (422) ; le jeton relu
     avant l'écriture (401) ; puis `201` reçu et changé, `200` inchangé, `503` si l'écriture échoue deux fois. Rien du
-    contenu au journal."""
+    contenu au journal. Lot « Les images du calque Battleground » : la réponse porte aussi `images_manquantes`, les
+    images citées par le calque que l'App ne détient pas (liste vide permise)."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
         return _refus_jeton()
@@ -564,10 +591,201 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
     if jeton_id not in [j.id for j in await _jetons_actifs(db)]:
         await db.rollback()
         return _refus_jeton()
-    code = await _ecrire_le_calque(db, jeton_id, sha, octets.decode("utf-8"), serveur, objets, ignores)
+    contenu = octets.decode("utf-8")
+    code = await _ecrire_le_calque(db, jeton_id, sha, contenu, serveur, objets, ignores)
     if code == 503:
         return _refus(503, "Écriture du calque impossible, réessayer.")
-    return JSONResponse({"statut": "recu" if code == 201 else "inchange"}, status_code=code)
+    # Lot « Les images du calque Battleground » : l'entretien du dossier des images (au fil des envois du calque),
+    # puis la réponse dit à l'agent lesquelles des images citées manquent.
+    citees = images_citees(contenu)
+    _entretenir_les_images(citees)
+    manquantes = [empreinte for empreinte in citees if image_detenue(empreinte) is None]
+    return JSONResponse(
+        {"statut": "recu" if code == 201 else "inchange", "images_manquantes": manquantes}, status_code=code
+    )
+
+
+# --- Les images du calque Battleground ------------------------------------------------------
+# Lot « Les images du calque Battleground » (`rr-v1.3.0+43`) : l'App garde et sert les images que l'agent
+# (`RRA-V1.5.0`) joint aux objets du calque. Pas de table : le disque suffit -- une image est « détenue » quand son
+# fichier existe, « citée » quand le dernier calque (`agent_calque.contenu`) porte son empreinte, et le quota est la
+# somme des tailles du dossier. Le dossier `_battleground/` vit sur le volume du Débrief, hors des sauvegardes.
+
+IMAGES_PAR_OBJET_MAX = 10
+IMAGES_QUOTA = 268_435_456  # 256 Mio
+IMAGE_GRACE_S = 86_400  # 24 h
+_DOSSIER_IMAGES = "_battleground"
+_TYPES_IMAGE = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
+_TEMPORAIRE_AGE_S = 3_600  # un `.tmp-*` plus vieux qu'une heure est un reste d'envoi interrompu
+
+
+def _dossier_images() -> Path:
+    return Path(settings.DEBRIEF_STORAGE_DIR) / _DOSSIER_IMAGES
+
+
+def type_aux_premiers_octets(octets: bytes) -> str | None:
+    """L'extension (`png`, `jpg`, `gif` ou `webp`) que disent les premiers octets, ou `None` (un SVG, un texte, tout
+    le reste). Le type se relit toujours ainsi : jamais l'en-tête `Content-Type` ni le `type` du calque."""
+    if octets.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if octets.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if octets.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if octets[:4] == b"RIFF" and octets[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def images_citees(contenu: str) -> list[str]:
+    """Les `sha256` des `images` de tous les objets du calque, dans l'ordre du calque, sans doublon. Un contenu
+    illisible n'en cite aucune ; une entrée d'une forme que le format n'admet pas (une ligne plus ancienne que la règle)
+    est ignorée."""
+    try:
+        doc = json.loads(contenu)
+    except (ValueError, RecursionError):
+        return []
+    vues: dict[str, None] = {}
+    couches = doc.get("layers") if isinstance(doc, dict) else None
+    for couche in couches if isinstance(couches, list) else ():
+        objets = couche.get("items") if isinstance(couche, dict) else None
+        for objet in objets if isinstance(objets, list) else ():
+            images = objet.get("images") if isinstance(objet, dict) else None
+            for image in images if isinstance(images, list) else ():
+                empreinte = image.get("sha256") if isinstance(image, dict) else None
+                if isinstance(empreinte, str) and _SHA256.fullmatch(empreinte):
+                    vues.setdefault(empreinte)
+    return list(vues)
+
+
+def image_detenue(sha: str) -> Path | None:
+    """Le fichier `<sha>.<ext>` de l'image détenue (la première extension qui existe), sinon `None`."""
+    if not _SHA256.fullmatch(sha):
+        return None          # jamais un chemin bâti sur autre chose que 64 hexadécimaux
+    dossier = _dossier_images()
+    for extension in _TYPES_IMAGE:
+        chemin = dossier / f"{sha}.{extension}"
+        if chemin.is_file():
+            return chemin
+    return None
+
+
+def _entretenir_les_images(citees: list[str]) -> None:
+    """Dans le dossier : rafraîchit la date de chaque image citée détenue ; efface chaque image non citée dont la date
+    a plus de `IMAGE_GRACE_S` ; efface chaque `.tmp-*` de plus d'une heure. Toute `OSError` est avalée -- l'entretien ne
+    fait jamais échouer un envoi --, et rien ne va au journal."""
+    gardees = set(citees)
+    maintenant = time.time()
+    try:
+        fichiers = list(_dossier_images().iterdir())
+    except OSError:
+        return
+    for chemin in fichiers:
+        try:
+            nom = chemin.name
+            if nom.startswith(".tmp-"):
+                if maintenant - chemin.stat().st_mtime > _TEMPORAIRE_AGE_S:
+                    chemin.unlink()
+                continue
+            empreinte, point, extension = nom.partition(".")
+            if not point or extension not in _TYPES_IMAGE or not _SHA256.fullmatch(empreinte):
+                continue
+            if empreinte in gardees:
+                os.utime(chemin)
+            elif maintenant - chemin.stat().st_mtime > IMAGE_GRACE_S:
+                chemin.unlink()
+        except OSError:
+            continue
+
+
+def _taille_des_images(dossier: Path) -> int:
+    """La somme des tailles des `<sha>.<ext>` du dossier (le quota)."""
+    total = 0
+    for chemin in dossier.iterdir():
+        empreinte, point, extension = chemin.name.partition(".")
+        if point and extension in _TYPES_IMAGE and _SHA256.fullmatch(empreinte):
+            try:
+                total += chemin.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+async def _lire_l_image(request: Request) -> bytes:
+    """Lit le corps brut d'une image en mémoire, par morceaux : au plus `PLAFOND_IMAGE` octets (413). Lève `_Refus`."""
+    sortie = bytearray()
+    async for morceau in request.stream():
+        sortie += morceau
+        if len(sortie) > PLAFOND_IMAGE:
+            raise _Refus(413, "Image trop grosse.")
+    return bytes(sortie)
+
+
+@router.post("/battleground/images")
+async def recevoir_une_image(request: Request, db: AsyncSession = Depends(get_db)):
+    """Lot « Les images du calque Battleground » : reçoit une image du calque, octets bruts (pas de gzip). Dans l'ordre :
+    le jeton, avant toute lecture du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ;
+    `X-RR-Sha256` (422) -- `Content-Type`, `Content-Encoding` et `X-RR-Agent-*` ne sont pas lus ; le dernier calque doit
+    citer l'empreinte (422, corps non lu) ; déjà détenue (200 `deja_la`, corps non lu) ; le corps (413) ; le sha256 (422) ;
+    le type, relu aux premiers octets (422) ; le quota du dossier (413) ; le jeton relu avant l'écriture (401) ; puis
+    l'écriture, sans jamais écraser : 201 `gardee`, 200 `deja_la` si un envoi simultané l'a rangée, 503 si le disque
+    échoue. Rien au journal ; `dernier_envoi_le` ne bouge pas."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    if not settings.BATTLEGROUND_LAYER_ENABLED:
+        return _refus(403, "Calque non activé.")
+    await db.rollback()
+
+    sha_annonce = request.headers.get("x-rr-sha256")
+    if sha_annonce is None or not _SHA256.fullmatch(sha_annonce):
+        return _refus(422, "En-tête X-RR-Sha256 absent ou invalide.")
+    ligne = (await db.execute(select(AgentCalque).where(AgentCalque.id == 1))).scalars().first()
+    cite = ligne is not None and sha_annonce in images_citees(ligne.contenu)
+    await db.rollback()          # la transaction de lecture se clôt : la connexion ne reste pas prise pendant l'envoi
+    if not cite:
+        return _refus(422, "Image non citée.")
+    if image_detenue(sha_annonce) is not None:
+        return JSONResponse({"statut": "deja_la"}, status_code=200)
+
+    try:
+        octets = await _lire_l_image(request)
+    except _Refus as refus:
+        return _refus(refus.code, refus.detail)
+    if hashlib.sha256(octets).hexdigest() != sha_annonce:
+        return _refus(422, "Le sha256 ne correspond pas à l'image.")
+    extension = type_aux_premiers_octets(octets)
+    if extension is None:
+        return _refus(422, "Type refusé.")
+    dossier = _dossier_images()
+    try:
+        dossier.mkdir(parents=True, exist_ok=True)
+        if _taille_des_images(dossier) + len(octets) > IMAGES_QUOTA:
+            return _refus(413, "Quota atteint.")
+    except OSError:
+        return _refus(503, "Écriture de l'image impossible, réessayer.")
+
+    # Comme `rrlog` : avant l'écriture, le jeton est relu et doit être encore actif.
+    if jeton_id not in [j.id for j in await _jetons_actifs(db)]:
+        await db.rollback()
+        return _refus_jeton()
+    await db.rollback()
+
+    temporaire = dossier / (".tmp-" + uuid.uuid4().hex)
+    try:
+        try:
+            temporaire.write_bytes(octets)
+            os.link(temporaire, dossier / f"{sha_annonce}.{extension}")
+        except FileExistsError:
+            return JSONResponse({"statut": "deja_la"}, status_code=200)
+        except OSError:
+            return _refus(503, "Écriture de l'image impossible, réessayer.")
+        return JSONResponse({"statut": "gardee"}, status_code=201)
+    finally:
+        try:
+            temporaire.unlink()
+        except OSError:
+            pass
 
 
 # --- La mise à jour de l'agent ------------------------------------------------------------

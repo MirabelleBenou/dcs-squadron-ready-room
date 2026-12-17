@@ -2,15 +2,17 @@
 (cf. `app/events.py`, moteur de récurrence dans `app/recurrence.py`). Lot 3a :
 capacités dans `/api/me` + `GET /api/stream` (cf. `app/realtime.py`). Lot 8 :
 `GET /api/version` (versioning exclusif Ready Room, cf. `VERSION` racine)."""
+import hashlib
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import crests
+from app import agent, crests
 from app.auth import get_current_user
 from app.capabilities import (
     can_create_event,
@@ -343,7 +345,11 @@ async def read_calque_battleground(
 ):
     """`200` : le JSON reçu, à l'octet (`application/json`), avec `ETag: "<sha256>"` et `Cache-Control: private,
     no-cache` ; `304` sans corps si `If-None-Match` porte cet `ETag`. `404` quand le réglage
-    `BATTLEGROUND_LAYER_ENABLED` est éteint ou qu'aucun calque n'a été reçu. `401` sans session, `403` à un invité."""
+    `BATTLEGROUND_LAYER_ENABLED` est éteint ou qu'aucun calque n'a été reçu. `401` sans session, `403` à un invité.
+    Lot « Les images du calque Battleground » (`rr-v1.3.0+43`) : tant qu'aucune image citée n'est détenue, le calque se
+    sert comme ci-dessus, à l'octet. Sinon il est réécrit, chaque image détenue recevant son `url`
+    (`/api/calques/battleground/images/<sha256>`), et son `ETag` est le sha256 du corps servi (l'arrivée d'une image
+    change le corps sans changer le calque)."""
     if est_invite(user):
         raise HTTPException(status_code=403, detail="Réservé aux membres")
     if not settings.BATTLEGROUND_LAYER_ENABLED:
@@ -351,9 +357,47 @@ async def read_calque_battleground(
     ligne = (await db.execute(select(AgentCalque).where(AgentCalque.id == 1))).scalars().first()
     if ligne is None:
         raise HTTPException(status_code=404, detail="Aucun calque.")
+    corps = ligne.contenu.encode("utf-8")
     etiquette = f'"{ligne.sha256}"'
+    detenues = {empreinte for empreinte in agent.images_citees(ligne.contenu) if agent.image_detenue(empreinte)}
+    if detenues:
+        corps = _calque_avec_les_urls(ligne.contenu, detenues)
+        etiquette = f'"{hashlib.sha256(corps).hexdigest()}"'
     en_tetes = {"ETag": etiquette, "Cache-Control": "private, no-cache"}
     proposees = [e.strip().removeprefix("W/") for e in request.headers.get("if-none-match", "").split(",")]
     if etiquette in proposees:
         return Response(status_code=304, headers=en_tetes)
-    return Response(content=ligne.contenu.encode("utf-8"), media_type="application/json", headers=en_tetes)
+    return Response(content=corps, media_type="application/json", headers=en_tetes)
+
+
+def _calque_avec_les_urls(contenu: str, detenues: set[str]) -> bytes:
+    """Lot « Les images du calque Battleground » : le calque relu, où chaque élément d'`images` dont l'empreinte est
+    détenue reçoit son `url` ; les autres restent sans `url`. Réécrit en UTF-8, sans espace."""
+    doc = json.loads(contenu)
+    for couche in doc["layers"]:
+        for objet in couche["items"]:
+            images = objet.get("images")
+            for image in images if isinstance(images, list) else ():
+                if isinstance(image, dict) and image.get("sha256") in detenues:
+                    image["url"] = f"/api/calques/battleground/images/{image['sha256']}"
+    return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+# Lot « Les images du calque Battleground » : une image que la Ready Room détient, servie aux membres avec le cookie de
+# session. Détenue non citée (dans sa grâce de 24 h) se sert encore : une page ouverte la garde à l'écran.
+@router.get("/calques/battleground/images/{sha256}")
+async def read_calque_battleground_image(sha256: str, user: dict = Depends(get_current_user)):
+    """`200` : le fichier, `Content-Type` du type relu à l'écriture, `X-Content-Type-Options: nosniff`,
+    `Cache-Control: private, max-age=31536000, immutable`. `404` quand le réglage `BATTLEGROUND_LAYER_ENABLED` est
+    éteint, que `sha256` n'est pas 64 hexadécimaux minuscules ou que l'image n'est pas détenue. `401` sans session,
+    `403` à un invité."""
+    if est_invite(user):
+        raise HTTPException(status_code=403, detail="Réservé aux membres")
+    chemin = agent.image_detenue(sha256) if settings.BATTLEGROUND_LAYER_ENABLED and agent._SHA256.fullmatch(sha256) else None
+    if chemin is None:
+        raise HTTPException(status_code=404, detail="Aucune image.")
+    return FileResponse(
+        chemin,
+        media_type=agent._TYPES_IMAGE[chemin.suffix[1:]],
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable"},
+    )

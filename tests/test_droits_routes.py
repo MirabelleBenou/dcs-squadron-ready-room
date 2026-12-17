@@ -234,7 +234,7 @@ async def _comptes(c) -> dict[str, int]:
 
 def _remplir(texte: str, ids: dict[str, str]) -> str:
     valeurs = {**ids, "discord_id": str(INV), "cle": "WING_ID", "fichier": "inexistant.dump",
-               "z": "0", "x": "0", "y": "0"}
+               "z": "0", "x": "0", "y": "0", "sha256": "0" * 64}
     for k, v in valeurs.items():
         texte = texte.replace("{" + k + "}", v)
     return texte

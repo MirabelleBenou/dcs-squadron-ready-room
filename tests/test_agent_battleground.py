@@ -338,7 +338,7 @@ def test_entetes_422(banc):
     # `Content-Type`, `Content-Encoding` et `X-RR-Agent-*` ne sont pas lus : aucun ne peut faire refuser l'envoi.
     r = envoyer(banc, octets, jeton, **{"Content-Type": "text/plain", "Content-Encoding": "identity",
                                         "X-RR-Agent-Version": "n'importe quoi", "X-RR-Agent-Mode": "?"})
-    assert r.status_code == 200 and r.json() == {"statut": "inchange"}
+    assert r.status_code == 200 and r.json() == {"statut": "inchange", "images_manquantes": []}
 
 
 # --- 4.5 · le gzip ---------------------------------------------------------------------------------
@@ -506,7 +506,7 @@ def test_premier_envoi_201(banc):
     octets = corps_json(calque(4, serveur="Serveur-Essai"))
     avant = datetime.now(timezone.utc)
     r = envoyer(banc, octets, jeton, **{"X-RR-Calque-Ignores": "3"})
-    assert r.status_code == 201 and r.json() == {"statut": "recu"}
+    assert r.status_code == 201 and r.json() == {"statut": "recu", "images_manquantes": []}
     ligne = banc.db.calques[0]
     assert (ligne.id, ligne.jeton_id, ligne.sha256, ligne.serveur, ligne.objets, ligne.ignores) == (
         1, banc.db.jetons[0].id, sha(octets), "Serveur-Essai", 4, 3)
@@ -527,7 +527,7 @@ def test_meme_contenu_200_change_le_inchange(banc):
         j.revoque_le = datetime.now(timezone.utc)
     autre = donner_un_jeton(banc.db)
     r = envoyer(banc, octets, autre, **{"X-RR-Calque-Ignores": "2"})
-    assert r.status_code == 200 and r.json() == {"statut": "inchange"}
+    assert r.status_code == 200 and r.json() == {"statut": "inchange", "images_manquantes": []}
     assert len(banc.db.calques) == 1 and banc.db.calques[0] is ligne
     assert ligne.change_le == change_0                       # le contenu n'a pas changé
     assert ligne.recu_le > recu_0                            # l'heure du dernier envoi avance
@@ -543,7 +543,7 @@ def test_contenu_change_201_tout_remplace(banc):
     ligne = banc.db.calques[0]
     change_0 = ligne.change_le
     r = envoyer(banc, second, jeton, **{"X-RR-Calque-Ignores": "4"})
-    assert r.status_code == 201 and r.json() == {"statut": "recu"}
+    assert r.status_code == 201 and r.json() == {"statut": "recu", "images_manquantes": []}
     assert len(banc.db.calques) == 1
     assert (ligne.sha256, ligne.serveur, ligne.objets, ligne.ignores) == (sha(second), "Bravo", 5, 4)
     assert ligne.contenu.encode("utf-8") == second
@@ -584,14 +584,14 @@ def test_envois_simultanes_jamais_500(banc):
     # Le même contenu des deux côtés : le perdant de l'insertion reprend en mise à jour -> 200.
     banc.db.conflit = _ligne_gagnante(banc, octets, jeton_id)
     r = envoyer(banc, octets, jeton)
-    assert r.status_code == 200 and r.json() == {"statut": "inchange"}
+    assert r.status_code == 200 and r.json() == {"statut": "inchange", "images_manquantes": []}
     assert len(banc.db.calques) == 1 and banc.db.rollbacks >= 2
     # Un autre contenu : le perdant remplace la ligne du gagnant -> 201, toujours une seule ligne.
     banc.db.calques.clear()
     autre = corps_json(calque(7, serveur="Charlie"))
     banc.db.conflit = _ligne_gagnante(banc, octets, jeton_id)
     r = envoyer(banc, autre, jeton)
-    assert r.status_code == 201 and r.json() == {"statut": "recu"}
+    assert r.status_code == 201 and r.json() == {"statut": "recu", "images_manquantes": []}
     assert len(banc.db.calques) == 1 and banc.db.calques[0].sha256 == sha(autre) and banc.db.calques[0].objets == 7
 
 

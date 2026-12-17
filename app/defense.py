@@ -239,11 +239,14 @@ PLAFOND_DEFAUT = 8_388_608  # 8 Mio
 PLAFOND_AGENT = 33_554_432  # 32 Mio
 # Lot « Le calque Battleground » : le corps gzip du calque de l'agent, et le même plafond une fois décompressé.
 PLAFOND_CALQUE = 1_048_576  # 1 Mio
+# Lot « Les images du calque Battleground » : le corps brut d'une image que l'agent envoie (8 Mio au plus).
+PLAFOND_IMAGE = 8_388_608  # 8 Mio
 # Lot « Le dépôt par occurrence » : le fichier de travail qu'un inscrit donne à une mission (10 Mio).
 PLAFOND_DEPOT_TRAVAIL = 10 * 1024 * 1024
 _CHEMIN_DEPOT_DEBRIEF = "/api/debrief/upload"
 _CHEMIN_AGENT = "/api/agent/rrlog"
 _CHEMIN_CALQUE = "/api/agent/battleground"
+_CHEMIN_CALQUE_IMAGES = "/api/agent/battleground/images"
 # `POST /api/events/<uuid>/occurrences/<date>/depots` : le chemin seul, sans la requête.
 _MOTIF_DEPOT_TRAVAIL = re.compile(
     r"/api/events/[0-9a-fA-F-]{32,36}/occurrences/[0-9]{4}-[0-9]{2}-[0-9]{2}/depots"
@@ -256,12 +259,15 @@ _METHODES_SANS_CORPS = ("GET", "HEAD", "OPTIONS")
 
 def plafond_du_corps(chemin: str) -> int:
     """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 1 Mio à celle de son calque Battleground,
+    8 Mio à celle de ses images (`/api/agent/battleground/images`, chemin exact),
     10 Mio au dépôt d'un travail à une occurrence (un motif : l'évènement et la date varient) et à son remplacement
     (`/api/depots/<uuid>`), 8 Mio ailleurs."""
     if chemin == _CHEMIN_AGENT:
         return PLAFOND_AGENT
     if chemin == _CHEMIN_CALQUE:
         return PLAFOND_CALQUE
+    if chemin == _CHEMIN_CALQUE_IMAGES:
+        return PLAFOND_IMAGE
     if _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin) or _MOTIF_REMPLACER_DEPOT.fullmatch(chemin):
         return PLAFOND_DEPOT_TRAVAIL
     return PLAFOND_DEPOT_DEBRIEF if chemin == _CHEMIN_DEPOT_DEBRIEF else PLAFOND_DEFAUT
@@ -269,10 +275,10 @@ def plafond_du_corps(chemin: str) -> int:
 
 def chemin_machine(chemin: str) -> bool:
     """Les chemins qu'appellent des machines, sans session : `/auth/lien` (exact), `/discord/…`,
-    `/api/internal/…`, `/api/agent/rrlog` et `/api/agent/battleground` (exacts, l'agent du serveur DCS,
-    qui porte un jeton)."""
+    `/api/internal/…`, `/api/agent/rrlog`, `/api/agent/battleground` et `/api/agent/battleground/images`
+    (exacts, l'agent du serveur DCS, qui porte un jeton)."""
     return (
-        chemin in ("/auth/lien", _CHEMIN_AGENT, _CHEMIN_CALQUE)
+        chemin in ("/auth/lien", _CHEMIN_AGENT, _CHEMIN_CALQUE, _CHEMIN_CALQUE_IMAGES)
         or chemin.startswith(("/discord/", "/api/internal/"))
     )
 
