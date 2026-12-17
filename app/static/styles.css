@@ -4367,3 +4367,31 @@ html[data-layout="compact"] #modal-overlay .modal-actions > .rr-principal{flex:0
 html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hidden) .modal-actions > .rr-principal{flex:1 1 auto;}
 html[data-layout="compact"] #modal-overlay #modal-secondary-close{display:none;}
 html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
+
+/* rr-v1.3.0+40 — la section « Fichiers partagés » de la fiche : deux blocs (« Pour voler », « Préparation »), une ligne par
+   travail (nom, jour et heure discrets, l'action principale), « Retirer » en second, discret, en haut à droite de la ligne.
+   Cibles tactiles : .btn-sm porte déjà ses 44 px au tactile (rr-v2-paliers-tactile). */
+.depots-bloc{display:flex;flex-direction:column;gap:var(--sp-8);}
+.depots-bloc-titre{font-family:var(--font-title);font-size:var(--fs-md);font-weight:600;letter-spacing:.02em;color:var(--text);}
+.depots-ligne{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-8);row-gap:var(--sp-4);}
+.depots-ligne + .depots-ligne{padding-top:var(--sp-8);border-top:1px solid var(--border);}
+.depots-nom{grid-column:1;grid-row:1;min-width:0;}
+.depots-retirer{grid-column:2;grid-row:1;margin:calc(-1 * var(--sp-8)) calc(-1 * var(--sp-8)) calc(-1 * var(--sp-8)) 0;border-color:transparent;color:var(--text-mute);text-decoration:underline;text-underline-offset:.2em;}
+.depots-retirer:hover{color:var(--text);}
+.depots-quand{grid-column:1 / -1;font-size:var(--fs-sm);}
+.depots-actions{grid-column:1 / -1;margin-top:var(--sp-4);}
+.depots-actions:empty{display:none;}
+.depots-ligne-carte .depots-actions{grid-column:2;grid-row:1;margin-top:0;}
+.depots-ligne .rr-confirm{grid-column:1 / -1;margin:var(--sp-8) 0 0;}
+/* La vue des admins (R1527, R1533) : une liste repliable après les deux blocs, fermée par défaut ; son en-tête, discret, porte le
+   triangle ambre des boîtes repliables de la charte (§ Commandement), qui tourne d'un quart à l'ouverture ; 44 px de haut partout. */
+.depots-admin > summary{display:flex;align-items:center;gap:var(--sp-12);min-height:44px;list-style:none;cursor:pointer;font-size:var(--fs-sm);color:var(--text-mute);}
+.depots-admin > summary::-webkit-details-marker{display:none;}
+.depots-admin > summary::before{content:'';flex:none;width:0;height:0;border-left:7px solid var(--accent);border-top:5px solid transparent;border-bottom:5px solid transparent;}
+.depots-admin[open] > summary::before{transform:rotate(90deg);}
+.depots-admin > summary:hover{color:var(--text);}
+.depots-admin-corps{margin-top:var(--sp-4);}
+
+/* rr-v1.3.0+40 — la pilule FR/EN de la roue de l'accueil : centrée (plus de vide sous le bouton actif) ; l'écart sous la pilule
+   est une marge, pas un remplissage. */
+.landing-theme-control .lang-toggle{padding-bottom:0;margin-bottom:var(--sp-12);}
