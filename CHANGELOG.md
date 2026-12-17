@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Shared files say what they are for**
+- In an event's shared files, the mission map now sits under "For the flight" and each Mission Plan work under "Preparation", named after its author with its day and time; packages and layers are no longer listed one by one (they are in Mission Map), "Remove" becomes a discreet link, and admins get a folded "Packages and layers" list to remove them.
+- On the home page, the language switch in the wheel menu sits evenly in its pill.
+
 **The event window fits a phone**
 - On a phone, an event's window now gives most of the screen to your answer: the type icon sits beside the category, the title uses the full width, the date, "Recurring" and the attendance count share one line, and the bottom bar holds the scope choice, Delete and Edit on a single row; the cross closes the window.
 
