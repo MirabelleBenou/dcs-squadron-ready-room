@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The Command Center fits a phone**
+- On a phone, the Command Center lines up: labels and values keep their columns, action buttons stay in the value column, a squadron's badge moves to the end of its row, checkboxes sit beside their labels, and folding sections share one shape, their summaries wrapping instead of being cut; across the app, the page footer now sits at the bottom of the screen, above the bottom bar.
+
 **Shared files say what they are for**
 - In an event's shared files, the mission map now sits under "For the flight" and each Mission Plan work under "Preparation", named after its author with its day and time; packages and layers are no longer listed one by one (they are in Mission Map), "Remove" becomes a discreet link, and admins get a folded "Packages and layers" list to remove them.
 - On the home page, the language switch in the wheel menu sits evenly in its pill.

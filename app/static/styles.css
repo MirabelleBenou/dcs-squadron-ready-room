@@ -4395,3 +4395,45 @@ html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 /* rr-v1.3.0+40 — la pilule FR/EN de la roue de l'accueil : centrée (plus de vide sous le bouton actif) ; l'écart sous la pilule
    est une marge, pas un remplissage. */
 .landing-theme-control .lang-toggle{padding-bottom:0;margin-bottom:var(--sp-12);}
+
+/* RR-V1.3.0+41 — le Centre de Commandement au téléphone (défauts 14 à 23 du relevé au palier compact).
+   Cartes : le compte de Campagnes calé à gauche comme les autres rangées (14) ; le nom de l'escadrille dans la colonne des
+   valeurs, l'écusson au bout droit de la rangée — en édition, la cellule (champ, appareils) garde sa ligne pleine sous le
+   libellé, l'écusson au bout droit (15) ; les boutons d'une rangée d'actions restent dans la colonne des valeurs,
+   même à la ligne (23). Créer une escadrille : chaque case collée à son libellé, sur une rangée de 44 px (16) ; le rôle Discord
+   aussi large que les champs (17). Boîtes repliables : le triangle sur la première ligne du titre, le titre et le résumé dans
+   une même colonne, 44 px au moins (18) ; le résumé passe à la ligne au lieu d'être coupé (19). Le premier bloc d'un onglet à
+   16 px du cartouche (20). */
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td.cc-num{text-align:left;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-cell{display:flex;flex:1 1 0;align-items:flex-start;column-gap:var(--sp-8);}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-cell > .sqn-crest{order:1;flex:none;margin:0 0 0 auto;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody tr.sqn-liv-edition td > .sqn-cell{flex:1 1 100%;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-row),
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .rr-actions){flex-wrap:nowrap;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .cc-row,
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .rr-actions{flex:1 1 0;min-width:0;}
+html[data-layout="compact"] #screen-app[data-module="command"] #cc-sqn-create label.cc-champ:has(> input[type="checkbox"]){flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:var(--sp-8);min-height:44px;}
+html[data-layout="compact"] #screen-app[data-module="command"] #cc-sqn-new-role-wrap > select.cc-set{width:100%;}
+html[data-layout="compact"] #screen-app[data-module="command"] .cc-sub>.ui-fold-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;align-items:start;gap:0;}
+html[data-layout="compact"] #screen-app[data-module="command"] .cc-sub>.ui-fold-head::before{grid-column:1;grid-row:1;margin:calc((1lh - 10px) / 2) 14px 0 0;}
+html[data-layout="compact"] #screen-app[data-module="command"] .cc-sub>.ui-fold-head > span:first-child{grid-column:2;grid-row:1;min-width:0;text-wrap:pretty;}
+html[data-layout="compact"] #screen-app[data-module="command"] .cc-sub>.ui-fold-head > .ui-sum{grid-column:2;grid-row:2;margin:0;padding-left:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
+html[data-layout="compact"] #screen-app[data-module="command"] .sheet > .body > .cc-block:first-child,
+html[data-layout="compact"] #screen-app[data-module="command"] .sheet > .body > div:first-child > .cc-block:first-child{margin-top:0;}
+
+/* RR-V1.3.0+41 — le pied « DCS Squadron Ready Room · … » au téléphone, dans les trois modules (21 : tout en bas de
+   l'écran). La réserve de fin de page passe de la vue au pied : la vue n'a plus de marge basse et la scène descend à
+   16 px (comme à la Planification), le pied suit donc le contenu à 16 px ; l'écran fait au moins la hauteur visible et le pied
+   y est poussé en bas sur une page courte ; son texte reste au-dessus de la barre du bas, et au-dessus du bouton rond quand
+   l'écran en porte un (Escadre hors carte, Planification quand « + » est permis) : 56px + .9rem est le couplage de .rr-cta
+   (hauteur 56 px, bas à --bottom-tabs-h + .9rem). Les deux sélecteurs à :has() de la vue portent la spécificité des règles
+   qu'ils remplacent (Escadre hors carte, Planification avec « + »). */
+html[data-layout="compact"] #screen-app{min-height:100dvh;}
+html[data-layout="compact"] #screen-app > .view,
+html[data-layout="compact"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > .view,
+html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn.rr-cta) > .view{padding-bottom:0;}
+html[data-layout="compact"] #screen-app:is([data-module="debrief"],[data-module="command"]) .stage{padding-bottom:var(--sp-16);}
+html[data-layout="compact"] #screen-app > footer.app-footer{margin-top:auto;padding-top:0;padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
+html[data-layout="compact"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > footer.app-footer,
+html[data-layout="compact"] #screen-app[data-module="planif"] > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + 56px + .9rem + var(--sp-8));}
+html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn.hidden) > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
