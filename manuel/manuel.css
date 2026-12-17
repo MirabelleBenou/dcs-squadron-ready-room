@@ -279,3 +279,4 @@ html[data-layout="compact"] .cv-plate .cp-stamp{font-size:.6rem;letter-spacing:.
 html[data-layout="compact"] .para p,html[data-layout="compact"] .advis p{text-align:left}
 html[data-layout="compact"] .sec-t{font-size:var(--fs-lg);letter-spacing:.12em}
 html[data-layout="compact"] .m-pager a{max-width:49%}
+html[data-layout="compact"] .cv-toc a,html[data-layout="compact"] .m-toc a{min-height:44px;align-items:center}

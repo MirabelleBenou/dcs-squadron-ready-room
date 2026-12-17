@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Small controls are easier to tap on a phone**
+- On a phone, small controls now offer a 44-pixel target without changing how they look: the Debrief's campaign links, ribbons and participant rows, the close buttons of the Upload and Mission report windows, the language switch, the credit link of the home page, the remove buttons of choice chips, the mission type chips and the Pilot Manual's table of contents; a squadron's unit file without a badge no longer keeps an empty space before its title.
+
 **The Command Center fits a phone**
 - On a phone, the Command Center lines up: labels and values keep their columns, action buttons stay in the value column, a squadron's badge moves to the end of its row, checkboxes sit beside their labels, and folding sections share one shape, their summaries wrapping instead of being cut; across the app, the page footer now sits at the bottom of the screen, above the bottom bar.
 

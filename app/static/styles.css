@@ -4437,3 +4437,30 @@ html[data-layout="compact"] #screen-app > footer.app-footer{margin-top:auto;padd
 html[data-layout="compact"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > footer.app-footer,
 html[data-layout="compact"] #screen-app[data-module="planif"] > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + 56px + .9rem + var(--sp-8));}
 html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn.hidden) > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
+
+/* RR-V1.3.0+42 — le Débrief et les cibles tactiles au téléphone (palier compact). Les cibles passent à 44 px sans changer
+   le texte : les liens de campagne de l'accueil et les barrettes du dossier montent à 44 px de haut, leur rangée sans
+   écart vertical ; la pastille de campagne d'une mission garde sa taille et prend une zone de frappe de 44 px de haut
+   (::after) ; une ligne de participant d'une campagne passe à 44 px. Les croix des fenêtres Déposer et Rapport font
+   44 × 44 par leur marge intérieure, que compense une marge négative : la croix reste à sa place au pixel et l'en-tête
+   à sa hauteur. La bascule de langue et les puces de type de mission : 44 px de large au moins ; le lien du crédit de
+   l'accueil : 44 px de haut, la ligne de texte ne bouge pas ; la croix d'une pastille de choix : 44 × 44 autour de la
+   croix, la pastille garde sa taille, ses voisines s'écartent pour que deux zones ne se chevauchent pas (choix d'une
+   fiche ; appareils d'une escadrille au Commandement, décalés de 8 px sous le champ du dessus). Le dossier d'une
+   escadrille sans écusson ne réserve plus sa place : le titre s'aligne sur le texte de la feuille. */
+html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-camps{row-gap:0;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-camp{min-height:44px;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .ribs{row-gap:0;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .ribw{min-height:44px;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] a.camp{position:relative;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] a.camp::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] a.li.cmp-part{min-height:44px;}
+html[data-layout="compact"] #modal-deposer .modal-close,
+html[data-layout="compact"] #modal-report .modal-close{min-width:44px;min-height:44px;padding:calc((44px - 1em) / 2) calc((44px - .6em) / 2);margin:calc(var(--sp-4) - (44px - 1em) / 2) calc(var(--sp-4) - (44px - .6em) / 2);}
+html[data-layout="compact"] .lang-toggle button{min-width:44px;}
+html[data-layout="compact"] .rr-credit a{padding-top:calc((44px - 1lh) / 2);padding-bottom:calc((44px - 1lh) / 2);margin-top:calc((1lh - 44px) / 2);margin-bottom:calc((1lh - 44px) / 2);}
+html[data-layout="compact"] .chip-picker-chips{gap:var(--sp-12);}
+html[data-layout="compact"] #screen-app[data-module="command"] .sqn-ac-edit{gap:var(--sp-12);padding-top:var(--sp-8);}
+html[data-layout="compact"] .chip-picker-chip-remove{min-width:44px;min-height:44px;margin:-10px;}
+html[data-layout="compact"] .mission-chip{min-width:44px;justify-content:center;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-tete > .esq-crest.vide{display:none;}
