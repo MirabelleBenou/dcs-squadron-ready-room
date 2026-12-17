@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Shared files: two clear ways in**
+- In an event's shared files, the mission map line now stands in its own box with a single highlighted "Open in Mission Map" button, and Mission Plan works are listed under "Flight Leads' work", one line each with the author's callsign, day and time and "Open"; "Post on Discord" and "Remove" move into a "⋯" menu on the line, which keeps the keyboard focus and stays open when the list refreshes.
+
 **Battleground drawings: pictures**
 - The Ready Room now keeps the pictures attached to Battleground drawings (sent by DCS server agent RRA-V1.5.0 or later) and serves them to members with the layer, so Mission Plan can show them. Only the pictures of the latest layer are kept, 256 MiB at most.
 

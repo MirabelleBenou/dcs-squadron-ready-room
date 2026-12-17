@@ -4368,21 +4368,37 @@ html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hi
 html[data-layout="compact"] #modal-overlay #modal-secondary-close{display:none;}
 html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 
-/* rr-v1.3.0+40 — la section « Fichiers partagés » de la fiche : deux blocs (« Pour voler », « Préparation »), une ligne par
-   travail (nom, jour et heure discrets, l'action principale), « Retirer » en second, discret, en haut à droite de la ligne.
-   Cibles tactiles : .btn-sm porte déjà ses 44 px au tactile (rr-v2-paliers-tactile). */
+/* La section « Fichiers partagés » de la fiche (rr-v1.3.0+40, rr-fichiers-partages-deux-acces) : la ligne « Carte de la
+   mission » dans un encadré ; « Travaux des Flight Leads », une rangée par travail (nom et moment | Ouvrir | ⋯), « Poster sur
+   Discord » et « Retirer » dans le menu ⋯. Cibles tactiles : .btn-sm porte déjà ses 44 px au tactile (rr-v2-paliers-tactile). */
 .depots-bloc{display:flex;flex-direction:column;gap:var(--sp-8);}
 .depots-bloc-titre{font-family:var(--font-title);font-size:var(--fs-md);font-weight:600;letter-spacing:.02em;color:var(--text);}
 .depots-ligne{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-8);row-gap:var(--sp-4);}
 .depots-ligne + .depots-ligne{padding-top:var(--sp-8);border-top:1px solid var(--border);}
 .depots-nom{grid-column:1;grid-row:1;min-width:0;}
-.depots-retirer{grid-column:2;grid-row:1;margin:calc(-1 * var(--sp-8)) calc(-1 * var(--sp-8)) calc(-1 * var(--sp-8)) 0;border-color:transparent;color:var(--text-mute);text-decoration:underline;text-underline-offset:.2em;}
-.depots-retirer:hover{color:var(--text);}
 .depots-quand{grid-column:1 / -1;font-size:var(--fs-sm);}
 .depots-actions{grid-column:1 / -1;margin-top:var(--sp-4);}
 .depots-actions:empty{display:none;}
 .depots-ligne-carte .depots-actions{grid-column:2;grid-row:1;margin-top:0;}
 .depots-ligne .rr-confirm{grid-column:1 / -1;margin:var(--sp-8) 0 0;}
+/* La zone de la carte ressort (R1587, R1588) : un encadré, fond relevé et liseré ambre à gauche (le motif de .rr-confirm). */
+.depots-bloc-carte{padding:var(--sp-12);background:var(--panel-raised);border-left:3px solid var(--accent);border-radius:var(--radius);}
+/* Une rangée sur deux lignes : le nom puis le moment, à gauche ; l'action et le ⋯ sur toute sa hauteur. La colonne du ⋯
+   (44 px) est réservée dans tout le bloc dès qu'une ligne en a un (.depots-bloc-menu). */
+.depots-ligne-travail{grid-template-columns:minmax(0,1fr) auto auto;}
+.depots-ligne-travail .depots-nom{grid-column:1;grid-row:1;}
+.depots-ligne-travail .depots-quand{grid-column:1;grid-row:2;}
+.depots-ligne-travail .depots-actions{grid-column:2;grid-row:1 / span 2;margin-top:0;}
+.depots-bloc-menu .depots-ligne-travail{grid-template-columns:minmax(0,1fr) auto 44px;}
+/* Le menu ⋯ (un <details>) : 44 × 44, ouvert sous le ⋯, aligné à droite ; un seul ouvert à la fois (app.js). */
+.depots-plus{grid-column:3;grid-row:1 / span 2;position:relative;}
+.depots-plus > summary{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;list-style:none;cursor:pointer;border-radius:var(--radius);color:var(--text-mute);font-size:var(--fs-lg);line-height:1;}
+.depots-plus > summary::-webkit-details-marker{display:none;}
+.depots-plus > summary:hover{color:var(--text);}
+.depots-plus[open] > summary{color:var(--text);background:var(--panel-raised);}
+.depots-menu{position:absolute;right:0;top:100%;z-index:5;display:flex;flex-direction:column;min-width:12rem;padding:var(--sp-4);background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);}
+.depots-menu-item{justify-content:flex-start;min-height:44px;border-color:transparent;background:transparent;text-align:left;}
+.depots-menu-item:hover{background:var(--panel);}
 /* La vue des admins (R1527, R1533) : une liste repliable après les deux blocs, fermée par défaut ; son en-tête, discret, porte le
    triangle ambre des boîtes repliables de la charte (§ Commandement), qui tourne d'un quart à l'ouverture ; 44 px de haut partout. */
 .depots-admin > summary{display:flex;align-items:center;gap:var(--sp-12);min-height:44px;list-style:none;cursor:pointer;font-size:var(--fs-sm);color:var(--text-mute);}

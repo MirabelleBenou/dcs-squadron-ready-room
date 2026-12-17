@@ -533,7 +533,6 @@ const I18N = {
     soiree_planifiee:"Soirée planifiée",
     depots_titre:"Fichiers partagés",
     depots_meta:"Par {nom} · {date} · {taille}",
-    depots_ouvrir:"Ouvrir dans Mission Plan",
     depots_retirer:"Retirer",
     depots_retirer_titre:"Retirer ce travail ?",
     depots_retirer_texte:"Les inscrits ne pourront plus l'ouvrir. S'il a été annoncé sur Discord, le message est effacé.",
@@ -559,14 +558,16 @@ const I18N = {
     depots_carte:"Carte de la mission",
     depots_carte_compte:"Paquets : {p} · Calques : {c}",
     depots_ouvrir_carte:"Ouvrir dans Mission Map",
-    depots_bloc_voler:"Pour voler",
-    depots_bloc_preparation:"Préparation",
-    depots_travail_de:"Travail de {nom}",
     depots_quand:"{date} à {heure}",
     depots_retirer_travail:"Retirer le travail de {nom}",
     depots_admin_titre:"Paquets et calques ({n})",
     depots_retirer_paquet:"Retirer le paquet {nom}",
     depots_retirer_calque:"Retirer le calque {nom}",
+    depots_bloc_travaux:"Travaux des Flight Leads",
+    depots_ouvrir_court:"Ouvrir",
+    depots_ouvrir_travail:"Ouvrir le travail de {nom} dans Mission Plan",
+    depots_plus_travail:"Autres actions sur le travail de {nom}",
+    depots_plus_carte:"Autres actions sur {nom}",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"Sans ACMI",
@@ -2092,7 +2093,6 @@ const I18N = {
     soiree_planifiee:"Planned evening",
     depots_titre:"Shared files",
     depots_meta:"By {nom} · {date} · {taille}",
-    depots_ouvrir:"Open in Mission Plan",
     depots_retirer:"Remove",
     depots_retirer_titre:"Remove this work?",
     depots_retirer_texte:"Sign-ups will no longer be able to open it. If it was announced on Discord, the message is deleted.",
@@ -2117,14 +2117,16 @@ const I18N = {
     depots_carte:"Mission map",
     depots_carte_compte:"Packages: {p} · Layers: {c}",
     depots_ouvrir_carte:"Open in Mission Map",
-    depots_bloc_voler:"For the flight",
-    depots_bloc_preparation:"Preparation",
-    depots_travail_de:"Work by {nom}",
     depots_quand:"{date} at {heure}",
     depots_retirer_travail:"Remove {nom}'s work",
     depots_admin_titre:"Packages and layers ({n})",
     depots_retirer_paquet:"Remove package {nom}",
     depots_retirer_calque:"Remove layer {nom}",
+    depots_bloc_travaux:"Flight Leads' work",
+    depots_ouvrir_court:"Open",
+    depots_ouvrir_travail:"Open {nom}'s work in Mission Plan",
+    depots_plus_travail:"More actions on {nom}'s work",
+    depots_plus_carte:"More actions on {nom}",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"No ACMI",
@@ -5446,69 +5448,97 @@ function fmtTailleDepot(octets){
 }
 function depotsDessiner(liste){
   depotsFiche.liste = liste;
-  /* Lot rr-v1.3.0+40 (rr-fichiers-partages-lisibles) : « il ne faut afficher que ce qui demande une action ». Deux blocs :
-     « Pour voler » — la seule ligne « Carte de la mission » et son lien vers Mission Map, sans décompte (les paquets et les
-     calques se voient dans Mission Map, ils ne sont plus listés un par un) — et « Préparation » — un travail Mission Plan
-     par ligne, nommé par son auteur (« Travail de Kerberos »), jamais par le nom de fichier. Un bloc vide ne se dessine pas ;
-     sans lecteur ni travail, la section reste cachée comme avant. La forme de la liste du serveur ne change pas. */
+  /* rr-fichiers-partages-deux-acces (R1586 à R1588) : deux accès bien séparés. (1) La ligne « Carte de la mission », dans
+     son encadré, et son seul bouton, pour les inscrits (lecteur). (2) « Travaux des Flight Leads » : une ligne par travail —
+     l'indicatif, le moment, « Ouvrir » (Mission Plan) ; « Poster sur Discord » (le sien) et « Retirer » (peut_retirer) dans
+     un menu ⋯. La vue repliable des paquets et calques reste pour le seul rôle admin (R1533), au même gabarit. */
   const travaux = liste.filter(d=>d.kind === "travail");
-  // R1527, R1533 : les paquets et les calques restent listés pour le seul rôle admin (la garde stricte de `ME.is_admin`, comme
-  // ailleurs), dans une vue repliable après les deux blocs ; pas pour tout responsable.
   const cartes = (ME && ME.is_admin === true) ? liste.filter(d=>d.kind === "paquet" || d.kind === "calque") : [];
   if(!travaux.length && !cartes.length && !depotsFiche.lecteur){ depotsCacher(); return; }
-  // Une note de retrait ouverte sous une ligne ne se défait pas sous les doigts : le dessin attend qu'elle se ferme.
   if(rrConfirmCourante && $("#modal-depots-section").querySelector(".rr-confirm")){ depotsFiche.aRedessiner = true; return; }
   depotsFiche.aRedessiner = false;
-  const bloc = (cle, corps)=> `<div class="depots-bloc" role="group" aria-label="${escapeAttr(t("depots_bloc_" + cle))}">`
-      + `<div class="depots-bloc-titre" aria-hidden="true">${escapeHtml(t("depots_bloc_" + cle))}</div>`
-      + corps + `</div>`;
-  const carte = `<div class="depots-ligne depots-ligne-carte">`
+  // Un menu ⋯ ouvert le reste au redessin (un signal du temps réel), et le focus revient à son ⋯ s'il était dedans.
+  const ouvert = $("#depots-liste").querySelector(".depots-plus[open]");
+  const menuOuvert = ouvert ? ouvert.dataset.depotMenu : null;
+  const focusDedans = !!(ouvert && ouvert.contains(document.activeElement));
+  const menu = (id, etiquette, items)=> items.length
+    ? `<details class="depots-plus" data-depot-menu="${escapeAttr(id)}"><summary aria-label="${escapeAttr(etiquette)}"><span aria-hidden="true">⋯</span></summary>`
+      + `<div class="depots-menu">${items.join("")}</div></details>`
+    : "";
+  const retirer = (d, aria)=> d.peut_retirer
+    ? `<button type="button" class="btn btn-sm depots-menu-item" data-depot-retirer="${escapeAttr(d.id)}" data-depot-kind="${escapeAttr(d.kind)}" aria-label="${escapeAttr(aria)}">${escapeHtml(t("depots_retirer"))}</button>`
+    : "";
+  const carte = `<div class="depots-bloc depots-bloc-carte"><div class="depots-ligne depots-ligne-carte">`
     + `<strong class="depots-nom">${escapeHtml(t("depots_carte"))}</strong>`
     + `<div class="roster-avatars depots-actions">`
-    + `<a class="btn btn-sm" href="/outils/mission-map/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("depots_ouvrir_carte"))}</a>`
-    + `</div></div>`;
+    + `<a class="btn btn-sm btn-accent" href="/outils/mission-map/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("depots_ouvrir_carte"))}</a>`
+    + `</div></div></div>`;
+  const quand = d=> escFill(t("depots_quand"), {date: fmtLocalDate(d.le), heure: fmtLocalTime(d.le)});
+  // Une rangée (travail ou, chez l'admin, paquet et calque) : le nom et le moment | l'action | le ⋯.
   const ligne = d=>{
     const nom = callsign(d.par.nom);
-    const quand = escFill(t("depots_quand"), {date: fmtLocalDate(d.le), heure: fmtLocalTime(d.le)});
-    return `<div class="depots-ligne">`
-      + `<strong class="depots-nom">${escapeHtml(escFill(t("depots_travail_de"), {nom}))}</strong>`
-      + `<div class="muted depots-quand">${escapeHtml(quand)}</div>`
+    const poster = d.mien
+      ? `<button type="button" class="btn btn-sm depots-menu-item" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>`
+      : "";
+    return `<div class="depots-ligne depots-ligne-travail">`
+      + `<strong class="depots-nom">${escapeHtml(nom)}</strong>`
+      + `<div class="muted depots-quand">${escapeHtml(quand(d))}</div>`
       + `<div class="roster-avatars depots-actions">`
-      // Action principale : « Ouvrir dans Mission Plan », pour un lecteur (un responsable non inscrit voit la ligne sans pouvoir
-      // ouvrir le travail) ; sur son propre travail, « Poster sur Discord » (le serveur refuse les autres), R1227.
-      + (depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}">${escapeHtml(t("depots_ouvrir"))}</a>` : "")
-      + (d.mien ? `<button type="button" class="btn btn-sm" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>` : "")
+      + (depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}" aria-label="${escapeAttr(escFill(t("depots_ouvrir_travail"), {nom}))}">${escapeHtml(t("depots_ouvrir_court"))}</a>` : "")
       + `</div>`
-      // « Retirer » passe en second : après les actions principales (ordre de lecture et de tabulation), mais posé en haut à droite
-      // de la ligne par la grille ; discret ; sur son propre travail, ou sur tout travail pour un responsable (`peut_retirer`, rendu par
-      // le serveur) ; `data-depot-kind` dit à la note de retrait ce qu'on retire.
-      + (d.peut_retirer ? `<button type="button" class="btn btn-sm btn-ghost depots-retirer" data-depot-retirer="${escapeAttr(d.id)}" data-depot-kind="${escapeAttr(d.kind)}" aria-label="${escapeAttr(escFill(t("depots_retirer_travail"), {nom}))}">${escapeHtml(t("depots_retirer"))}</button>` : "")
+      + menu(d.id, escFill(t("depots_plus_travail"), {nom}), [poster, retirer(d, escFill(t("depots_retirer_travail"), {nom}))].filter(Boolean))
       + `</div>`;
   };
-  // La vue des admins : un paquet ou un calque par ligne, dans l'ordre du serveur, au gabarit d'un travail — le type et le nom,
-  // puis l'auteur et le moment ; pas d'« Ouvrir » (ils se voient dans Mission Map) ; « Retirer » discret en haut à droite. La
-  // rangée d'actions, vide, reste : elle est l'ancre de la note de retrait.
   const ligneCarte = d=>{
-    const qui = callsign(d.par.nom) + " · " + escFill(t("depots_quand"), {date: fmtLocalDate(d.le), heure: fmtLocalTime(d.le)});
-    return `<div class="depots-ligne">`
-      + `<strong class="depots-nom">${escapeHtml(t("depots_type_" + d.kind) + " · " + d.nom)}</strong>`
-      + `<div class="muted depots-quand">${escapeHtml(qui)}</div>`
+    const nom = t("depots_type_" + d.kind) + " · " + d.nom;
+    return `<div class="depots-ligne depots-ligne-travail">`
+      + `<strong class="depots-nom">${escapeHtml(nom)}</strong>`
+      + `<div class="muted depots-quand">${escapeHtml(callsign(d.par.nom) + " · " + quand(d))}</div>`
       + `<div class="roster-avatars depots-actions"></div>`
-      + (d.peut_retirer ? `<button type="button" class="btn btn-sm btn-ghost depots-retirer" data-depot-retirer="${escapeAttr(d.id)}" data-depot-kind="${escapeAttr(d.kind)}" aria-label="${escapeAttr(escFill(t("depots_retirer_" + d.kind), {nom: d.nom}))}">${escapeHtml(t("depots_retirer"))}</button>` : "")
+      + menu(d.id, escFill(t("depots_plus_carte"), {nom: d.nom}), [retirer(d, escFill(t("depots_retirer_" + d.kind), {nom: d.nom}))].filter(Boolean))
       + `</div>`;
   };
-  // Fermée par défaut ; ouverte, elle le reste aux redessins (temps réel, retour de la note) : `adminOuvert`, remis à faux
-  // pour une nouvelle fiche (depotsNeuf).
   const vueAdmin = cartes.length
     ? `<details class="depots-admin"${depotsFiche.adminOuvert ? " open" : ""}>`
       + `<summary>${escapeHtml(escFill(t("depots_admin_titre"), {n: cartes.length}))}</summary>`
-      + `<div class="depots-bloc depots-admin-corps">${cartes.map(ligneCarte).join("")}</div></details>`
+      + `<div class="depots-bloc depots-bloc-menu depots-admin-corps">${cartes.map(ligneCarte).join("")}</div></details>`
     : "";
-  $("#depots-liste").innerHTML = (depotsFiche.lecteur ? bloc("voler", carte) : "")
-    + (travaux.length ? bloc("preparation", travaux.map(ligne).join("")) : "") + vueAdmin;
+  // La colonne du ⋯ est réservée dans tout le bloc dès qu'une ligne en a un : les « Ouvrir » restent alignés.
+  const avecMenu = travaux.some(d=> d.peut_retirer || d.mien);
+  const travauxBloc = travaux.length
+    ? `<div class="depots-bloc${avecMenu ? " depots-bloc-menu" : ""}" role="group" aria-label="${escapeAttr(t("depots_bloc_travaux"))}">`
+      + `<div class="depots-bloc-titre" aria-hidden="true">${escapeHtml(t("depots_bloc_travaux"))}</div>`
+      + travaux.map(ligne).join("") + `</div>`
+    : "";
+  $("#depots-liste").innerHTML = (depotsFiche.lecteur ? carte : "") + travauxBloc + vueAdmin;
   const vue = $("#depots-liste").querySelector(".depots-admin");
   if(vue){ const fiche = depotsFiche; vue.addEventListener("toggle", ()=>{ fiche.adminOuvert = vue.open; }); }
+  // Un seul menu ⋯ ouvert à la fois.
+  $("#depots-liste").querySelectorAll(".depots-plus").forEach(m=> m.addEventListener("toggle", ()=>{
+    if(m.open) $("#depots-liste").querySelectorAll(".depots-plus[open]").forEach(o=>{ if(o !== m) o.open = false; });
+  }));
+  if(menuOuvert){
+    const m = depotsMenu(menuOuvert);
+    if(m){ m.open = true; if(focusDedans) m.querySelector("summary").focus(); }
+  }
   $("#modal-depots-section").classList.remove("hidden");
+}
+// Le menu ⋯ d'un dépôt, par son identifiant (null s'il n'est plus dessiné).
+function depotsMenu(id){
+  return Array.from($("#depots-liste").querySelectorAll(".depots-plus")).find(m=> m.dataset.depotMenu === id) || null;
+}
+// Une entrée du menu ⋯ ferme le menu et rend son geste au ⋯ (le focus y revient quand la note se ferme sans confirmer).
+function depotsFermerMenu(bouton){
+  const m = bouton.closest(".depots-plus");
+  if(!m) return bouton;
+  m.open = false;
+  return m.querySelector("summary");
+}
+// Une entrée du menu qui n'ouvre aucune note rend le focus au ⋯ de son dépôt, même redessiné entre-temps.
+function depotsRendreFocus(geste, id){
+  if(geste && geste.isConnected){ geste.focus(); return; }
+  const m = depotsMenu(id);
+  if(m) m.querySelector("summary").focus();
 }
 async function depotsCharger(eventId, occDate){
   const seq = ++depotsFiche.seq;
@@ -5548,8 +5578,9 @@ async function depotsRetirer(bouton){
   // Lot « La fiche liste aussi les paquets et les calques » : le titre, le texte et le message disent ce qu'on retire.
   const kind = bouton.dataset.depotKind;
   const carte = kind === "paquet" || kind === "calque";
+  const geste = depotsFermerMenu(bouton);
   const confirme = await rrConfirmer({
-    ancre: bouton.closest(".depots-ligne").querySelector(".roster-avatars"), geste: bouton,
+    ancre: bouton.closest(".depots-ligne").querySelector(".roster-avatars"), geste,
     titre: t(carte ? "depots_retirer_titre_" + kind : "depots_retirer_titre"),
     texte: escapeHtml(t(carte ? "depots_retirer_texte_carte" : "depots_retirer_texte")),
     libelle: t("depots_retirer"), danger: true,
@@ -5570,17 +5601,21 @@ async function depotsRetirer(bouton){
    (`rrConfirmer`) porte les deux listes ; une erreur du serveur (429, 502…) reste dans la note. */
 async function depotsPrevenir(bouton){
   const eventId = currentModalEventId, occDate = currentModalOccDate;
-  const ancre = bouton.closest(".roster-avatars");
-  const id = encodeURIComponent(bouton.dataset.depotPrevenir);
+  const ancre = bouton.closest(".depots-ligne").querySelector(".roster-avatars");
+  const geste = depotsFermerMenu(bouton);
+  const depot = bouton.dataset.depotPrevenir;
+  const id = encodeURIComponent(depot);
   let choix;
   try {
     choix = await apiFetch(`/api/depots/${id}/prevenir`);
   } catch(e){
     showToast((e && e.message) || t("error_generic"), "erreur");
+    depotsRendreFocus(geste, depot);
     return;
   }
-  if(!choix.salons.length){ showToast(t("depots_prevenir_aucun_salon"), "erreur"); return; }
-  if(!ancre.isConnected) return;   // la liste s'est redessinée, ou la fiche s'est fermée, pendant la lecture
+  if(!choix.salons.length){ showToast(t("depots_prevenir_aucun_salon"), "erreur"); depotsRendreFocus(geste, depot); return; }
+  // La liste s'est redessinée, ou la fiche s'est fermée, pendant la lecture.
+  if(!ancre.isConnected){ depotsRendreFocus(geste, depot); return; }
   const salons = choix.salons.map(x=>
     `<option value="${escapeAttr(x.id)}"${x.id === choix.salon ? " selected" : ""}>#${escapeHtml(x.nom)}</option>`).join("");
   const roles = `<option value="">${escapeHtml(t("depots_prevenir_sans_mention"))}</option>` + choix.roles.map(x=>
@@ -5591,7 +5626,7 @@ async function depotsPrevenir(bouton){
     + `<div class="form-field"><label for="depots-prevenir-role">${escapeHtml(t("depots_prevenir_role"))}</label>`
     + `<select id="depots-prevenir-role" data-prevenir-role>${roles}</select></div>`;
   const confirme = await rrConfirmer({
-    ancre, geste: bouton,
+    ancre, geste,
     titre: t("depots_prevenir_titre"), texte,
     libelle: t("depots_prevenir_envoyer"), danger: false,
     action: async ()=>{
@@ -20093,6 +20128,17 @@ function wireStaticUI(){
     const p = e.target.closest("[data-depot-prevenir]");
     if(p) depotsPrevenir(p);
   });
+  // rr-fichiers-partages-deux-acces : le menu ⋯ d'une ligne se ferme d'un clic ailleurs, ou par Échap. Échap s'écoute en
+  // capture, avant celui qui ferme la fiche : la fiche reste ouverte et le focus revient au ⋯.
+  document.addEventListener("click", (e)=>{
+    document.querySelectorAll("#depots-liste .depots-plus[open]").forEach(m=>{ if(!m.contains(e.target)) m.open = false; });
+  });
+  window.addEventListener("keydown", (e)=>{
+    if(e.key !== "Escape") return;
+    const m = document.querySelector("#depots-liste .depots-plus[open]");
+    if(!m) return;
+    e.stopPropagation(); m.open = false; m.querySelector("summary").focus();
+  }, true);
   $("#modal-overlay").addEventListener("click", (e)=>{ if(e.target.id==="modal-overlay") fermerFiche($("#modal-secondary-close")); });
   document.addEventListener("keydown",(e)=>{
     if(e.key==="Escape" && !$("#modal-overlay").classList.contains("hidden")) fermerFiche($("#modal-secondary-close"));
