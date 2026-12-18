@@ -514,6 +514,15 @@ const I18N = {
     carte_touches_n:"Coups au but ×{n}",
     carte_ouvrir_vol:"Ouvrir le vol",
     carte_voir:"Voir sur la carte",
+    carte_voir_frappe:"Voir la frappe",
+    carte_vue_carte:"Carte",
+    carte_vue_sat:"Satellite",
+    carte_impact:"Impact",
+    carte_impact_touche:"Le point est celui de la cible touchée.",
+    carte_impact_mesure:"Point mesuré : l'arme est arrivée au sol.",
+    carte_impact_prolonge:"Point prolongé jusqu'au sol depuis la dernière position relevée de l'arme.",
+    carte_impact_estime:"Point estimé : la dernière position connue de l'arme.",
+    carte_credit_sat:"Imagerie : DCS World (vue F10)",
     carte_legende_filtres:"Légende et filtres",
     carte_resume:"{h} vols humains · {m} mobiles suivis",
     cart_title_flight:"VOL",
@@ -2075,6 +2084,15 @@ const I18N = {
     carte_touches_n:"Hits ×{n}",
     carte_ouvrir_vol:"Open the flight",
     carte_voir:"See on the map",
+    carte_voir_frappe:"Show the strike",
+    carte_vue_carte:"Map",
+    carte_vue_sat:"Satellite",
+    carte_impact:"Impact",
+    carte_impact_touche:"The point is that of the target hit.",
+    carte_impact_mesure:"Measured point: the weapon reached the ground.",
+    carte_impact_prolonge:"Point extended to the ground from the weapon's last recorded position.",
+    carte_impact_estime:"Estimated point: the weapon's last known position.",
+    carte_credit_sat:"Imagery: DCS World (F10 view)",
     carte_legende_filtres:"Legend and filters",
     carte_resume:"{h} human flights · {m} tracked movers",
     cart_title_flight:"FLIGHT",
@@ -8852,7 +8870,14 @@ function sessionViewHtml(s){
     + sessionRosterPanelHtml(s)
     + sessionDocSourcesPanelHtml(s)
     + sessionMixedBurstsPanelHtml(s)
-    + `<div class="duo">${sessionGraveyardPanelHtml(s)}${sessionFactsPanelHtml(s)}</div>`;
+    + `<div class="duo">${sessionBilanHtml(s)}${sessionFactsPanelHtml(s)}</div>`;
+}
+// Lot « La zone de frappe au débrief » : le Bilan des destructions de la séance, et sous lui « Voir la frappe » là où la séance a des impacts
+// (le panneau lui-même, `sessionGraveyardPanelHtml`, est partagé : il ne porte pas le bouton).
+function sessionBilanHtml(s){
+  const bilan = sessionGraveyardPanelHtml(s);
+  if(!(s.theatre && s.impacts && s.impacts.total > 0)) return bilan;
+  return bilan.replace(/<\/div>\s*$/, `<div class="carte-voir"><button type="button" class="btn btn-sm" data-voir-frappe="">${escapeHtml(t("carte_voir_frappe"))}</button></div></div>`);
 }
 
 // Lot « Le vol multiplace » (rr-v1.2.0+2, R7) : le vol ouvert depuis le carnet du dossier d'un
@@ -9334,8 +9359,11 @@ function flightMetaHtml(f){
   // seulement si la session du vol est chargée et a un théâtre (le bouton « Carte » de l'écran Session suit la même règle) ;
   // il apparaît quand la session arrive (ensureSessionLoaded redessine le vol).
   const sessionVol = flightRefTime();
+  // Lot « La zone de frappe au débrief » : « Voir la frappe », à côté, si ce vol a des impacts (la charge de la séance les liste).
+  const frappeHtml = (sessionVol && ((sessionVol.impacts || {}).vols || []).includes(f.id))
+    ? ` <button type="button" class="btn btn-sm" data-voir-frappe="${escapeAttr(f.id)}">${escapeHtml(t("carte_voir_frappe"))}</button>` : "";
   const voirHtml = (sessionVol && sessionVol.theatre)
-    ? `<div class="carte-voir"><button type="button" class="btn btn-sm" data-voir-carte="${escapeAttr(f.id)}">${escapeHtml(t("carte_voir"))}</button></div>` : "";
+    ? `<div class="carte-voir"><button type="button" class="btn btn-sm" data-voir-carte="${escapeAttr(f.id)}">${escapeHtml(t("carte_voir"))}</button>${frappeHtml}</div>` : "";
   return `${typeHtml}${badgeHtml}${voirHtml}`;
 }
 
@@ -10274,6 +10302,9 @@ function wireFlightMount(){
     // Lot « La carte d'opérations, v1 » : la carte de la session, « Pilote affiché » sur le pilote de ce vol.
     const voirCarte = e.target.closest("[data-voir-carte]");
     if(voirCarte){ carteVoirVol = voirCarte.dataset.voirCarte; goDebrief("carte"); return; }
+    // Lot « La zone de frappe au débrief » : la carte, cadrée sur les impacts de ce vol.
+    const voirFrappe = e.target.closest("[data-voir-frappe]");
+    if(voirFrappe){ carteOuvrirFrappe(voirFrappe.dataset.voirFrappe); return; }
     // "Corriger" (situations 2/3) : bascule vers le panneau d'édition,
     // présélectionné sur le membre actuel (slipEffectiveSelection()).
     const slipCorrect = e.target.closest("[data-slip-correct]");
@@ -10613,6 +10644,7 @@ function wireSessionMount(){
       const reportBtn = e.target.closest("[data-open-report]");
       if(reportBtn){ openModalReport(); return; }
       if(e.target.closest("[data-open-carte]")){ goDebrief("carte"); return; }   // Lot « La carte des destructions »
+      if(e.target.closest("[data-voir-frappe]")){ carteOuvrirFrappe(null); return; }   // Lot « La zone de frappe au débrief » : toute la séance
       // Lot 2.1 §4.8b : bascule/annulation/sauvegarde du bloc d'édition
       // nom/note -- vérifiées avant data-open-flight (aucune collision de
       // sélecteur possible, mais même discipline que groupToggle ci-dessous).
@@ -11428,6 +11460,9 @@ let CARTE_PISTES = null;          // Lot « La carte d'opérations, v1 » : la r
 let CARTE_PISTES_ID = null;       // la session dont CARTE_PISTES est une lecture réussie
 let CARTE_DERIVE = null;          // ce que les deux réponses fixent : mobiles, pilotes, IA numérotées, durée
 let carteVoirVol = null;          // « Voir sur la carte » : le vol dont le pilote s'affiche à la prochaine ouverture
+let carteVoirFrappe = null;       // Lot « La zone de frappe au débrief » : « Voir la frappe » -- {vol} ou {vol:null} (la séance), lu à la prochaine ouverture
+let carteFrappe = null;           // la frappe que `renderCarte` cadre au prochain dessin (`ensureCarteLoaded` la pose une fois les données là)
+const CARTE_SAT = new Map();      // théâtre -> `tuiles.json` du satellite F10 (`null` : pas de satellite)
 let carteLoadState = "idle";      // idle | loading | ready | error
 let carteError = null;
 let carteEtat = null;             // les filtres de la légende, la fenêtre de temps, les choix de « Qui »
@@ -11469,6 +11504,8 @@ async function ensureCarteLoaded(id){
   const affichee = memeSession && !!CARTE && carteLoadState === "ready";
   const voir = carteVoirVol;   // Lot « La carte d'opérations, v1 » : « Voir sur la carte » depuis l'écran Vol
   carteVoirVol = null;
+  const frappe = carteVoirFrappe;   // Lot « La zone de frappe au débrief » : « Voir la frappe » (le vol, ou la séance)
+  carteVoirFrappe = null;
   if(!memeSession){
     CARTE_ID = id;
     CARTE = null;
@@ -11482,8 +11519,10 @@ async function ensureCarteLoaded(id){
   if(!affichee){
     carteLoadState = "loading";
     carteError = null;
-  } else if(voir){
-    carteAfficherPilote(voir);   // la carte déjà là s'ouvre sur le pilote de ce vol
+  } else if(voir || frappe){
+    if(voir) carteAfficherPilote(voir);   // la carte déjà là s'ouvre sur le pilote de ce vol
+    else carteEtat = carteEtatNeuf();
+    if(frappe){ carteEtat.vue = null; carteFrappe = frappe; }
   }
   renderCarte();
   const lecture = ++carteLecture;
@@ -11505,6 +11544,7 @@ async function ensureCarteLoaded(id){
     // Les choix de la légende survivent à la relecture, pour ce que les nouvelles données contiennent encore.
     if(affichee && avant) carteGarderChoix(avant);
     if(voir) carteAfficherPilote(voir);
+    if(frappe){ carteEtat.vue = null; carteFrappe = frappe; }   // le satellite d'abord ; le cadrage se tire des données qui viennent d'arriver
     carteLoadState = "ready";
     rrChargeFaite("carte", id);
   } catch(e){
@@ -11526,7 +11566,7 @@ function carteEtatNeuf(){
   return {couches:{fond:true, grille:true, armes:true, reperes:true},
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes",
     cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, destructions:true, chutes:true, aeros:true},
-    t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:""};
+    t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
 }
 // La relecture de la même session : les choix d'avant, pour ce que les nouvelles données contiennent encore.
 function carteGarderChoix(avant){
@@ -11534,6 +11574,7 @@ function carteGarderChoix(avant){
   ["couches", "camps", "cats", "evts"].forEach(k=>{ Object.keys(e[k]).forEach(c=>{ if(c in avant[k]) e[k][c] = avant[k][c]; }); });
   e.humains = avant.humains;
   e.ia = avant.ia;
+  e.vue = avant.vue;
   if((CARTE.escadrilles || []).some(q=> String(q.id) === String(avant.esc))) e.esc = avant.esc;
   if(carteListePilotes().some(p=> p.cle === avant.pilote)) e.pilote = avant.pilote;
   if(avant.iaChoix === "toutes" || avant.iaChoix === "aucune" || CARTE_DERIVE.iaParId.has(avant.iaChoix)) e.iaChoix = avant.iaChoix;
@@ -11544,6 +11585,24 @@ function carteAfficherPilote(vol){
   const g = CARTE_DERIVE && CARTE_DERIVE.pilotes.find(p=> p.vols.has(vol));
   carteEtat = carteEtatNeuf();
   if(g) carteEtat.pilote = g.cle;
+}
+
+// Lot « La zone de frappe au débrief » : le cadre des impacts du vol (ou de la séance, `vol` nul), au moins ~1 km de côté,
+// au plus près z17 ; reposé une fois au premier `load` (le conteneur change de taille après la création de la carte).
+function carteCadrageFrappe(f){
+  const ims = (CARTE.impacts || []).filter(im=> !f.vol || im.vol === f.vol);
+  if(!ims.length) return null;
+  const xs = ims.map(im=> im.lon), ys = ims.map(im=> im.lat);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const dy = Math.max((y1 - y0) / 2, 0.0045), dx = Math.max((x1 - x0) / 2, 0.0045 / Math.cos(my * Math.PI / 180));
+  return {bounds:[[mx - dx, my - dy], [mx + dx, my + dy]], fitBoundsOptions:{padding:48, maxZoom:17}, recadrer:true};
+}
+// « Voir la frappe » : la carte s'ouvre sur les impacts du vol (« Pilote affiché » compris) ou de la séance.
+function carteOuvrirFrappe(vol){
+  carteVoirFrappe = {vol: vol || null};
+  if(vol) carteVoirVol = vol;
+  goDebrief("carte");
 }
 
 function carteFmt(cle, vars){
@@ -11646,6 +11705,29 @@ function carteDeriver(){
   return {mobiles, tmax:Math.ceil(tmax / 10) * 10, pilotes:carteGrouperPilotes(vols), ia,
     iaParId:new Map(ia.map(x=> [x.id, x])), volsParId:new Map(vols.map(v=> [v.id, v]))};
 }
+// Lot « La zone de frappe au débrief » : le service de tuiles (le partagé, sans barre finale, sinon la même origine).
+function carteRacineTuiles(){
+  const partage = String((ME && ME.tuiles_partagees) || "").trim().replace(/\/+$/, "");
+  return partage || "/tuiles";
+}
+// Le satellite F10 du théâtre : `<racine>/sat-<théâtre>/tuiles.json`, lu une fois par théâtre ; absent ou illisible, `null`
+// (le fond d'aujourd'hui).
+async function carteSatLire(theatre){
+  if(CARTE_SAT.has(theatre)) return CARTE_SAT.get(theatre);
+  let info = null;
+  try {
+    const r = await fetch(`${carteRacineTuiles()}/sat-${theatre}/tuiles.json`);
+    if(r.ok) info = await r.json();
+  } catch(e){ info = null; }
+  if(!info || !info.theatre || !info.ext || !Array.isArray(info.passages) || !info.passages.length) info = null;
+  CARTE_SAT.set(theatre, info);
+  return info;
+}
+function carteSat(){ return CARTE ? CARTE_SAT.get(CARTE.theatre) || null : null; }
+// La vue effective : « sat » si le théâtre a son satellite et que « Carte » n'est pas choisie ; la photo ne se montre que
+// si « Fond » est coché.
+function carteVueEffective(){ return carteSat() && !(carteEtat && carteEtat.vue === "carte") ? "sat" : "carte"; }
+function carteSatVisible(){ return carteVueEffective() === "sat" && !!carteEtat && !!carteEtat.couches.fond; }
 function carteVolSession(id){ return (CARTE_DERIVE && CARTE_DERIVE.volsParId.get(id)) || null; }
 function carteVolsDuPilote(cle){ const g = CARTE_DERIVE.pilotes.find(p=> p.cle === cle); return g ? g.vols : new Set(); }
 // Lot « un seul curseur » : « Escadrille affichée » — un vol est de l'escadrille choisie si sa session le dit.
@@ -11746,6 +11828,14 @@ function carteSvgChevron(c){ return `<svg viewBox="0 0 20 20" class="ico"><path 
 function carteSvgTir(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M3 5 L10 12 L17 5" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><path d="M3 10 L10 17 L17 10" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/></svg>`; }
 function carteSvgCroix(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M5 5 L15 15 M15 5 L5 15" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`; }
 function carteSvgPara(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M2.5 9 A7.5 6.5 0 0 1 17.5 9 Z" fill="${c}"/><path d="M3 9 L10 16 M17 9 L10 16 M10 9 L10 16" stroke="${c}" stroke-width="1.3" fill="none"/><circle cx="10" cy="17" r="1.6" fill="${c}"/></svg>`; }
+// Lot « La zone de frappe au débrief » : une cible pleine (mesuré, prolongé), la même en tirets au centre vide (estimé), un disque
+// à la couleur des coups au but (touché).
+function carteSvgImpact(col, papier, q){
+  if(q === "touche") return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="8.4" fill="${col}" stroke="${papier}" stroke-width="1.6"/><circle cx="10" cy="10" r="3" fill="${papier}"/></svg>`;
+  const tirets = q === "estime" ? ` stroke-dasharray="3.4 2.4"` : "";
+  const centre = q === "estime" ? `<circle cx="10" cy="10" r="2.6" fill="${papier}" stroke="${col}" stroke-width="1.3"/>` : `<circle cx="10" cy="10" r="3.2" fill="${col}"/>`;
+  return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="8.6" fill="none" stroke="${papier}" stroke-width="3.6" stroke-opacity="0.85"/><circle cx="10" cy="10" r="8.2" fill="${papier}" fill-opacity="0.3" stroke="${col}" stroke-width="2"${tirets}/>${centre}</svg>`;
+}
 function carteSvgTue(c){ return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="7.5" fill="none" stroke="${c}" stroke-width="1.8"/><path d="M10 5 V15 M6.5 8.5 H13.5" stroke="${c}" stroke-width="2.2"/></svg>`; }
 // Lot « carte-ecran-ajustements » : les marques sur une pastille ronde --paper, aux couleurs de la palette de sévérité.
 // Le glyphe de la base (viewBox 20) est posé au centre d'une pastille de rayon 13,5 (viewBox 28).
@@ -12021,6 +12111,11 @@ function renderCarte(garderVue){
   if(!CARTE.theatre){
     mount.innerHTML = `<p class="note">${escapeHtml(t("carte_aucune"))}</p>`;
     return;
+  }
+  // Lot « La zone de frappe au débrief » : « Voir la frappe » cadre les impacts du vol (ou de la séance) ; sans impact, le cadrage d'aujourd'hui.
+  if(carteFrappe){
+    cadrage = carteCadrageFrappe(carteFrappe) || cadrage;
+    carteFrappe = null;
   }
   const compact = document.documentElement.dataset.layout === "compact";   // le téléphone : la légende s'ouvre en tiroir
   const metaReste = `${fmtDuree(CARTE.duration_s)} · ${carteFmt("carte_resume", {h: (CARTE.vols_session || []).length, m: CARTE_DERIVE.mobiles.filter(o=> o.categorie !== "arme").length})}`;
@@ -12329,6 +12424,16 @@ function carteGeoMarques(){
   return {pts:{type:"FeatureCollection", features:pts}, traits:{type:"FeatureCollection", features:traits}};
 }
 
+// Lot « La zone de frappe au débrief » : les impacts visibles -- la fenêtre de temps, le camp du tireur, l'acteur (« Pilote affiché » compris).
+function carteGeoImpacts(){
+  const f = [];
+  if(CARTE && carteEtat) (CARTE.impacts || []).forEach((im, i)=>{
+    if(!carteDansFenetre(im.t) || !carteCampVisible(im.tireur_camp) || !carteActeurVisible(im.vol, im.tireur_cle, im.tireur_camp)) return;
+    f.push({type:"Feature", properties:{i, camp:im.tireur_camp || "neutral", etat:im.etat}, geometry:{type:"Point", coordinates:[im.lon, im.lat]}});
+  });
+  return {type:"FeatureCollection", features:f};
+}
+
 // Tout ce qui se redessine quand un filtre, la fenêtre ou un choix change : les sources, les couches du fond, les indicatifs.
 function carteRafraichirMarques(){
   carteProfilMaj();   // Lot « La carte d'opérations, v2 » : le profil suit le pilote et l'heure, même avant que la carte soit prête
@@ -12341,6 +12446,7 @@ function carteRafraichirMarques(){
   if(carteMap.getSource("tetes")) carteMap.getSource("tetes").setData(carteGeoTetes());
   carteMap.getSource("epaves").setData(carteGeoEpaves());
   carteMap.getSource("aeros").setData(carteGeoAeros());
+  if(carteMap.getSource("impacts")) carteMap.getSource("impacts").setData(carteGeoImpacts());
   carteAppliquerCouches();
   carteIndicatifsPoser(g.bouts);
 }
@@ -12356,6 +12462,8 @@ function carteAppliquerCouches(){
     .forEach(id=> vis(id, (id.startsWith("grille") ? e.couches.grille : e.couches.fond) && carteVisFond.get(id) !== false));
   vis("ops-grille", e.couches.grille && carteAvecFond && !e.couches.fond);
   vis("ops-reperes", e.couches.reperes);
+  // Lot « La zone de frappe au débrief » : la photo satellite suit la vue choisie et la case « Fond ».
+  (carte.getStyle().layers || []).filter(l=> l.id.startsWith("ops-sat-")).forEach(l=> vis(l.id, carteSatVisible()));
 }
 
 // Les marqueurs HTML se retirent avant la carte qui les porte.
@@ -12399,7 +12507,7 @@ function carteIndicatifsPoser(bouts){
 // Les sources et les couches des marques, posées AU-DESSUS de celles du fond.
 function carteSources(){
   const g = carteGeoPistes(), m = carteGeoMarques();
-  return {
+  const sources = {
     pistes:{type:"geojson", data:g.lignes},
     reperes:{type:"geojson", data:g.reperes},
     traits:{type:"geojson", data:m.traits},
@@ -12408,7 +12516,19 @@ function carteSources(){
     ops_grille:{type:"geojson", data:carteGrille()},
     epaves:{type:"geojson", data:carteGeoEpaves(), cluster:true, clusterRadius:14, clusterMaxZoom:10, clusterProperties:{vus:["+", ["get", "vu"]]}},
     aeros:{type:"geojson", data:carteGeoAeros()},
+    impacts:{type:"geojson", data:carteGeoImpacts()},
   };
+  // Lot « La zone de frappe au débrief » : une source raster par passage du satellite F10, déclarée à 128 px (64 px pour les
+  // aérodromes) : la carte prend les tuiles d'un zoom au-dessus de ce qu'elle afficherait à 256 px. `tuiles.json` donne
+  // `bounds` en [[sud, ouest], [nord, est]], MapLibre le veut en [ouest, sud, est, nord].
+  const sat = carteSat();
+  if(sat) sat.passages.forEach(p=>{
+    const [[sud, ouest], [nord, est]] = p.bounds;
+    sources["sat_" + p.nom] = {type:"raster", tiles:[`${carteRacineTuiles()}/sat-${sat.theatre}/{z}/{x}/{y}.${sat.ext}`],
+      tileSize:p.nom === "aerodromes" ? 64 : 128, minzoom:p.minNativeZoom, maxzoom:p.maxNativeZoom, bounds:[ouest, sud, est, nord],
+      attribution:t("carte_credit_sat")};
+  });
+  return sources;
 }
 function carteCouches(){
   const camp = ["match", ["get", "camp"], "blue", carteCouleurCamp("blue"), "red", carteCouleurCamp("red"), carteCouleurCamp("neutral")];
@@ -12431,6 +12551,13 @@ function carteCouches(){
       paint:{"circle-radius":["case", ["==", ["get", "quart"], 1], 4.2, 2.8], "circle-color":carteCouleur("--paper"),
         "circle-stroke-color":camp, "circle-stroke-width":["case", ["==", ["get", "quart"], 1], 2.2, 1.6],
         "circle-opacity":["get", "op"], "circle-stroke-opacity":["get", "op"]}},
+    // Lot « La zone de frappe au débrief » : une cible par arme air-sol tombée, à la couleur du camp du tireur -- pleine (mesuré,
+    // prolongé), en tirets (estimé), un disque (touché) ; sous la ligne de tir, au-dessus des pistes.
+    {id:"ops-impacts", type:"symbol", source:"impacts",
+      layout:{"icon-image":["match", ["get", "etat"], "touche", "imp-touche", "estime", ["concat", "imp-tirets-", ["get", "camp"]],
+        ["concat", "imp-plein-", ["get", "camp"]]],
+        "icon-allow-overlap":true, "icon-ignore-placement":true,
+        "icon-size":["interpolate", ["linear"], ["zoom"], 12, 0.32, 15, 0.5, 18, 0.85]}},
     // La ligne de tir : un halo --paper dessous, un trait plein --sev-aimed de 1,4 px.
     {id:"ops-traits-halo", type:"line", source:"traits", layout:{"line-cap":"round"}, paint:{"line-color":carteCouleur("--paper"), "line-width":3.8, "line-opacity":0.8}},
     {id:"ops-traits", type:"line", source:"traits", layout:{"line-cap":"round"}, paint:{"line-color":carteCouleur("--sev-aimed"), "line-width":1.4, "line-opacity":1}},
@@ -12445,6 +12572,10 @@ function carteCouches(){
     {id:"ops-marques", type:"symbol", source:"marques",
       layout:{"icon-image":["get", "ico"], "icon-allow-overlap":true, "icon-size":["match", ["get", "q"], "touche", 0.32, 0.4]}},
   ];
+  // Le satellite F10 : en tête, sous toutes les couches de l'App, au-dessus du fond vectoriel ; aucun `minzoom` de couche.
+  const sat = carteSat();
+  if(sat) couches.unshift(...sat.passages.map(p=> ({id:"ops-sat-" + p.nom, type:"raster", source:"sat_" + p.nom,
+    layout:{visibility:carteSatVisible() ? "visible" : "none"}, paint:{"raster-fade-duration":0}})));
   couches.push(
     {id:"amas", type:"circle", source:"epaves", filter:["has", "point_count"],
       paint:{"circle-color":carteCouleur("--ink"), "circle-radius":["step", ["get", "point_count"], 11, 10, 14, 30, 18],
@@ -12465,13 +12596,15 @@ async function carteDemarrer(cadrage){
   // Lot « rr-tuiles-adresse-publique » : avec un service de tuiles partagé (`ME.tuiles_partagees`,
   // sans barre finale), le fond se lit d'abord à son adresse ; vide, à la même origine. Pas de secours
   // d'une adresse à l'autre : un fond illisible donne la grille.
-  const partage = String((ME && ME.tuiles_partagees) || "").trim().replace(/\/+$/, "");
-  const racineFonds = partage ? `${partage}/fonds` : "/tuiles/fonds";
+  const racineFonds = `${carteRacineTuiles()}/fonds`;
   let fond = null;
   try {
     fond = await window.chargerStyle(`${racineFonds}/${theatre}/style-${carteSombre() ? "sombre" : "clair"}.json`);
   } catch(e){ fond = null; }
   if(jeton !== carteJeton || !$("#carte-carte")) return;   // un redessin plus récent a pris la main
+  // Lot « La zone de frappe au débrief » : le satellite F10 du théâtre (lu une fois) ; le jeton se reteste après l'attente.
+  await carteSatLire(theatre);
+  if(jeton !== carteJeton || !$("#carte-carte")) return;
   const images = {};
   const K = carteCouleursMarques();
   for(const c of CARTE_CAMPS){
@@ -12488,6 +12621,12 @@ async function carteDemarrer(cadrage){
       images["sil-" + cat + "-" + c] = await carteImage(carteSvgSilhouette(cat, col, K.papier), 52);
   }
   images.piste = await carteImage(carteSvgPiste(carteCouleur("--ink")), 22);
+  // Lot « La zone de frappe au débrief » : les marques d'impact (40 px), à la couleur du camp du tireur.
+  for(const c of CARTE_CAMPS){
+    images["imp-plein-" + c] = await carteImage(carteSvgImpact(carteCouleurCamp(c), K.papier, "mesure"), 40);
+    images["imp-tirets-" + c] = await carteImage(carteSvgImpact(carteCouleurCamp(c), K.papier, "estime"), 40);
+  }
+  images["imp-touche"] = await carteImage(carteSvgImpact(K.croix, K.papier, "touche"), 40);
   if(jeton !== carteJeton || !$("#carte-carte")) return;
   carteCreer(ml, fond, images, cadrage, jeton);
 }
@@ -12514,13 +12653,16 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   }
   const note = $("#carte-fond-note");
   if(note) note.hidden = !!fond;
-  const vue = cadrage || {bounds:carteBornes(), fitBoundsOptions:{padding:40}};
+  const vue = cadrage ? Object.assign({}, cadrage) : {bounds:carteBornes(), fitBoundsOptions:{padding:40}};
+  delete vue.recadrer;
   const carte = new ml.Map(Object.assign({container:conteneur, style, attributionControl:{compact:true}}, vue));
   carteMap = carte;
   carteVisFond = null;
   Object.entries(images).forEach(([k, v])=> carte.addImage(k, v));
   carte.addControl(new ml.NavigationControl({showCompass:true}), "top-left");
   carte.addControl(new ml.ScaleControl({unit:"metric"}), "bottom-left");
+  // Lot « La zone de frappe au débrief » : le conteneur change de taille après la création de la carte : le cadre d'une frappe se repose une fois, au premier `load`.
+  if(cadrage && cadrage.recadrer) carte.once("load", ()=> carte.fitBounds(cadrage.bounds, Object.assign({animate:false}, cadrage.fitBoundsOptions)));
   // Une erreur du style, ou d'une source du fond (`fond`, `relief`, …), avant le premier dessin : le fond de repli, une
   // seule fois. Après le premier `load`, une tuile manquante au zoom n'efface pas le fond.
   if(fond){
@@ -12540,14 +12682,35 @@ function carteCreer(ml, fond, images, cadrage, jeton){
 
 // Les gestes de la carte : le compte des amas et les noms des aérodromes (en HTML, sans police distante), le clic.
 function carteBrancher(ml, carte){
-  // Lot « carte-ecran-ajustements » : au téléphone, les crédits restent repliés en un bouton « i » (MapLibre les ouvre par défaut).
+  // Lot « carte-ecran-ajustements » : les crédits restent repliés en un bouton « i » (MapLibre les ouvre par défaut sur une carte large) ;
+  // lot « La zone de frappe au débrief » : à tous les paliers, le crédit du satellite s'ajoutant à ceux du fond.
   const replierCredits = ()=>{
-    if(document.documentElement.dataset.layout !== "compact") return;
     const a = carte.getContainer().querySelector(".maplibregl-ctrl-attrib");
     if(a) a.classList.remove("maplibregl-compact-show");
   };
   replierCredits();
   carte.once("load", replierCredits);
+  carte.once("idle", replierCredits);
+  // Lot « La zone de frappe au débrief » : le sélecteur « Carte / Satellite » (seulement si le théâtre a son satellite), en haut à droite ;
+  // au téléphone, en haut à gauche sous le zoom (le coin haut droit porte « Légende et filtres »).
+  if(carteSat()){
+    let el = null;
+    const ctrl = {onAdd(){
+      el = document.createElement("div");
+      el.className = "maplibregl-ctrl maplibregl-ctrl-group carte-vue";
+      el.innerHTML = ["carte", "sat"].map(v=>
+        `<button type="button" data-carte-vue="${v}" aria-pressed="${carteVueEffective() === v}">${escapeHtml(t("carte_vue_" + v))}</button>`).join("");
+      el.addEventListener("click", (e)=>{
+        const b = e.target.closest("[data-carte-vue]");
+        if(!b || !carteEtat) return;
+        carteEtat.vue = b.dataset.carteVue;
+        el.querySelectorAll("button").forEach(x=> x.setAttribute("aria-pressed", String(x.dataset.carteVue === carteVueEffective())));
+        carteAppliquerCouches();
+      });
+      return el;
+    }, onRemove(){ if(el) el.remove(); }};
+    carte.addControl(ctrl, document.documentElement.dataset.layout === "compact" ? "top-left" : "top-right");
+  }
   carte.on("load", ()=>{
     carteAppliquerCouches();
     carteIndicatifsPoser(carteGeoPistes().bouts);
@@ -12591,7 +12754,7 @@ function carteBrancher(ml, carte){
     carte.on("idle", majMarques);
   });
   // Un clic ouvre la fiche de ce qu'il touche : une marque (ou une épave) l'emporte sur une piste au même point.
-  const sensibles = ["epaves", "amas", "ops-marques", "aeros", "ops-humains"];
+  const sensibles = ["epaves", "amas", "ops-marques", "aeros", "ops-impacts", "ops-humains"];   // la priorité vient de l'ordre des couches
   const sous = (pt)=>{
     const pas = 5;   // un trait fin se touche au doigt : quelques pixels de marge
     return carte.queryRenderedFeatures([[pt.x - pas, pt.y - pas], [pt.x + pas, pt.y + pas]], {layers:sensibles.filter(l=> carte.getLayer(l))});
@@ -12616,6 +12779,9 @@ function carteBrancher(ml, carte){
         break;
       case "aeros":
         popup(carteFicheAeroHtml(CARTE.aerodromes[f.properties.i]));
+        break;
+      case "ops-impacts":
+        popup(carteFicheImpactHtml(CARTE.impacts[f.properties.i]));
         break;
       case "ops-humains": {
         const vol = f.properties.vol, v = carteVolSession(vol);
@@ -12674,6 +12840,14 @@ function carteFicheMarqueHtml(p){
   }
   const c = CARTE.chutes[p.i];
   return `<b>${escapeHtml(t(c.quoi === "ejection" ? "carte_ejection" : "carte_pilote_tue"))}</b><br>${escapeHtml(carteNomVol(c.vol))} · ${escapeHtml(carteLibType(c.cle, c.type))} · ${escapeHtml(carteHeure(c.t))}`;
+}
+// Lot « La zone de frappe au débrief » : la fiche d'un impact -- l'arme, le tireur et l'heure, puis ce que dit son état du point.
+function carteFicheImpactHtml(im){
+  const tete = im.etat === "touche"
+    ? `<b>${escapeHtml(t("carte_touche"))}</b> · ${escapeHtml(carteLibType(im.cible, im.cible))} (${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[im.cible_camp || "neutral"]))})`
+    : `<b>${escapeHtml(t("carte_impact"))}</b>`;
+  return `${tete} · ${escapeHtml(libArme(im.arme))}<br>${escapeHtml(carteNomVol(im.vol))} (${escapeHtml(carteLibType(im.tireur_cle, im.tireur_type))}) · ${escapeHtml(carteHeure(im.t))}`
+    + `<br><span class="carte-note">${escapeHtml(t("carte_impact_" + im.etat))}</span>`;
 }
 // La fiche d'un aérodrome : ses décollages ↑ et atterrissages ↓ de la fenêtre, avec l'heure. Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : le type sous son libellé.
 function carteFicheAeroHtml(a){

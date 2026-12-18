@@ -4068,6 +4068,13 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-
 #view-carte .carte-ouvrir{margin-top:var(--sp-8);}
 #view-carte .carte-zone .carte-tiroir-btn{display:none;}
 #view-flight .carte-voir{margin-top:var(--sp-8);}
+#view-session .carte-voir{margin-top:var(--sp-8);}
+/* Lot « La zone de frappe au débrief » (RR-V1.3.0+46) : le sélecteur « Carte / Satellite » (un contrôle de la carte) et la note de la fiche d'un impact. */
+#view-carte .maplibregl-ctrl-group.carte-vue{display:flex;background:var(--panel-raised);}
+#view-carte .carte-vue button{width:auto;padding:0 var(--sp-12);font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.04em;color:var(--ink);}
+#view-carte .carte-vue button + button{border-top:0;border-left:1px solid var(--border);}
+#view-carte .carte-vue button[aria-pressed="true"]{background:var(--ink);color:var(--paper);}
+#view-carte .carte-note{opacity:.75;font-size:var(--fs-xs);}
 html[data-layout="compact"] #view-carte .carte-zone .carte-tiroir-btn{display:inline-block;position:absolute;z-index:3;right:.6rem;bottom:2.2rem;background:var(--panel-raised);}
 html[data-layout="compact"] #view-carte .carte-panneau{display:none;}
 html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{display:block;position:fixed;left:0;right:0;bottom:var(--bottom-tabs-h);z-index:1000;max-height:70vh;padding-bottom:var(--sp-24);overflow:auto;
