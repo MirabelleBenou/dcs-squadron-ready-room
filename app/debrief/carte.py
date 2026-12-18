@@ -183,8 +183,39 @@ def _lonlat(theatre: str, x, y) -> tuple[float | None, float | None]:
     return round(lon, 6), round(lat, 6)
 
 
+def construire_impacts(theatre: str, impacts, tireurs: dict, vol_par_oid: dict) -> list[dict]:
+    """Lot « La zone de frappe au débrief » (`rr-v1.3.0+46`) : les impacts du fichier des pistes (`pistes.Pistes.impacts`,
+    x et y DCS) mis à la forme de la carte, dans le même ordre. `tireurs` : l'`id` d'un objet du fichier -> `{"type",
+    "coalition"}` (celui de l'arme tirée par lui) ; `vol_par_oid` : l'`object_id` d'un vol -> son `DebriefFlight`.
+    `vol` : le vol dont l'`object_id` est le tireur, sinon `None` (une IA) ; `tireur_type` (nom d'affichage) et
+    `tireur_cle` (type brut) comme `tirs` ; `cible` (nom d'affichage) et `cible_camp` : `None` hors d'un coup au but.
+    Pure."""
+    rep = []
+    for i in impacts:
+        tireur = tireurs.get(i["tireur_id"]) or {}
+        lon, lat = _lonlat(theatre, i["x"], i["y"])
+        if lon is None:
+            continue
+        vol = vol_par_oid.get(str(i["tireur_id"]))
+        touche = i["etat"] == "touche"
+        rep.append({
+            "t": _seconde(i["t"]),
+            "vol": str(vol.id) if vol is not None else None,
+            "tireur_type": _nom_affichage(tireur.get("type")),
+            "tireur_cle": tireur.get("type"),
+            "tireur_camp": camp(tireur.get("coalition")),
+            "arme": i["arme"],
+            "lon": lon,
+            "lat": lat,
+            "etat": i["etat"],
+            "cible": _nom_affichage(i["cible"]) if touche and i["cible"] else None,
+            "cible_camp": camp(i["cible_coalition"]) if touche and i["cible"] else None,
+        })
+    return rep
+
+
 def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
-                     escadrilles: dict | None = None) -> dict:
+                     escadrilles: dict | None = None, impacts=(), tireurs: dict | None = None) -> dict:
     """La réponse de `GET /sessions/{id}/carte`, à partir d'objets déjà lus :
 
     - `entete` : `id`, `display_title`, `mission_date`, `duration_s` (tels que
@@ -204,6 +235,8 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
     `"epave"` ou `null`) et prennent la position de l'évènement quand il en porte une ;
     `vols_session` (TOUS les vols, avec camp, heures et escadrilles) et `escadrilles` (celles qui
     y apparaissent). Sans théâtre, les trois clés neuves sont vides.
+    Lot « La zone de frappe au débrief » (rr-v1.3.0+46) : `impacts` (nommé, défaut vide) et `tireurs`, lus du fichier des
+    pistes par la route (`construire_impacts`) ; la réponse gagne la clé `impacts`, vide sans théâtre.
     Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : `tirs`, `touches` et `lancers` gagnent
     `tireur_cle`, `dec`/`att` des aérodromes et `chutes` gagnent `cle` : la clé DCS brute du type,
     à côté du nom d'affichage (qui reste le repli du client).
@@ -227,6 +260,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
         "lancers": [],
         "vols_session": [],
         "escadrilles": [],
+        "impacts": [],
     }
     if theatre is None:
         return rep
@@ -329,6 +363,9 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
                 "cible_lon": c_lon,
                 "cible_lat": c_lat,
             })
+
+    # --- Les impacts des armes air-sol, déjà lus du fichier des pistes.
+    rep["impacts"] = construire_impacts(theatre, impacts, tireurs or {}, vol_par_oid)
 
     # --- Les aérodromes : décollages (`dec`) et atterrissages (`att`) dont le lieu est connu.
     table = aerodromes_par_theatre()[theatre]

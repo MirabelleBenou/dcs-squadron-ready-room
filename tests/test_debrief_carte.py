@@ -209,7 +209,7 @@ def test_construire_carte() -> None:
     vols, evenements, cimetiere = _monde()
     r = carte.construire_carte(ENTETE, vols, evenements, cimetiere, {7: "Wren-nom"})
     assert set(r) == {"id", "display_title", "mission_date", "duration_s", "theatre", "camp_ami", "vols", "epaves",
-                      "tirs", "touches", "aerodromes", "sans_lieu", "chutes", "lancers", "vols_session", "escadrilles"}
+                      "tirs", "touches", "aerodromes", "sans_lieu", "chutes", "lancers", "vols_session", "escadrilles", "impacts"}
     assert r["theatre"] == "germanycw" and r["id"] == "S1" and r["duration_s"] == 5000
 
     # Les épaves : `homonymes`, les noms, les catégories, l'arrondi, l'ordre (camp, type, lon, lat).
@@ -348,7 +348,7 @@ def test_route_carte(monkeypatch) -> None:
     db = _FauxDb(session, vols, evenements, cimetiere, [(7, "Wren-nom", "wren")])
     r = asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=db))
     assert set(r) == {"id", "display_title", "mission_date", "duration_s", "theatre", "camp_ami", "vols", "epaves",
-                      "tirs", "touches", "aerodromes", "sans_lieu", "chutes", "lancers", "vols_session", "escadrilles"}
+                      "tirs", "touches", "aerodromes", "sans_lieu", "chutes", "lancers", "vols_session", "escadrilles", "impacts"}
     assert r["id"] == str(session.id) and r["display_title"] == "Mission d'essai"
     assert r["mission_date"] == "2026-11-27" and r["duration_s"] == 5000
     assert r["theatre"] == "germanycw" and len(r["epaves"]) == 6 and len(r["chutes"]) == 4

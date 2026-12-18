@@ -1194,6 +1194,21 @@ def _named_pilots(
 # --- GET /sessions/{id} --------------------------------------------------------
 
 
+def _impacts_de_la_charge(session, vols) -> dict:
+    """Lot « La zone de frappe au débrief » (rr-v1.3.0+46) : `{"total": n, "vols": [...]}` -- le nombre d'impacts de la
+    séance (`session.pistes["impacts_par_tireur"]`, `None` ou absent : zéro) et les ids des vols dont l'`object_id` a au
+    moins un impact (le premier vol de chaque `object_id`, comme `/carte`). Pure : elle lit les vols déjà lus."""
+    par_tireur = (getattr(session, "pistes", None) or {}).get("impacts_par_tireur") or {}
+    vus: set[str] = set()
+    ids: list[str] = []
+    for f in vols:
+        oid = str(f.object_id) if f.object_id is not None else None
+        if oid is not None and oid in par_tireur and oid not in vus:
+            vus.add(oid)
+            ids.append(str(f.id))
+    return {"total": sum(par_tireur.values()), "vols": ids}
+
+
 @router.get("/sessions/{session_id}")
 async def get_session(
     session_id: uuid.UUID,
@@ -1342,6 +1357,9 @@ async def get_session(
         # Lot « La météo et le théâtre… » : le théâtre du `.rrlog` prime sur cette devinette.
         "theatre": carte.theatre_connu((session.jeu or {}).get("theatre"))
         or carte.theatre_de([e.place for e in all_events if e.place]),
+        # Lot « La zone de frappe au débrief » (rr-v1.3.0+46) : les impacts des armes air-sol, lus du résumé des pistes
+        # et des vols déjà lus (aucune requête de plus) -- le bouton « Voir la frappe » ne se montre que là où il y en a.
+        "impacts": _impacts_de_la_charge(session, flights_all),
         "acmi_present": session.acmi_present,
         # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : l'indicateur posé
         # par le moteur, lu tel quel (jamais `rrlog.fait_foi` à la lecture d'une session).
@@ -1398,6 +1416,21 @@ async def get_session(
 # `carte.construire_carte`. Déclarée après `GET /sessions/{id}`, mêmes droits.
 
 
+def _impacts_du_fichier(session_id: str, chemin: Path) -> tuple[list[dict], dict]:
+    """Lot « La zone de frappe au débrief » (rr-v1.3.0+46) : les impacts du fichier des pistes et, par `id`, le type et
+    la coalition des objets qui en sont tireurs. Synchrone (lecture, JSON, gzip) : la route la passe à `asyncio.to_thread`.
+    Un fichier absent ou illisible : aucun impact, jamais d'erreur (journalisé, comme `/pistes`)."""
+    if not chemin.exists():
+        return [], {}
+    try:
+        lues = pistes_mod.lire_fichier(chemin)
+    except (OSError, EOFError, ValueError, zlib.error) as exc:
+        logger.warning("Débrief : impacts illisibles pour la session %s : %r", session_id[:8], exc)
+        return [], {}
+    tireurs = {i["tireur_id"] for i in lues.impacts}
+    return lues.impacts, {o["id"]: {"type": o["type"], "coalition": o["coalition"]} for o in lues.objets if o["id"] in tireurs}
+
+
 @router.get("/sessions/{session_id}/carte")
 async def get_session_carte(
     session_id: uuid.UUID,
@@ -1432,6 +1465,11 @@ async def get_session_carte(
     escadrilles_by_pid = await _escadrilles_actives_bulk(
         db, {f.pilote_profile_id for f in flights_all if f.pilote_profile_id}
     )
+    # Lot « La zone de frappe au débrief » (rr-v1.3.0+46) : les impacts se lisent au fichier des pistes, hors de la
+    # boucle d'évènements (comme `/pistes`) ; aucune requête en base de plus.
+    impacts, tireurs = [], {}
+    if getattr(session, "pistes", None) is not None:
+        impacts, tireurs = await asyncio.to_thread(_impacts_du_fichier, str(session.id), engine._chemin_pistes(session.id))
     return carte.construire_carte(
         {
             "id": str(session.id),
@@ -1445,6 +1483,8 @@ async def get_session_carte(
         graveyard,
         noms_by_pid,
         escadrilles=escadrilles_by_pid,
+        impacts=impacts,
+        tireurs=tireurs,
     )
 
 
