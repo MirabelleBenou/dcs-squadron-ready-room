@@ -33,11 +33,17 @@ lit, dans le même passage, l'`agl` (9ᵉ champ de `P`, v6) des armes retenues (
 leurs `S_EVENT_HIT` ; `point_d_impact` en tire un point par arme (touché, mesuré, prolongé ou estimé) ; le fichier
 (format 2) les range à la clé `impacts`, et `resume` les compte par tireur.
 
+Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : la piste de chaque impact. `extraire` lit le théâtre sur la ligne `H` et
+`piste_de` dit dans le rectangle de quelle piste (`app/data/pistes_dcs.json`) le point tombe ; l'impact porte la clé `piste`
+(`{"aerodrome", "piste"}` ou `None`) et `resume` les compte par tireur (`impacts_piste_par_tireur`). Une arme qui touche une
+balise de piste prend la position de la balise (`touche`). Le fichier reste au format 2 : un impact du `+46` se relit avec
+`"piste": None`.
+
 Le fichier (`ecrire`, `lire_fichier`) :
   {"format": 2, "sources": [<sha256 des dépôts lus>],
    "objets": [{"id", "categorie", "type", "coalition",
                "morceaux": [{"t": [...], "x": [...], "y": [...], "alt": [...]}]}],
-   "impacts": [{"t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "cible", "cible_coalition"}]}
+   "impacts": [{"t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "cible", "cible_coalition", "piste"}]}
 Un fichier de format 1 (sans `impacts`) se relit : `impacts` vaut `[]`.
 """
 from __future__ import annotations
@@ -49,10 +55,11 @@ import os
 import tempfile
 import zlib
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Union
 
-from app.debrief import decor, rrlog
+from app.debrief import carte, decor, rrlog
 
 FORMAT = 2
 # Les catégories d'objets jamais suivies : un statique ne bouge pas, le décor n'a pas de `P`.
@@ -63,6 +70,40 @@ IMPACT_AGL_SOL_M = 5.0           # une arme à 5 m ou moins du sol y est arrivé
 IMPACT_VITESSE_SOL_MS = 5.0      # une arme qui ne se déplace plus (moins de 5 m/s) y est arrivée
 IMPACT_PROLONGEMENT_MAX_M = 1500.0   # au-delà, le prolongement n'est plus un point : l'estimé
 ETATS_IMPACT = ("touche", "mesure", "prolonge", "estime")
+
+# Lot « Les impacts sur une piste » : la donnée des pistes du jeu, lue une fois.
+_TABLE_PISTES = Path(__file__).resolve().parent.parent / "data" / "pistes_dcs.json"
+
+
+@lru_cache(maxsize=1)
+def _pistes_par_theatre() -> dict[str, list[dict]]:
+    """Lot « Les impacts sur une piste » : les pistes de `app/data/pistes_dcs.json`, par théâtre, dans l'ordre du fichier."""
+    with _TABLE_PISTES.open("r", encoding="utf-8") as fh:
+        return json.load(fh)["theatres"]
+
+
+def piste_de(theatre: str | None, x: float, y: float) -> dict | None:
+    """Lot « Les impacts sur une piste » : la piste dont le rectangle contient le point `(x, y)` (repère DCS : `x` nord, `y` est,
+    mètres), `{"aerodrome", "piste"}`, ou `None`. Le rectangle est exact, sans marge, bords compris : le point, ramené au
+    centre de la piste et tourné de son `cap`, est à `|long| <= longueur/2` et `|trav| <= largeur/2`. Parmi les pistes qui
+    le contiennent (un croisement), celle dont `int(|trav|)` est le plus petit ; à égalité, la première du fichier.
+    `None` sans théâtre, pour un théâtre absent du fichier, ou hors de toute piste. Pure."""
+    if not theatre:
+        return None
+    meilleure = None
+    meilleur_trav = None
+    for p in _pistes_par_theatre().get(theatre, ()):
+        d0, d1 = math.cos(p["cap"]), -math.sin(p["cap"])
+        dx, dy = x - p["x"], y - p["y"]
+        long = dx * d0 + dy * d1
+        trav = -dx * d1 + dy * d0
+        if abs(long) <= p["longueur"] / 2 and abs(trav) <= p["largeur"] / 2:
+            cle = int(abs(trav))
+            if meilleur_trav is None or cle < meilleur_trav:
+                meilleure, meilleur_trav = p, cle
+    if meilleure is None:
+        return None
+    return {"aerodrome": meilleure["aerodrome"], "piste": meilleure["piste"]}
 
 
 @dataclass
@@ -154,7 +195,10 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
             premiere = f.readline()
             if not premiere:
                 raise rrlog.RrlogErreur(rrlog.LECTURE, "Fichier vide : ligne H absente.")
-            tete = rrlog.SuiviDeTete(rrlog.partie_de_la_ligne_h(rrlog._entete(premiere))[1])
+            ligne_h = rrlog._entete(premiere)
+            tete = rrlog.SuiviDeTete(rrlog.partie_de_la_ligne_h(ligne_h)[1])
+            # Lot « Les impacts sur une piste » : le théâtre de la ligne `H` (5ᵉ champ, comme `rrlog.lire`).
+            theatre = carte.theatre_connu(rrlog._champ(ligne_h, 5))
             ren = rrlog.Renaissances()
             for ligne in f:
                 # Lot « Un objet qui renaît est un autre vol » (`rr-v1.3.0+4`) : comme `rrlog.lire`, chaque ligne
@@ -199,10 +243,11 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
                         objets[c[2]] = c
                         if rrlog._champ(c, 4) == "arme" and arme_air_sol(rrlog._champ(c, 11), rrlog._champ(c, 12)):
                             retenues.add(c[2])
-                    # Une cible de `hit` : toute première `O`, un objet du décor seulement s'il est un bâtiment.
+                    # Une cible de `hit` : toute première `O`, un objet du décor seulement s'il est un bâtiment
+                    # ou, lot « Les impacts sur une piste », une balise de piste.
                     if len(c) > 2 and c[2] not in cibles and (
                         rrlog._champ(c, 4) != "decor"
-                        or decor.classer(rrlog._champ(c, 5)) in (decor.INSTALLATIONS, decor.BATIMENTS)
+                        or decor.classer(rrlog._champ(c, 5)) in (decor.INSTALLATIONS, decor.BATIMENTS, decor.BALISE)
                     ):
                         cibles[c[2]] = c
                 elif genre == "E":
@@ -238,17 +283,18 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
             "morceaux": morceaux[oid],
         })
     return Pistes(
-        sources=[], objets=gardes, impacts=_impacts(objets, morceaux, agls, tireurs, coups, cibles),
+        sources=[], objets=gardes, impacts=_impacts(objets, morceaux, agls, tireurs, coups, cibles, theatre),
         tetes=tetes & {o["id"] for o in gardes}, premiers=premiers, derniers=dict(dernier_t),
     )
 
 
 def _impacts(objets: dict[str, list[str]], morceaux: dict[str, list[dict]], agls: dict[str, list[list]],
              tireurs: dict[str, tuple[str, str | None]], coups: dict[str, list[dict]],
-             cibles: dict[str, list[str]]) -> list[dict]:
+             cibles: dict[str, list[str]], theatre: str | None = None) -> list[dict]:
     """Lot « La zone de frappe au débrief » : un impact par arme air-sol qui a un `shot` (un tir sans tireur n'en a pas),
     triés par `t` puis `arme_id`. Le coup au but retenu est le premier dont la cible a une ligne `O` (la règle `A_CIBLE`
-    de `rrlog`) et une position lisible ; son type et sa coalition sont ceux de cette `O`."""
+    de `rrlog`) et une position lisible ; son type et sa coalition sont ceux de cette `O`.
+    Lot « Les impacts sur une piste » : chaque impact porte `piste`, `piste_de(theatre, x, y)`."""
     impacts: list[dict] = []
     for arme_id, (tireur, type_tir) in tireurs.items():
         o = objets.get(arme_id)
@@ -270,6 +316,7 @@ def _impacts(objets: dict[str, list[str]], morceaux: dict[str, list[dict]], agls
         impacts.append({
             "t": round(p["t"], 1), "arme_id": arme_id, "arme": rrlog._champ(o, 5) or type_tir, "tireur_id": tireur,
             "x": p["x"], "y": p["y"], "etat": p["etat"], "cible": p["cible"], "cible_coalition": p["cible_coalition"],
+            "piste": piste_de(theatre, p["x"], p["y"]),
         })
     impacts.sort(key=lambda i: (i["t"], i["arme_id"]))
     return impacts
@@ -353,7 +400,7 @@ def lire_fichier(chemin: Union[str, Path]) -> Pistes:
     with gzip.open(Path(chemin), "rb") as f:
         donnees = json.loads(f.read().decode("utf-8"))
     # Lot « La zone de frappe au débrief » : un fichier de format 1 n'a pas d'impacts.
-    impacts = list(donnees.get("impacts") or []) if donnees.get("format", 1) >= 2 else []
+    impacts = [{"piste": None, **i} for i in (donnees.get("impacts") or [])] if donnees.get("format", 1) >= 2 else []
     return Pistes(sources=list(donnees.get("sources") or []), objets=list(donnees.get("objets") or []), impacts=impacts)
 
 
@@ -364,6 +411,7 @@ def resume(pistes: Pistes, octets: int) -> dict:
     morceaux = points = 0
     par_categorie: dict[str, int] = {}
     par_tireur: dict[str, int] = {}
+    par_piste: dict[str, dict[tuple[str, str], dict]] = {}
     ts: list[float] = []
     xs: list[int] = []
     ys: list[int] = []
@@ -379,6 +427,13 @@ def resume(pistes: Pistes, octets: int) -> dict:
                 ys.extend((min(m["y"]), max(m["y"])))
     for i in pistes.impacts:
         par_tireur[i["tireur_id"]] = par_tireur.get(i["tireur_id"], 0) + 1
+        piste = i.get("piste")
+        if piste:
+            entree = par_piste.setdefault(i["tireur_id"], {}).setdefault(
+                (piste["aerodrome"], piste["piste"]),
+                {"aerodrome": piste["aerodrome"], "piste": piste["piste"], "n": 0, "t": i["t"]})
+            entree["n"] += 1
+            entree["t"] = min(entree["t"], i["t"])
     return {
         "format": FORMAT,
         "objets": len(pistes.objets),
@@ -394,4 +449,29 @@ def resume(pistes: Pistes, octets: int) -> dict:
         "octets": octets,
         # Lot « La zone de frappe au débrief » : le nombre d'impacts de chaque tireur (l'`id` de son objet).
         "impacts_par_tireur": par_tireur,
+        # Lot « Les impacts sur une piste » : par tireur, ses impacts tombés dans une piste, une entrée par piste
+        # (`n` leur nombre, `t` le plus petit) ; seulement les tireurs qui en ont.
+        "impacts_piste_par_tireur": {
+            tireur: sorted(entrees.values(), key=lambda e: (e["t"], e["aerodrome"], e["piste"]))
+            for tireur, entrees in par_piste.items()
+        },
     }
+
+
+def pistes_des_tireurs(resume_pistes: dict | None, tireurs) -> list[dict]:
+    """Lot « Les impacts sur une piste » : depuis le résumé de séance (`resume`, ou `None`) et un ensemble d'`object_id`, les
+    entrées de ces tireurs regroupées par `(aerodrome, piste)` -- `n` additionnés, `t` le plus petit --, triées par `t`,
+    puis `aerodrome`, puis `piste`. `[]` sans résumé ou sans la clé. Pure."""
+    if not resume_pistes:
+        return []
+    par_tireur = resume_pistes.get("impacts_piste_par_tireur") or {}
+    regroupe: dict[tuple[str, str], dict] = {}
+    for tireur in tireurs:
+        for e in par_tireur.get(str(tireur), ()):
+            cle = (e["aerodrome"], e["piste"])
+            if cle in regroupe:
+                regroupe[cle]["n"] += e["n"]
+                regroupe[cle]["t"] = min(regroupe[cle]["t"], e["t"])
+            else:
+                regroupe[cle] = {"aerodrome": e["aerodrome"], "piste": e["piste"], "n": e["n"], "t": e["t"]}
+    return sorted(regroupe.values(), key=lambda e: (e["t"], e["aerodrome"], e["piste"]))

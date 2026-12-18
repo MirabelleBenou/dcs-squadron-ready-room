@@ -3230,7 +3230,6 @@ def _compute_flight_stats(
         alt_max = alt_max_by_track.get(fl.acmi_track_id) if fl.acmi_track_id else None
         vitesse_max = None
         agl_max = None
-        pistes_touchees: list[dict] = []
         if source_rrlog:
             alt_max = None
             maxima_vol = None
@@ -3254,18 +3253,6 @@ def _compute_flight_stats(
                     if isinstance(lu, rrlog_mod.RrlogData) and fl.object_id in lu.agl_max
                 ]
                 agl_max = max(agls) if agls else None
-                # Lot `rr-v1.3.0+17` (R1430, R1426) : les balises de piste détruites par ce vol, sur toutes les
-                # parties, par passes (une passe : écart < 30 s entre deux balises du vol) ; une touche par passe.
-                balises = sorted(
-                    (b for _upload, lu in debrief_pairs if isinstance(lu, rrlog_mod.RrlogData)
-                     for b in lu.balises_piste if b[1] == fl.object_id),
-                    key=lambda b: b[0],
-                )
-                precedent = None
-                for t_b, _init, arme_b in balises:
-                    if precedent is None or t_b - precedent >= 30:
-                        pistes_touchees.append({"t": t_b, "weapon": arme_b})
-                    precedent = t_b
 
         # Lot `rr-v1.1.0+32` : le bilan du vol d'après les lignes `A` du `.rrlog` (temps en l'air,
         # carburant, emport) -- même parcours que les maxima ; `None` sans `.rrlog`.
@@ -3368,8 +3355,6 @@ def _compute_flight_stats(
             "alt_max": alt_max,
             # Lot `rr-v1.3.0+16` : la hauteur max au-dessus du sol, en m, tirée d'un `.rrlog` v6 ; `None` sinon.
             "agl_max": agl_max,
-            # Lot `rr-v1.3.0+17` : les touches de piste, `[{"t", "weapon"}]` (une par passe) ; `[]` sans `.rrlog` ou sans balise.
-            "pistes_touchees": pistes_touchees,
             # Lot `rr-v1.1.0+25` : la vitesse sol max, en m/s à une décimale, tirée du `.rrlog` ;
             # `None` sans `.rrlog` ou sans `P` lisible.
             "vitesse_max": vitesse_max,

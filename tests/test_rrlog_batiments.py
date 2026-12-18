@@ -2,9 +2,7 @@
 piste » (`rr-v1.3.0+17`, R1424, R1426, R1427, R1430) -- le moteur et le bilan, sur un `.rrlog` v6 que le
 test écrit (la fixture v4 en v6, plus des objets du décor et leurs évènements) ; ni ACMI ni `debrief.log`.
 
-1. `test_pistes_touchees_par_passe` -- les balises de piste détruites par un vol, par passes de moins
-   de 30 s d'écart : `stats["pistes_touchees"]`, une entrée (`t`, `weapon`) par passe ; un vol sans
-   balise : `[]`.
+1. (Lot `rr-v1.3.0+48` : la touche de piste par passe est retirée, les impacts sur une piste la remplacent.)
 2. `test_batiment_dans_le_bilan` -- un hangar d'aéroport et une maison détruits par un vol : le bilan
    des destructions du vol les compte (`kills_by_category`, `n_kills_validated`), hors fratricide.
 """
@@ -35,34 +33,6 @@ def _journal(*lignes: list[str]) -> bytes:
 
 def _vols(db, session_id) -> dict:
     return {f.object_id: f for f in db.lignes[DebriefFlight] if f.session_id == session_id}
-
-
-def test_pistes_touchees_par_passe(banc) -> None:
-    balises = [("1700000030", "1800.000", "Mk-84"), ("1700000031", "1805.000", "Mk-84"),
-               ("1700000032", "1840.000", "Mk-82")]
-    lignes = [_o_decor(oid, "RUNWAY_OMNI_WHITE") for oid, _t, _a in balises]
-    lignes += [_e(t, str(9200 + i), "S_EVENT_KILL", AVION, oid, arme) for i, (oid, t, arme) in enumerate(balises)]
-    db = _base()
-    recu = lire_rrlog(db, banc, _journal(*lignes))
-    vols = _vols(db, recu.session_id)
-    # Deux passes, une par groupe à moins de 30 s : le `t` et l'arme de la première balise de chacune.
-    assert vols[AVION].stats["pistes_touchees"] == [
-        {"t": 1800.0, "weapon": "Mk-84"}, {"t": 1840.0, "weapon": "Mk-82"},
-    ]
-    # Un vol sans balise, comme tous les autres : une liste vide.
-    assert vols[AUTRE].stats["pistes_touchees"] == []
-    assert all(v.stats["pistes_touchees"] == [] for oid, v in vols.items() if oid != AVION)
-
-    # Un écart de 30 s ouvre une autre passe ; 29 s, non.
-    balises = [("1700000040", "1900.000", "Mk-84"), ("1700000041", "1929.000", "Mk-84"),
-               ("1700000042", "1959.000", "Mk-82")]
-    lignes = [_o_decor(oid, "RUNWAY_OMNI_WHITE_YELLOW") for oid, _t, _a in balises]
-    lignes += [_e(t, str(9300 + i), "S_EVENT_KILL", AVION, oid, arme) for i, (oid, t, arme) in enumerate(balises)]
-    db2 = _base()
-    recu2 = lire_rrlog(db2, banc, _journal(*lignes))
-    assert _vols(db2, recu2.session_id)[AVION].stats["pistes_touchees"] == [
-        {"t": 1900.0, "weapon": "Mk-84"}, {"t": 1959.0, "weapon": "Mk-82"},
-    ]
 
 
 def test_batiment_dans_le_bilan(banc) -> None:

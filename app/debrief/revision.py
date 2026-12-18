@@ -61,7 +61,8 @@ from pathlib import Path
 _MODULES: tuple[str, ...] = (
     "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py", "pistes.py", "decor.py",
 )
-_DONNEES: tuple[str, ...] = ("object_db_v2_index.json",)
+# Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : `pistes_dcs.json` en second ; la piste de chaque impact en dépend.
+_DONNEES: tuple[str, ...] = ("object_db_v2_index.json", "pistes_dcs.json")
 
 _DEBRIEF_DIR = Path(__file__).resolve().parent
 

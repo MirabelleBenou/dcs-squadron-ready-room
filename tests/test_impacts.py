@@ -262,7 +262,7 @@ def test_extraire_les_impacts(tmp_path) -> None:
     assert not {"212", "213", "214", "215", "216"} & set(vus)
     # Trié par `t` puis `arme_id` ; les clés dans l'ordre du fichier.
     assert [(i["t"], i["arme_id"]) for i in p.impacts] == sorted((i["t"], i["arme_id"]) for i in p.impacts)
-    assert list(p.impacts[0]) == ["t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "cible", "cible_coalition"]
+    assert list(p.impacts[0]) == ["t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "cible", "cible_coalition", "piste"]
     # Les colonnes des morceaux restent `t, x, y, alt` (l'`agl` n'y entre jamais).
     armes = [o for o in p.objets if o["categorie"] == "arme"]
     assert armes and all(list(m) == ["t", "x", "y", "alt"] for o in p.objets for m in o["morceaux"])
@@ -334,10 +334,10 @@ def test_format_2(tmp_path) -> None:
     assert pistes.resume(lu, 1)["impacts_par_tireur"] == {} and pistes.resume(pistes.Pistes(), 0)["impacts_par_tireur"] == {}
     # `fusionner` met les impacts de plusieurs sources bout à bout, dans l'ordre du temps, sans modifier les sources.
     a = pistes.Pistes(sources=["a"], impacts=[
-        {"t": 30.0, "arme_id": "2", "arme": "X", "tireur_id": "1", "x": 1, "y": 2, "etat": "estime", "cible": None, "cible_coalition": None}])
+        {"t": 30.0, "arme_id": "2", "arme": "X", "tireur_id": "1", "x": 1, "y": 2, "etat": "estime", "cible": None, "cible_coalition": None, "piste": None}])
     b = pistes.Pistes(sources=["b"], impacts=[
-        {"t": 10.0, "arme_id": "9", "arme": "X", "tireur_id": "1", "x": 3, "y": 4, "etat": "mesure", "cible": None, "cible_coalition": None},
-        {"t": 30.0, "arme_id": "1", "arme": "X", "tireur_id": "5", "x": 5, "y": 6, "etat": "touche", "cible": "T", "cible_coalition": "1"}])
+        {"t": 10.0, "arme_id": "9", "arme": "X", "tireur_id": "1", "x": 3, "y": 4, "etat": "mesure", "cible": None, "cible_coalition": None, "piste": None},
+        {"t": 30.0, "arme_id": "1", "arme": "X", "tireur_id": "5", "x": 5, "y": 6, "etat": "touche", "cible": "T", "cible_coalition": "1", "piste": None}])
     f = pistes.fusionner([a, b])
     assert [(i["t"], i["arme_id"]) for i in f.impacts] == [(10.0, "9"), (30.0, "1"), (30.0, "2")]
     assert len(a.impacts) == 1 and len(b.impacts) == 2 and f.sources == ["a", "b"]
@@ -349,9 +349,9 @@ def test_format_2(tmp_path) -> None:
 # =============================================================================
 
 
-def _impact(t, arme_id, tireur, etat, xy, cible=None, coalition=None, arme="BLU_107") -> dict:
+def _impact(t, arme_id, tireur, etat, xy, cible=None, coalition=None, arme="BLU_107", piste=None) -> dict:
     return {"t": t, "arme_id": arme_id, "arme": arme, "tireur_id": tireur, "x": xy[0], "y": xy[1], "etat": etat,
-            "cible": cible, "cible_coalition": coalition}
+            "cible": cible, "cible_coalition": coalition, "piste": piste}
 
 
 def _fichier(tmp_path) -> Path:
@@ -382,7 +382,7 @@ def test_route_carte_impacts(monkeypatch, tmp_path) -> None:
     db = _FauxDb(session, vols, evenements, cimetiere, [(7, "Wren-nom", "wren")])
     r = asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=db))
     assert "impacts" in r and len(r["impacts"]) == 4
-    cles = {"t", "vol", "tireur_type", "tireur_cle", "tireur_camp", "arme", "lon", "lat", "etat", "cible", "cible_camp"}
+    cles = {"t", "vol", "tireur_type", "tireur_cle", "tireur_camp", "arme", "lon", "lat", "etat", "cible", "cible_camp", "piste"}
     assert all(set(i) == cles for i in r["impacts"])
     a, b, c, d = r["impacts"]
     # Le tireur d'un vol humain : son `vol` ; une IA : `null`, et son type, son camp.

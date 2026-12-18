@@ -210,6 +210,8 @@ def construire_impacts(theatre: str, impacts, tireurs: dict, vol_par_oid: dict) 
             "etat": i["etat"],
             "cible": _nom_affichage(i["cible"]) if touche and i["cible"] else None,
             "cible_camp": camp(i["cible_coalition"]) if touche and i["cible"] else None,
+            # Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : la piste où l'arme est tombée, `{"aerodrome", "piste"}` ou `None`.
+            "piste": i.get("piste"),
         })
     return rep
 

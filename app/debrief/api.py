@@ -1342,6 +1342,9 @@ async def get_session(
         # Lot « La météo et le théâtre… » : le théâtre du `.rrlog` prime sur cette devinette.
         "theatre": carte.theatre_connu((session.jeu or {}).get("theatre"))
         or carte.theatre_de([e.place for e in all_events if e.place]),
+        # Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : les impacts des vols significatifs tombés dans une piste,
+        # une entrée par piste, lus du résumé de la séance (aucune requête de plus).
+        "pistes_impacts": pistes_mod.pistes_des_tireurs(session.pistes, {f.object_id for f in flights if f.object_id}),
         "acmi_present": session.acmi_present,
         # Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : l'indicateur posé
         # par le moteur, lu tel quel (jamais `rrlog.fait_foi` à la lecture d'une session).
@@ -1684,7 +1687,7 @@ async def get_flight(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await _session_or_404(db, session_id)
+    session = await _session_or_404(db, session_id)
     flight = await db.get(DebriefFlight, flight_id)
     if flight is None or flight.session_id != session_id:
         raise HTTPException(status_code=404, detail="Vol introuvable")
@@ -1721,6 +1724,11 @@ async def get_flight(
         # Lot « Les heures de jour et de nuit » : le bouton de correction.
         "periode_modifiable": _peut_corriger_periode(
             flight.pilote_profile_id, user["id"], await can_edit_session(db, user)
+        ),
+        # Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : les impacts de ce vol tombés dans une piste, lus du
+        # résumé de la séance (`session.pistes`) -- aucune requête de plus ; `[]` sans `object_id`.
+        "pistes_impacts": pistes_mod.pistes_des_tireurs(
+            session.pistes, {flight.object_id} if flight.object_id else set()
         ),
     }
     # Lot « La première identification d'un pilote » (B2) : la contradiction, à un

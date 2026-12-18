@@ -98,7 +98,7 @@ def test_lexique_dans_empreinte() -> None:
     assert revision._MODULES == (
         "engine.py", "debriefer.py", "acmi.py", "categorize.py", "lexique.py", "rrlog.py", "pistes.py", "decor.py"
     )
-    assert revision._DONNEES == ("object_db_v2_index.json",)
+    assert revision._DONNEES == ("object_db_v2_index.json", "pistes_dcs.json")
 
 
 def test_categorie_par_cle_suit_la_base() -> None:
