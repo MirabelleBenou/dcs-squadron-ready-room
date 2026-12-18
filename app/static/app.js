@@ -514,9 +514,9 @@ const I18N = {
     carte_touches_n:"Coups au but ×{n}",
     carte_ouvrir_vol:"Ouvrir le vol",
     carte_voir:"Voir sur la carte",
-    carte_voir_frappe:"Voir la frappe",
     carte_vue_carte:"Carte",
     carte_vue_sat:"Satellite",
+    carte_impacts:"Impacts",
     carte_impact:"Impact",
     carte_impact_touche:"Le point est celui de la cible touchée.",
     carte_impact_mesure:"Point mesuré : l'arme est arrivée au sol.",
@@ -2084,9 +2084,9 @@ const I18N = {
     carte_touches_n:"Hits ×{n}",
     carte_ouvrir_vol:"Open the flight",
     carte_voir:"See on the map",
-    carte_voir_frappe:"Show the strike",
     carte_vue_carte:"Map",
     carte_vue_sat:"Satellite",
+    carte_impacts:"Impacts",
     carte_impact:"Impact",
     carte_impact_touche:"The point is that of the target hit.",
     carte_impact_mesure:"Measured point: the weapon reached the ground.",
@@ -8870,14 +8870,7 @@ function sessionViewHtml(s){
     + sessionRosterPanelHtml(s)
     + sessionDocSourcesPanelHtml(s)
     + sessionMixedBurstsPanelHtml(s)
-    + `<div class="duo">${sessionBilanHtml(s)}${sessionFactsPanelHtml(s)}</div>`;
-}
-// Lot « La zone de frappe au débrief » : le Bilan des destructions de la séance, et sous lui « Voir la frappe » là où la séance a des impacts
-// (le panneau lui-même, `sessionGraveyardPanelHtml`, est partagé : il ne porte pas le bouton).
-function sessionBilanHtml(s){
-  const bilan = sessionGraveyardPanelHtml(s);
-  if(!(s.theatre && s.impacts && s.impacts.total > 0)) return bilan;
-  return bilan.replace(/<\/div>\s*$/, `<div class="carte-voir"><button type="button" class="btn btn-sm" data-voir-frappe="">${escapeHtml(t("carte_voir_frappe"))}</button></div></div>`);
+    + `<div class="duo">${sessionGraveyardPanelHtml(s)}${sessionFactsPanelHtml(s)}</div>`;
 }
 
 // Lot « Le vol multiplace » (rr-v1.2.0+2, R7) : le vol ouvert depuis le carnet du dossier d'un
@@ -9359,11 +9352,8 @@ function flightMetaHtml(f){
   // seulement si la session du vol est chargée et a un théâtre (le bouton « Carte » de l'écran Session suit la même règle) ;
   // il apparaît quand la session arrive (ensureSessionLoaded redessine le vol).
   const sessionVol = flightRefTime();
-  // Lot « La zone de frappe au débrief » : « Voir la frappe », à côté, si ce vol a des impacts (la charge de la séance les liste).
-  const frappeHtml = (sessionVol && ((sessionVol.impacts || {}).vols || []).includes(f.id))
-    ? ` <button type="button" class="btn btn-sm" data-voir-frappe="${escapeAttr(f.id)}">${escapeHtml(t("carte_voir_frappe"))}</button>` : "";
   const voirHtml = (sessionVol && sessionVol.theatre)
-    ? `<div class="carte-voir"><button type="button" class="btn btn-sm" data-voir-carte="${escapeAttr(f.id)}">${escapeHtml(t("carte_voir"))}</button>${frappeHtml}</div>` : "";
+    ? `<div class="carte-voir"><button type="button" class="btn btn-sm" data-voir-carte="${escapeAttr(f.id)}">${escapeHtml(t("carte_voir"))}</button></div>` : "";
   return `${typeHtml}${badgeHtml}${voirHtml}`;
 }
 
@@ -10302,9 +10292,6 @@ function wireFlightMount(){
     // Lot « La carte d'opérations, v1 » : la carte de la session, « Pilote affiché » sur le pilote de ce vol.
     const voirCarte = e.target.closest("[data-voir-carte]");
     if(voirCarte){ carteVoirVol = voirCarte.dataset.voirCarte; goDebrief("carte"); return; }
-    // Lot « La zone de frappe au débrief » : la carte, cadrée sur les impacts de ce vol.
-    const voirFrappe = e.target.closest("[data-voir-frappe]");
-    if(voirFrappe){ carteOuvrirFrappe(voirFrappe.dataset.voirFrappe); return; }
     // "Corriger" (situations 2/3) : bascule vers le panneau d'édition,
     // présélectionné sur le membre actuel (slipEffectiveSelection()).
     const slipCorrect = e.target.closest("[data-slip-correct]");
@@ -10644,7 +10631,6 @@ function wireSessionMount(){
       const reportBtn = e.target.closest("[data-open-report]");
       if(reportBtn){ openModalReport(); return; }
       if(e.target.closest("[data-open-carte]")){ goDebrief("carte"); return; }   // Lot « La carte des destructions »
-      if(e.target.closest("[data-voir-frappe]")){ carteOuvrirFrappe(null); return; }   // Lot « La zone de frappe au débrief » : toute la séance
       // Lot 2.1 §4.8b : bascule/annulation/sauvegarde du bloc d'édition
       // nom/note -- vérifiées avant data-open-flight (aucune collision de
       // sélecteur possible, mais même discipline que groupToggle ci-dessous).
@@ -11460,8 +11446,6 @@ let CARTE_PISTES = null;          // Lot « La carte d'opérations, v1 » : la r
 let CARTE_PISTES_ID = null;       // la session dont CARTE_PISTES est une lecture réussie
 let CARTE_DERIVE = null;          // ce que les deux réponses fixent : mobiles, pilotes, IA numérotées, durée
 let carteVoirVol = null;          // « Voir sur la carte » : le vol dont le pilote s'affiche à la prochaine ouverture
-let carteVoirFrappe = null;       // Lot « La zone de frappe au débrief » : « Voir la frappe » -- {vol} ou {vol:null} (la séance), lu à la prochaine ouverture
-let carteFrappe = null;           // la frappe que `renderCarte` cadre au prochain dessin (`ensureCarteLoaded` la pose une fois les données là)
 const CARTE_SAT = new Map();      // théâtre -> `tuiles.json` du satellite F10 (`null` : pas de satellite)
 let carteLoadState = "idle";      // idle | loading | ready | error
 let carteError = null;
@@ -11489,7 +11473,7 @@ const CARTE_EMPRISES = {syria:[[35, 32], [42.5, 37.5]], germanycw:[[5.5, 47], [1
   falklands:[[-73.5, -55.5], [-57, -47.5]], normandy:[[-3.5, 47.5], [3.5, 52.5]], thechannel:[[-0.5, 49.5], [3.5, 52]]};
 const CARTE_COALITION = {"1":"red", "2":"blue"};   // la coalition d'une piste ; toute autre : neutre
 const CARTE_CATEGORIES = [["avion", "carte_avions"], ["helico", "carte_helicos"], ["sol", "carte_sol"], ["mer", "carte_navires"]];
-const CARTE_EVENEMENTS = [["tirs", "carte_tirs"], ["touches", "carte_touches"], ["destructions", "carte_destructions"], ["chutes", "carte_chutes_titre"], ["aeros", "carte_aeros"]];
+const CARTE_EVENEMENTS = [["tirs", "carte_tirs"], ["touches", "carte_touches"], ["impacts", "carte_impacts"], ["destructions", "carte_destructions"], ["chutes", "carte_chutes_titre"], ["aeros", "carte_aeros"]];
 const CARTE_PAS = 300;            // un repère toutes les 5 minutes
 const CARTE_MOUVEMENT = 0.005;    // un objet dont l'étendue ne dépasse pas ce seuil (≈ 500 m) n'est ni tracé ni compté
 const CARTE_GROUPE_S = 10;        // un coup au but ouvre un groupe s'il arrive plus de 10 s après le premier du groupe
@@ -11504,8 +11488,6 @@ async function ensureCarteLoaded(id){
   const affichee = memeSession && !!CARTE && carteLoadState === "ready";
   const voir = carteVoirVol;   // Lot « La carte d'opérations, v1 » : « Voir sur la carte » depuis l'écran Vol
   carteVoirVol = null;
-  const frappe = carteVoirFrappe;   // Lot « La zone de frappe au débrief » : « Voir la frappe » (le vol, ou la séance)
-  carteVoirFrappe = null;
   if(!memeSession){
     CARTE_ID = id;
     CARTE = null;
@@ -11519,10 +11501,8 @@ async function ensureCarteLoaded(id){
   if(!affichee){
     carteLoadState = "loading";
     carteError = null;
-  } else if(voir || frappe){
-    if(voir) carteAfficherPilote(voir);   // la carte déjà là s'ouvre sur le pilote de ce vol
-    else carteEtat = carteEtatNeuf();
-    if(frappe){ carteEtat.vue = null; carteFrappe = frappe; }
+  } else if(voir){
+    carteAfficherPilote(voir);   // la carte déjà là s'ouvre sur le pilote de ce vol
   }
   renderCarte();
   const lecture = ++carteLecture;
@@ -11544,7 +11524,6 @@ async function ensureCarteLoaded(id){
     // Les choix de la légende survivent à la relecture, pour ce que les nouvelles données contiennent encore.
     if(affichee && avant) carteGarderChoix(avant);
     if(voir) carteAfficherPilote(voir);
-    if(frappe){ carteEtat.vue = null; carteFrappe = frappe; }   // le satellite d'abord ; le cadrage se tire des données qui viennent d'arriver
     carteLoadState = "ready";
     rrChargeFaite("carte", id);
   } catch(e){
@@ -11565,7 +11544,7 @@ function carteInitEtat(){
 function carteEtatNeuf(){
   return {couches:{fond:true, grille:true, armes:true, reperes:true},
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes",
-    cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, destructions:true, chutes:true, aeros:true},
+    cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, impacts:true, destructions:true, chutes:true, aeros:true},
     t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
 }
 // La relecture de la même session : les choix d'avant, pour ce que les nouvelles données contiennent encore.
@@ -11585,24 +11564,6 @@ function carteAfficherPilote(vol){
   const g = CARTE_DERIVE && CARTE_DERIVE.pilotes.find(p=> p.vols.has(vol));
   carteEtat = carteEtatNeuf();
   if(g) carteEtat.pilote = g.cle;
-}
-
-// Lot « La zone de frappe au débrief » : le cadre des impacts du vol (ou de la séance, `vol` nul), au moins ~1 km de côté,
-// au plus près z17 ; reposé une fois au premier `load` (le conteneur change de taille après la création de la carte).
-function carteCadrageFrappe(f){
-  const ims = (CARTE.impacts || []).filter(im=> !f.vol || im.vol === f.vol);
-  if(!ims.length) return null;
-  const xs = ims.map(im=> im.lon), ys = ims.map(im=> im.lat);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-  const dy = Math.max((y1 - y0) / 2, 0.0045), dx = Math.max((x1 - x0) / 2, 0.0045 / Math.cos(my * Math.PI / 180));
-  return {bounds:[[mx - dx, my - dy], [mx + dx, my + dy]], fitBoundsOptions:{padding:48, maxZoom:17}, recadrer:true};
-}
-// « Voir la frappe » : la carte s'ouvre sur les impacts du vol (« Pilote affiché » compris) ou de la séance.
-function carteOuvrirFrappe(vol){
-  carteVoirFrappe = {vol: vol || null};
-  if(vol) carteVoirVol = vol;
-  goDebrief("carte");
 }
 
 function carteFmt(cle, vars){
@@ -12069,8 +12030,8 @@ function cartePanneauHtml(){
   CARTE_CATEGORIES.forEach(([k, cle])=>{ const n = nb(o=> o.categorie === k); if(n) h += carteLigne("cat:" + k, "", t(cle), n, e.cats[k]); });
   h += carteLigne("couche:armes", carteSvgTrait(ink, "arme"), t("carte_armes"), nb(o=> o.categorie === "arme"), e.couches.armes);
   h += `<div class="sec ink">${escapeHtml(t("carte_evenements"))}</div>`;
-  const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
-  const icoEvt = {tirs:carteSvgTir(carteCouleur("--sev-aimed")), touches:carteSvgCroix(carteCouleur("--sev-hit")), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
+  const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, impacts:(CARTE.impacts || []).length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
+  const icoEvt = {tirs:carteSvgTir(carteCouleur("--sev-aimed")), touches:carteSvgCroix(carteCouleur("--sev-hit")), impacts:carteSvgImpact(ink, carteCouleur("--paper"), "mesure"), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
   CARTE_EVENEMENTS.forEach(([k, cle])=>{ h += carteLigne("evt:" + k, icoEvt[k], t(cle), nEvt[k], e.evts[k]); });
   h += `<div class="sec ink">${escapeHtml(t("carte_couches"))}</div>`;
   h += carteLigne("couche:fond", "", t("carte_fond"), null, e.couches.fond);
@@ -12111,11 +12072,6 @@ function renderCarte(garderVue){
   if(!CARTE.theatre){
     mount.innerHTML = `<p class="note">${escapeHtml(t("carte_aucune"))}</p>`;
     return;
-  }
-  // Lot « La zone de frappe au débrief » : « Voir la frappe » cadre les impacts du vol (ou de la séance) ; sans impact, le cadrage d'aujourd'hui.
-  if(carteFrappe){
-    cadrage = carteCadrageFrappe(carteFrappe) || cadrage;
-    carteFrappe = null;
   }
   const compact = document.documentElement.dataset.layout === "compact";   // le téléphone : la légende s'ouvre en tiroir
   const metaReste = `${fmtDuree(CARTE.duration_s)} · ${carteFmt("carte_resume", {h: (CARTE.vols_session || []).length, m: CARTE_DERIVE.mobiles.filter(o=> o.categorie !== "arme").length})}`;
@@ -12427,7 +12383,7 @@ function carteGeoMarques(){
 // Lot « La zone de frappe au débrief » : les impacts visibles -- la fenêtre de temps, le camp du tireur, l'acteur (« Pilote affiché » compris).
 function carteGeoImpacts(){
   const f = [];
-  if(CARTE && carteEtat) (CARTE.impacts || []).forEach((im, i)=>{
+  if(CARTE && carteEtat && carteEtat.evts.impacts) (CARTE.impacts || []).forEach((im, i)=>{
     if(!carteDansFenetre(im.t) || !carteCampVisible(im.tireur_camp) || !carteActeurVisible(im.vol, im.tireur_cle, im.tireur_camp)) return;
     f.push({type:"Feature", properties:{i, camp:im.tireur_camp || "neutral", etat:im.etat}, geometry:{type:"Point", coordinates:[im.lon, im.lat]}});
   });
@@ -12653,16 +12609,13 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   }
   const note = $("#carte-fond-note");
   if(note) note.hidden = !!fond;
-  const vue = cadrage ? Object.assign({}, cadrage) : {bounds:carteBornes(), fitBoundsOptions:{padding:40}};
-  delete vue.recadrer;
+  const vue = cadrage || {bounds:carteBornes(), fitBoundsOptions:{padding:40}};
   const carte = new ml.Map(Object.assign({container:conteneur, style, attributionControl:{compact:true}}, vue));
   carteMap = carte;
   carteVisFond = null;
   Object.entries(images).forEach(([k, v])=> carte.addImage(k, v));
   carte.addControl(new ml.NavigationControl({showCompass:true}), "top-left");
   carte.addControl(new ml.ScaleControl({unit:"metric"}), "bottom-left");
-  // Lot « La zone de frappe au débrief » : le conteneur change de taille après la création de la carte : le cadre d'une frappe se repose une fois, au premier `load`.
-  if(cadrage && cadrage.recadrer) carte.once("load", ()=> carte.fitBounds(cadrage.bounds, Object.assign({animate:false}, cadrage.fitBoundsOptions)));
   // Une erreur du style, ou d'une source du fond (`fond`, `relief`, …), avant le premier dessin : le fond de repli, une
   // seule fois. Après le premier `load`, une tuile manquante au zoom n'efface pas le fond.
   if(fond){

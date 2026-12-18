@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The strike on the satellite photo**
+- The operations map now opens on the DCS F10 satellite photo where the theatre has one (Syria today), with a Map / Satellite switch, and marks where each air-to-ground weapon came down: on the target it hit, on the ground, or at its last known position. Impacts can be filtered like the other events. All past sessions are recomputed once.
+
 **The evening's debrief folds away**
 - On a past event's sheet, "The evening's debrief" now folds into a single line as soon as the evening has two sessions or more, giving their number, their total duration and their number of flights; a tap unfolds the list, which stays open while the sheet refreshes. The block now spans the full width of the sheet's header.
 

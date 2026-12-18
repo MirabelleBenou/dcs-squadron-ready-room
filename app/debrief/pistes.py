@@ -104,7 +104,8 @@ def point_d_impact(morceau: dict | None, agls: list | None, hit: dict | None) ->
     ou `None` sans coup au but ni point. Dans cet ordre :
       - `touche` : le point est la position de la cible touchée, à l'heure du `hit` ;
       - sur le dernier point `P1` (et `P0`, celui d'avant, s'il existe) : `mesure` si l'`agl` de `P1` est connue et d'au
-        plus 5 m, ou si l'arme va à moins de 5 m/s de `P0` à `P1` -- le point est `P1` ; `prolonge` si l'`agl` de `P1` est
+        plus 5 m, ou, SEULEMENT si l'`agl` de `P1` est inconnue, si l'arme va à moins de 5 m/s de `P0` à `P1` -- le point
+        est `P1` ; `prolonge` si l'`agl` de `P1` est
         connue et supérieure à 5 m et que l'arme descend de `P0` à `P1` -- le dernier segment se prolonge jusqu'à l'`agl` 0
         (`k = agl(P1) / (alt(P0) - alt(P1))`), à moins de 1 500 m de `P1`, sinon `estime` ; `estime` dans tous les autres
         cas (pas d'`agl`, un seul point, une arme qui ne descend pas) -- le point est `P1`, la dernière position connue."""
@@ -123,7 +124,7 @@ def point_d_impact(morceau: dict | None, agls: list | None, hit: dict | None) ->
     lent = False
     if t0 is not None and t1 > t0:
         lent = math.hypot(x1 - x0, y1 - y0) / (t1 - t0) < IMPACT_VITESSE_SOL_MS
-    if (agl1 is not None and agl1 <= IMPACT_AGL_SOL_M) or lent:
+    if (agl1 is not None and agl1 <= IMPACT_AGL_SOL_M) or (agl1 is None and lent):
         return {**base, "x": int(x1), "y": int(y1), "etat": "mesure"}
     if agl1 is not None and t0 is not None and alt0 is not None and alt1 is not None and alt0 - alt1 > 0:
         k = agl1 / (alt0 - alt1)

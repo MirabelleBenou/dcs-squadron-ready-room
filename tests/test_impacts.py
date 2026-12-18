@@ -12,7 +12,8 @@ factice (même patron que `test_debrief_carte.py`) ; neuf tests :
 5. `test_format_2` -- le fichier écrit puis relu ; un format 1 relu avec `impacts = []` ; `fusionner` ; `resume`.
 6. `test_route_carte_impacts` -- `/carte` : les champs, le `vol` du tireur, `null` pour une IA ; `[]` sans fichier, avec
    un fichier illisible ou sans pistes ; le nombre de requêtes ne change pas.
-7. `test_charge_de_la_seance` -- `GET /sessions/{id}` : `impacts.total` et `impacts.vols`.
+7. `test_mesure_par_la_vitesse_sans_agl` -- la vitesse ne mesure un point que sans `agl` : `agl` connue > 5 m, dernier
+   segment lent : prolongé.
 8. `test_arme_sans_point` -- un tir sans tireur, une arme sans `P` ni `hit` : aucun impact ; un `hit` seul suffit.
 9. `test_sans_agl_v5` -- un journal v5 (aucun `agl`) : les points sont estimés, sauf le touché et le point immobile.
 """
@@ -28,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.debrief import api, carte, engine, pistes
-from test_debrief_carte import XY, _FauxDb, _monde, _session, _vol
+from test_debrief_carte import XY, _FauxDb, _monde, _session
 
 EN_TETE = "H\trrlog\t6\t1.2.0\tMission_Essai\tGermanyCW\t1985-06-12\t25200\t2026-12-10T20:00:00Z"
 
@@ -221,6 +222,19 @@ def test_point_d_impact() -> None:
     assert pistes.point_d_impact({"t": [], "x": [], "y": [], "alt": []}, [], None) is None
 
 
+def test_mesure_par_la_vitesse_sans_agl() -> None:
+    # La vitesse ne mesure un point que si l'`agl` du dernier point est inconnue.
+    lent = _m((30.0, 500, 500, 80), (31.0, 502, 500, 70))                              # 2 m/s
+    assert pistes.point_d_impact(lent, None, None)["etat"] == "mesure"
+    assert pistes.point_d_impact(lent, [None, None], None)["etat"] == "mesure"
+    # `agl` connue > 5 m et dernier segment lent : prolongé (k = 40 / 10 = 4, soit 8 m), quelle que soit la vitesse.
+    p = pistes.point_d_impact(lent, [50, 40], None)
+    assert (p["x"], p["y"], p["etat"]) == (510, 500, "prolonge")
+    # `agl` connue > 5 m, lent et qui ne descend pas : estimé, jamais mesuré.
+    assert pistes.point_d_impact(_m((30.0, 500, 500, 80), (31.0, 502, 500, 80)), [40, 40], None)["etat"] == "estime"
+    # `agl` connue <= 5 m : mesuré, vite ou lent.
+    assert pistes.point_d_impact(_m((30.0, 500, 500, 80), (31.0, 900, 500, 20)), [40, 5], None)["etat"] == "mesure"
+
 # =============================================================================
 # 3. La lecture du `.rrlog`
 # =============================================================================
@@ -363,6 +377,7 @@ def test_route_carte_impacts(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(engine, "_chemin_pistes", lambda session_id: chemin)
     vols, evenements, cimetiere = _monde()
     session = _session()
+    session.jeu = {"theatre": "GermanyCW"}                                          # le théâtre du journal : la condition de `/pistes`
     session.pistes = {"impacts_par_tireur": {"100": 2, "900": 1, "901": 1}}
     db = _FauxDb(session, vols, evenements, cimetiere, [(7, "Wren-nom", "wren")])
     r = asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=db))
@@ -392,35 +407,9 @@ def test_route_carte_impacts(monkeypatch, tmp_path) -> None:
     (tmp_path / "abime.json.gz").write_bytes(b"pas du gzip")
     monkeypatch.setattr(engine, "_chemin_pistes", lambda session_id: tmp_path / "abime.json.gz")
     assert asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=_FauxDb(session, vols, evenements, cimetiere)))["impacts"] == []
-    # Un théâtre inconnu : aucun impact, jamais d'erreur.
+    # Un théâtre inconnu du journal (même si les lieux des évènements le disent) : le fichier n'est pas lu, aucun impact.
     monkeypatch.setattr(engine, "_chemin_pistes", lambda session_id: chemin)
-    sans_lieu = [e for e in evenements if e.place is None]
-    inconnu = asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=_FauxDb(session, vols, sans_lieu, cimetiere)))
-    assert inconnu["theatre"] is None and inconnu["impacts"] == []
-
-
-def test_charge_de_la_seance(monkeypatch) -> None:
-    async def _non(db, user):
-        return False
-    monkeypatch.setattr(api, "can_edit_session", _non)
-    _, evenements, _ = _monde()
-    # Des vols que les évènements ne citent pas : la charge ne les sérialise pas, mais les lit (`flights_all`).
-    vols = [_vol(1, "700", nom="Wren"), _vol(2, "800", nom="Ghost"), _vol(3, "710", nom="Fog")]
-    for v in vols:
-        v.stats = {}
-    session = _session()
-    session.pistes = {"impacts_par_tireur": {"700": 2, "900": 1, "710": 4}}
-    detail = asyncio.run(api.get_session(session_id=session.id, user={}, db=_FauxDb(session, vols, evenements, [])))
-    # Le total compte tous les tireurs, une IA (`900`) comprise ; `vols` les seuls vols dont l'`object_id` a un impact.
-    assert detail["impacts"] == {"total": 7, "vols": ["F1", "F3"]}
-    # Sans pistes, sans la clé (un résumé d'avant ce lot), ou sans impact : zéro.
-    for pistes_session in (None, {"format": 1, "objets": 2}, {"impacts_par_tireur": {}}):
-        session.pistes = pistes_session
-        detail = asyncio.run(api.get_session(session_id=session.id, user={}, db=_FauxDb(session, vols, evenements, [])))
-        assert detail["impacts"] == {"total": 0, "vols": []}
-    # Aucune requête de plus : dix fois plus de vols, le même compte.
-    session.pistes = {"impacts_par_tireur": {"100": 2}}
-    avant, apres = _FauxDb(session, vols, evenements, []), _FauxDb(session, vols * 10, evenements, [])
-    asyncio.run(api.get_session(session_id=session.id, user={}, db=avant))
-    asyncio.run(api.get_session(session_id=session.id, user={}, db=apres))
-    assert avant.requetes == apres.requetes
+    sans_jeu = _session()
+    sans_jeu.pistes = {"impacts_par_tireur": {"100": 2}}
+    r_jeu = asyncio.run(api.get_session_carte(session_id=sans_jeu.id, user={}, db=_FauxDb(sans_jeu, vols, evenements, cimetiere)))
+    assert r_jeu["theatre"] == "germanycw" and r_jeu["impacts"] == []

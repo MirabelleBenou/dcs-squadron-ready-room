@@ -4068,7 +4068,6 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-
 #view-carte .carte-ouvrir{margin-top:var(--sp-8);}
 #view-carte .carte-zone .carte-tiroir-btn{display:none;}
 #view-flight .carte-voir{margin-top:var(--sp-8);}
-#view-session .carte-voir{margin-top:var(--sp-8);}
 /* Lot « La zone de frappe au débrief » (RR-V1.3.0+46) : le sélecteur « Carte / Satellite » (un contrôle de la carte) et la note de la fiche d'un impact. */
 #view-carte .maplibregl-ctrl-group.carte-vue{display:flex;background:var(--panel-raised);}
 #view-carte .carte-vue button{width:auto;padding:0 var(--sp-12);font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.04em;color:var(--ink);}
