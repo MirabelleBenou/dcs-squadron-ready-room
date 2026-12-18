@@ -335,6 +335,23 @@ def test_epave_ne_se_rapproche_pas_a_tort() -> None:
     assert [{k: v for k, v in e.items() if k != "t"} for e in avec["epaves"]] == [{k: v for k, v in e.items() if k != "t"} for e in ref["epaves"]]
 
 
+# Lot « Les éjections datent aussi les épaves » : le cimetière d'un avion garde la position de l'éjection.
+def test_epave_prend_l_heure_de_l_ejection() -> None:
+    xy, ailleurs = XY["a"], XY["c"]
+    cimetiere = [_g("F-4E-45MC", "2", xy)]
+    base = [_mort(400.0, "crash", "F-4E-45MC", "2", ailleurs), _mort(200.4, "eject", "F-4E-45MC", "2", xy)]
+    r, _ = _epaves_t(cimetiere, base)
+    assert r["epaves"][0]["t"] == 200
+    # Un `pilot dead` plus tard au même point ne change pas l'heure.
+    r, _ = _epaves_t(cimetiere, base + [_mort(260.0, "pilot dead", "F-4E-45MC", "2", xy)])
+    assert r["epaves"][0]["t"] == 200
+    # Un `pilot dead` seul date l'épave ; un `eject` d'un autre type au même point ne date rien.
+    r, _ = _epaves_t(cimetiere, [_mort(260.0, "pilot dead", "F-4E-45MC", "2", xy)])
+    assert r["epaves"][0]["t"] == 260
+    r, _ = _epaves_t(cimetiere, [_mort(90.0, "eject", "Mi-24P", "2", xy)])
+    assert r["epaves"][0]["t"] is None
+
+
 # =============================================================================
 # 5. La route
 # =============================================================================

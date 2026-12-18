@@ -162,6 +162,9 @@ def camp(valeur) -> str:
 TYPES_EVENEMENTS_CARTE = ("kill", "hit", "takeoff", "land", "eject", "pilot dead", "shot")
 # Lot « Les épaves suivent le curseur de temps » : `dead` et `crash` sont chargés pour dater les épaves, jamais montrés.
 TYPES_EVENEMENTS_EPAVES = ("dead", "crash")
+# Lot « Les éjections datent aussi les épaves » : types qui datent une épave au rapprochement (la requête de la route
+# ne change pas : `eject` et `pilot dead` sont déjà dans `TYPES_EVENEMENTS_CARTE`).
+TYPES_EVENEMENTS_DATENT_EPAVE = TYPES_EVENEMENTS_EPAVES + ("eject", "pilot dead")
 # Deux sièges d'un même équipage : une chute à 10 s au plus d'une chute déjà gardée.
 _FENETRE_SIEGES_S = 10.0
 
@@ -295,11 +298,12 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
 
     # --- Les épaves : une par ligne du cimetière.
     # Lot « Les épaves suivent le curseur de temps » : l'heure d'une épave est celle du plus ancien évènement `dead` ou
-    # `crash` de même type, de même camp et de même position arrondie. L'arrondi est celui de `_merge_graveyard`
+    # `crash` de même type, de même camp et de même position arrondie ; l'éjection ou la mort du pilote datent aussi
+    # l'épave d'un avion, dont le cimetière garde la position de l'éjection. L'arrondi est celui de `_merge_graveyard`
     # (engine.py : `round(x)`, `round(y)`), recopié ici : il fait l'identité d'une épave du cimetière.
     morts: dict[tuple, float] = {}
     for e in evenements:
-        if e.type not in TYPES_EVENEMENTS_EPAVES or e.initiator_x is None or e.initiator_y is None:
+        if e.type not in TYPES_EVENEMENTS_DATENT_EPAVE or e.initiator_x is None or e.initiator_y is None:
             continue
         cle_mort = (e.initiator_unit_type or "Inconnu", camp(e.initiator_coalition), round(e.initiator_x), round(e.initiator_y))
         if cle_mort not in morts or e.t < morts[cle_mort]:
