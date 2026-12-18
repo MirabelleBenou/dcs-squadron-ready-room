@@ -11391,7 +11391,7 @@ function renderDebrief(screen){
   window.scrollTo(0,0);
   // Lot « La carte des destructions » : la carte se retire quand on quitte l'écran ; un chargement en cours ne crée
   // plus de carte dans un conteneur caché.
-  if(screen !== "carte"){ carteRetirerMarqueurs(); if(carteMap){ carteMap.remove(); carteMap = null; } carteJeton++; }
+  if(screen !== "carte"){ carteOublierPieces(); carteRetirerMarqueurs(); if(carteMap){ carteMap.remove(); carteMap = null; } carteJeton++; }
   // Lot D2③ : peuplement réel de l'écran Missions (fetch au 1er affichage,
   // re-rendu depuis cache ensuite). Lot D2④ : peuplement réel de Session
   // (fetch/cache par id) ; Vol (⑤) reste un placeholder mécanique.
@@ -12094,17 +12094,18 @@ function cartePanneauHtml(){
 // cartouche et de l'en-tête) ; son titre est le h1 de la vue, cible du lien d'évitement.
 function carteEtiquetteHtml(){
   const titre = `<h1 class="carte-etiquette-titre" tabindex="-1">${escapeHtml(t("cart_title_carte"))}</h1>`;
-  if(!CARTE) return `<header class="carte-etiquette">${titre}<span class="carte-etiquette-nom"><span class="bar" style="width:12rem;height:1.2rem"></span></span></header>`;
+  if(!CARTE) return `<div class="carte-etiquette">${titre}<span class="carte-etiquette-nom"><span class="bar" style="width:12rem;height:1.2rem"></span></span></div>`;
   const metaReste = CARTE_DERIVE
     ? `${fmtDuree(CARTE.duration_s)} · ${carteFmt("carte_resume", {h: (CARTE.vols_session || []).length, m: CARTE_DERIVE.mobiles.filter(o=> o.categorie !== "arme").length})}`
     : fmtDuree(CARTE.duration_s);
   // L'ordre du DOM est celui du téléphone (une seule ligne tronquée : titre · séance · date · théâtre · résumé) ; ailleurs la grille
   // de la CSS pose la date à côté du titre.
-  return `<header class="carte-etiquette">${titre}<span class="carte-etiquette-nom">${escapeHtml(CARTE.display_title)}</span>
+  return `<div class="carte-etiquette">${titre}<span class="carte-etiquette-nom">${escapeHtml(CARTE.display_title)}</span>
       <span class="carte-etiquette-date">${escapeHtml(fmtSessionDateFull(CARTE.mission_date))}</span>
-      <span class="carte-etiquette-meta">${CARTE.theatre ? carteNomHtml(nomCarte(CARTE.theatre)) + escapeHtml(" · ") : ""}${escapeHtml(metaReste)}</span></header>`;
+      <span class="carte-etiquette-meta">${CARTE.theatre ? carteNomHtml(nomCarte(CARTE.theatre)) + escapeHtml(" · ") : ""}${escapeHtml(metaReste)}</span></div>`;
 }
 function renderCarte(garderVue){
+  carteOublierPieces();   // l'observateur des pièces tient des nœuds que ce rendu remplace, quelle que soit la branche qui suit
   const mount = $("#carte-mount");
   const vue = $("#view-carte");
   if(!mount || !vue || vue.classList.contains("hidden")) return;   // caché : rendu à la prochaine ouverture
@@ -12176,8 +12177,13 @@ function renderCarte(garderVue){
    Le fond de la carte court sous les pièces ; la zone utile est celle qu'elles laissent. La marge de MapLibre (setPadding) la
    donne au cadrage (fitBounds de la base compris) ; un changement de marge (panneau replié, tiroir du profil) garde la carte
    immobile à l'écran. --carte-bas place l'échelle et « ⓘ » au-dessus du bandeau. */
+// Lot « La carte en plein cadre » : l'observateur des pièces se débranche quand ses nœuds partent (un rendu de chargement, d'erreur ou
+// « sans théâtre » ; la sortie de l'écran), pour ne pas garder des nœuds détachés ni mesurer une vue masquée.
+function carteOublierPieces(){
+  if(carteObsPieces){ carteObsPieces.disconnect(); carteObsPieces = null; }
+}
 function carteSuivrePieces(){
-  if(carteObsPieces) carteObsPieces.disconnect();
+  carteOublierPieces();
   const vue = $("#view-carte");
   carteObsPieces = new ResizeObserver(()=> carteMarges());
   [".carte-zone", ".carte-bas", ".carte-panneau", ".carte-gauche"].forEach(s=>{ const e = vue.querySelector(s); if(e) carteObsPieces.observe(e); });
@@ -12736,7 +12742,7 @@ function carteCommandesPoser(carte){
   if(!boite) return;
   const bouton = (cmd, cle)=> `<button type="button" class="carte-cmd" data-carte-cmd="${cmd}" aria-label="${escapeAttr(t(cle))}" title="${escapeAttr(t(cle))}">${CARTE_ICO[cmd]}</button>`;
   // Une carte refaite (le fond de repli) reprend la colonne : on la vide avant de la remplir.
-  boite.innerHTML = `<div class="carte-cmd-groupe" role="group">${bouton("plus", "carte_zoom_plus")}${bouton("moins", "carte_zoom_moins")}</div>${bouton("nord", "carte_nord")}`;
+  boite.innerHTML = `<div class="carte-cmd-groupe">${bouton("plus", "carte_zoom_plus")}${bouton("moins", "carte_zoom_moins")}</div>${bouton("nord", "carte_nord")}`;
   const plus = boite.querySelector('[data-carte-cmd="plus"]'), moins = boite.querySelector('[data-carte-cmd="moins"]');
   const nord = boite.querySelector('[data-carte-cmd="nord"]'), aiguille = boite.querySelector(".carte-cmd-aiguille");
   // Comme le contrôle de navigation : les boutons de zoom s'éteignent aux bornes, l'aiguille suit le cap de la carte.
@@ -12824,7 +12830,6 @@ function carteBrancher(ml, carte){
   if(carteSat() && colonne){
     const el = document.createElement("div");
     el.className = "carte-vue";
-    el.setAttribute("role", "group");
     el.innerHTML = ["carte", "sat"].map(v=>
       `<button type="button" data-carte-vue="${v}" aria-pressed="${carteVueEffective() === v}">${escapeHtml(t("carte_vue_" + v))}</button>`).join("");
     el.addEventListener("click", (e)=>{

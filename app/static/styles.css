@@ -4279,7 +4279,7 @@ html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"])
    la frise de densité ne s'étire pas sur un écran très large. */
 html[data-layout="wide"] #view-carte .carte-bas{max-width:1920px;}
 /* Le bouton du tiroir du profil : la famille des vitesses (encre du dossier), ouvert en encre pleine. */
-#view-carte .carte-profil-btn{min-height:40px;padding:0 var(--sp-12);border:1.5px solid var(--ink);background:var(--veil);color:var(--ink);cursor:pointer;
+#view-carte .carte-profil-btn{min-height:44px;padding:0 var(--sp-12);border:1.5px solid var(--ink);background:var(--veil);color:var(--ink);cursor:pointer;
   font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;}
 #view-carte .carte-profil-btn[aria-expanded="true"]{background:var(--ink);color:var(--paper);}
 #view-carte .carte-profil-btn:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
@@ -4328,7 +4328,7 @@ html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-right .maplibreg
   #screen-app[data-module="debrief"] .view .btn.btn-xs,#screen-app[data-module="debrief"] .view .rr-confirm .btn{min-height:44px;}
   #screen-app[data-module="debrief"] .view .btn-icon:not(.sc-delete-btn){min-width:44px;min-height:44px;}
   #view-flight .slip .field select,#screen-app[data-module="debrief"] .nom-ajout .nom-champ{min-height:44px;}
-  #view-carte .carte-leg,#view-carte .carte-vitesse,#view-carte .carte-profil-btn{min-height:44px;}
+  #view-carte .carte-leg,#view-carte .carte-vitesse{min-height:44px;}
   #view-carte .carte-jouer,#view-carte .maplibregl-popup-close-button{width:44px;height:44px;}
   #view-carte .carte-curseurs,#view-carte .carte-curseurs input[type=range]{height:44px;}
   #view-missions .chip.simsw .rr-lb,#view-carte .chip.simsw .rr-lb{min-height:44px;}
