@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The tools open faster**
+- Mission Plan, Mission Tools and Mission Map now open quicker, most of all when several pilots open them right after an update: each tool is prepared once on the server instead of on every visit.
+
 **Sides, flights and labels on the operations map**
 - On the operations map, blue and red are now the DCS coalition colours, brightened in the dark theme; the colour tells the side, the symbol tells the object. Each human flight has its own letter and line pattern, listed under "Human flights" in the legend, where any flight can be unticked; the AI keeps its thin dashed line. Labels are short by default (letter and callsign at departure), full when zoomed in or with "Full labels", and no longer overlap.
 

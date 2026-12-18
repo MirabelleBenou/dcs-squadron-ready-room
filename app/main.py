@@ -6,9 +6,11 @@ Lot 3b : sert aussi le front réel en statique (`app/static/`) — maquette
 validée dé-monofichiérisée, câblée sur l'API + SSE.
 """
 import asyncio
+import gzip
 import hashlib
 import logging
 import sys
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
@@ -447,32 +449,95 @@ _SUITE_MAP = ("dcs_mission_map.html", "https://mirabellebenou.github.io/dcs-miss
 _SUITE_CACHE_CONTROL = "private, no-cache"
 
 
-def _suite_repondre(request: Request, user: dict | None, suite: tuple[str, str]) -> Response:
+# Lot « Les suites servies tout faites » : pour chaque suite, une entrée en mémoire
+# (clé du fichier lu, ETag, corps brut, corps gzip), calculée une fois par version du
+# fichier, hors de la boucle. Trois entrées au plus (une par nom de fichier fixe).
+_SUITES_CACHE: dict[str, tuple] = {}
+_SUITES_VERROUS: dict[str, threading.Lock] = {
+    _SUITE_PLAN[0]: threading.Lock(),
+    _SUITE_TOOLS[0]: threading.Lock(),
+    _SUITE_MAP[0]: threading.Lock(),
+}
+
+
+def _suite_cle(chemin: Path) -> tuple:
+    """La clé d'un fichier lu : si elle bouge, le contenu est à relire."""
+    st = chemin.stat()
+    return (str(chemin), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _suite_calculer(chemin: Path, octets: bytes) -> tuple[str, bytes]:
+    """Le calcul coûteux (hachage, gzip niveau 9) d'un fichier lu ; seul point appelé
+    une fois par version du fichier."""
+    etag = '"' + hashlib.sha256(octets).hexdigest()[:32] + '"'
+    return etag, gzip.compress(octets, compresslevel=9, mtime=0)
+
+
+def _suite_lire(suite: tuple[str, str]) -> tuple | None:
+    """SYNCHRONE (appelée par `asyncio.to_thread`) : renvoie `(etag, brut, gzip)` de la
+    suite, ou `None` quand le fichier est absent. Lève `OSError` si illisible. Un verrou
+    par suite : des ouvertures simultanées d'une version neuve attendent un seul calcul."""
+    fichier = suite[0]
+    chemin = Path(settings.SUITES_DIR) / fichier
+    if not chemin.is_file():
+        return None
+    cle = _suite_cle(chemin)
+    entree = _SUITES_CACHE.get(fichier)
+    if entree is not None and entree[0] == cle:
+        return entree[1:]
+    with _SUITES_VERROUS[fichier]:
+        cle = _suite_cle(chemin)
+        entree = _SUITES_CACHE.get(fichier)
+        if entree is not None and entree[0] == cle:
+            return entree[1:]
+        for _essai in range(2):
+            octets = chemin.read_bytes()
+            apres = _suite_cle(chemin)
+            if apres == cle:
+                etag, comprime = _suite_calculer(chemin, octets)
+                _SUITES_CACHE[fichier] = (cle, etag, octets, comprime)
+                return etag, octets, comprime
+            cle = apres
+        # La clé bouge encore (dépôt en cours) : on sert ce qu'on a lu, sans le garder.
+        etag, comprime = _suite_calculer(chemin, octets)
+        return etag, octets, comprime
+
+
+async def _suite_repondre(request: Request, user: dict | None, suite: tuple[str, str]) -> Response:
     """Toutes les redirections du lot sont des 307 : une redirection permanente
     resterait dans le cache du navigateur après un dépôt. La garde passe avant
     toute lecture du dossier. L'ETag est une empreinte des OCTETS du fichier
     (jamais sa date) et `If-Modified-Since` est ignoré : le retour arrière
     renomme un `*.prec.html` qui garde sa date ancienne, une validation par la
     date laisserait la version fautive en cache."""
-    fichier, repli_github = suite
+    repli_github = suite[1]
     if user is None:
         return RedirectResponse("/", status_code=307)
     try:
-        chemin = Path(settings.SUITES_DIR) / fichier
-        if not chemin.is_file():
-            return RedirectResponse(repli_github, status_code=307)
-        contenu = chemin.read_bytes()
+        lu = await asyncio.to_thread(_suite_lire, suite)
     except OSError:
         # Dossier ou fichier illisible : jamais une erreur serveur.
         return RedirectResponse(repli_github, status_code=307)
-    etag = '"' + hashlib.sha256(contenu).hexdigest()[:32] + '"'
-    en_tetes = {"ETag": etag, "Cache-Control": _SUITE_CACHE_CONTROL}
+    if lu is None:
+        return RedirectResponse(repli_github, status_code=307)
+    etag, brut, comprime = lu
+    en_tetes = {
+        "ETag": etag,
+        "Cache-Control": _SUITE_CACHE_CONTROL,
+        "Vary": "Accept-Encoding",
+    }
     candidats = [
         c.strip().removeprefix("W/")
         for c in request.headers.get("if-none-match", "").split(",")
     ]
     if etag in candidats:
         return Response(status_code=304, headers=en_tetes)
+    # Même règle que `GZipMiddleware` de Starlette : « gzip » dans Accept-Encoding.
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        en_tetes["Content-Encoding"] = "gzip"
+        contenu = comprime
+    else:
+        contenu = brut
     return Response(
         content=contenu, media_type="text/html; charset=utf-8", headers=en_tetes
     )
@@ -482,21 +547,21 @@ def _suite_repondre(request: Request, user: dict | None, suite: tuple[str, str])
 async def suite_mission_plan(
     request: Request, user: dict | None = Depends(get_current_user_optional)
 ):
-    return _suite_repondre(request, user, _SUITE_PLAN)
+    return await _suite_repondre(request, user, _SUITE_PLAN)
 
 
 @app.get("/outils/mission-tools/")
 async def suite_mission_tools(
     request: Request, user: dict | None = Depends(get_current_user_optional)
 ):
-    return _suite_repondre(request, user, _SUITE_TOOLS)
+    return await _suite_repondre(request, user, _SUITE_TOOLS)
 
 
 @app.get("/outils/mission-map/")
 async def suite_mission_map(
     request: Request, user: dict | None = Depends(get_current_user_optional)
 ):
-    return _suite_repondre(request, user, _SUITE_MAP)
+    return await _suite_repondre(request, user, _SUITE_MAP)
 
 
 # Sans barre finale : 307 vers le chemin avec barre, `Location` relatif, sans
