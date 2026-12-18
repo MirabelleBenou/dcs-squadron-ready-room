@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**"Map / Sat" fits its buttons on a touch screen**
+- On the operations map, the background switch now reads "Map / Sat". On a tablet or a phone, each of its buttons takes the width of its label (44 px at least): "Satellite" no longer overflowed its button and got cut off at the edge of the map.
+
 **The strike on the satellite photo**
 - The operations map now opens on the DCS F10 satellite photo where the theatre has one (Syria today), with a Map / Satellite switch, and marks where each air-to-ground weapon came down: on the target it hit, on the ground, or at its last known position. Impacts can be filtered like the other events. All past sessions are recomputed once.
 

@@ -4205,6 +4205,7 @@ html[data-layout="compact"] #view-carte .carte-vitesse{min-height:44px;}
   #view-carte .carte-curseurs,#view-carte .carte-curseurs input[type=range]{height:44px;}
   #view-missions .chip.simsw .rr-lb,#view-carte .chip.simsw .rr-lb{min-height:44px;}
   #view-carte .maplibregl-ctrl-group button{width:44px;height:44px;}
+  #view-carte .maplibregl-ctrl-group.carte-vue button{width:auto;min-width:44px;}
   #view-carte .carte-curseurs input[type=range]::-webkit-slider-thumb{width:24px;height:40px;margin-top:-19px;}
 }
 
