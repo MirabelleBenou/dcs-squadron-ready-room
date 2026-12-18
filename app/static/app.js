@@ -12204,6 +12204,32 @@ function carteMarges(){
   const centre = carte.unproject([(p.left + c.clientWidth - p.right) / 2, (p.top + c.clientHeight - p.bottom) / 2]);
   carte.jumpTo({center:centre, padding:p});
 }
+// Une fiche (popup) qui s'ouvre sous une pièce posée (étiquette, commandes, panneau, bandeau, profil) décale aussitôt la carte du plus petit
+// déplacement qui la dégage (`panBy`, 250 ms), sans la sortir de la zone libre que laissent les pièces (la marge de `carteMarges`) : elle se
+// montre entière. Les fiches sont posées sous les pièces (K2) ; sans cela, la fiche d'une marque près du bord restait cachée.
+function carteDegagerFiche(carte, fiche){
+  if(carteMap !== carte || !fiche.isOpen()) return;
+  if(carte.isMoving()){ carte.once("moveend", ()=> carteDegagerFiche(carte, fiche)); return; }   // une glissade en cours : on mesure à son arrivée
+  const vue = $("#view-carte"), el = fiche.getElement();
+  if(!vue || !el) return;
+  const rect = (e)=>{ const b = e.getBoundingClientRect(); return {l:b.left, r:b.right, t:b.top, b:b.bottom}; };
+  const pieces = [".carte-etiquette", ".carte-commandes > *", ".carte-tiroir-btn", "#carte-panneau", ".carte-bande", ".carte-bas > .carte-profil", ".carte-bas > .note"]
+    .flatMap(sel=> [...vue.querySelectorAll(sel)]).filter(e=> e.getClientRects().length).map(rect);
+  const recouvre = (a, b)=> a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  const f = rect(el), gene = pieces.filter(q=> recouvre(f, q));
+  if(!gene.length) return;
+  // Les décalages qui dégagent chaque pièce gênante (à droite, à gauche, en dessous, au-dessus), seuls ou deux à deux.
+  const hs = [0, ...gene.flatMap(q=> [q.r - f.l, q.l - f.r])], vs = [0, ...gene.flatMap(q=> [q.b - f.t, q.t - f.b])];
+  const C = carte.getContainer().getBoundingClientRect(), m = carte.getPadding();
+  const zone = {l:C.left + (m.left || 0), r:C.right - (m.right || 0), t:C.top + (m.top || 0), b:C.bottom - (m.bottom || 0)};
+  const apres = (dx, dy)=> ({l:f.l + dx, r:f.r + dx, t:f.t + dy, b:f.b + dy});
+  const libre = (g)=> !pieces.some(q=> recouvre(g, q));
+  const dedans = (g)=> g.l >= zone.l - 0.5 && g.r <= zone.r + 0.5 && g.t >= zone.t - 0.5 && g.b <= zone.b + 0.5;
+  const essais = hs.flatMap(dx=> vs.map(dy=> [dx, dy])).filter(([dx, dy])=> dx || dy)
+    .filter(([dx, dy])=> libre(apres(dx, dy))).sort((a, b)=> Math.hypot(...a) - Math.hypot(...b));
+  const [dx, dy] = essais.find(([x, y])=> dedans(apres(x, y))) || [0, 0];   // aucun décalage ne la garde dans la zone libre : la carte reste
+  if(dx || dy) carte.panBy([-dx, -dy], {duration:250});   // panBy déplace le centre : le contenu glisse en sens inverse
+}
 
 // Les gestes du panneau et de la carte (délégués : le contenu de `#carte-mount` est redessiné).
 function wireCarteMount(){
@@ -12862,7 +12888,9 @@ function carteBrancher(ml, carte){
     const f = sous(e.point)[0];
     if(!f) return;
     const popup = (html, fermeture)=>{
-      const p = new ml.Popup({maxWidth:"300px"}).setLngLat(e.lngLat).setHTML(html).addTo(carte);
+      const p = new ml.Popup({maxWidth:"300px"}).setLngLat(e.lngLat).setHTML(html);
+      p.on("open", ()=> carteDegagerFiche(carte, p));   // Lot « La carte en plein cadre » : la fiche ne reste pas sous une pièce posée (posé avant `addTo`, qui l'émet)
+      p.addTo(carte);
       if(fermeture) p.on("close", fermeture);
       return p;
     };

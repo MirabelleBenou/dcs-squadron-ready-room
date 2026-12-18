@@ -4275,6 +4275,9 @@ html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"])
 #view-carte .carte-bande .carte-curseurs{grid-column:2;grid-row:2;}
 #view-carte .carte-bande .carte-bornes{grid-column:2;grid-row:3;}
 #view-carte .carte-bande .carte-profil-btn{grid-column:3;grid-row:1 / span 3;}
+/* Au palier wide, le bandeau et le tiroir du profil ne dépassent pas 1 600 px, collés à gauche de la zone libre comme aux autres paliers :
+   la frise de densité ne s'étire pas sur un écran très large. */
+html[data-layout="wide"] #view-carte .carte-bas{max-width:1600px;}
 /* Le bouton du tiroir du profil : la famille des vitesses (encre du dossier), ouvert en encre pleine. */
 #view-carte .carte-profil-btn{min-height:40px;padding:0 var(--sp-12);border:1.5px solid var(--ink);background:var(--veil);color:var(--ink);cursor:pointer;
   font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;}
