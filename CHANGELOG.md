@@ -15,7 +15,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 ## Unreleased
 
 **Weapon impacts on runways**
-- On Caucasus, Germany Cold War and Syria, the air-to-ground weapons that came down inside a runway's outline are now counted per runway in the flight's log, under its destructions and the session's, and the map card of such an impact names its runway; a weapon that hits a runway light marks its impact there. This replaces the runway hit counted from destroyed runway lights. All past sessions are recomputed once.
+- On Caucasus, Germany Cold War and Syria, the air-to-ground weapons that came down inside a runway's outline are now counted per runway in the flight's log, under its destructions and the session's, and the map card of such an impact names its runway; a weapon that hits a runway light marks its impact there. This replaces the runway hit counted from destroyed runway lights. The map card of an impact no longer carries a note on how its point was found. All past sessions are recomputed once.
 
 **"Map / Sat" fits its buttons on a touch screen**
 - On the operations map, the background switch now reads "Map / Sat". On a tablet or a phone, each of its buttons takes the width of its label (44 px at least): "Satellite" no longer overflowed its button and got cut off at the edge of the map.

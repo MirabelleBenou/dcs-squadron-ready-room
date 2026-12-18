@@ -518,10 +518,6 @@ const I18N = {
     carte_vue_sat:"Sat",
     carte_impacts:"Impacts",
     carte_impact:"Impact",
-    carte_impact_touche:"Le point est celui de la cible touchée.",
-    carte_impact_mesure:"Point mesuré : l'arme est arrivée au sol.",
-    carte_impact_prolonge:"Point prolongé jusqu'au sol depuis la dernière position relevée de l'arme.",
-    carte_impact_estime:"Point estimé : la dernière position connue de l'arme.",
     carte_impact_piste:"Sur la piste {piste}, {aerodrome}.",
     carte_credit_sat:"Imagerie : DCS World (vue F10)",
     carte_legende_filtres:"Légende et filtres",
@@ -2090,10 +2086,6 @@ const I18N = {
     carte_vue_sat:"Sat",
     carte_impacts:"Impacts",
     carte_impact:"Impact",
-    carte_impact_touche:"The point is that of the target hit.",
-    carte_impact_mesure:"Measured point: the weapon reached the ground.",
-    carte_impact_prolonge:"Point extended to the ground from the weapon's last recorded position.",
-    carte_impact_estime:"Estimated point: the weapon's last known position.",
     carte_impact_piste:"On runway {piste}, {aerodrome}.",
     carte_credit_sat:"Imagery: DCS World (F10 view)",
     carte_legende_filtres:"Legend and filters",
@@ -12822,8 +12814,7 @@ function carteFicheImpactHtml(im){
     ? `<br>${escapeHtml(t("carte_impact_piste").split("{piste}").join(im.piste.piste).split("{aerodrome}").join(im.piste.aerodrome))}`
     : "";
   return `${tete} · ${escapeHtml(libArme(im.arme))}<br>${escapeHtml(carteNomVol(im.vol))} (${escapeHtml(carteLibType(im.tireur_cle, im.tireur_type))}) · ${escapeHtml(carteHeure(im.t))}`
-    + surPiste
-    + `<br><span class="carte-note">${escapeHtml(t("carte_impact_" + im.etat))}</span>`;
+    + surPiste;
 }
 // La fiche d'un aérodrome : ses décollages ↑ et atterrissages ↓ de la fenêtre, avec l'heure. Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : le type sous son libellé.
 function carteFicheAeroHtml(a){
