@@ -3835,8 +3835,8 @@ html[data-layout="compact"] #fiche-soiree .soiree-boite-resume{flex-basis:100%;p
    le dossier, la légende, la barre « Quand », le profil et les commandes se posent dessus (le bloc « La carte en plein
    cadre », plus bas), en sélecteurs positifs de palier (§12.10).
    =================================================================== */
-html[data-theme="light"] #view-carte{--blue:#2C5A80;--red:#8A3A34;--neutral:#77705C;--paper:#EEE7D4;--gridline:#D3C9AD;}
-html[data-theme="dark"] #view-carte{--blue:#5E86A8;--red:#B06A5C;--neutral:#9C978A;--paper:#28221A;--gridline:#3B3427;}
+html[data-theme="light"] #view-carte{--blue:#1f5fa8;--red:#b3261e;--neutral:#77705C;--paper:#EEE7D4;--gridline:#D3C9AD;}
+html[data-theme="dark"] #view-carte{--blue:#468cdd;--red:#e35e57;--neutral:#9C978A;--paper:#28221A;--gridline:#3B3427;}
 #view-carte .carte-carte{position:absolute;inset:0;background:var(--paper);}
 #view-carte .carte-panneau{font-family:var(--font-display);}
 #view-carte .carte-panneau .sec{margin:var(--sp-16) 0 var(--sp-8);}
@@ -3863,6 +3863,13 @@ html[data-theme="dark"] #view-carte{--blue:#5E86A8;--red:#B06A5C;--neutral:#9C97
 #view-carte .carte-leg.off .lab{color:var(--text-mute);text-decoration:line-through;}
 #view-carte .carte-ico{display:inline-block;width:20px;height:20px;flex:none;}
 #view-carte .carte-ico .ico{display:block;width:20px;height:20px;}
+/* Lot « Les camps, les lettres et les étiquettes » (K7) : la légende des vols humains : la lettre, le motif (32 px pour qu'il se lise), le nom du vol. */
+#view-carte .carte-lettre{flex:none;display:inline-flex;}
+#view-carte .carte-lettre.c-blue{color:var(--blue);}
+#view-carte .carte-lettre.c-red{color:var(--red);}
+#view-carte .carte-lettre.c-neutral{color:var(--neutral);}
+#view-carte .carte-leg-vol{gap:var(--sp-8);}
+#view-carte .carte-ico.carte-ico-motif,#view-carte .carte-ico.carte-ico-motif .ico{width:32px;}
 #view-carte .carte-espace{height:.5rem;}
 #view-carte .carte-liste{list-style:none;margin:0;padding:0;}
 #view-carte .carte-liste li{display:grid;grid-template-columns:4.4em minmax(0,1fr);gap:var(--sp-8);padding:var(--sp-4) 0;
@@ -4057,6 +4064,15 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-
 #view-carte .carte-indicatif.c-blue{color:var(--blue);}
 #view-carte .carte-indicatif.c-red{color:var(--red);}
 #view-carte .carte-indicatif.choisi{font-size:var(--fs-sm);}
+/* Lot « Les camps, les lettres et les étiquettes » (K7, K8) : l'étiquette d'un vol, la lettre dans sa pastille puis le nom ; le neutre a sa couleur. */
+#view-carte .carte-indicatif.c-neutral{color:var(--neutral);}
+#view-carte .carte-indicatif{display:flex;align-items:center;gap:var(--sp-4) var(--sp-8);}
+#view-carte .carte-ind-vol{display:inline-flex;align-items:center;gap:3px;}
+#view-carte .carte-ind-t,#view-carte .carte-ind-plus{font-family:var(--font-mono);font-weight:500;}
+#view-carte .carte-badge{display:block;flex:none;width:22px;height:22px;overflow:visible;}
+#view-carte .carte-indicatif.choisi .carte-badge{width:24px;height:24px;}
+#view-carte .carte-badge .carte-badge-forme{fill:currentColor;stroke:var(--paper);stroke-width:1.5;}
+#view-carte .carte-badge text{fill:var(--paper);font-family:var(--font-label);font-weight:700;font-size:14px;text-shadow:none;letter-spacing:0;}
 #view-carte .carte-ouvrir{margin-top:var(--sp-8);}
 #view-flight .carte-voir{margin-top:var(--sp-8);}
 /* Lot « La zone de frappe au débrief » (RR-V1.3.0+46) : le sélecteur « Carte / Satellite » ; lot « La carte en plein cadre » : il vit dans la colonne des commandes (plus bas). */
@@ -4201,7 +4217,8 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .cart
 #view-carte .carte-commandes{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-8);}
 /* Chargement, erreur, séance sans théâtre : l'étiquette seule sur le fond de la vue, le cadre d'état dessous. */
 #view-carte .carte-zone-vide{background:var(--paper);}
-#view-carte .carte-plein-etat{position:absolute;top:9rem;left:var(--sp-12);right:var(--sp-12);max-width:40rem;padding:var(--sp-16);}
+#view-carte .carte-plein-etat{width:100%;max-width:40rem;padding:var(--sp-16);}   /* Lot « Les camps, les lettres et les étiquettes » : dans le flux de `.carte-gauche`, sous l'étiquette */
+#view-carte .carte-gauche:has(> .carte-plein-etat){max-width:min(40rem,100%);}
 
 /* ---------- K15 · Les commandes de carte, à l'habit des boutons de la barre du haut (.btn .btn-icon) : 44 × 44 partout ---------- */
 #view-carte .carte-cmd-groupe{display:flex;flex-direction:column;}

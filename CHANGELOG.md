@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Sides, flights and labels on the operations map**
+- On the operations map, blue and red are now the DCS coalition colours, brightened in the dark theme; the colour tells the side, the symbol tells the object. Each human flight has its own letter and line pattern, listed under "Human flights" in the legend, where any flight can be unticked; the AI keeps its thin dashed line. Labels are short by default (letter and callsign at departure), full when zoomed in or with "Full labels", and no longer overlap.
+
 **The operations map takes the whole screen**
 - The operations map now fills the screen under the top bar: the session's label sits on it at the top left, the legend and filters panel on its right, where it can be folded away, the "When" bar runs along its bottom and the altitude profile opens above it with its own button. The zoom, compass, Map / Sat and credits buttons take the look of the app's buttons, at 44 px.
 

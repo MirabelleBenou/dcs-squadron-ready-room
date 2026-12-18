@@ -461,7 +461,6 @@ const I18N = {
     jeu_poussiere:"Poussière",
     jeu_turbulence:"Turbulence",
     cart_title_carte:"CARTE",
-    cart_sub_carte:"Carte d'opérations",
     carte_tous_pilotes:"Tous les pilotes",
     carte_camp_bleu:"Camp bleu",
     carte_camp_rouge:"Camp rouge",
@@ -489,6 +488,7 @@ const I18N = {
     carte_aucune_ia:"Aucune IA",
     carte_ia_nommee:"IA {type} · {camp} · n° {n}",
     carte_humains:"Pilotes humains",
+    carte_vols_humains:"Vols humains",
     carte_avions:"Avions",
     carte_helicos:"Hélicoptères",
     carte_sol:"Véhicules au sol",
@@ -501,6 +501,7 @@ const I18N = {
     carte_fond:"Fond de carte",
     carte_grille:"Grille",
     carte_reperes:"Repères de 5 minutes",
+    carte_etiquettes_completes:"Étiquettes complètes",
     carte_fin_fenetre:"Jusqu'à",
     carte_lire:"Lire",
     carte_pause:"Pause",
@@ -2033,7 +2034,6 @@ const I18N = {
     jeu_poussiere:"Dust",
     jeu_turbulence:"Turbulence",
     cart_title_carte:"MAP",
-    cart_sub_carte:"Operations map",
     carte_tous_pilotes:"All pilots",
     carte_camp_bleu:"Blue side",
     carte_camp_rouge:"Red side",
@@ -2061,6 +2061,7 @@ const I18N = {
     carte_aucune_ia:"No AI",
     carte_ia_nommee:"AI {type} · {camp} · no. {n}",
     carte_humains:"Human pilots",
+    carte_vols_humains:"Human flights",
     carte_avions:"Aircraft",
     carte_helicos:"Helicopters",
     carte_sol:"Ground vehicles",
@@ -2073,6 +2074,7 @@ const I18N = {
     carte_fond:"Base map",
     carte_grille:"Grid",
     carte_reperes:"5-minute marks",
+    carte_etiquettes_completes:"Full labels",
     carte_fin_fenetre:"Up to",
     carte_lire:"Play",
     carte_pause:"Pause",
@@ -11566,8 +11568,10 @@ function carteInitEtat(){
   carteEtat = carteEtatNeuf();
 }
 function carteEtatNeuf(){
-  return {couches:{fond:true, grille:true, armes:true, reperes:true},
-    camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes",
+  // Lot « Les camps, les lettres et les étiquettes » : `couches.etiquettes` (étiquettes complètes à la demande) et `volsMasques` (les vols
+  // décochés dans la section « Vols humains » de la légende).
+  return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false},
+    camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes", volsMasques:[],
     cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, impacts:true, destructions:true, chutes:true, aeros:true},
     t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
 }
@@ -11578,6 +11582,7 @@ function carteGarderChoix(avant){
   e.humains = avant.humains;
   e.ia = avant.ia;
   e.vue = avant.vue;
+  e.volsMasques = avant.volsMasques.filter(v=> carteLettres().has(v));   // les vols décochés qui existent encore dans la séance
   if((CARTE.escadrilles || []).some(q=> String(q.id) === String(avant.esc))) e.esc = avant.esc;
   if(carteListePilotes().some(p=> p.cle === avant.pilote)) e.pilote = avant.pilote;
   if(avant.iaChoix === "toutes" || avant.iaChoix === "aucune" || CARTE_DERIVE.iaParId.has(avant.iaChoix)) e.iaChoix = avant.iaChoix;
@@ -11690,6 +11695,29 @@ function carteDeriver(){
   return {mobiles, tmax:Math.ceil(tmax / 10) * 10, pilotes:carteGrouperPilotes(vols), ia,
     iaParId:new Map(ia.map(x=> [x.id, x])), volsParId:new Map(vols.map(v=> [v.id, v]))};
 }
+// Lot « Les camps, les lettres et les étiquettes » (K6, K7) : une lettre et un motif de trait par vol humain, dans l'ordre des départs.
+// Les motifs de K6, dans l'ordre, en multiples de la largeur du trait (bouts carrés) : tirets, trait-point, points, tiret long,
+// double tiret, tiret-deux-points, tirets courts, trait-point-point.
+const CARTE_MOTIFS = [[3, 2], [4, 1.5, 1, 1.5], [1, 1.5], [7, 2.5], [2.5, 1, 2.5, 3], [3, 1.5, 1, 1.5, 1, 1.5], [1.8, 1.4], [7, 1.5, 1, 1.5, 1, 1.5]];
+let CARTE_LETTRES = null, CARTE_LETTRES_DE = null;   // le cache de `carteLettres`, et les données dérivées dont il vient
+function carteLettreDe(i){ let s = ""; i++; while(i > 0){ const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
+// vol → {lettre, motif, camp} ; la lettre suit le premier point du vol (le départ), sur toute la séance : un filtre ne la change pas.
+// Une seule suite de lettres pour les deux camps : la lettre ne se répète jamais sur la carte (K6).
+function carteLettres(){
+  if(CARTE_LETTRES && CARTE_LETTRES_DE === CARTE_DERIVE) return CARTE_LETTRES;
+  const debut = new Map();
+  carteObjets().forEach(o=>{
+    if(!o.vol || o.categorie === "arme" || !carteMobile(o)) return;
+    const t0 = Math.min(...o.morceaux.map(m=> m.t.length ? m.t[0] : Infinity));
+    const d = debut.get(o.vol);
+    if(!d || t0 < d.t) debut.set(o.vol, {t:t0, camp:carteCampDe(o.coalition)});
+  });
+  const ordre = [...debut.entries()].sort((a, b)=> a[1].t - b[1].t || String(a[0]).localeCompare(String(b[0])));
+  CARTE_LETTRES = new Map(ordre.map(([v, d], i)=> [v, {lettre:carteLettreDe(i), motif:i % CARTE_MOTIFS.length, camp:d.camp}]));
+  CARTE_LETTRES_DE = CARTE_DERIVE;
+  return CARTE_LETTRES;
+}
+
 // Lot « La zone de frappe au débrief » : le service de tuiles (le partagé, sans barre finale, sinon la même origine).
 function carteRacineTuiles(){
   const partage = String((ME && ME.tuiles_partagees) || "").trim().replace(/\/+$/, "");
@@ -11731,10 +11759,10 @@ function carteListePilotes(){
   const esc = carteEtat && carteEtat.esc;
   return esc ? CARTE_DERIVE.pilotes.filter(p=> [...p.vols].some(v=> carteVolDeEscadrille(v, esc))) : CARTE_DERIVE.pilotes;
 }
-// Un vol humain s'affiche s'il est de l'escadrille affichée et du pilote affiché (« Pilotes humains » en plus).
+// Un vol humain s'affiche s'il est de l'escadrille affichée et du pilote affiché (« Pilotes humains » en plus) et si la légende ne l'a pas décoché.
 function carteVolVisible(vol){
   const e = carteEtat;
-  return e.humains && (!e.esc || carteVolDeEscadrille(vol, e.esc)) && (!e.pilote || carteVolsDuPilote(e.pilote).has(vol));
+  return e.humains && !e.volsMasques.includes(vol) && (!e.esc || carteVolDeEscadrille(vol, e.esc)) && (!e.pilote || carteVolsDuPilote(e.pilote).has(vol));
 }
 function carteNomVol(id){ const v = carteVolSession(id); return v ? flightLabelOf(v) : t("carte_ia"); }
 function carteNomIA(x){
@@ -11874,6 +11902,29 @@ function carteSvgTrait(c, genre){
   return `<svg viewBox="0 0 20 20" class="ico"><path d="M2 14 Q8 4 18 7" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"${d}/></svg>`;
 }
 function carteSvgRepere(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M2 10 H18" stroke="${c}" stroke-width="2"/><circle cx="10" cy="10" r="3.4" fill="var(--paper)" stroke="${c}" stroke-width="1.8"/></svg>`; }
+// Lot « Les camps, les lettres et les étiquettes » (K3, R1656) : sur la carte, la couleur dit le camp et le symbole dit l'objet ; la forme
+// du camp (bleu en carré, rouge en losange, inconnu en cercle) ne reste qu'à la pastille de la légende (I7). La forme, dans un carré de 24 ; `r` la rentre.
+function carteForme(camp, attrs, r){
+  r = r || 0;
+  if(camp === "blue") return `<rect x="${3.2 + r}" y="${3.2 + r}" width="${17.6 - 2 * r}" height="${17.6 - 2 * r}" ${attrs}/>`;
+  if(camp === "red"){ const a = 0.9 + r * 1.41, b = 23.1 - r * 1.41; return `<path d="M12 ${a} L${b} 12 L12 ${b} L${a} 12 Z" ${attrs}/>`; }
+  return `<circle cx="12" cy="12" r="${9.8 - r}" ${attrs}/>`;
+}
+// La pastille de camp de la légende (une seule par appli).
+function carteSvgPastilleCamp(camp, col){
+  return `<svg viewBox="0 0 24 24" class="ico">${carteForme(camp, `fill="${col}" fill-opacity=".14" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"`, 1.4)}</svg>`;
+}
+// La lettre d'un vol : une même pastille pleine pour les deux camps (coins arrondis, à la couleur du camp, lettre papier) ; le nom du vol est le texte voisin.
+function carteBadge(camp, lettre){
+  return `<svg viewBox="0 0 24 24" class="carte-badge" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" class="carte-badge-forme"/>`
+    + `<text x="12" y="12.6" text-anchor="middle" dominant-baseline="central">${escapeHtml(lettre)}</text></svg>`;
+}
+// Le motif de trait d'un vol humain, pour la légende (la largeur du trait de la carte : 4 px le vol choisi, 2,5 px les autres).
+function carteSvgMotif(col, motif, genre){
+  const w = genre === "choisi" ? 4 : 2.5;
+  const d = CARTE_MOTIFS[motif].map(x=> +(x * w).toFixed(2)).join(" ");
+  return `<svg viewBox="0 0 32 20" class="ico"><path d="M1 10 H31" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${d}"/></svg>`;
+}
 function carteImage(svg, px){
   return new Promise((ok, ko)=>{
     const i = new Image(px, px);
@@ -12071,10 +12122,23 @@ function cartePanneauHtml(){
   h += `<div class="carte-espace"></div>`;
   CARTE_CAMPS.forEach(c=>{
     const n = nb(o=> carteCampDe(o.coalition) === c && o.categorie !== "arme");
-    if(c !== "neutral" || n) h += carteLigne("camp:" + c, carteSvgTrait(C(c), "humain"), t("carte_camp_" + CARTE_CLE_CAMP[c]), n, e.camps[c]);
+    if(c !== "neutral" || n) h += carteLigne("camp:" + c, carteSvgPastilleCamp(c, C(c)), t("carte_camp_" + CARTE_CLE_CAMP[c]), n, e.camps[c]);
   });
   h += carteLigne("humains", carteSvgTrait(ink, "humain"), t("carte_humains"), nb(o=> !!o.vol), e.humains);
   h += carteLigne("ia", carteSvgTrait(ink, "ia"), t("carte_ia"), nb(o=> !o.vol && o.categorie !== "arme"), e.ia);
+  // Lot « Les camps, les lettres et les étiquettes » (K7) : les vols humains, chacun avec sa lettre (dans la pastille du camp), son motif de trait
+  // à la couleur du camp et son nom ; chaque ligne se coche (la légende est le filtre), le vol décoché se masque avec ses marques et ses armes.
+  const lettres = carteLettres();
+  if(lettres.size){
+    h += `<div class="sec ink">${escapeHtml(t("carte_vols_humains"))}</div>`;
+    const masques = new Set(e.volsMasques);
+    [...lettres.entries()].forEach(([v, x])=>{
+      const on = !masques.has(v);
+      h += `<label class="carte-leg carte-leg-vol${on ? "" : " off"}"><input type="checkbox" data-k="vol:${escapeAttr(v)}"${on ? " checked" : ""}>`
+        + `<span class="carte-lettre c-${x.camp}">${carteBadge(x.camp, x.lettre)}</span><span class="carte-ico carte-ico-motif">${carteSvgMotif(C(x.camp), x.motif, "humain")}</span>`
+        + `<span class="lab">${escapeHtml(carteNomVol(v))}</span></label>`;
+    });
+  }
   h += `<div class="sec ink">${escapeHtml(t("carte_quoi"))}</div>`;
   CARTE_CATEGORIES.forEach(([k, cle])=>{ const n = nb(o=> o.categorie === k); if(n) h += carteLigne("cat:" + k, "", t(cle), n, e.cats[k]); });
   h += carteLigne("couche:armes", carteSvgTrait(ink, "arme"), t("carte_armes"), nb(o=> o.categorie === "arme"), e.couches.armes);
@@ -12086,6 +12150,7 @@ function cartePanneauHtml(){
   h += carteLigne("couche:fond", "", t("carte_fond"), null, e.couches.fond);
   h += carteLigne("couche:grille", "", t("carte_grille"), null, e.couches.grille);
   h += carteLigne("couche:reperes", carteSvgRepere(ink), t("carte_reperes"), null, e.couches.reperes);
+  h += carteLigne("couche:etiquettes", "", t("carte_etiquettes_completes"), null, e.couches.etiquettes);
   return h;
 }
 
@@ -12128,7 +12193,8 @@ function renderCarte(garderVue){
   vue.classList.toggle("carte-panneau-ouvert", ouvert);
   // Lot « La carte en plein cadre » : l'étiquette est là dès le chargement, avec le titre h1 de la vue ; `cmd` : la colonne des commandes
   // de la carte (zoom, boussole, « Carte / Sat »), que `carteCreer` remplit, et, au téléphone, le bouton du tiroir.
-  const haut = (cmd)=> `<div class="carte-haut"><div class="carte-gauche">${carteEtiquetteHtml()}${cmd ? `<div class="carte-commandes"></div>` : ""}</div>${cmd && compact
+  // `etat` : le cadre d'état (erreur, séance sans théâtre), dans le flux sous l'étiquette, à la place de la colonne des commandes.
+  const haut = (cmd, etat = "")=> `<div class="carte-haut"><div class="carte-gauche">${carteEtiquetteHtml()}${cmd ? `<div class="carte-commandes"></div>` : ""}${etat}</div>${cmd && compact
     ? `<button type="button" class="btn btn-sm carte-tiroir-btn" data-carte-tiroir aria-expanded="${vue.classList.contains("carte-tiroir-ouvert") ? "true" : "false"}">${escapeHtml(t("carte_legende_filtres"))}</button>` : ""}</div>`;
   if(carteLoadState === "loading" || (carteLoadState === "ready" && !CARTE)){
     rrOccupe(mount, true);
@@ -12136,12 +12202,12 @@ function renderCarte(garderVue){
     return;
   }
   if(carteLoadState === "error"){
-    mount.innerHTML = `<div class="carte-zone carte-zone-vide">${haut(false)}<div class="carte-plein-etat">${rrEtatErreurHtml(t("error_generic"), "data-carte-retry", carteError)}</div></div>`;
+    mount.innerHTML = `<div class="carte-zone carte-zone-vide">${haut(false, `<div class="carte-plein-etat">${rrEtatErreurHtml(t("error_generic"), "data-carte-retry", carteError)}</div>`)}</div>`;
     return;
   }
   if(!CARTE) return;
   if(!CARTE.theatre){
-    mount.innerHTML = `<div class="carte-zone carte-zone-vide">${haut(false)}<div class="carte-plein-etat"><p class="note">${escapeHtml(t("carte_aucune"))}</p></div></div>`;
+    mount.innerHTML = `<div class="carte-zone carte-zone-vide">${haut(false, `<div class="carte-plein-etat"><p class="note">${escapeHtml(t("carte_aucune"))}</p></div>`)}</div>`;
     return;
   }
   // Le panneau se replie en un bouton (sauf au téléphone, où le tiroir de la base reste tel quel).
@@ -12299,6 +12365,7 @@ function wireCarteMount(){
     else if(genre === "cat") e0.cats[nom] = e.target.checked;
     else if(genre === "evt") e0.evts[nom] = e.target.checked;
     else if(genre === "couche") e0.couches[nom] = e.target.checked;
+    else if(genre === "vol") e0.volsMasques = e.target.checked ? e0.volsMasques.filter(v=> v !== nom) : [...new Set([...e0.volsMasques, nom])];   // un vol décoché y entre, recoché il en sort
     else e0[genre] = e.target.checked;
     const ligne = e.target.closest(".carte-leg");
     if(ligne) ligne.classList.toggle("off", !e.target.checked);
@@ -12428,13 +12495,19 @@ function carteEvenementsAero(a){
   const garde = (x)=> carteDansFenetre(x.t) && carteActeurVisible(x.vol, x.type, null);
   return {dec:a.dec.filter(garde), att:a.att.filter(garde)};
 }
+// Lot « Les camps, les lettres et les étiquettes » (K8) : l'étiquette d'un aérodrome est minimale (le nom, coupé à 16) ou complète (le nom
+// entier, les décollages et les atterrissages) ; la carte passe en complet au zoom 10 ou par la case « Étiquettes complètes ».
+const CARTE_ZOOM_COMPLET = 10;
+function carteEtiquettesCompletes(){ return !!(carteEtat && carteEtat.couches.etiquettes) || !!(carteMap && carteMap.getZoom() >= CARTE_ZOOM_COMPLET); }
+function carteCoupe(s){ s = String(s); return s.length > 16 ? s.slice(0, 15) + "…" : s; }
 function carteGeoAeros(){
   const f = [];
+  const complet = carteEtiquettesCompletes();
   if(carteEtat.evts.aeros) CARTE.aerodromes.forEach((a, i)=>{
     const ev = carteEvenementsAero(a);
     if(!ev.dec.length && !ev.att.length) return;
     f.push({type:"Feature", geometry:{type:"Point", coordinates:[a.lon, a.lat]},
-      properties:{i, nom:a.nom, lab:`${a.nom}  ↑${ev.dec.length} ↓${ev.att.length}`}});
+      properties:{i, nom:a.nom, lab:complet ? `${a.nom}  ↑${ev.dec.length} ↓${ev.att.length}` : carteCoupe(a.nom)}});
   });
   return {type:"FeatureCollection", features:f};
 }
@@ -12444,6 +12517,7 @@ function carteGeoPistes(){
   const lignes = [], reperes = [], bouts = [];
   const e = carteEtat;
   const focus = !!(e.esc || e.pilote || e.surligne);
+  const lettres = carteLettres();   // Lot « Les camps, les lettres et les étiquettes » : le motif de chaque trait de vol humain, la lettre de chaque bout
   carteObjets().forEach((o, i)=>{
     if(!carteObjetVisible(o)) return;
     const genre = carteGenre(o), camp = carteCampDe(o.coalition);
@@ -12452,7 +12526,7 @@ function carteGeoPistes(){
     o.morceaux.forEach(m0=>{
       const m = carteTranche(m0);
       if(m.t.length < 2) return;
-      lignes.push({type:"Feature", properties:{i, genre, camp, vol:o.vol || "", op},
+      lignes.push({type:"Feature", properties:{i, genre, camp, vol:o.vol || "", op, motif:lettres.has(o.vol) ? lettres.get(o.vol).motif : -1},
         geometry:{type:"LineString", coordinates:m.lon.map((x, k)=> [x, m.lat[k]])}});
       if(!premier) premier = [m.lon[0], m.lat[0], m.t[0]];
       dernier = [m.lon[m.t.length - 1], m.lat[m.t.length - 1], m.t[m.t.length - 1]];
@@ -12468,7 +12542,7 @@ function carteGeoPistes(){
         }
       }
     });
-    if(o.vol && premier) bouts.push({vol:o.vol, camp, genre, dep:premier, arr:dernier});
+    if(o.vol && premier) bouts.push({vol:o.vol, camp, genre, dep:premier, arr:dernier, lettre:lettres.has(o.vol) ? lettres.get(o.vol).lettre : ""});
   });
   return {lignes:{type:"FeatureCollection", features:lignes}, reperes:{type:"FeatureCollection", features:reperes}, bouts};
 }
@@ -12577,35 +12651,63 @@ function carteRetirerMarqueurs(){
   carteMarqueurs.forEach(m=> m.remove());
   carteMarqueurs.length = 0;
 }
-// L'indicatif au départ et à l'arrivée de chaque vol humain (HTML, sans police distante, comme les aérodromes).
+// Lot « Les camps, les lettres et les étiquettes » (K7, K8) : l'étiquette d'un vol humain (HTML, sans police distante, comme les aérodromes) :
+// la lettre du vol dans une pastille à la couleur du camp, puis le nom, coupé à 16. Minimale : au départ seulement ; complète (zoom 10 ou « Étiquettes
+// complètes ») : « ↑ », l'heure, et l'étiquette d'arrivée. `data-prio` : 0 le vol choisi, 2 les autres (voir `carteEtiquettesResoudre`).
 function carteIndicatifsPoser(bouts){
   carteIndicatifs.forEach(m=> m.remove());
   carteIndicatifs = [];
   const e = carteEtat;
   if(!carteMap || !carteML || !e || !e.humains) return;
-  // Un repère par lieu : les départs (et les arrivées loin du départ) à moins de 3 km se regroupent en une étiquette.
+  const complet = carteEtiquettesCompletes();
+  // Un repère par lieu et par camp : les départs (et, en complet, les arrivées loin du départ) à moins de 3 km se regroupent en une étiquette.
   const groupes = [];
   bouts.forEach(b=>{
     if((e.esc || e.pilote) && b.genre !== "choisi") return;
     const loin = Math.abs(b.arr[0] - b.dep[0]) + Math.abs(b.arr[1] - b.dep[1]) > 0.05;
-    [["dep", b.dep], ...(loin ? [["arr", b.arr]] : [])].forEach(([q, p])=>{
-      let g = groupes.find(x=> x.q === q && Math.abs(x.p[0] - p[0]) + Math.abs(x.p[1] - p[1]) < 0.04);
-      if(!g){ g = {q, p, noms:[], camp:b.camp, choisi:false}; groupes.push(g); }
-      g.noms.push({nom:carteNomVol(b.vol), t:p[2]});
+    [["dep", b.dep], ...(loin && complet ? [["arr", b.arr]] : [])].forEach(([q, p])=>{
+      let g = groupes.find(x=> x.q === q && x.camp === b.camp && Math.abs(x.p[0] - p[0]) + Math.abs(x.p[1] - p[1]) < 0.04);
+      if(!g){ g = {q, p, vols:[], camp:b.camp, choisi:false}; groupes.push(g); }
+      if(!g.vols.some(v=> v.vol === b.vol)) g.vols.push({vol:b.vol, lettre:b.lettre, nom:carteNomVol(b.vol), t:p[2]});
       if(b.genre === "choisi") g.choisi = true;
     });
   });
   groupes.forEach(g=>{
-    g.noms.sort((a, b)=> a.t - b.t);
+    g.vols.sort((a, b)=> a.t - b.t);
     const el = document.createElement("div");
     el.className = "carte-indicatif c-" + g.camp + (g.choisi ? " choisi" : "");
-    const noms = [...new Set(g.noms.map(n=> n.nom))];
-    const liste = noms.length > 3 ? noms.slice(0, 3).join(", ") + " +" + (noms.length - 3) : noms.join(", ");
-    el.textContent = (g.q === "dep" ? "↑ " : "↓ ") + liste + " · " + carteHeure(g.noms[0].t);
+    el.dataset.prio = g.choisi ? "0" : "2";
+    const vus = g.vols.slice(0, 3).map(v=> `<span class="carte-ind-vol">${carteBadge(g.camp, v.lettre)}<span>${escapeHtml(carteCoupe(v.nom))}</span></span>`).join("");
+    const plus = g.vols.length > 3 ? `<span class="carte-ind-plus">+${g.vols.length - 3}</span>` : "";
+    el.innerHTML = (complet ? `<span aria-hidden="true">${g.q === "dep" ? "↑" : "↓"}</span>` : "") + vus + plus
+      + (complet ? `<span class="carte-ind-t">${escapeHtml(carteHeure(g.vols[0].t))}</span>` : "");
     const r = g.choisi ? 13 : 11;   // rayon de la silhouette : l'étiquette se pose au-delà, en diagonale
     carteIndicatifs.push(new carteML.Marker({element:el, anchor:g.q === "dep" ? "bottom-left" : "top-left", offset:g.q === "dep" ? [r, -(r - 2)] : [r + 2, r - 2]})
       .setLngLat([g.p[0], g.p[1]]).addTo(carteMap));
   });
+}
+// Sans chevauchement : à chaque repos de la carte, les étiquettes se posent par priorité (le vol choisi, le « ×N » d'un coup au but, les autres
+// vols, les aérodromes) ; une étiquette qui en gêne une plus prioritaire se tait. Le « ×N » passe avant les vols : il dit ce que la marque compte.
+function carteEtiquettesResoudre(){
+  const box = $("#carte-carte");
+  if(!box) return;
+  const els = [...box.querySelectorAll(".carte-indicatif, .carte-aero-lab")].map(el=>{
+    el.style.visibility = "";
+    const prio = el.classList.contains("carte-indicatif") ? +el.dataset.prio : el.textContent.startsWith("×") ? 1 : 3;
+    return {el, prio, r:el.getBoundingClientRect()};
+  }).sort((a, b)=> a.prio - b.prio);
+  const poses = [], m = 2;
+  els.forEach(x=>{
+    const g = poses.some(p=> x.r.left < p.right + m && p.left < x.r.right + m && x.r.top < p.bottom + m && p.top < x.r.bottom + m);
+    if(g){ x.el.style.visibility = "hidden"; x.el.dataset.tue = "1"; } else { delete x.el.dataset.tue; poses.push(x.r); }
+  });
+}
+// Les écouteurs de la carte, une fois par carte : la résolution après les marqueurs que la base repose à chaque repos, et le passage du minimal
+// au complet (le zoom 10) qui refait les étiquettes.
+function carteEtiquettesBrancher(carte){
+  let complet = carteEtiquettesCompletes();
+  carte.on("idle", ()=> setTimeout(carteEtiquettesResoudre, 0));
+  carte.on("zoomend", ()=>{ const k = carteEtiquettesCompletes(); if(k !== complet){ complet = k; carteRafraichirMarques(); } });
 }
 
 // Les sources et les couches des marques, posées AU-DESSUS de celles du fond.
@@ -12637,16 +12739,18 @@ function carteSources(){
 function carteCouches(){
   const camp = ["match", ["get", "camp"], "blue", carteCouleurCamp("blue"), "red", carteCouleurCamp("red"), carteCouleurCamp("neutral")];
   const humains = ["in", ["get", "genre"], ["literal", ["humain", "choisi"]]];
+  // Lot « Les camps, les lettres et les étiquettes » (K7) : le motif de trait de chaque vol humain, par l'indice de son vol (`motif`, -1 : plein).
+  const motifs = ["match", ["get", "motif"], ...CARTE_MOTIFS.flatMap((m, i)=> [i, ["literal", m]]), ["literal", [1, 0]]];
   const couches = [
     {id:"ops-grille", type:"line", source:"ops_grille", layout:{visibility:"none"}, paint:{"line-color":carteCouleur("--gridline"), "line-width":1}},
     {id:"ops-armes", type:"line", source:"pistes", filter:["==", ["get", "genre"], "arme"],
       paint:{"line-color":camp, "line-width":1, "line-opacity":0.55, "line-dasharray":[1, 2]}},
     {id:"ops-ia", type:"line", source:"pistes", filter:["==", ["get", "genre"], "ia"], layout:{"line-cap":"butt"},
-      paint:{"line-color":camp, "line-width":1.4, "line-opacity":["get", "op"], "line-dasharray":[4, 3]}},
+      paint:{"line-color":camp, "line-width":1.2, "line-opacity":["get", "op"], "line-dasharray":[4, 3]}},
     {id:"ops-humains-halo", type:"line", source:"pistes", filter:humains, layout:{"line-cap":"round", "line-join":"round"},
-      paint:{"line-color":carteCouleur("--paper"), "line-width":["case", ["==", ["get", "genre"], "choisi"], 8, 5], "line-opacity":0.7}},
-    {id:"ops-humains", type:"line", source:"pistes", filter:humains, layout:{"line-cap":"round", "line-join":"round"},
-      paint:{"line-color":camp, "line-width":["case", ["==", ["get", "genre"], "choisi"], 5, 2.2], "line-opacity":["get", "op"]}},
+      paint:{"line-color":carteCouleur("--paper"), "line-width":["case", ["==", ["get", "genre"], "choisi"], 8, 5.5], "line-opacity":0.7}},
+    {id:"ops-humains", type:"line", source:"pistes", filter:humains, layout:{"line-cap":"butt", "line-join":"round"},
+      paint:{"line-color":camp, "line-width":["case", ["==", ["get", "genre"], "choisi"], 4, 2.5], "line-opacity":["get", "op"], "line-dasharray":motifs}},
     {id:"ops-chevrons", type:"symbol", source:"pistes", filter:humains,
       layout:{"symbol-placement":"line", "symbol-spacing":110, "icon-image":["concat", "chev-", ["get", "camp"]],
         "icon-size":["case", ["==", ["get", "genre"], "choisi"], 0.75, 0.6], "icon-allow-overlap":true, "icon-rotation-alignment":"map"},
@@ -12882,6 +12986,7 @@ function carteBrancher(ml, carte){
       }
     };
     carte.on("idle", majMarques);
+    carteEtiquettesBrancher(carte);   // Lot « Les camps, les lettres et les étiquettes » : après `majMarques`, qui repose les marqueurs à chaque repos
   });
   // Un clic ouvre la fiche de ce qu'il touche : une marque (ou une épave) l'emporte sur une piste au même point.
   const sensibles = ["epaves", "amas", "ops-marques", "aeros", "ops-impacts", "ops-humains"];   // la priorité vient de l'ordre des couches
