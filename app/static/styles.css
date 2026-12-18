@@ -3831,15 +3831,14 @@ html[data-layout="compact"] #fiche-soiree .soiree-boite-resume{flex-basis:100%;p
 /* ===================================================================
    Lot « La carte des destructions » (RR-V1.1.0+2) — l'écran carte de l'Escadre. Tout sous #view-carte (§12.9).
    Les couleurs de la carte sont ses propriétés propres, déclarées pour les deux thèmes ; tout le reste vient des
-   jetons de l'App. La carte et le panneau sont côte à côte au CSS de base (large, wide) ; compact et
-   intermediate posent le panneau sous la carte, en sélecteurs positifs de palier (§12.10).
+   jetons de l'App. Lot « La carte en plein cadre » (RR-V1.3.0+49) : la carte prend tout l'écran sous la barre du haut ;
+   le dossier, la légende, la barre « Quand », le profil et les commandes se posent dessus (le bloc « La carte en plein
+   cadre », plus bas), en sélecteurs positifs de palier (§12.10).
    =================================================================== */
 html[data-theme="light"] #view-carte{--blue:#2C5A80;--red:#8A3A34;--neutral:#77705C;--paper:#EEE7D4;--gridline:#D3C9AD;}
 html[data-theme="dark"] #view-carte{--blue:#5E86A8;--red:#B06A5C;--neutral:#9C978A;--paper:#28221A;--gridline:#3B3427;}
-#view-carte .carte-corps{display:grid;grid-template-columns:minmax(0,1fr) 340px;}
-#view-carte .carte-zone{min-width:0;}
-#view-carte .carte-carte{height:min(74vh,760px);min-height:420px;background:var(--paper);}
-#view-carte .carte-panneau{border-left:1px solid var(--border);padding:var(--sp-16) var(--sp-16) var(--sp-20);max-height:min(74vh,760px);overflow:auto;font-family:var(--font-display);}
+#view-carte .carte-carte{position:absolute;inset:0;background:var(--paper);}
+#view-carte .carte-panneau{font-family:var(--font-display);}
 #view-carte .carte-panneau .sec{margin:var(--sp-16) 0 var(--sp-8);}
 #view-carte .carte-panneau .sec:first-child{margin-top:0;}
 #view-carte .carte-champ{display:block;margin-bottom:var(--sp-4);font-family:var(--font-label);font-size:var(--fs-xs);color:var(--text-dim);}
@@ -3890,14 +3889,8 @@ html[data-theme="dark"] #view-carte{--blue:#5E86A8;--red:#B06A5C;--neutral:#9C97
 #view-carte .maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:var(--panel-raised);}
 #view-carte .maplibregl-popup-content b{font-family:var(--font-label);font-weight:600;color:var(--ink);}
 #view-carte .maplibregl-popup-close-button{width:32px;height:32px;font-size:var(--fs-lg);color:var(--text-mute);}
-#view-carte .maplibregl-ctrl-scale{background:color-mix(in srgb,var(--paper) 80%,transparent);color:var(--text-dim);
-  border-color:var(--text-dim);font:.72rem var(--font-mono);}
-html[data-layout="compact"] #view-carte .carte-corps,
-html[data-layout="intermediate"] #view-carte .carte-corps{grid-template-columns:minmax(0,1fr);}
-html[data-layout="compact"] #view-carte .carte-carte,
-html[data-layout="intermediate"] #view-carte .carte-carte{height:62vh;}
-html[data-layout="compact"] #view-carte .carte-panneau,
-html[data-layout="intermediate"] #view-carte .carte-panneau{border-left:0;border-top:3px double var(--ink);max-height:none;}
+#view-carte .maplibregl-ctrl-scale{background:var(--panel-raised);color:var(--text);border-color:var(--text-dim);
+  font:var(--fs-xs)/1.5 var(--font-mono);padding:0 var(--sp-4);}
 html[data-layout="compact"] #view-carte .chip{font-size:var(--fs-xs);padding:var(--sp-4) var(--sp-8);}
 
 /* Escadre · les listes dessinées (rr-listes-dessinees) : la puce .chip.simsw ouvre une feuille de choix dessinée, à la
@@ -4048,10 +4041,9 @@ html[data-layout="compact"] #view-flight .emp-tete span:first-child{display:none
 html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-size:var(--fs-xs);}
 
 /* La carte d’opérations, v1 (RR-V1.2.0+8) : la fenêtre de temps, les indicatifs, le tiroir du téléphone. */
-#view-carte .carte-zone{position:relative;}
 #view-carte .carte-champ2{margin-top:var(--sp-12);}
-#view-carte .carte-quand{margin:var(--sp-4) 0 var(--sp-8);}
-#view-carte .carte-densite{display:block;width:100%;height:34px;}
+#view-carte .carte-quand{display:contents;}
+#view-carte .carte-densite{display:block;width:100%;height:26px;}
 #view-carte .carte-curseurs{position:relative;height:22px;margin-top:-4px;}
 #view-carte .carte-curseurs input[type=range]{position:absolute;left:0;top:0;width:100%;margin:0;height:22px;background:none;
   pointer-events:none;-webkit-appearance:none;appearance:none;accent-color:var(--ink);}
@@ -4066,27 +4058,16 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-
 #view-carte .carte-indicatif.c-red{color:var(--red);}
 #view-carte .carte-indicatif.choisi{font-size:var(--fs-sm);}
 #view-carte .carte-ouvrir{margin-top:var(--sp-8);}
-#view-carte .carte-zone .carte-tiroir-btn{display:none;}
 #view-flight .carte-voir{margin-top:var(--sp-8);}
-/* Lot « La zone de frappe au débrief » (RR-V1.3.0+46) : le sélecteur « Carte / Satellite » (un contrôle de la carte) et la note de la fiche d'un impact. */
-#view-carte .maplibregl-ctrl-group.carte-vue{display:flex;background:var(--panel-raised);}
-#view-carte .carte-vue button{width:auto;padding:0 var(--sp-12);font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.04em;color:var(--ink);}
-#view-carte .carte-vue button + button{border-top:0;border-left:1px solid var(--border);}
-#view-carte .carte-vue button[aria-pressed="true"]{background:var(--ink);color:var(--paper);}
-html[data-layout="compact"] #view-carte .carte-zone .carte-tiroir-btn{display:inline-block;position:absolute;z-index:3;right:.6rem;bottom:2.2rem;background:var(--panel-raised);}
+/* Lot « La zone de frappe au débrief » (RR-V1.3.0+46) : le sélecteur « Carte / Satellite » ; lot « La carte en plein cadre » : il vit dans la colonne des commandes (plus bas). */
 html[data-layout="compact"] #view-carte .carte-panneau{display:none;}
-html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{display:block;position:fixed;left:0;right:0;bottom:var(--bottom-tabs-h);z-index:1000;max-height:70vh;padding-bottom:var(--sp-24);overflow:auto;
+html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{display:block;position:fixed;left:0;right:0;bottom:var(--bottom-tabs-h);z-index:1000;max-height:70vh;padding:var(--sp-16) var(--sp-16) var(--sp-24);overflow:auto;
   background:var(--panel-raised);border-top:3px double var(--ink);box-shadow:0 -6px 18px rgba(0,0,0,.3);}
 #view-carte .carte-tiroir-tete{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:var(--sp-4) 0 var(--sp-8);background:var(--panel-raised);}
 
-/* Lot « carte-ecran-ajustements » (RR-V1.2.0+10, R1202) : au téléphone, la barre du temps sous la carte, le bouton du
-   tiroir en haut à droite, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte. */
-html[data-layout="compact"] #view-carte .carte-quand-bas{padding:var(--sp-4) var(--sp-4) .1rem;}
-html[data-layout="compact"] #view-carte .carte-quand-bas .carte-quand{margin:0;}
-html[data-layout="compact"] #view-carte .carte-quand-bas .carte-densite{height:30px;}
-html[data-layout="compact"] #view-carte .carte-carte{height:min(62vh, calc(100svh - 63px - var(--bottom-tabs-h) - 112px));min-height:240px;}
-html[data-layout="compact"] #view-carte .carte-zone .carte-tiroir-btn{top:.6rem;right:.6rem;bottom:auto;min-height:44px;padding:0 var(--sp-16);
-  background:var(--panel-raised);border:1.5px solid var(--ink);}
+/* Lot « carte-ecran-ajustements » (RR-V1.2.0+10, R1202) : au téléphone, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte.
+   Lot « La carte en plein cadre » : le bouton du tiroir est à droite de l'étiquette, sur la même ligne. */
+html[data-layout="compact"] #view-carte .carte-tiroir-btn{flex:none;margin-left:auto;min-height:44px;padding:0 var(--sp-16);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .carte-tiroir-tete .btn.carte-fermer{min-height:44px;min-width:44px;
   padding:0 var(--sp-16);font-weight:700;font-size:var(--fs-base);letter-spacing:.06em;color:var(--ink);background:var(--panel-raised);
   border:2px solid var(--ink);border-radius:var(--radius);}
@@ -4132,22 +4113,6 @@ html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn
 }
 .dossier-vide{padding:var(--sp-20);border:1px dashed var(--border);border-radius:var(--radius);}
 
-/* Lot « rr-carte-ops-ecrans » (RR-V1.3.0+23) : aux paliers large et wide, la feuille de la carte d'opérations prend la
-   largeur de la fenêtre, la carte et son panneau la hauteur de l'écran, jamais moins qu'avant : le plus grand de
-   min(74vh,760px) et de ce qui reste sous l'en-tête de la feuille (380 px, page en haut). Le garde de module bat
-   la largeur de .view et de .stage du Débrief, comme la pièce de RR-V1.2.0+10. Compact et intermediate inchangés. */
-html[data-layout="large"] #screen-app[data-module="debrief"] #view-carte,
-html[data-layout="wide"] #screen-app[data-module="debrief"] #view-carte{max-width:none;}
-html[data-layout="large"] #screen-app[data-module="debrief"] #view-carte .stage,
-html[data-layout="wide"] #screen-app[data-module="debrief"] #view-carte .stage{max-width:none;}
-html[data-layout="large"] #view-carte,
-html[data-layout="wide"] #view-carte{--carte-h:max(min(74vh,760px), calc(100svh - 380px));}
-html[data-layout="large"] #view-carte .carte-carte,
-html[data-layout="wide"] #view-carte .carte-carte{height:var(--carte-h);}
-html[data-layout="large"] #view-carte .carte-panneau,
-html[data-layout="wide"] #view-carte .carte-panneau{max-height:var(--carte-h);}
-html[data-layout="wide"] #view-carte .carte-corps{grid-template-columns:minmax(0,1fr) clamp(340px,15vw,420px);}
-
 /* Lot « La carte d'opérations, v2 » (RR-V1.3.0+24) : la barre de lecture et le profil d'altitude. Tout sous #view-carte (§12.9). */
 #view-carte .carte-lecture{display:flex;align-items:center;gap:var(--sp-8);margin:0 0 var(--sp-8);}
 #view-carte .carte-jouer{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;padding:0;
@@ -4161,7 +4126,6 @@ html[data-layout="wide"] #view-carte .carte-corps{grid-template-columns:minmax(0
 #view-carte .carte-vitesse[aria-pressed="true"]{background:var(--ink);color:var(--paper);}
 #view-carte .carte-jouer:focus-visible,#view-carte .carte-vitesse:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
 
-#view-carte .carte-profil{padding:var(--sp-8) 0 var(--sp-4);border-top:1px solid var(--border);}
 #view-carte .carte-profil-vide{margin:0;font-size:var(--fs-sm);color:var(--text-mute);font-style:italic;}
 #view-carte .carte-profil-tete{display:flex;align-items:baseline;gap:var(--sp-12);margin-bottom:var(--sp-4);}
 #view-carte .carte-profil-titre{font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--ink);}
@@ -4180,12 +4144,174 @@ html[data-layout="wide"] #view-carte .carte-corps{grid-template-columns:minmax(0
   font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--ink);white-space:nowrap;pointer-events:none;}
 #view-carte .carte-profil-temps{position:relative;}
 #view-carte .carte-profil-temps span{position:absolute;top:.15rem;transform:translateX(-50%);font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);white-space:nowrap;}
-/* Au wide, la carte cède la hauteur du profil quand il est là, sans descendre sous l'ancienne hauteur moins le profil. */
-html[data-layout="wide"] #view-carte.carte-avec-profil{--carte-h:max(min(74vh,760px) - 150px, calc(100svh - 530px));}
-html[data-layout="compact"] #view-carte .carte-profil{padding:var(--sp-8) var(--sp-4) var(--sp-4);}
 html[data-layout="compact"] #view-carte .carte-profil-corps{grid-template-rows:76px 1.2rem;grid-template-columns:2.9rem minmax(0,1fr);}
 html[data-layout="compact"] #view-carte .carte-jouer{width:44px;height:44px;}
 html[data-layout="compact"] #view-carte .carte-vitesse{min-height:44px;}
+
+/* ===================================================================
+   Lot « La carte en plein cadre » (RR-V1.3.0+49) — chapitre « Carte », K14 et K15. La carte prend l'écran sous la barre du haut, sans
+   défilement, à tous les paliers ; l'étiquette du dossier, les commandes, le panneau « Légende et filtres », le bandeau « Quand » et le
+   tiroir du profil se posent dessus. Tout sous #view-carte (§12.9) ou sous le garde de module de l'Escadre ; aucune couleur en dur, aucun
+   jeton redéclaré. Paliers en sélecteurs positifs (R582). Les pièces posées sont au papier des fenêtres sous --veil (il assombrit le
+   papier sombre et éclaircit le clair, d'où les 4,5:1), angles vifs, filet d'encre, arête fine (§10) ; les commandes de carte à l'habit
+   de la barre du haut (.btn-icon, .view-toggle).
+   =================================================================== */
+
+/* ---------- K14 · Plein cadre : l'écran sous la barre du haut, sans défilement, à tous les paliers ---------- */
+#screen-app[data-module="debrief"]:has(> #view-carte:not(.hidden)){height:100svh;min-height:0;overflow:hidden;}
+#screen-app[data-module="debrief"]:has(> #view-carte:not(.hidden)) > footer.app-footer{display:none;}
+#screen-app[data-module="debrief"] > #view-carte{flex:1 1 auto;min-height:0;position:relative;width:100%;max-width:none;margin:0;padding:0;}
+/* La barre du bas (compact ; intermédiaire en portrait) est fixe : la carte s'arrête au-dessus. */
+html[data-layout="compact"] #screen-app[data-module="debrief"] > #view-carte{margin-bottom:var(--bottom-tabs-h);}
+@media (orientation: portrait){
+  html[data-layout="intermediate"] #screen-app[data-module="debrief"] > #view-carte{margin-bottom:var(--bottom-tabs-h);}
+  /* Le « + » rond (.rr-cta) couvrirait le bout du bandeau « Quand » : masqué sur la carte, comme au téléphone (plus haut, `#debrief-deposer-btn`). */
+  html[data-layout="intermediate"] #screen-app[data-module="debrief"]:has(#view-carte:not(.hidden)) #debrief-deposer-btn{display:none;}
+}
+#view-carte #carte-mount,#view-carte .carte-zone{position:absolute;inset:0;}
+
+/* La largeur du panneau ; ouvert, il réserve sa place à droite. */
+html:is([data-layout="intermediate"],[data-layout="large"]) #view-carte{--carte-pan-l:340px;}
+html[data-layout="wide"] #view-carte{--carte-pan-l:clamp(340px,15vw,420px);}
+#view-carte.carte-panneau-ouvert{--carte-droite:calc(var(--carte-pan-l) + var(--sp-12));}
+
+/* ---------- Les pièces posées : papier des fenêtres, angles vifs, filet d'encre, arête fine ---------- */
+#view-carte .carte-etiquette,
+#view-carte .carte-bande,
+#view-carte .carte-bas > .carte-profil,
+#view-carte .carte-bas > .note,
+#view-carte .carte-plein-etat,
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-carte.carte-panneau-ouvert .carte-panneau,
+html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .carte-haut .carte-tiroir-btn{
+  background-color:var(--paper-form);background-image:linear-gradient(var(--veil),var(--veil)),var(--paper-img);background-size:auto,640px auto;
+  border:1.5px solid var(--ink);border-radius:0;box-shadow:0 1px 1px rgba(0,0,0,.34);
+}
+
+/* ---------- K14 · En haut à gauche : l'étiquette du dossier, puis la colonne des commandes ---------- */
+#view-carte .carte-haut{position:absolute;z-index:4;top:var(--sp-12);left:var(--sp-12);right:calc(var(--carte-droite, 0px) + var(--sp-12));
+  display:flex;align-items:flex-start;gap:var(--sp-8);pointer-events:none;}
+#view-carte .carte-gauche{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-8);min-width:0;max-width:min(32rem,100%);}
+#view-carte .carte-haut > :not(.carte-gauche),#view-carte .carte-gauche > *{pointer-events:auto;}   /* le vide de la colonne laisse passer le geste à la carte */
+#view-carte .carte-etiquette{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:var(--sp-12);max-width:100%;padding:var(--sp-8) var(--sp-12) var(--sp-8);color:var(--ink);}
+#view-carte .carte-etiquette-titre{grid-column:1;grid-row:1;margin:0;font-family:var(--font-label);font-weight:600;font-size:var(--fs-sm);letter-spacing:.12em;text-transform:uppercase;color:var(--ink);}
+#view-carte .carte-etiquette-titre:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
+#view-carte .carte-etiquette-date{grid-column:2;grid-row:1;font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-stamp-tx);}
+#view-carte .carte-etiquette-nom{grid-column:1 / -1;grid-row:2;font-family:var(--font-display);font-weight:700;font-size:var(--fs-xl);line-height:1.15;color:var(--ink);overflow-wrap:anywhere;}
+#view-carte .carte-etiquette-meta{grid-column:1 / -1;grid-row:3;margin-top:var(--sp-4);font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);}
+#view-carte .carte-commandes{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-8);}
+/* Chargement, erreur, séance sans théâtre : l'étiquette seule sur le fond de la vue, le cadre d'état dessous. */
+#view-carte .carte-zone-vide{background:var(--paper);}
+#view-carte .carte-plein-etat{position:absolute;top:9rem;left:var(--sp-12);right:var(--sp-12);max-width:40rem;padding:var(--sp-16);}
+
+/* ---------- K15 · Les commandes de carte, à l'habit des boutons de la barre du haut (.btn .btn-icon) : 44 × 44 partout ---------- */
+#view-carte .carte-cmd-groupe{display:flex;flex-direction:column;}
+#view-carte .carte-cmd,
+#view-carte .carte-vue button,
+#view-carte .carte-panneau-btn,
+#view-carte .maplibregl-ctrl-attrib-button{
+  display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-8);min-width:44px;height:44px;margin:0;padding:0;
+  background:var(--panel-raised);background-image:none;border:1px solid var(--border);border-radius:var(--radius);color:var(--text);
+  font-family:var(--font-title);font-weight:600;font-size:var(--fs-sm);letter-spacing:.03em;text-transform:none;cursor:pointer;
+  box-shadow:none;transition:border-color .15s;
+}
+#view-carte .carte-cmd{width:44px;}
+#view-carte .carte-cmd-groupe .carte-cmd:first-child{border-bottom-left-radius:0;border-bottom-right-radius:0;}
+#view-carte .carte-cmd-groupe .carte-cmd + .carte-cmd{margin-top:-1px;border-top-left-radius:0;border-top-right-radius:0;}
+#view-carte .carte-cmd:hover,#view-carte .carte-vue button:hover,#view-carte .carte-panneau-btn:hover,#view-carte .maplibregl-ctrl-attrib-button:hover{
+  position:relative;z-index:1;border-color:var(--accent);background-color:var(--panel-raised);}
+#view-carte .carte-cmd:active,#view-carte .carte-vue button:active,#view-carte .carte-panneau-btn:active{transform:translateY(1px);}
+#view-carte .carte-cmd:disabled{opacity:.4;cursor:not-allowed;transform:none;border-color:var(--border);}
+#view-carte .carte-cmd:focus-visible,#view-carte .carte-vue button:focus-visible,#view-carte .carte-panneau-btn:focus-visible,
+#view-carte .maplibregl-ctrl-attrib-button:focus-visible{position:relative;z-index:2;outline:2px solid var(--ink-stamp-tx);outline-offset:2px;box-shadow:none;}
+#view-carte .carte-cmd .ico,#view-carte .carte-panneau-btn .ico,#view-carte .maplibregl-ctrl-attrib-button .ico{
+  width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;}
+#view-carte .carte-cmd-aiguille{transform-box:view-box;transform-origin:12px 12px;}
+
+/* Le sélecteur « Carte / Sat » : la famille des bascules de la barre (.view-toggle) — deux segments collés, le choisi en ambre. */
+#view-carte .carte-vue{display:flex;}
+#view-carte .carte-vue button{width:auto;padding:0 var(--sp-12);font-weight:700;font-size:var(--fs-xs);color:var(--text-dim);}
+#view-carte .carte-vue button:first-child{border-top-right-radius:0;border-bottom-right-radius:0;}
+#view-carte .carte-vue button + button{margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0;border-top:1px solid var(--border);border-left:1px solid var(--border);}
+#view-carte .carte-vue button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+
+/* L'échelle : en bas à gauche, au-dessus du bandeau ; fond opaque, texte au plancher de 12 px. */
+#view-carte .maplibregl-ctrl-bottom-left{bottom:var(--carte-bas, 0px);}
+#view-carte .maplibregl-ctrl-bottom-left .maplibregl-ctrl{margin:0 0 var(--sp-8) var(--sp-12);}
+#view-carte .maplibregl-ctrl-scale{background:var(--panel-raised);color:var(--text);border-color:var(--text-dim);font:var(--fs-xs)/1.5 var(--font-mono);padding:0 var(--sp-4);}
+
+/* Les crédits : repliés dans « ⓘ » (44 px), en bas à droite, au-dessus du bandeau, à gauche du panneau ouvert. */
+#view-carte .maplibregl-ctrl-bottom-right{bottom:var(--carte-bas, 0px);right:var(--carte-droite, 0px);}
+#view-carte .maplibregl-ctrl-bottom-right .maplibregl-ctrl{margin:0 var(--sp-12) var(--sp-8) 0;}
+#view-carte .maplibregl-ctrl-attrib.maplibregl-compact{box-sizing:border-box;min-height:44px;padding:0 44px 0 0;background:none;border-radius:var(--radius);color:var(--text);}
+#view-carte .maplibregl-ctrl-attrib.maplibregl-compact-show{padding:var(--sp-4) calc(44px + var(--sp-8)) var(--sp-4) var(--sp-12);background:var(--panel-raised);border:1px solid var(--border);}
+#view-carte .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button{display:inline-flex;position:absolute;top:auto;bottom:0;right:0;width:44px;}
+#view-carte .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button{bottom:-1px;right:-1px;background-color:var(--panel-raised);}
+#view-carte .maplibregl-ctrl-attrib-inner{font:var(--fs-xs)/1.5 var(--font-mono);color:var(--text);}
+#view-carte .maplibregl-ctrl-attrib-inner a{color:var(--text);text-decoration:underline;}
+
+/* ---------- K14 · Le panneau « Légende et filtres », posé à droite ; replié, il ne garde que son bouton ---------- */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-carte .carte-panneau{
+  position:absolute;z-index:5;top:var(--sp-12);right:var(--sp-12);display:flex;flex-direction:column;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-carte.carte-panneau-ouvert .carte-panneau{bottom:var(--sp-12);width:var(--carte-pan-l);}
+#view-carte .carte-panneau-tete{flex:none;display:flex;justify-content:flex-end;}
+#view-carte.carte-panneau-ouvert .carte-panneau-tete{padding:var(--sp-8) var(--sp-8) 0;}
+#view-carte .carte-panneau-btn{padding:0 var(--sp-8) 0 var(--sp-12);}
+#view-carte .carte-panneau-btn[aria-expanded="true"] .ico{transform:rotate(180deg);}
+#view-carte .carte-panneau-corps{display:none;}
+#view-carte.carte-panneau-ouvert .carte-panneau-corps{display:block;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-16) var(--sp-20);}
+/* Replié, le bouton reste à la place qu'il a dans le panneau ouvert (bord de 1,5 px et retrait de 8 px). */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-carte:not(.carte-panneau-ouvert) .carte-panneau{
+  top:calc(var(--sp-12) + var(--sp-8) + 1.5px);right:calc(var(--sp-12) + var(--sp-8) + 1.5px);}
+
+/* ---------- K14 · En bas : le bandeau « Quand » sur la carte, le tiroir du profil au-dessus ---------- */
+#view-carte .carte-bas{position:absolute;z-index:4;left:var(--sp-12);right:calc(var(--carte-droite, 0px) + var(--sp-12));bottom:var(--sp-12);
+  display:flex;flex-direction:column;gap:var(--sp-8);pointer-events:none;}
+#view-carte .carte-bas > *{pointer-events:auto;}
+#view-carte .carte-bas > .note{margin:0;padding:var(--sp-8) var(--sp-12);}
+/* Le bandeau : Lire et les vitesses | la densité, le curseur et les bornes | le profil. .carte-quand se fond dans la grille. */
+#view-carte .carte-bande{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--sp-16);align-items:center;padding:var(--sp-8) var(--sp-16);}
+#view-carte .carte-bande .carte-lecture{grid-column:1;grid-row:1 / span 3;margin:0;}
+#view-carte .carte-bande .carte-densite{grid-column:2;grid-row:1;}
+#view-carte .carte-bande .carte-curseurs{grid-column:2;grid-row:2;}
+#view-carte .carte-bande .carte-bornes{grid-column:2;grid-row:3;}
+#view-carte .carte-bande .carte-profil-btn{grid-column:3;grid-row:1 / span 3;}
+/* Le bouton du tiroir du profil : la famille des vitesses (encre du dossier), ouvert en encre pleine. */
+#view-carte .carte-profil-btn{min-height:40px;padding:0 var(--sp-12);border:1.5px solid var(--ink);background:var(--veil);color:var(--ink);cursor:pointer;
+  font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;}
+#view-carte .carte-profil-btn[aria-expanded="true"]{background:var(--ink);color:var(--paper);}
+#view-carte .carte-profil-btn:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
+#view-carte .carte-bas > .carte-profil{padding:var(--sp-8) var(--sp-16) var(--sp-4);}
+/* La bulle d'altitude se pose à droite du curseur : au bout de la frise, elle a sa place dans le tiroir (sous la carte, elle
+   débordait sur la marge de la feuille). */
+#view-carte .carte-bas > .carte-profil .carte-profil-corps{margin-right:4.5rem;}
+
+/* ---------- Le téléphone : une étiquette d'une ligne, le bouton du tiroir à sa droite, le bandeau en trois rangs ---------- */
+html[data-layout="compact"] #view-carte .carte-haut{top:var(--sp-8);left:var(--sp-8);right:var(--sp-8);}
+html[data-layout="compact"] #view-carte .carte-gauche{flex:1 1 auto;max-width:none;}
+html[data-layout="compact"] #view-carte .carte-etiquette{display:block;width:auto;max-width:100%;padding:0 var(--sp-8);line-height:41px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+html[data-layout="compact"] #view-carte .carte-etiquette > *{display:inline;margin:0;font-size:var(--fs-xs);line-height:inherit;}
+html[data-layout="compact"] #view-carte .carte-etiquette > * + *::before{content:" · ";color:var(--text-dim);}
+html[data-layout="compact"] #view-carte .carte-etiquette-nom{font-size:var(--fs-sm);}
+html[data-layout="compact"] #view-carte .carte-bas{left:var(--sp-8);right:var(--sp-8);bottom:var(--sp-8);}
+/* Le bandeau en rangs (Lire et le profil, puis la frise sur toute la largeur) : au téléphone, et à l'intermédiaire quand le
+   panneau ouvert ne lui laisse que 392 px (tablette en portrait). */
+html[data-layout="compact"] #view-carte .carte-bande,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-bande{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp-8);}
+html[data-layout="compact"] #view-carte .carte-bande{padding:var(--sp-4) var(--sp-8);}
+html[data-layout="compact"] #view-carte .carte-bande .carte-lecture,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-bande .carte-lecture{grid-column:1;grid-row:1;margin:0 0 var(--sp-4);}
+html[data-layout="compact"] #view-carte .carte-bande .carte-profil-btn,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-bande .carte-profil-btn{grid-column:2;grid-row:1;}
+html[data-layout="compact"] #view-carte .carte-bande .carte-densite,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-bande .carte-densite{grid-column:1 / -1;grid-row:2;height:24px;}
+html[data-layout="compact"] #view-carte .carte-bande .carte-curseurs,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-bande .carte-curseurs{grid-column:1 / -1;grid-row:3;}
+html[data-layout="compact"] #view-carte .carte-bande .carte-bornes,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-bande .carte-bornes{grid-column:1 / -1;grid-row:4;}
+html[data-layout="compact"] #view-carte .carte-bas > .carte-profil{padding:var(--sp-8) var(--sp-8) var(--sp-4);}
+html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-left .maplibregl-ctrl{margin:0 0 var(--sp-8) var(--sp-8);}
+html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-right .maplibregl-ctrl{margin:0 var(--sp-8) var(--sp-8) 0;}
 
 /* rr-v2-paliers-tactile (R1482) : 44 px sur tout écran tactile, à tous les paliers ; rien ne change à la souris.
    Limite acceptée : les pastilles de la grille du mois (.cal-chip). */
@@ -4199,12 +4325,10 @@ html[data-layout="compact"] #view-carte .carte-vitesse{min-height:44px;}
   #screen-app[data-module="debrief"] .view .btn.btn-xs,#screen-app[data-module="debrief"] .view .rr-confirm .btn{min-height:44px;}
   #screen-app[data-module="debrief"] .view .btn-icon:not(.sc-delete-btn){min-width:44px;min-height:44px;}
   #view-flight .slip .field select,#screen-app[data-module="debrief"] .nom-ajout .nom-champ{min-height:44px;}
-  #view-carte .carte-leg,#view-carte .carte-vitesse{min-height:44px;}
+  #view-carte .carte-leg,#view-carte .carte-vitesse,#view-carte .carte-profil-btn{min-height:44px;}
   #view-carte .carte-jouer,#view-carte .maplibregl-popup-close-button{width:44px;height:44px;}
   #view-carte .carte-curseurs,#view-carte .carte-curseurs input[type=range]{height:44px;}
   #view-missions .chip.simsw .rr-lb,#view-carte .chip.simsw .rr-lb{min-height:44px;}
-  #view-carte .maplibregl-ctrl-group button{width:44px;height:44px;}
-  #view-carte .maplibregl-ctrl-group.carte-vue button{width:auto;min-width:44px;}
   #view-carte .carte-curseurs input[type=range]::-webkit-slider-thumb{width:24px;height:40px;margin-top:-19px;}
 }
 

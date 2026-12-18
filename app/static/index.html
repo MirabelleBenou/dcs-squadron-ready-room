@@ -474,23 +474,11 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
     </div>
   </div>
 
-  <!-- ---- Lot « La carte des destructions » : l'écran carte de l'Escadre, au-dessus de la session ---- -->
+  <!-- ---- Lot « La carte des destructions » : l'écran carte de l'Escadre, au-dessus de la session ----
+       Maquette rr-v1.3.0+49 (K14) : la carte en plein cadre sous la barre du haut ; plus de feuille ni de cartouche, le
+       dossier devient l'étiquette posée sur la carte (son titre h1 est rendu par renderCarte, dans #carte-mount). -->
   <div id="view-carte" class="view hidden" role="main">
-    <div class="stage">
-      <section class="sheet">
-        <div class="perfo"></div>
-        <div class="cartouche">
-          <span class="emb otan"></span>
-          <div class="c-tt">
-            <h1 class="c-title ink worn" data-i18n="cart_title_carte" tabindex="-1">CARTE</h1>
-            <span class="c-sub" data-i18n="cart_sub_carte">Carte des destructions</span>
-          </div>
-          <span class="c-stamp secret"></span>
-          <div class="c-right"><div class="nato ink worn">NATO<small>COLD WAR · 1980&#8211;1990</small></div></div>
-        </div>
-        <div class="body"><div id="carte-mount"></div></div>
-      </section>
-    </div>
+    <div id="carte-mount"></div>
   </div>
 
   <div id="view-flight" class="view hidden" role="main">

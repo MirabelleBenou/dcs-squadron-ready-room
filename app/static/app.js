@@ -521,6 +521,10 @@ const I18N = {
     carte_impact_piste:"Sur la piste {piste}, {aerodrome}.",
     carte_credit_sat:"Imagerie : DCS World (vue F10)",
     carte_legende_filtres:"Légende et filtres",
+    carte_zoom_plus:"Zoom avant",
+    carte_zoom_moins:"Zoom arrière",
+    carte_nord:"Remettre le nord en haut",
+    carte_credits:"Crédits de la carte",
     carte_resume:"{h} vols humains · {m} mobiles suivis",
     cart_title_flight:"VOL",
     cart_sub_flight:"{wing} · Fiche de vol",
@@ -2089,6 +2093,10 @@ const I18N = {
     carte_impact_piste:"On runway {piste}, {aerodrome}.",
     carte_credit_sat:"Imagery: DCS World (F10 view)",
     carte_legende_filtres:"Legend and filters",
+    carte_zoom_plus:"Zoom in",
+    carte_zoom_moins:"Zoom out",
+    carte_nord:"Reset north to the top",
+    carte_credits:"Map credits",
     carte_resume:"{h} human flights · {m} tracked movers",
     cart_title_flight:"FLIGHT",
     cart_sub_flight:"{wing} · Flight record",
@@ -11464,6 +11472,19 @@ let carteJeton = 0;               // le dessin le plus récent de la carte l'emp
 let carteObservateur = null;      // le changement de thème redessine la carte
 let carteSombreDessine = false;   // le thème effectif du dernier dessin : l'observateur ne redessine que s'il a changé
 let carteLayoutDessine = "";      // le palier du dernier dessin : un changement de palier redessine l'écran (le tiroir du téléphone)
+// Lot « La carte en plein cadre » : l'état des pièces posées sur la carte, gardé d'un redessin à l'autre (thème, langue, palier) :
+// le panneau (null = le défaut du palier : ouvert au large et au wide, replié à l'intermédiaire ; gardé d'une séance à l'autre),
+// le tiroir du profil (fermé au changement de séance) et le pilote du dernier dessin du profil (un pilote neuf choisi ouvre le tiroir).
+const CARTE_PLEIN = {panneau:null, profil:false, profilPilote:""};
+let carteObsPieces = null;        // l'observateur de taille des pièces posées : il tient la marge de la carte
+// Les icônes des commandes de la carte : trait 1,75, bouts ronds, currentColor (charte §6) ; la CSS pose le trait.
+const CARTE_ICO = {
+  plus:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>`,
+  moins:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M5.5 12h13"/></svg>`,
+  nord:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><g class="carte-cmd-aiguille"><path d="M12 3.5 15.6 12H8.4z" fill="currentColor"/><path d="M8.4 12h7.2L12 20.5z"/></g></svg>`,
+  info:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.6"/><circle cx="12" cy="7.7" r="1" fill="currentColor" stroke="none"/></svg>`,
+  chevron:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>`,
+};
 const CARTE_AERONEFS = new Set(["Avion", "Hélicoptère"]);
 const CARTE_CAMPS = ["blue", "red", "neutral"];
 const CARTE_CLE_CAMP = {blue:"bleu", red:"rouge", neutral:"neutre"};   // `carte_camp_<…>`
@@ -11496,6 +11517,8 @@ async function ensureCarteLoaded(id){
     CARTE_PISTES_ID = null;
     CARTE_DERIVE = null;
     carteEtat = null;
+    CARTE_PLEIN.profil = false;   // le tiroir du profil se ferme au changement de séance (le panneau garde son état)
+    CARTE_PLEIN.profilPilote = "";
   }
   const vue = $("#view-carte");
   if(vue) vue.classList.remove("carte-tiroir-ouvert");
@@ -12003,11 +12026,27 @@ function carteProfilHtml(){
   return tete + `<div class="carte-profil-corps"><div class="carte-profil-alt">${lab}</div><div class="carte-profil-trace">${svg}${bulle}</div>
       <div></div><div class="carte-profil-temps">${labT}</div></div>`;
 }
+// Lot « La carte en plein cadre » : le profil est un tiroir posé au-dessus du bandeau « Quand », ouvert par son bouton ; un pilote
+// neuf choisi l'ouvre (le profil apparaissait sous la carte), la même séance le garde tel que l'utilisateur l'a laissé.
+function carteProfilBoutonHtml(){
+  return `<button type="button" class="carte-profil-btn" data-carte-profil aria-expanded="${CARTE_PLEIN.profil}" aria-controls="carte-profil">${escapeHtml(t("carte_profil"))}</button>`;
+}
 function carteProfilMaj(){
   const el = $("#carte-profil");
   if(!el || !carteEtat) return;
+  const pilote = carteEtat.pilote || "";
+  if(pilote !== CARTE_PLEIN.profilPilote){ CARTE_PLEIN.profilPilote = pilote; if(pilote) CARTE_PLEIN.profil = true; }
   el.innerHTML = carteProfilHtml();
-  $("#view-carte").classList.toggle("carte-avec-profil", !!carteEtat.pilote);
+  el.hidden = !CARTE_PLEIN.profil;
+  const bouton = $("#carte-mount [data-carte-profil]");
+  if(bouton) bouton.setAttribute("aria-expanded", String(CARTE_PLEIN.profil));
+}
+// Lot « La carte en plein cadre » : le panneau « Légende et filtres » est ouvert ou replié ; au téléphone, le tiroir de la base
+// (« Légende et filtres », 70vh) reste tel quel.
+function cartePanneauOuvert(){
+  const l = document.documentElement.dataset.layout;
+  if(l === "compact") return false;
+  return CARTE_PLEIN.panneau == null ? l !== "intermediate" : CARTE_PLEIN.panneau;
 }
 function cartePanneauHtml(){
   const e = carteEtat, C = (c)=> carteCouleurCamp(c), ink = carteCouleur("--ink");
@@ -12021,10 +12060,10 @@ function cartePanneauHtml(){
   const optIA = option("toutes", t("carte_toutes_ia"), e.iaChoix) + option("aucune", t("carte_aucune_ia"), e.iaChoix)
     + CARTE_DERIVE.ia.map(x=> option(x.id, carteNomIA(x), e.iaChoix)).join("");
   const compact = document.documentElement.dataset.layout === "compact";
-  // Lot « carte-ecran-ajustements » : au téléphone, « Fermer » est un bouton visible et la barre du temps (« Quand ») vit sous la carte.
+  // Lot « carte-ecran-ajustements » : au téléphone, « Fermer » est un bouton visible. Lot « La carte en plein cadre » : la barre du temps
+  // (« Quand ») n'est plus dans le panneau, à aucun palier : elle court au bas de la carte (`carteQuandHtml`, dans `renderCarte`).
   let h = compact
     ? `<div class="carte-tiroir-tete"><button type="button" class="btn btn-sm carte-fermer" data-carte-tiroir>${escapeHtml(t("close"))} <span aria-hidden="true">✕</span></button></div>` : "";
-  if(!compact) h += `<div class="sec ink">${escapeHtml(t("carte_quand"))}</div>${carteQuandHtml()}`;
   h += `<div class="sec ink">${escapeHtml(t("carte_qui"))}</div>`;
   h += `<label class="carte-champ" for="carte-esc">${escapeHtml(t("carte_escadrille_epais"))}</label><span class="chip simsw"><select id="carte-esc" data-carte-sel="esc">${optEsc}</select></span>`;
   h += `<label class="carte-champ carte-champ2" for="carte-pilote">${escapeHtml(t("carte_pilote_affiche"))}</label><span class="chip simsw"><select id="carte-pilote" data-carte-sel="pilote">${optPilote}</select></span>`;
@@ -12051,6 +12090,20 @@ function cartePanneauHtml(){
 }
 
 /* ---------- L'écran ---------- */
+// Lot « La carte en plein cadre » : l'étiquette du dossier, posée en haut à gauche de la carte (elle reprend le contenu de l'ancien
+// cartouche et de l'en-tête) ; son titre est le h1 de la vue, cible du lien d'évitement.
+function carteEtiquetteHtml(){
+  const titre = `<h1 class="carte-etiquette-titre" tabindex="-1">${escapeHtml(t("cart_title_carte"))}</h1>`;
+  if(!CARTE) return `<header class="carte-etiquette">${titre}<span class="carte-etiquette-nom"><span class="bar" style="width:12rem;height:1.2rem"></span></span></header>`;
+  const metaReste = CARTE_DERIVE
+    ? `${fmtDuree(CARTE.duration_s)} · ${carteFmt("carte_resume", {h: (CARTE.vols_session || []).length, m: CARTE_DERIVE.mobiles.filter(o=> o.categorie !== "arme").length})}`
+    : fmtDuree(CARTE.duration_s);
+  // L'ordre du DOM est celui du téléphone (une seule ligne tronquée : titre · séance · date · théâtre · résumé) ; ailleurs la grille
+  // de la CSS pose la date à côté du titre.
+  return `<header class="carte-etiquette">${titre}<span class="carte-etiquette-nom">${escapeHtml(CARTE.display_title)}</span>
+      <span class="carte-etiquette-date">${escapeHtml(fmtSessionDateFull(CARTE.mission_date))}</span>
+      <span class="carte-etiquette-meta">${CARTE.theatre ? carteNomHtml(nomCarte(CARTE.theatre)) + escapeHtml(" · ") : ""}${escapeHtml(metaReste)}</span></header>`;
+}
 function renderCarte(garderVue){
   const mount = $("#carte-mount");
   const vue = $("#view-carte");
@@ -12069,51 +12122,87 @@ function renderCarte(garderVue){
   carteFicheVol = null;
   carteJeton++;
   rrOccupe(mount, false);
+  const compact = document.documentElement.dataset.layout === "compact";   // le téléphone : la légende s'ouvre en tiroir
+  const ouvert = cartePanneauOuvert();
+  vue.classList.toggle("carte-panneau-ouvert", ouvert);
+  // Lot « La carte en plein cadre » : l'étiquette est là dès le chargement, avec le titre h1 de la vue ; `cmd` : la colonne des commandes
+  // de la carte (zoom, boussole, « Carte / Sat »), que `carteCreer` remplit, et, au téléphone, le bouton du tiroir.
+  const haut = (cmd)=> `<div class="carte-haut"><div class="carte-gauche">${carteEtiquetteHtml()}${cmd ? `<div class="carte-commandes"></div>` : ""}</div>${cmd && compact
+    ? `<button type="button" class="btn btn-sm carte-tiroir-btn" data-carte-tiroir aria-expanded="${vue.classList.contains("carte-tiroir-ouvert") ? "true" : "false"}">${escapeHtml(t("carte_legende_filtres"))}</button>` : ""}</div>`;
   if(carteLoadState === "loading" || (carteLoadState === "ready" && !CARTE)){
     rrOccupe(mount, true);
-    mount.innerHTML = `<div class="idbar"><div><div class="kick"><span class="bar" style="width:8rem;height:.9rem"></span></div><div class="callsign ink worn"><span class="bar" style="width:14rem;height:2rem"></span></div></div></div><div class="rule2 ink"></div>`;
+    mount.innerHTML = `<div class="carte-zone carte-zone-vide">${haut(false)}</div>`;
     return;
   }
   if(carteLoadState === "error"){
-    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-carte-retry", carteError);
+    mount.innerHTML = `<div class="carte-zone carte-zone-vide">${haut(false)}<div class="carte-plein-etat">${rrEtatErreurHtml(t("error_generic"), "data-carte-retry", carteError)}</div></div>`;
     return;
   }
   if(!CARTE) return;
   if(!CARTE.theatre){
-    mount.innerHTML = `<p class="note">${escapeHtml(t("carte_aucune"))}</p>`;
+    mount.innerHTML = `<div class="carte-zone carte-zone-vide">${haut(false)}<div class="carte-plein-etat"><p class="note">${escapeHtml(t("carte_aucune"))}</p></div></div>`;
     return;
   }
-  const compact = document.documentElement.dataset.layout === "compact";   // le téléphone : la légende s'ouvre en tiroir
-  const metaReste = `${fmtDuree(CARTE.duration_s)} · ${carteFmt("carte_resume", {h: (CARTE.vols_session || []).length, m: CARTE_DERIVE.mobiles.filter(o=> o.categorie !== "arme").length})}`;
-  mount.innerHTML = `<div class="idbar">
-      <div>
-        <div class="kick">${escapeHtml(fmtSessionDateFull(CARTE.mission_date))}</div>
-        <div class="callsign ink worn">${escapeHtml(CARTE.display_title)}</div>
-      </div>
-      <div class="meta"><b>${carteNomHtml(nomCarte(CARTE.theatre))}${escapeHtml(" · " + metaReste)}</b></div>
-    </div>
-    <div class="rule2 ink"></div>
-    <div class="carte-corps">
-      <div class="carte-zone">
-        ${compact ? `<button type="button" class="btn btn-sm carte-tiroir-btn" data-carte-tiroir aria-expanded="${vue.classList.contains("carte-tiroir-ouvert") ? "true" : "false"}">${escapeHtml(t("carte_legende_filtres"))}</button>` : ""}
-        <div id="carte-carte" class="carte-carte" role="img" aria-label="${escapeAttr(t("carte_aria"))}"></div>
-        ${compact ? `<div class="carte-quand-bas">${carteQuandHtml()}</div>` : ""}
-        <div id="carte-profil" class="carte-profil"></div>
+  // Le panneau se replie en un bouton (sauf au téléphone, où le tiroir de la base reste tel quel).
+  const panneau = compact
+    ? cartePanneauHtml()
+    : `<div class="carte-panneau-tete"><button type="button" class="carte-panneau-btn" data-carte-panneau aria-expanded="${ouvert}" aria-controls="carte-panneau-corps">`
+      + `<span>${escapeHtml(t("carte_legende_filtres"))}</span>${CARTE_ICO.chevron}</button></div><div class="carte-panneau-corps" id="carte-panneau-corps">${cartePanneauHtml()}</div>`;
+  mount.innerHTML = `<div class="carte-zone">
+      <div id="carte-carte" class="carte-carte" role="img" aria-label="${escapeAttr(t("carte_aria"))}"></div>
+      ${haut(true)}
+      <div class="carte-bas">
+        <div id="carte-profil" class="carte-profil"${CARTE_PLEIN.profil ? "" : " hidden"}></div>
         <p class="note" id="carte-fond-note" hidden>${escapeHtml(t("carte_fond_absent"))}</p>
+        <div class="carte-bande">${carteQuandHtml()}${carteProfilBoutonHtml()}</div>
       </div>
-      <aside class="carte-panneau" id="carte-panneau">${cartePanneauHtml()}</aside>
-    </div>`;
+    </div>
+    <aside class="carte-panneau" id="carte-panneau">${panneau}</aside>`;
   rrListesDessinees(mount);   // Lot « Les listes dessinées » : les listes du panneau s'ouvrent dessinées
   carteProfilMaj();
   const boutonListe = focusListe && document.getElementById(focusListe);
   if(boutonListe) boutonListe.focus();   // la liste fermée par ce redessin tenait le focus : il va au bouton de même id
   carteSombreDessine = carteSombre();
   carteLayoutDessine = document.documentElement.dataset.layout || "";
+  carteSuivrePieces();
   carteDemarrer(cadrage).catch(()=>{
     // Les scripts de la carte n'ont pas pu se charger : l'écran le dit, le panneau reste lisible.
     const note = $("#carte-fond-note");
     if(note){ note.textContent = t("error_generic"); note.hidden = false; }
   });
+}
+
+/* ---------- Les marges de la carte : ce que couvrent les pièces posées ----------
+   Le fond de la carte court sous les pièces ; la zone utile est celle qu'elles laissent. La marge de MapLibre (setPadding) la
+   donne au cadrage (fitBounds de la base compris) ; un changement de marge (panneau replié, tiroir du profil) garde la carte
+   immobile à l'écran. --carte-bas place l'échelle et « ⓘ » au-dessus du bandeau. */
+function carteSuivrePieces(){
+  if(carteObsPieces) carteObsPieces.disconnect();
+  const vue = $("#view-carte");
+  carteObsPieces = new ResizeObserver(()=> carteMarges());
+  [".carte-zone", ".carte-bas", ".carte-panneau", ".carte-gauche"].forEach(s=>{ const e = vue.querySelector(s); if(e) carteObsPieces.observe(e); });
+}
+function carteMesurerMarges(){
+  const vue = $("#view-carte"), zone = vue && vue.querySelector(".carte-zone");
+  if(!zone) return null;
+  const Z = zone.getBoundingClientRect(), r = (s)=> { const e = vue.querySelector(s); return e && e.getClientRects().length ? e.getBoundingClientRect() : null; };
+  const pan = cartePanneauOuvert() ? r(".carte-panneau") : null, bas = r(".carte-bas"), cmd = r(".carte-commandes"), etq = r(".carte-etiquette");
+  const compact = document.documentElement.dataset.layout === "compact";
+  return {top: compact && etq ? Math.round(etq.bottom - Z.top) : 0, right: pan ? Math.round(Z.right - pan.left) : 0,
+    bottom: bas ? Math.round(Z.bottom - bas.top) : 0, left: cmd ? Math.round(cmd.right - Z.left) : 0};
+}
+function carteMarges(){
+  const p = carteMesurerMarges();
+  if(!p) return;
+  const vue = $("#view-carte");
+  vue.style.setProperty("--carte-bas", p.bottom + "px");
+  const carte = carteMap;
+  if(!carte) return;
+  const avant = carte.getPadding();
+  if(["top", "right", "bottom", "left"].every(k=> Math.abs((avant[k] || 0) - p[k]) < 1)) return;
+  const c = carte.getContainer();
+  const centre = carte.unproject([(p.left + c.clientWidth - p.right) / 2, (p.top + c.clientHeight - p.bottom) / 2]);
+  carte.jumpTo({center:centre, padding:p});
 }
 
 // Les gestes du panneau et de la carte (délégués : le contenu de `#carte-mount` est redessiné).
@@ -12127,6 +12216,23 @@ function wireCarteMount(){
       const ouvert = $("#view-carte").classList.toggle("carte-tiroir-ouvert");
       const bouton = mount.querySelector(".carte-tiroir-btn");
       if(bouton) bouton.setAttribute("aria-expanded", ouvert ? "true" : "false");
+      return;
+    }
+    // Lot « La carte en plein cadre » : replier ou déplier le panneau, ouvrir ou fermer le tiroir du profil.
+    if(e.target.closest("[data-carte-panneau]")){
+      CARTE_PLEIN.panneau = !cartePanneauOuvert();
+      const ouvert = cartePanneauOuvert();
+      $("#view-carte").classList.toggle("carte-panneau-ouvert", ouvert);
+      const bouton = mount.querySelector("[data-carte-panneau]");
+      if(bouton) bouton.setAttribute("aria-expanded", String(ouvert));
+      return;
+    }
+    const profil = e.target.closest("[data-carte-profil]");
+    if(profil){
+      CARTE_PLEIN.profil = !CARTE_PLEIN.profil;
+      const tiroirProfil = $("#carte-profil");
+      if(tiroirProfil) tiroirProfil.hidden = !CARTE_PLEIN.profil;
+      profil.setAttribute("aria-expanded", String(CARTE_PLEIN.profil));
       return;
     }
     const ouvrir = e.target.closest("[data-carte-ouvrir]");
@@ -12597,6 +12703,30 @@ async function carteDemarrer(cadrage){
   carteCreer(ml, fond, images, cadrage, jeton);
 }
 
+// Lot « La carte en plein cadre » : les commandes de la carte (zoom +, zoom −, boussole) à l'habit des boutons de l'App, en cibles de 44 px,
+// dans la colonne sous l'étiquette ; elles remplacent le contrôle de navigation de MapLibre. `carteBrancher` y ajoute « Carte / Sat ».
+function carteCommandesPoser(carte){
+  const boite = $("#carte-mount .carte-commandes");
+  if(!boite) return;
+  const bouton = (cmd, cle)=> `<button type="button" class="carte-cmd" data-carte-cmd="${cmd}" aria-label="${escapeAttr(t(cle))}" title="${escapeAttr(t(cle))}">${CARTE_ICO[cmd]}</button>`;
+  // Une carte refaite (le fond de repli) reprend la colonne : on la vide avant de la remplir.
+  boite.innerHTML = `<div class="carte-cmd-groupe" role="group">${bouton("plus", "carte_zoom_plus")}${bouton("moins", "carte_zoom_moins")}</div>${bouton("nord", "carte_nord")}`;
+  const plus = boite.querySelector('[data-carte-cmd="plus"]'), moins = boite.querySelector('[data-carte-cmd="moins"]');
+  const nord = boite.querySelector('[data-carte-cmd="nord"]'), aiguille = boite.querySelector(".carte-cmd-aiguille");
+  // Comme le contrôle de navigation : les boutons de zoom s'éteignent aux bornes, l'aiguille suit le cap de la carte.
+  const maj = ()=>{
+    plus.disabled = carte.getZoom() >= carte.getMaxZoom();
+    moins.disabled = carte.getZoom() <= carte.getMinZoom();
+    aiguille.style.transform = `rotate(${-carte.getBearing()}deg)`;
+  };
+  carte.on("zoom", maj);
+  carte.on("rotate", maj);
+  maj();
+  plus.addEventListener("click", ()=>{ if(carteMap === carte) carte.zoomIn(); });
+  moins.addEventListener("click", ()=>{ if(carteMap === carte) carte.zoomOut(); });
+  nord.addEventListener("click", ()=>{ if(carteMap === carte) carte.resetNorth(); });   // la boussole remet le nord ; elle ne se tire pas
+}
+
 // La carte elle-même, sur le fond servi (`fond`) ou, sans lui, sur le papier et sa grille.
 function carteCreer(ml, fond, images, cadrage, jeton){
   const conteneur = $("#carte-carte");
@@ -12619,13 +12749,21 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   }
   const note = $("#carte-fond-note");
   if(note) note.hidden = !!fond;
-  const vue = cadrage || {bounds:carteBornes(), fitBoundsOptions:{padding:40}};
-  const carte = new ml.Map(Object.assign({container:conteneur, style, attributionControl:{compact:true}}, vue));
+  // Lot « La carte en plein cadre » : le nom accessible du bouton des crédits, traduit (MapLibre le prend de `locale`).
+  const carte = new ml.Map({container:conteneur, style, attributionControl:{compact:true},
+    locale:{"AttributionControl.ToggleAttribution": t("carte_credits")}, bounds:carteBornes()});
   carteMap = carte;
   carteVisFond = null;
+  // La marge des pièces posées d'abord, puis le cadrage (celui d'avant le redessin, ou la session entière).
+  carte.setPadding(carteMesurerMarges() || {top:0, right:0, bottom:0, left:0});
+  if(cadrage) carte.jumpTo(cadrage);
+  else carte.fitBounds(carteBornes(), {padding:40, duration:0});
   Object.entries(images).forEach(([k, v])=> carte.addImage(k, v));
-  carte.addControl(new ml.NavigationControl({showCompass:true}), "top-left");
+  carteCommandesPoser(carte);
   carte.addControl(new ml.ScaleControl({unit:"metric"}), "bottom-left");
+  // Le bouton des crédits prend l'icône « ⓘ » du trait de l'App (à la place de l'image de MapLibre).
+  const credits = conteneur.querySelector(".maplibregl-ctrl-attrib-button");
+  if(credits) credits.innerHTML = CARTE_ICO.info;
   // Une erreur du style, ou d'une source du fond (`fond`, `relief`, …), avant le premier dessin : le fond de repli, une
   // seule fois. Après le premier `load`, une tuile manquante au zoom n'efface pas le fond.
   if(fond){
@@ -12654,25 +12792,23 @@ function carteBrancher(ml, carte){
   replierCredits();
   carte.once("load", replierCredits);
   carte.once("idle", replierCredits);
-  // Lot « La zone de frappe au débrief » : le sélecteur « Carte / Satellite » (seulement si le théâtre a son satellite), en haut à droite ;
-  // au téléphone, en haut à gauche sous le zoom (le coin haut droit porte « Légende et filtres »).
-  if(carteSat()){
-    let el = null;
-    const ctrl = {onAdd(){
-      el = document.createElement("div");
-      el.className = "maplibregl-ctrl maplibregl-ctrl-group carte-vue";
-      el.innerHTML = ["carte", "sat"].map(v=>
-        `<button type="button" data-carte-vue="${v}" aria-pressed="${carteVueEffective() === v}">${escapeHtml(t("carte_vue_" + v))}</button>`).join("");
-      el.addEventListener("click", (e)=>{
-        const b = e.target.closest("[data-carte-vue]");
-        if(!b || !carteEtat) return;
-        carteEtat.vue = b.dataset.carteVue;
-        el.querySelectorAll("button").forEach(x=> x.setAttribute("aria-pressed", String(x.dataset.carteVue === carteVueEffective())));
-        carteAppliquerCouches();
-      });
-      return el;
-    }, onRemove(){ if(el) el.remove(); }};
-    carte.addControl(ctrl, document.documentElement.dataset.layout === "compact" ? "top-left" : "top-right");
+  // Lot « La zone de frappe au débrief » : le sélecteur « Carte / Satellite » (seulement si le théâtre a son satellite). Lot « La carte en
+  // plein cadre » : il prend la tête de la colonne des commandes, sous l'étiquette, à tous les paliers (plus un contrôle de MapLibre).
+  const colonne = $("#carte-mount .carte-commandes");
+  if(carteSat() && colonne){
+    const el = document.createElement("div");
+    el.className = "carte-vue";
+    el.setAttribute("role", "group");
+    el.innerHTML = ["carte", "sat"].map(v=>
+      `<button type="button" data-carte-vue="${v}" aria-pressed="${carteVueEffective() === v}">${escapeHtml(t("carte_vue_" + v))}</button>`).join("");
+    el.addEventListener("click", (e)=>{
+      const b = e.target.closest("[data-carte-vue]");
+      if(!b || !carteEtat) return;
+      carteEtat.vue = b.dataset.carteVue;
+      el.querySelectorAll("button").forEach(x=> x.setAttribute("aria-pressed", String(x.dataset.carteVue === carteVueEffective())));
+      carteAppliquerCouches();
+    });
+    colonne.prepend(el);
   }
   carte.on("load", ()=>{
     carteAppliquerCouches();
