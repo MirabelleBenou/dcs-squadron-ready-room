@@ -3867,7 +3867,6 @@ html[data-theme="dark"] #view-carte{--blue:#468cdd;--red:#e35e57;--neutral:#9C97
 #view-carte .carte-lettre{flex:none;display:inline-flex;}
 #view-carte .carte-lettre.c-blue{color:var(--blue);}
 #view-carte .carte-lettre.c-red{color:var(--red);}
-#view-carte .carte-lettre.c-neutral{color:var(--neutral);}
 #view-carte .carte-leg-vol{gap:var(--sp-8);}
 #view-carte .carte-ico.carte-ico-motif,#view-carte .carte-ico.carte-ico-motif .ico{width:32px;}
 #view-carte .carte-espace{height:.5rem;}
@@ -4064,10 +4063,9 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar .jeu{font-
 #view-carte .carte-indicatif.c-blue{color:var(--blue);}
 #view-carte .carte-indicatif.c-red{color:var(--red);}
 #view-carte .carte-indicatif.choisi{font-size:var(--fs-sm);}
-/* Lot « Les camps, les lettres et les étiquettes » (K7, K8) : l'étiquette d'un vol, la lettre dans sa pastille puis le nom ; le neutre a sa couleur. */
-#view-carte .carte-indicatif.c-neutral{color:var(--neutral);}
+/* Lot « Les camps, les lettres et les étiquettes » (K7, K8) : l'étiquette d'un vol, la lettre dans sa pastille puis le nom ; un vol neutre garde l'encre (un texte ne se teinte pas en `--neutral`, 4,00:1 en Clair). */
 #view-carte .carte-indicatif{display:flex;align-items:center;gap:var(--sp-4) var(--sp-8);}
-#view-carte .carte-ind-vol{display:inline-flex;align-items:center;gap:3px;}
+#view-carte .carte-ind-vol{display:inline-flex;align-items:center;gap:var(--sp-4);}
 #view-carte .carte-ind-t,#view-carte .carte-ind-plus{font-family:var(--font-mono);font-weight:500;}
 #view-carte .carte-badge{display:block;flex:none;width:22px;height:22px;overflow:visible;}
 #view-carte .carte-indicatif.choisi .carte-badge{width:24px;height:24px;}
