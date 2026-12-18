@@ -522,6 +522,7 @@ const I18N = {
     carte_impact_mesure:"Point mesuré : l'arme est arrivée au sol.",
     carte_impact_prolonge:"Point prolongé jusqu'au sol depuis la dernière position relevée de l'arme.",
     carte_impact_estime:"Point estimé : la dernière position connue de l'arme.",
+    carte_impact_piste:"Sur la piste {piste}, {aerodrome}.",
     carte_credit_sat:"Imagerie : DCS World (vue F10)",
     carte_legende_filtres:"Légende et filtres",
     carte_resume:"{h} vols humains · {m} mobiles suivis",
@@ -895,6 +896,7 @@ const I18N = {
     // Lot « Le journal dit quand un tir touche » : la cible touchée qui survit,
     // et la destruction par l'explosion d'une épave.
     flight_tag_touche:"touché",
+    flight_tag_impact:"impact",
     flight_tag_collateral:"collatéral",
     flight_phase_takeoff:"Décollage",
     // Réservée (R137) : le moteur replie les sauts, le front ne les montre
@@ -934,9 +936,9 @@ const I18N = {
     flight_kills_title:"Bilan des destructions",
     flight_kills_frat_un:"tir fratricide, hors bilan",
     flight_kills_frat:"tirs fratricides, hors bilan",
-    // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : la touche de piste, hors bilan.
-    flight_piste_un:"touche de piste, hors bilan",
-    flight_piste:"touches de piste, hors bilan",
+    // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : les armes air-sol tombées dans le rectangle d'une piste, hors bilan.
+    flight_piste_impact:"impact sur la piste {piste}, {aerodrome}",
+    flight_piste_impacts:"impacts sur la piste {piste}, {aerodrome}",
     flight_threats_empty:"Aucune menace enregistrée pour ce vol.",
     flight_grav_aimed:"Visé",
     flight_grav_hit:"Touché",
@@ -2092,6 +2094,7 @@ const I18N = {
     carte_impact_mesure:"Measured point: the weapon reached the ground.",
     carte_impact_prolonge:"Point extended to the ground from the weapon's last recorded position.",
     carte_impact_estime:"Estimated point: the weapon's last known position.",
+    carte_impact_piste:"On runway {piste}, {aerodrome}.",
     carte_credit_sat:"Imagery: DCS World (F10 view)",
     carte_legende_filtres:"Legend and filters",
     carte_resume:"{h} human flights · {m} tracked movers",
@@ -2460,6 +2463,7 @@ const I18N = {
     // Lot « Le journal dit quand un tir touche » : a hit target that survives,
     // and a destruction by a wreck's explosion.
     flight_tag_touche:"hit",
+    flight_tag_impact:"impact",
     flight_tag_collateral:"collateral",
     flight_phase_takeoff:"Takeoff",
     // Reserved (R137): the engine folds hops, the front has not shown them
@@ -2499,9 +2503,9 @@ const I18N = {
     flight_kills_title:"Destruction summary",
     flight_kills_frat_un:"friendly-fire kill, excluded",
     flight_kills_frat:"friendly-fire kills, excluded",
-    // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : la touche de piste, hors bilan.
-    flight_piste_un:"runway hit, excluded",
-    flight_piste:"runway hits, excluded",
+    // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : the air-to-ground weapons that came down inside a runway's outline, excluded from the count.
+    flight_piste_impact:"impact on runway {piste}, {aerodrome}",
+    flight_piste_impacts:"impacts on runway {piste}, {aerodrome}",
     flight_threats_empty:"No threats recorded for this flight.",
     flight_grav_aimed:"Aimed",
     flight_grav_hit:"Hit",
@@ -8745,10 +8749,17 @@ function sessionRosterPanelHtml(s){
   </div>`;
 }
 
+// Lot « Les impacts sur une piste » (rr-v1.3.0+48) : le texte d'une piste où des armes air-sol sont tombées, `p` = `{aerodrome, piste, n, t}` --
+// « 3 impacts sur la piste 27-09, Abu al-Duhur ». À échapper au rendu (le nombre et le texte).
+function textePisteImpacts(p){
+  return `${p.n} ` + t(p.n > 1 ? "flight_piste_impacts" : "flight_piste_impact")
+    .split("{piste}").join(p.piste).split("{aerodrome}").join(p.aerodrome);
+}
+
 // Lot 1.4d §6.6 — bilan des destructions, vocabulaire DA (.bcat) : une barre
 // par catégorie avec son compte (.v) et son pictogramme (.cic, A18), le
 // total en tête du panneau (.tot).
-function sessionGraveyardPanelHtml(s, titre){
+function sessionGraveyardPanelHtml(s, titre, pistes){
   // Lot « L'écran B » : un titre facultatif -- l'accueil y nomme sa période.
   // Chgt 3 (révision ④.1) : source = kills_by_category (agrégat serveur des
   // kills validés). `graveyard` reste dans la réponse API (rétro-compat)
@@ -8759,8 +8770,8 @@ function sessionGraveyardPanelHtml(s, titre){
   // `.frat` et les deux mêmes clés i18n que l'écran vol (R159 étendu).
   const groups = s.kills_by_category || [];
   const frat = s.n_fratricides || 0;
-  // Lot « La touche de piste au bilan de la séance » (rr-v1.3.0+18, R1439) : la somme des passes de ses vols, hors bilan.
-  const pistes = (s.flights || []).reduce((n, f)=> n + ((f.stats || {}).pistes_touchees || []).length, 0);
+  // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : une ligne par piste (`pistes`, la liste que rend la route de la séance), hors bilan.
+  pistes = pistes || [];
   const maxCount = groups.length ? groups[0].count : 0;
   const rows = groups.map(g=>{
     const width = maxCount>0 ? Math.round((g.count/maxCount)*100) : 0;
@@ -8768,7 +8779,7 @@ function sessionGraveyardPanelHtml(s, titre){
   }).join("");
   const motFrat = t(frat > 1 ? "flight_kills_frat" : "flight_kills_frat_un");
   const ligneFrat = frat ? `<p class="frat">${frat} ${escapeHtml(motFrat)}</p>` : "";
-  const lignePiste = pistes ? `<p class="pst">${pistes} ${escapeHtml(t(pistes > 1 ? "flight_piste" : "flight_piste_un"))}</p>` : "";
+  const lignePiste = pistes.map(p=> `<p class="pst">${escapeHtml(textePisteImpacts(p))}</p>`).join("");
   return `<div class="framed">
     <div class="sec ink">${escapeHtml(titre || t("session_graveyard_title"))}<b class="tot">${escapeHtml(String(s.n_kills_validated!=null ? s.n_kills_validated : groups.reduce((n,g)=> n+g.count, 0)))}</b></div>
     ${rows}${lignePiste}${ligneFrat}
@@ -8870,7 +8881,7 @@ function sessionViewHtml(s){
     + sessionRosterPanelHtml(s)
     + sessionDocSourcesPanelHtml(s)
     + sessionMixedBurstsPanelHtml(s)
-    + `<div class="duo">${sessionGraveyardPanelHtml(s)}${sessionFactsPanelHtml(s)}</div>`;
+    + `<div class="duo">${sessionGraveyardPanelHtml(s, undefined, s.pistes_impacts || [])}${sessionFactsPanelHtml(s)}</div>`;
 }
 
 // Lot « Le vol multiplace » (rr-v1.2.0+2, R7) : le vol ouvert depuis le carnet du dossier d'un
@@ -9584,11 +9595,9 @@ function flightTimelineItems(f){
     if(p.type === "saut") return;
     items.push({t: p.t||0, cls:"phase", tag: t("flight_tag_phase"), html: escapeHtml(phaseLabel(p.type))});
   });
-  // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : une ligne par passe sur le balisage de piste.
-  (stats.pistes_touchees||[]).forEach(p=>{
-    const wpn = p.weapon ? libArmeHtml(p.weapon) : null;
-    const txt = currentLang === "fr" ? (wpn ? `Piste touchée au ${wpn}` : "Piste touchée") : (wpn ? `Runway hit with ${wpn}` : "Runway hit");
-    items.push({t: p.t||0, cls:"shot", tag: t("flight_tag_touche"), html: txt});
+  // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : une ligne par piste où des armes air-sol du vol sont tombées, à l'heure du premier impact.
+  (f.pistes_impacts||[]).forEach(p=>{
+    items.push({t: p.t||0, cls:"shot", tag: t("flight_tag_impact"), html: escapeHtml(textePisteImpacts(p))});
   });
   (stats.kills||[]).forEach(k=>{
     const collab = killCollabHtml(k);
@@ -9910,9 +9919,9 @@ function flightKillsPanelHtml(f){
   // rien que la ligne « Abattages » du résumé ne dise déjà.
   const groups = f.kills_by_category || [];
   const frat = f.n_fratricides || 0;
-  // Lot « Les bâtiments détruits comptent » (rr-v1.3.0+17, R1427, R1431) : la touche de piste, hors bilan.
-  const pistes = ((f.stats||{}).pistes_touchees||[]).length;
-  if(!groups.length && !frat && !pistes) return "";
+  // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : une ligne par piste où des armes air-sol du vol sont tombées, hors bilan.
+  const pistes = f.pistes_impacts || [];
+  if(!groups.length && !frat && !pistes.length) return "";
   const maxCount = groups.length ? groups[0].count : 0;
   const rows = groups.map(g=>{
     const width = maxCount>0 ? Math.round((g.count/maxCount)*100) : 0;
@@ -9921,7 +9930,7 @@ function flightKillsPanelHtml(f){
   const total = f.n_kills_validated != null ? f.n_kills_validated : groups.reduce((n,g)=> n+g.count, 0);
   const motFrat = t(frat > 1 ? "flight_kills_frat" : "flight_kills_frat_un");
   const ligneFrat = frat ? `<p class="frat">${frat} ${escapeHtml(motFrat)}</p>` : "";
-  const lignePiste = pistes ? `<p class="pst">${pistes} ${escapeHtml(t(pistes > 1 ? "flight_piste" : "flight_piste_un"))}</p>` : "";
+  const lignePiste = pistes.map(p=> `<p class="pst">${escapeHtml(textePisteImpacts(p))}</p>`).join("");
   return `<div class="framed">
     <div class="sec ink">${escapeHtml(t("flight_kills_title"))}<b class="tot">${escapeHtml(String(total))}</b></div>
     ${rows}${lignePiste}${ligneFrat}
@@ -12808,7 +12817,12 @@ function carteFicheImpactHtml(im){
   const tete = im.etat === "touche"
     ? `<b>${escapeHtml(t("carte_touche"))}</b> · ${escapeHtml(carteLibType(im.cible, im.cible))} (${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[im.cible_camp || "neutral"]))})`
     : `<b>${escapeHtml(t("carte_impact"))}</b>`;
+  // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : un impact tombé sur une piste la nomme, avant la note.
+  const surPiste = im.piste
+    ? `<br>${escapeHtml(t("carte_impact_piste").split("{piste}").join(im.piste.piste).split("{aerodrome}").join(im.piste.aerodrome))}`
+    : "";
   return `${tete} · ${escapeHtml(libArme(im.arme))}<br>${escapeHtml(carteNomVol(im.vol))} (${escapeHtml(carteLibType(im.tireur_cle, im.tireur_type))}) · ${escapeHtml(carteHeure(im.t))}`
+    + surPiste
     + `<br><span class="carte-note">${escapeHtml(t("carte_impact_" + im.etat))}</span>`;
 }
 // La fiche d'un aérodrome : ses décollages ↑ et atterrissages ↓ de la fenêtre, avec l'heure. Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : le type sous son libellé.
