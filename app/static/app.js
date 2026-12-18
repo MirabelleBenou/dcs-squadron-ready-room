@@ -11671,16 +11671,25 @@ function carteRacineTuiles(){
   const partage = String((ME && ME.tuiles_partagees) || "").trim().replace(/\/+$/, "");
   return partage || "/tuiles";
 }
-// Le satellite F10 du théâtre : `<racine>/sat-<théâtre>/tuiles.json`, lu une fois par théâtre ; absent ou illisible, `null`
-// (le fond d'aujourd'hui).
+// Le satellite F10 du théâtre : `<racine>/sat-<théâtre>/tuiles.json`, lu une fois par théâtre. Absent (404), JSON invalide ou de forme
+// inattendue : `null` (le fond d'aujourd'hui), et ce `null` se garde ; une erreur réseau ou serveur ne se garde pas (relue à l'ouverture suivante).
+function carteSatValide(info){
+  const paire = (p)=> Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+  return !!info && typeof info === "object" && typeof info.theatre === "string" && !!info.theatre && typeof info.ext === "string" && !!info.ext
+    && Array.isArray(info.passages) && info.passages.length > 0
+    && info.passages.every(p=> !!p && typeof p.nom === "string" && !!p.nom && Number.isInteger(p.minNativeZoom) && Number.isInteger(p.maxNativeZoom)
+      && Array.isArray(p.bounds) && p.bounds.length === 2 && p.bounds.every(paire));
+}
 async function carteSatLire(theatre){
   if(CARTE_SAT.has(theatre)) return CARTE_SAT.get(theatre);
   let info = null;
   try {
     const r = await fetch(`${carteRacineTuiles()}/sat-${theatre}/tuiles.json`);
-    if(r.ok) info = await r.json();
-  } catch(e){ info = null; }
-  if(!info || !info.theatre || !info.ext || !Array.isArray(info.passages) || !info.passages.length) info = null;
+    if(r.status === 404){ CARTE_SAT.set(theatre, null); return null; }
+    if(!r.ok) return null;                                   // une erreur du serveur : pas de satellite cette fois, sans le garder
+    try { info = await r.json(); } catch(e){ info = null; }  // un JSON invalide : gardé
+  } catch(e){ return null; }                                 // une erreur réseau : pas gardée
+  if(!carteSatValide(info)) info = null;
   CARTE_SAT.set(theatre, info);
   return info;
 }
