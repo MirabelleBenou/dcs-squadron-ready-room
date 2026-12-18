@@ -278,6 +278,63 @@ def test_construire_carte() -> None:
     assert vide["id"] == "S1" and vide["display_title"] == "Mission d'essai"
 
 
+# Lot « Les épaves suivent le curseur de temps » : l'heure d'une épave, rapprochée des évènements `dead` / `crash`.
+def _mort(t, type_, itype, icoal, xy):
+    e = _e(t, type_, None, itype=itype, icoal=icoal)
+    e.initiator_x, e.initiator_y = xy
+    return e
+
+
+def _epaves_t(cimetiere, morts):
+    base = [_e(10.0, "takeoff", "100", itype="Mi-24P", place="Frankfurt")]
+    r = carte.construire_carte(ENTETE, [], base + morts, cimetiere, {})
+    return r, {(e["type"], e["camp"], e["lon"]): e["t"] for e in r["epaves"]}
+
+
+def test_epave_prend_l_heure_du_dead() -> None:
+    # Le camp s'écrit `1` au cimetière, `red` à l'évènement ; la position s'arrondit comme le cimetière fusionné.
+    x, y = XY["a"]
+    r, _ = _epaves_t([_g("T-72B", "1", (x + 0.3, y - 0.2))], [_mort(120.4, "dead", "T-72B", "red", (x - 0.2, y + 0.4))])
+    assert [e["t"] for e in r["epaves"]] == [120]
+
+
+def test_epave_prend_le_plus_petit_t() -> None:
+    xy = XY["a"]
+    morts = [_mort(300.0, "crash", "Mi-24P", "2", xy), _mort(250.6, "dead", "Mi-24P", "2", xy)]
+    r, _ = _epaves_t([_g("Mi-24P", "2", xy)], morts)
+    assert [e["t"] for e in r["epaves"]] == [251]
+    r, _ = _epaves_t([_g("Mi-24P", "2", xy)], list(reversed(morts)))
+    assert [e["t"] for e in r["epaves"]] == [251]
+
+
+def test_epave_sans_evenement_t_nul() -> None:
+    r, _ = _epaves_t([_g("T-72B", "1", XY["a"]), _g("F-4E-45MC", "2", XY["d"])], [_mort(50.0, "dead", "T-72B", "1", XY["a"])])
+    par_type = {e["type"]: e["t"] for e in r["epaves"]}
+    assert par_type == {"T-72B": 50, "F-4E-45MC": None}
+    r, _ = _epaves_t([_g("T-72B", "1", XY["a"])], [])
+    assert r["epaves"][0]["t"] is None
+
+
+def test_epave_ne_se_rapproche_pas_a_tort() -> None:
+    xy = XY["a"]
+    cimetiere = [_g("T-72B", "1", xy)]
+    for mort in (
+        _mort(60.0, "dead", "BMP-2", "1", xy),                               # un autre type
+        _mort(60.0, "dead", "T-72B", "2", xy),                               # un autre camp
+        _mort(60.0, "crash", "T-72B", "1", (xy[0] + 5.0, xy[1])),            # une autre position
+    ):
+        r, _ = _epaves_t(cimetiere, [mort])
+        assert r["epaves"][0]["t"] is None, mort
+    # `dead` et `crash` n'ajoutent rien à la réponse : ni clé, ni tir, ni chute, ni aérodrome.
+    vols, evenements, cim = _monde()
+    ref = carte.construire_carte(ENTETE, vols, evenements, cim, {7: "Wren-nom"})
+    plus = [_mort(40.0, "dead", "T-72B", "1", XY["a"]), _mort(41.0, "crash", "Mi-24P", "2", XY["b"])]
+    avec = carte.construire_carte(ENTETE, vols, evenements + plus, cim, {7: "Wren-nom"})
+    assert set(avec) == set(ref)
+    assert all(avec[k] == ref[k] for k in ref if k != "epaves")
+    assert [{k: v for k, v in e.items() if k != "t"} for e in avec["epaves"]] == [{k: v for k, v in e.items() if k != "t"} for e in ref["epaves"]]
+
+
 # =============================================================================
 # 5. La route
 # =============================================================================

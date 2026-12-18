@@ -160,6 +160,8 @@ def camp(valeur) -> str:
 # --- La carte --------------------------------------------------------------------------------
 # Lot « La carte d'opérations reçoit ses données » : `shot` (les lancers) en dernier.
 TYPES_EVENEMENTS_CARTE = ("kill", "hit", "takeoff", "land", "eject", "pilot dead", "shot")
+# Lot « Les épaves suivent le curseur de temps » : `dead` et `crash` sont chargés pour dater les épaves, jamais montrés.
+TYPES_EVENEMENTS_EPAVES = ("dead", "crash")
 # Deux sièges d'un même équipage : une chute à 10 s au plus d'une chute déjà gardée.
 _FENETRE_SIEGES_S = 10.0
 
@@ -292,10 +294,24 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
         rep["camp_ami"] = ordre[0][0]
 
     # --- Les épaves : une par ligne du cimetière.
+    # Lot « Les épaves suivent le curseur de temps » : l'heure d'une épave est celle du plus ancien évènement `dead` ou
+    # `crash` de même type, de même camp et de même position arrondie. L'arrondi est celui de `_merge_graveyard`
+    # (engine.py : `round(x)`, `round(y)`), recopié ici : il fait l'identité d'une épave du cimetière.
+    morts: dict[tuple, float] = {}
+    for e in evenements:
+        if e.type not in TYPES_EVENEMENTS_EPAVES or e.initiator_x is None or e.initiator_y is None:
+            continue
+        cle_mort = (e.initiator_unit_type or "Inconnu", camp(e.initiator_coalition), round(e.initiator_x), round(e.initiator_y))
+        if cle_mort not in morts or e.t < morts[cle_mort]:
+            morts[cle_mort] = e.t
     epaves = []
     for g in cimetiere:
         lon, lat = dcs_vers_lonlat(theatre, g.x, g.y)
+        t_mort = None
+        if g.x is not None and g.y is not None:
+            t_mort = morts.get((g.unit_type or "Inconnu", camp(g.coalition), round(g.x), round(g.y)))
         epaves.append({
+            "t": None if t_mort is None else _seconde(t_mort),
             "type": g.unit_type,
             "nom": _nom_affichage(g.unit_type),
             "categorie": referentiel.categorie_cible(g.unit_type),

@@ -12483,6 +12483,8 @@ function carteGeoEpaves(){
   CARTE.epaves.forEach((p, i)=>{
     const perte = carteEstPerte(p);
     if(!e.camps[p.camp]) return;
+    // Lot « Les épaves suivent le curseur de temps » : une épave n'apparaît qu'à l'heure de sa destruction ; sans heure (`t` nul), dès le début.
+    if(!carteDansFenetre(p.t)) return;
     const cle = p.type + "|" + p.camp;
     f.push({type:"Feature", geometry:{type:"Point", coordinates:[p.lon, p.lat]},
       properties:{i, ico:"eclat-" + p.camp + (perte ? "-c" : ""), vu: g ? (g.has(cle) ? 1 : 0) : 1,
