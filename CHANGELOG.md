@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map takes the whole screen**
+- The operations map now fills the screen under the top bar: the session's label sits on it at the top left, the legend and filters panel on its right, where it can be folded away, the "When" bar runs along its bottom and the altitude profile opens above it with its own button. The zoom, compass, Map / Sat and credits buttons take the look of the app's buttons, at 44 px.
+
 **Weapon impacts on runways**
 - On Caucasus, Germany Cold War and Syria, the air-to-ground weapons that came down inside a runway's outline are now counted per runway in the flight's log, under its destructions and the session's, and the map card of such an impact names its runway; a weapon that hits a runway light marks its impact there. This replaces the runway hit counted from destroyed runway lights. The map card of an impact no longer carries a note on how its point was found. All past sessions are recomputed once.
 

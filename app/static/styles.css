@@ -4065,7 +4065,7 @@ html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{displ
   background:var(--panel-raised);border-top:3px double var(--ink);box-shadow:0 -6px 18px rgba(0,0,0,.3);}
 #view-carte .carte-tiroir-tete{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:var(--sp-4) 0 var(--sp-8);background:var(--panel-raised);}
 
-/* Lot « carte-ecran-ajustements » (RR-V1.2.0+10, R1202) : au téléphone, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte.
+/* Lot « carte-ecran-ajustements » (RR-V1.2.0+10) : au téléphone, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte.
    Lot « La carte en plein cadre » : le bouton du tiroir est à droite de l'étiquette, sur la même ligne. */
 html[data-layout="compact"] #view-carte .carte-tiroir-btn{flex:none;margin-left:auto;min-height:44px;padding:0 var(--sp-16);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .carte-tiroir-tete .btn.carte-fermer{min-height:44px;min-width:44px;
@@ -4275,9 +4275,9 @@ html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"])
 #view-carte .carte-bande .carte-curseurs{grid-column:2;grid-row:2;}
 #view-carte .carte-bande .carte-bornes{grid-column:2;grid-row:3;}
 #view-carte .carte-bande .carte-profil-btn{grid-column:3;grid-row:1 / span 3;}
-/* Au palier wide, le bandeau et le tiroir du profil ne dépassent pas 1 600 px, collés à gauche de la zone libre comme aux autres paliers :
+/* Au palier wide, le bandeau et le tiroir du profil ne dépassent pas 1 920 px, collés à gauche de la zone libre comme aux autres paliers :
    la frise de densité ne s'étire pas sur un écran très large. */
-html[data-layout="wide"] #view-carte .carte-bas{max-width:1600px;}
+html[data-layout="wide"] #view-carte .carte-bas{max-width:1920px;}
 /* Le bouton du tiroir du profil : la famille des vitesses (encre du dossier), ouvert en encre pleine. */
 #view-carte .carte-profil-btn{min-height:40px;padding:0 var(--sp-12);border:1.5px solid var(--ink);background:var(--veil);color:var(--ink);cursor:pointer;
   font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;}
