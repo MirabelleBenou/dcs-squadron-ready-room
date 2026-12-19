@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The phone and the tablet, finished**
+- On the phone and on a tablet held upright, the page footer now stays above the bottom bar, and in the Command Center a field, a key or a long name no longer drops under its label.
+- On a touch screen, checkboxes and radio buttons are bigger and the whole line ticks them; an error message now stays on screen for at least 5 seconds, and the message that follows waits for it.
+
 **Wrecks appear when they are destroyed**
 - On the operations map, a wreck now shows only from the time of its destruction as you move the "When" slider, like shots and hits; a wreck whose time is unknown stays visible from the start.
 

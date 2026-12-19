@@ -1840,8 +1840,9 @@ footer.app-footer{text-align:center;padding:var(--sp-20);color:var(--text-mute);
    par le script inline anti-FOUC du <head> d'index.html (même logique de
    seuils, dupliquée en ~5 lignes autonomes).
 
-   4 paliers : compact (<720px) · intermediate (720–1079px) · large
-   (1080–1599px) · wide (≥1600px). Sélecteurs de palier positifs seulement
+   4 paliers (resolveLayout() d'app.js) : compact (<720px) · intermediate
+   (720–1023px, et 1024–1079px en portrait) · large (≥1024px en paysage, ≥1080px
+   en portrait, jusqu'à 1599px) · wide (≥1600px). Sélecteurs de palier positifs seulement
    (charte d'implémentation, IMPLEMENTATION_UI.md). Compact et
    Intermediate partagent les bascules de VUE (mois→agenda, semaine→1 col,
    hebdo→cartes) : c'est ce qui corrige l'incohérence tablette portrait
@@ -4107,7 +4108,7 @@ button.cal-chip{font:inherit;font-size:var(--fs-xs);text-align:left;width:100%;m
 .deposer-aide-vide{font-size:var(--fs-sm);color:var(--text-dim);margin:var(--sp-8) 0 0;}
 @media (pointer: coarse){
   .agenda-scope-toggle button,.view-toggle button,.chip-filter,.theme-control button{min-height:44px;}
-  .form-field input:not([type="checkbox"]):not([type="radio"]),.form-field select{min-height:44px;}
+  .form-field input,.form-field select{min-height:44px;}
 }
 
 /* Lot rr-v1.3.0+14 (retouches d'audit, lot B, R1414-R1416) : la roue de l'accueil fixe, au fond opaque, avec la
@@ -4638,3 +4639,57 @@ html[data-layout="compact"] #screen-app[data-module="command"] .sqn-ac-edit{gap:
 html[data-layout="compact"] .chip-picker-chip-remove{min-width:44px;min-height:44px;margin:-10px;}
 html[data-layout="compact"] .mission-chip{min-width:44px;justify-content:center;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-tete > .esq-crest.vide{display:none;}
+
+/* RR-V1.3.0+53 — le téléphone et la tablette, suite du +41 (paliers compact et intermédiaire portrait, là où la barre du bas
+   s'affiche). Le pied : le correctif du +41 vaut aussi à l'intermédiaire portrait — la réserve de fin de page passe de la vue
+   au pied, qui reste au-dessus de la barre du bas (et du bouton rond) ; mêmes valeurs qu'au compact. */
+@media (orientation: portrait){
+  html[data-layout="intermediate"] #screen-app{min-height:100dvh;}
+  html[data-layout="intermediate"] #screen-app > .view,
+  html[data-layout="intermediate"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > .view,
+  html[data-layout="intermediate"] #screen-app[data-module="planif"]:has(#add-event-btn.rr-cta) > .view{padding-bottom:0;}
+  html[data-layout="intermediate"] #screen-app:is([data-module="debrief"],[data-module="command"]) .stage{padding-bottom:var(--sp-16);}
+  html[data-layout="intermediate"] #screen-app > footer.app-footer{margin-top:auto;padding-top:0;padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
+  html[data-layout="intermediate"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > footer.app-footer,
+  html[data-layout="intermediate"] #screen-app[data-module="planif"] > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + 56px + .9rem + var(--sp-8));}
+  html[data-layout="intermediate"] #screen-app[data-module="planif"]:has(#add-event-btn.hidden) > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
+}
+
+/* RR-V1.3.0+53 — rien sous le libellé, dans les cinq cas du Centre : une valeur commence dans la colonne des valeurs et y reste.
+   Une cellule à plusieurs éléments (texte + aide ; rôle + cases) passe en grille : le libellé dans la première colonne (même
+   largeur que son repli : 38 % au compact, 34 % à l'intermédiaire portrait), les éléments empilés dans la seconde. Une clé, un
+   nom, un champ prennent la colonne (flex:1 1 0 ; min-width:0) et se coupent au lieu de déborder de la carte. */
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td:is(:has(> .cc-hint),:has(> .sqn-marques)){display:grid;grid-template-columns:38% minmax(0,1fr);}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > :is(.cc-hint,.sqn-marques){grid-column:2;justify-self:start;min-width:0;overflow-wrap:anywhere;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td.sqn-role > select.cc-set,
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > select.cc-set:is([data-act="set-chef"],[data-act="set-adj"]),
+html[data-layout="compact"] #view-cc-referentiels table.cc-table tbody td > :is(input,select).cc-set{flex:1 1 0;width:100%;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-full-edit{flex:1 1 0;min-width:0;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-full-edit > .cc-set{width:100%;}
+html[data-layout="compact"] #screen-app[data-module="command"] .sqn-marques .cc-champ{white-space:normal;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > code.ref-cle{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .mbr-name{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+@media (orientation: portrait){
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:is(:has(> .cc-hint),:has(> .sqn-marques)){display:grid;grid-template-columns:34% minmax(0,1fr);}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > :is(.cc-hint,.sqn-marques){grid-column:2;justify-self:start;min-width:0;overflow-wrap:anywhere;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td.sqn-role > select.cc-set,
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > select.cc-set:is([data-act="set-chef"],[data-act="set-adj"]),
+  html[data-layout="intermediate"] #view-cc-referentiels table.cc-table tbody td > :is(input,select).cc-set{flex:1 1 0;width:100%;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-full-edit{flex:1 1 0;min-width:0;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-full-edit > .cc-set{width:100%;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] .sqn-marques .cc-champ{white-space:normal;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > code.ref-cle{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .mbr-name{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+}
+
+/* RR-V1.3.0+53 — les cases et les radios au doigt (chapitre « Interface », I2) : sous pointer: coarse seulement, la case se dessine
+   à 24 px et sa cible, le <label> qui la porte (la case et son libellé), fait 44 px de haut au moins ; à la souris, rien ne change. */
+@media (pointer: coarse){
+  input[type="checkbox"],input[type="radio"]{width:24px;height:24px;flex:none;}
+  .form-field.field-checkbox label input[type="checkbox"]{width:24px;height:24px;min-height:24px;}
+  .form-field.field-checkbox label{min-height:44px;}
+  #view-carte .carte-leg input,#view-session .covmove input[type="radio"]{width:24px;height:24px;}
+  #view-session .covmove label.cm-o{align-items:center;min-height:44px;}
+  #screen-app[data-module="command"] #cc-sqn-create label.cc-champ:has(> input[type="checkbox"]),
+  #screen-app[data-module="command"] .sqn-marques .cc-champ{min-height:44px;}
+}

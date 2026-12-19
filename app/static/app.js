@@ -6929,8 +6929,12 @@ function rrConfirmer({ancre, geste, titre, texte, libelle, danger=false, action}
 
 /* ---------- Toast ---------- */
 let toastTimer=null;
-function showToast(msg, genre){
-  if(inviteGarde) return; // Lot « L'accès invité » (R11) : pas de second message du geste refusé
+// Lot « Le téléphone et la tablette, suite » (chapitre « Interface », I9) : une erreur reste au moins 5 s ; un message qui n'est pas
+// une erreur et arrive avant la fin de ces 5 s attend (un seul en attente : le dernier). Une erreur neuve remplace aussitôt ; toucher
+// l'erreur la ferme et montre aussitôt le message en attente. Un minuteur, pas une horloge : la durée ne dépend pas de l'heure.
+const TOAST_ERREUR_MS = 5000;
+let toastVerrou = false, toastVerrouTimer = null, toastAttente = null;
+function toastAfficher(msg, genre){
   const el = $("#toast");
   el.textContent = msg;
   // Lot « La charte commune de l'App » (v1.0079) : une erreur reste jusqu'à ce qu'on la touche ; la réussite s'efface.
@@ -6938,6 +6942,26 @@ function showToast(msg, genre){
   el.classList.add("show");
   clearTimeout(toastTimer);
   if(genre !== "erreur") toastTimer = setTimeout(()=> el.classList.remove("show"), 1800);
+}
+function toastLiberer(){
+  toastVerrou = false;
+  clearTimeout(toastVerrouTimer);
+  const a = toastAttente;
+  toastAttente = null;
+  if(a) toastAfficher(a.msg, a.genre);
+}
+function showToast(msg, genre){
+  if(inviteGarde) return; // Lot « L'accès invité » (R11) : pas de second message du geste refusé
+  if(genre === "erreur"){
+    toastAttente = null;
+    toastVerrou = true;
+    clearTimeout(toastVerrouTimer);
+    toastVerrouTimer = setTimeout(toastLiberer, TOAST_ERREUR_MS);
+    toastAfficher(msg, genre);
+    return;
+  }
+  if(toastVerrou){ toastAttente = {msg, genre}; return; }
+  toastAfficher(msg, genre);
 }
 
 /* ---------- Nav app ---------- */
@@ -20861,7 +20885,10 @@ async function init(){
   // Lot « La charte commune de l'App » (v1.0079) : un message d'erreur reste jusqu'à ce qu'on le touche.
   $("#toast").addEventListener("click", ()=>{
     const el = $("#toast");
-    if(el.classList.contains("erreur")) el.classList.remove("show", "erreur");
+    if(el.classList.contains("erreur")){
+      el.classList.remove("show", "erreur");
+      toastLiberer();   // I9 : le message en attente se montre aussitôt
+    }
   });
 
   themePref = initialThemePref();
