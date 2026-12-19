@@ -152,6 +152,11 @@
    "discord_id": "x"
   }
  },
+ "POST /api/command/agent/ordres": {
+  "json": {
+   "type": "rrlog"
+  }
+ },
  "PUT /api/command/reglages/{cle}": {
   "json": {
    "valeur": "x"
