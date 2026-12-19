@@ -34,7 +34,7 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentJeton, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
 
 CHEMIN = "/api/agent/version"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -124,6 +124,8 @@ class FausseBase:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentRrlog:
             return _Resultat([])         # les reçus du Centre : aucun (`GET /api/command/agent`)
+        if entite is AgentOrdre:
+            return _Resultat([])         # les ordres du Centre : aucun
         assert entite is AgentVersionDesignee
         return _Resultat(list(self.designee))
 

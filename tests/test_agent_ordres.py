@@ -2,7 +2,7 @@
 affiché d'un ordre, le canal que l'agent appelle (`GET /api/agent/ordres`, `POST /api/agent/ordres/{id}`) et les deux routes
 du Centre (`POST` et `GET /api/command/agent`).
 
-Sept tests, hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI remplacent ;
+Huit tests, hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI remplacent ;
 l'heure est celle de `agent_ordres._maintenant`, que le banc remplace par une horloge à la main.
 """
 from __future__ import annotations
@@ -304,6 +304,36 @@ def test_canal_remet_les_ordres(banc, monkeypatch):
     monkeypatch.setattr("starlette.requests.Request.is_disconnected", parti)
     assert lire(banc, jeton).status_code == 204
     assert next(o for o in banc.db.ordres if o.id == "reste").etat == "pose"
+
+
+def test_canal_perdant_reprend_son_attente(banc, monkeypatch):
+    """Deux attentes du même jeton, un ordre posé : l'une le remet (`200`), l'autre perd le `UPDATE … AND etat='pose'`, annule
+    et reprend son attente pour le temps qui lui reste -- jamais un `200` sans ordre ; rien venu, `204`."""
+    jeton = donner_un_jeton(banc.db)
+    poser(banc.db, "course", 1 * MIN)
+    vraie_remise = agent_ordres.remettre
+    delais: list[float] = []
+
+    async def remise_perdue(db, ids, maintenant):
+        await vraie_remise(db, ids, maintenant)     # l'autre attente a gagné, entre la lecture et ce `UPDATE`
+        return set()                                # celui-ci n'a rien remis
+
+    async def faux_attendre(secondes, depuis=None):
+        delais.append(secondes)
+        monkeypatch.setattr(agent_ordres, "remettre", vraie_remise)
+        return False
+
+    monkeypatch.setattr(agent_ordres, "remettre", remise_perdue)
+    monkeypatch.setattr(agent_ordres, "attendre", faux_attendre)
+    r = lire(banc, jeton, 12)
+    assert r.status_code == 204 and r.content == b""
+    assert delais == [12]                            # l'attente a repris, pour tout le temps qui lui restait
+    assert [(o.id, o.etat) for o in banc.db.ordres] == [("course", "remis")]
+    assert banc.db.rollbacks >= 1
+    # La gagnante, elle, a reçu l'ordre : un appel sur un ordre posé rend `200` (ici, un second ordre) et jamais une liste vide.
+    poser(banc.db, "suivant", 1 * MIN)
+    r = lire(banc, jeton, 12)
+    assert r.status_code == 200 and [o["id"] for o in r.json()["ordres"]] == ["suivant"]
 
 
 # --- Le réveil -------------------------------------------------------------------------------

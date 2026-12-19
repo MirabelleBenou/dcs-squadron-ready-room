@@ -987,7 +987,8 @@ def _attente_demandee(brut: str | None) -> int:
 async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)):
     """Remet à l'agent les ordres posés (`PAR_APPEL` au plus, dans l'ordre d'émission) : `200 {"ordres": [{id, type, emis}]}`,
     ou `204` sans corps quand rien n'est venu pendant l'attente (`min(attente, ATTENTE_PLAFOND)` secondes ; l'agent
-    rappelle). L'attente rend la connexion de la base au pool (`rollback`) et se réveille dès qu'un ordre est posé. Un
+    rappelle ; jamais de `200` sans ordre : l'attente qui perd la course d'une remise reprend son attente). L'attente
+    rend la connexion de la base au pool (`rollback`) et se réveille dès qu'un ordre est posé. Un
     appelant parti pendant l'attente ne reçoit rien et rien n'est remis : les ordres restent `pose`."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
@@ -1007,13 +1008,16 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
                 await db.rollback()
                 return Response(status_code=204)
             remis = await agent_ordres.remettre(db, [o.id for o in ordres], maintenant)
-            await db.commit()
-            return JSONResponse({
-                "ordres": [
-                    {"id": o.id, "type": o.type, "emis": agent_ordres._iso(o.emis_le)}
-                    for o in ordres if o.id in remis
-                ]
-            })
+            if remis:
+                await db.commit()
+                return JSONResponse({
+                    "ordres": [
+                        {"id": o.id, "type": o.type, "emis": agent_ordres._iso(o.emis_le)}
+                        for o in ordres if o.id in remis
+                    ]
+                })
+            # Une autre attente du même jeton a remis ces ordres entre-temps : jamais de `200` sans ordre. Cette
+            # attente annule sa transaction et reprend, pour le temps qui lui reste (sinon `204`).
         # Motif « A3 » : la connexion revient au pool pendant l'attente.
         await db.rollback()
         reste = delai - (maintenant - debut).total_seconds()
