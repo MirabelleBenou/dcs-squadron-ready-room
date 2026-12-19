@@ -43,11 +43,14 @@ from sqlalchemy.sql.dml import Delete, Insert
 import app.command.api as command_api
 import app.discord_notify as discord_notify
 import app.discord_rsvp as discord_rsvp
+import app.depots as depots
 import app.events as events
 from app import relances
 from app.config import settings
 from app.models import (
     CommandJournal,
+    Depot,
+    DepotMessage,
     Event,
     OccurrenceMessage,
     OccurrenceOverride,
@@ -835,3 +838,100 @@ def test_case_deplace_les_messages(monkeypatch):
     monkeypatch.setattr(settings, "DISCORD_PRIVATE_CHANNEL_ID", None)
     assert basculer(True) == [("PATCH", REPONSES)] * 2
     assert {m.channel_id for m in base.messages.values()} == {REPONSES}
+
+
+# --- Lot « Les messages d'une série modifiée » : les dépôts d'une série modifiée, le nom du créateur --------
+
+
+class _BaseDepots(_Base):
+    """`_Base` plus les travaux `depot_id -> (event_id, occ_date)`, leurs messages `DepotMessage` et les noms des profils
+    `id -> (global_name, username)` : elle lit les requêtes de dépôt de `patch_event` et le nom du créateur."""
+
+    def __init__(self, *args, travaux=(), messages_depot=(), noms=None, **kw):
+        super().__init__(*args, **kw)
+        self.travaux = dict(travaux)
+        self.messages_depot = list(messages_depot)
+        self.noms = dict(noms or {})
+        self.journal_depots: list = []
+
+    async def execute(self, stmt):
+        entite = None if isinstance(stmt, (Delete, Insert)) else stmt.column_descriptions[0]["entity"]
+        valeurs = list(_params(stmt).values())
+        listes = [v for v in valeurs if isinstance(v, list)]
+        if isinstance(stmt, Delete) and stmt.table.name == "depot_message":
+            dates = set(listes[0])
+            self.journal_depots.append(("delete", sorted(dates)))
+            ids = {i for i, (_e, d) in self.travaux.items() if d in dates}
+            self.messages_depot = [m for m in self.messages_depot if m.depot_id not in ids]
+            return None
+        if entite is Depot:
+            ev = next(v for v in valeurs if isinstance(v, uuid.UUID))
+            if stmt.column_descriptions[0]["name"] == "occ_date":   # les dates à venir qui portent un travail
+                depuis = next(v for v in valeurs if isinstance(v, date))
+                return _Resultat(sorted({d for e, d in self.travaux.values() if e == ev and d >= depuis}))
+            return _Resultat(i for i, (e, d) in self.travaux.items() if e == ev and d in listes[0])
+        if entite is DepotMessage:
+            return _Resultat((m.salon_id, m.message_id) for m in self.messages_depot if m.depot_id in listes[0])
+        if entite is Profile:
+            pid = next(v for v in valeurs if isinstance(v, int))
+            return _Resultat([self.noms[pid]] if pid in self.noms else [])
+        return await super().execute(stmt)
+
+
+def _monde_depots(monkeypatch, *, ev, dates):
+    """Un travail et un message par date de `dates` ; rend (base, paires soumises à l'effacement, `depot_id` par date)."""
+    horizons = _routes_evenements(monkeypatch)
+    soumises: list = []
+    monkeypatch.setattr(depots, "_planifier_effacement", lambda paires: soumises.append(list(paires)))
+    travaux = {d: uuid.uuid4() for d in dates}
+    messages = [DepotMessage(id=uuid.uuid4(), depot_id=i, salon_id=REPONSES, message_id=f"94000000000000000{n}")
+                for n, i in enumerate(travaux.values())]
+    base = _BaseDepots(events_=[ev], travaux={i: (ev.id, d) for d, i in travaux.items()}, messages_depot=messages,
+                       capacites=_capacites_amis())
+    return base, soumises, travaux, horizons
+
+
+def test_serie_modifiee_oublie_les_messages_des_dates_retirees(monkeypatch):
+    serie = _evenement(jour=1, recurrence={"freq": "weekly", "interval": 1, "weekdays": [_jour(1).weekday()], "end": None})
+    gardee, retiree = _jour(1), _jour(15)
+    base, soumises, travaux, _ = _monde_depots(monkeypatch, ev=serie, dates=(gardee, retiree))
+    fin = {"freq": "weekly", "interval": 1, "weekdays": [_jour(1).weekday()],
+           "end": {"type": "until", "until": _jour(8).isoformat()}}
+    # Fin avancée : une date qui n'a que des dépôts n'entre pas dans le 409, sans `effacer` non plus.
+    _patch(base, serie, {"recurrence": fin})
+    # Les messages de la date retirée partent (une requête d'oubli, la date retirée seule) et sa paire est soumise ;
+    # ceux de la date gardée restent ; les travaux restent tous deux.
+    assert soumises == [[(REPONSES, "940000000000000001")]]
+    assert base.journal_depots == [("delete", [retiree])]
+    assert [m.message_id for m in base.messages_depot] == ["940000000000000000"]
+    assert set(base.travaux) == set(travaux.values())
+
+
+def test_serie_modifiee_tout_garde_les_dates_restantes(monkeypatch):
+    serie = _evenement(jour=1, recurrence={"freq": "weekly", "interval": 1, "weekdays": [_jour(1).weekday()], "end": None})
+    d1, d2, d3 = _jour(1), _jour(8), _jour(15)
+    base, soumises, travaux, _ = _monde_depots(monkeypatch, ev=serie, dates=(d1, d2, d3))
+    # Un changement sans effet sur la série (le titre) ne soumet rien et n'oublie rien.
+    _patch(base, serie, {"title": "Autre titre"})
+    assert soumises == [] and base.journal_depots == [] and len(base.messages_depot) == 3
+    # « tout » (une semaine sur deux) : la date du milieu n'est plus une occurrence, les deux autres le restent.
+    une_sur_deux = {"freq": "weekly", "interval": 2, "weekdays": [d1.weekday()], "end": None}
+    _patch(base, serie, {"recurrence": une_sur_deux}, effacer=True)
+    assert soumises == [[(REPONSES, "940000000000000001")]]
+    assert base.journal_depots == [("delete", [d2])]
+    assert sorted(m.message_id for m in base.messages_depot) == ["940000000000000000", "940000000000000002"]
+    assert set(base.travaux) == set(travaux.values())
+
+
+def test_detail_porte_le_nom_du_createur(monkeypatch):
+    ev = _evenement(jour=1)
+    _routes_evenements(monkeypatch)
+    base = _BaseDepots(events_=[ev], noms={int(ADMIN["id"]): ("Chef Global", "chef")})
+    jour = ev.start_at.date()
+    detail = asyncio.run(events.get_occurrence_detail(ev.id, jour, user=ADMIN, db=base))
+    assert str(detail["created_by"]) == ADMIN["id"] and detail["created_by_nom"] == "Chef Global"
+    # Sans nom global, le nom d'utilisateur ; un créateur dont le profil n'existe plus : `null`.
+    base.noms[int(ADMIN["id"])] = (None, "chef")
+    assert asyncio.run(events.get_occurrence_detail(ev.id, jour, user=ADMIN, db=base))["created_by_nom"] == "chef"
+    base.noms.clear()
+    assert asyncio.run(events.get_occurrence_detail(ev.id, jour, user=ADMIN, db=base))["created_by_nom"] is None

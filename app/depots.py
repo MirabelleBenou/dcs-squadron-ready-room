@@ -609,6 +609,38 @@ async def oublier_messages_de_l_occurrence(db: AsyncSession, event_id: UUID, occ
     )
 
 
+async def messages_des_dates(db: AsyncSession, event_id: UUID, dates) -> list[tuple[str, str]]:
+    """Comme `messages_de_l_evenement` pour plusieurs dates à la fois (une série modifiée retire des dates) : les
+    messages « Poster sur Discord » des travaux de l'évènement dont la date est dans `dates`, en une requête de
+    sélection. `[]` sans date, sans travail, sans requête de plus."""
+    dates = list(dates)
+    if not dates:
+        return []
+    ids = list(
+        (
+            await db.execute(select(Depot.id).where(Depot.event_id == event_id, Depot.occ_date.in_(dates)))
+        )
+        .scalars()
+        .all()
+    )
+    return await _paires_des_messages(db, ids) if ids else []
+
+
+async def oublier_messages_des_dates(db: AsyncSession, event_id: UUID, dates) -> None:
+    """Comme `oublier_messages_de_l_occurrence` pour plusieurs dates : efface les lignes `depot_message` des travaux
+    de ces dates, sans les travaux. Sans commit : l'appelant commite avec la modification de la série."""
+    dates = list(dates)
+    if not dates:
+        return
+    await db.execute(
+        delete(DepotMessage).where(
+            DepotMessage.depot_id.in_(
+                select(Depot.id).where(Depot.event_id == event_id, Depot.occ_date.in_(dates))
+            )
+        )
+    )
+
+
 # --- Lot « Poster sur Discord » : le bot poste le lien d'un travail partagé ------------------
 
 # Au plus un envoi réussi par travail et par quart d'heure : `depot_id -> time.monotonic()` du dernier envoi

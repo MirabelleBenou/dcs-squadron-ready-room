@@ -3737,11 +3737,15 @@ function fmtParisTime(isoUtc){
   return new Date(isoUtc).toLocaleTimeString(currentLang==="fr"?"fr-FR":"en-GB", {hour:"2-digit", minute:"2-digit", timeZone:fuseauEscadre()});
 }
 
-function creatorName(profileId){
+// Lot « Les messages d'une série modifiée » : `nomServeur` est le nom que le serveur donne au créateur
+// (`created_by_nom` de la fiche) ; il sert quand `PROFILES` (chargé après la fiche) ne connaît pas la clé.
+// Jamais le numéro : à défaut de nom, « — ».
+function creatorName(profileId, nomServeur){
   const key = String(profileId);
   if(ME && key === String(ME.id)) return callsign(ME.name);
   const p = PROFILES.get(key);
-  return p ? callsign(p.name) : key;
+  if(p) return callsign(p.name);
+  return nomServeur ? callsign(nomServeur) : "—";
 }
 
 /* ---------- Appels API ---------- */
@@ -5364,7 +5368,7 @@ function renderModalView(occ){
     ${occ.recurring? `<span class="badge-rec">↻ ${t('recurring')}</span>`:""}
   `;
   $("#modal-desc").textContent = occ.description || "";
-  $("#modal-creator").textContent = t("creator")+" : "+creatorName(occ.created_by);
+  $("#modal-creator").textContent = t("creator")+" : "+creatorName(occ.created_by, occ.created_by_nom);
 
   $("#modal-rsvp-section").classList.remove("hidden");
   $("#modal-roster-section").classList.remove("hidden");

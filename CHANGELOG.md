@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Series edits clean up Discord, and the sheet names its creator**
+- When you change a series so that some of its dates disappear (an earlier end, other days, another rhythm), the "Post on Discord" messages of the files shared on those dates are now removed from Discord too; the dates that stay keep theirs.
+- An event sheet opened straight from its link now shows who created it by name, no longer by a number.
+
 **The phone and the tablet, finished**
 - On the phone and on a tablet held upright, the page footer now stays above the bottom bar, and in the Command Center a field, a key or a long name no longer drops under its label.
 - On a touch screen, checkboxes and radio buttons are bigger and the whole line ticks them; an error message now stays on screen for at least 5 seconds, and the message that follows waits for it.

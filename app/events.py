@@ -28,6 +28,7 @@ from app.command import journal
 from app.config import settings
 from app.db import get_db
 from app.models import (
+    Depot,
     Event,
     EventEscadrilleAmie,
     OccurrenceMessage,
@@ -846,6 +847,9 @@ async def patch_event(
         # passé n'est jamais touché) ; une fin avancée n'efface que les dates
         # qu'elle retire. Sans `effacer`, 409 qui compte, rien d'écrit.
         changement = _changement_de_serie(avant, (event.start_at, event.recurrence))
+        # Lot « Les messages d'une série modifiée » : les paires (salon, message) « Poster sur Discord » des
+        # dates que la nouvelle règle retire ; effacées sur Discord après le commit.
+        paires_depots: list[tuple[str, str]] = []
         if changement != "rien":
             a_partir_du = _premiere_date_touchee(datetime.now(UTC), avant[0])
             reponses = dict(
@@ -876,6 +880,27 @@ async def patch_event(
                 retirees = _dates_retirees(event, set(reponses) | set(dates_ov))
                 reponses = {d: n for d, n in reponses.items() if d in retirees}
                 dates_ov = {d: n for d, n in dates_ov.items() if d in retirees}
+            # Lot « Les messages d'une série modifiée » : une date qui ne porte que des dépôts compte aussi ;
+            # « tout » comme « fin » ne retirent que les dates que la règle n'a plus (une date gardée garde ses
+            # messages). Les travaux restent jusqu'à la purge ; seuls leurs messages s'oublient, dans la même
+            # transaction, sans entrer dans le 409.
+            from app import depots   # à l'appel : `app.depots` importe ce module
+
+            dates_depot = set(
+                (
+                    await db.execute(
+                        select(Depot.occ_date)
+                        .where(Depot.event_id == event.id, Depot.occ_date >= a_partir_du)
+                        .distinct()
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            dates_messages = _dates_retirees(event, dates_depot)
+            if dates_messages:
+                paires_depots = await depots.messages_des_dates(db, event.id, dates_messages)
+                await depots.oublier_messages_des_dates(db, event.id, dates_messages)
             n_reponses, n_dates = sum(reponses.values()), sum(dates_ov.values())
             if n_reponses or n_dates:
                 if not effacer:
@@ -994,6 +1019,10 @@ async def patch_event(
         # Lot « L'évènement privé » (E8) : toute portée série, la case changée comprise, refait
         # les messages de l'horizon (`salon_voulu` décide du salon) -- sans condition.
         _schedule_reproject_event_horizon_safe(event.id)
+        if paires_depots:
+            from app import depots
+
+            depots._planifier_effacement(paires_depots)
         if not n_amis:
             return _event_to_dict(event, sorted(amies_apres))
 
@@ -1258,6 +1287,14 @@ async def get_occurrence_detail(
     # lit l'éditeur, renvoyée à l'enregistrement (`version`).
     result["event_updated_at"] = event.updated_at
     result["roster"] = trier_roster(roster)
+    # Lot « Les messages d'une série modifiée » : le nom du créateur, comme `members` de `/api/hebdo`
+    # (`null` si le profil n'existe plus) ; la fiche ne dépend plus de la liste des membres, chargée après elle.
+    nom_createur = (
+        await db.execute(
+            select(Profile.global_name, Profile.username).where(Profile.id == event.created_by)
+        )
+    ).first()
+    result["created_by_nom"] = (nom_createur[0] or nom_createur[1]) if nom_createur else None
     return result
 
 
