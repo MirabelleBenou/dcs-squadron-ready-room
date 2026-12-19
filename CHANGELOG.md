@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Command Center on a tablet held upright: values stay beside their labels**
+- On a tablet held upright, the Command Center's squadron names, counts and action buttons now stay in the value column beside their label, as on a phone.
+- On a phone and on a tablet held upright, a role with several duties under "What it does here" in Rights lists them one under the other, beside the label.
+
 **The operations map: one label per pilot, a head for ships and ground vehicles**
 - Each pilot now has a single label on the operations map, on what they have in hand at the cursor’s time: their aircraft, their parachute after an ejection, or the place where they were killed. A pilot who took off again after a crash no longer leaves a label on every flight; departure and arrival times are in the track’s card.
 - Ships now show a hull at the head of their track, turned to their heading, and ground vehicles a small square.

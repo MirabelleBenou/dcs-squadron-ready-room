@@ -4693,3 +4693,31 @@ html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tb
   #screen-app[data-module="command"] #cc-sqn-create label.cc-champ:has(> input[type="checkbox"]),
   #screen-app[data-module="command"] .sqn-marques .cc-champ{min-height:44px;}
 }
+
+/* RR-V1.3.0+58 — le téléphone et la tablette, la suite (rr-v2-telephone-suite). Rien sous le libellé, là où le +53 l'a relevé
+   hors de ses cas :
+   1. à l'intermédiaire portrait (la tablette debout), le compte d'une carte du Centre, la cellule de l'escadrille et ses rangées
+      d'actions suivent le compact (+41, défauts 14, 15 et 23) : le compte calé à gauche ; le nom dans la colonne des valeurs et l'écusson au bout droit — en édition, la
+      cellule garde sa ligne pleine sous le libellé ; les boutons d'une rangée d'actions restent dans la colonne des valeurs,
+      même à la ligne ;
+   2. au compact et à l'intermédiaire portrait, une cellule à plusieurs offices (Droits : « Ce qu'il fait ici ») : les offices
+      passent à la ligne dans la colonne des valeurs, pas sous le libellé. La cellule garde son flex (le libellé et le premier
+      office sur la même ligne de base) ; elle se décale de la largeur de la colonne des libellés, que le libellé reprend par
+      une marge négative : (100 % + écart) × 38 / 62 vaut 38 % de la carte au compact (34 / 66 à l'intermédiaire), la même
+      largeur qu'avant. Au large et au grand écran, rien ne change. */
+@media (orientation: portrait){
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td.cc-num{text-align:left;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-cell{display:flex;flex:1 1 0;align-items:flex-start;column-gap:var(--sp-8);}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-cell > .sqn-crest{order:1;flex:none;margin:0 0 0 auto;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody tr.sqn-liv-edition td > .sqn-cell{flex:1 1 100%;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-row),
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .rr-actions){flex-wrap:nowrap;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .cc-row,
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .rr-actions{flex:1 1 0;min-width:0;}
+}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-office ~ .cc-office){padding-left:calc(38% + var(--sp-8));}
+html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-office ~ .cc-office)::before{flex:0 0 calc((100% + var(--sp-8)) * 38 / 62);margin-left:calc((100% + var(--sp-8)) * -38 / 62 - var(--sp-8));}
+@media (orientation: portrait){
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-office ~ .cc-office){padding-left:calc(34% + var(--sp-8));}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-office ~ .cc-office)::before{flex:0 0 calc((100% + var(--sp-8)) * 34 / 66);margin-left:calc((100% + var(--sp-8)) * -34 / 66 - var(--sp-8));}
+}
