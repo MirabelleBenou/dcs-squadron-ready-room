@@ -37,7 +37,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import connexion_secours, discord_notify, taches
+from app import agent_discord, connexion_secours, discord_notify, taches
 from app import squadron as squadron_module
 from app.auth import _app_access_role_ids
 from app.capabilities import has_capability
@@ -251,6 +251,14 @@ def verify_signature(
 _ATTENTE_MAX_S = 10.0  # aucune attente, ni durée acceptée, au-delà
 _ESSAIS_429_MAX = 2  # nouveaux essais après un 429 (trois appels au plus)
 _MESSAGE_ID_RE = re.compile(r"(?<=/messages/)[^/?#]+")
+# Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : le jeton d'une interaction se lit dans le chemin d'un webhook
+# (`/webhooks/<id>/<jeton>/messages/@original`) ; il ne doit apparaître ni dans un log ni dans la clé de limite.
+_WEBHOOK_JETON_RE = re.compile(r"(?<=/webhooks/)([^/?#]+)/[^/?#]+")
+
+
+def _masquer(texte: str) -> str:
+    """`/webhooks/<id>/<jeton>/…` devient `/webhooks/<id>/***/…` ; tout autre texte reste identique au caractère près."""
+    return _WEBHOOK_JETON_RE.sub(r"\1/***", texte)
 
 # Horloge monotone : instant avant lequel la route (ou tout appel) ne part pas.
 _attente_route: dict[str, float] = {}
@@ -263,7 +271,7 @@ def _cle_route(method: str, path: str) -> str:
     """Clé de limite d'une route : méthode + chemin, identifiants de message
     remplacés par `{m}` (`PATCH /channels/1/messages/2` ->
     `PATCH /channels/1/messages/{m}`)."""
-    return f"{method.upper()} {_MESSAGE_ID_RE.sub('{m}', path)}"
+    return f"{method.upper()} {_MESSAGE_ID_RE.sub('{m}', _masquer(path))}"
 
 
 def _flottant(valeur) -> Optional[float]:
@@ -335,7 +343,7 @@ async def _bot_request(
     propagée (cf. brief §7b)."""
     # Lot « rr-planif-discord » : sans jeton, aucun appel réseau.
     if not settings.bot_token_present:
-        logger.warning("Bot Discord : jeton absent, %s %s non envoyé", method, path)
+        logger.warning("Bot Discord : jeton absent, %s %s non envoyé", method, _masquer(path))
         return None
     headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
     cle = _cle_route(method, path)
@@ -350,10 +358,10 @@ async def _bot_request(
                     return response
                 essai += 1
                 logger.info(
-                    "Bot Discord : 429 sur %s %s, retry après %.1fs", method, path, duree
+                    "Bot Discord : 429 sur %s %s, retry après %.1fs", method, _masquer(path), duree
                 )
     except httpx.HTTPError as exc:
-        logger.warning("Bot Discord : erreur réseau sur %s %s (%s)", method, path, exc)
+        logger.warning("Bot Discord : erreur réseau sur %s %s (%s)", method, _masquer(path), _masquer(str(exc)))
         return None
 
 
@@ -1206,6 +1214,9 @@ async def discord_interactions(request: Request, db: AsyncSession = Depends(get_
     # Lot « La connexion de secours » (R325) : la commande `/readyroom`
     # (APPLICATION_COMMAND) rend un lien d'entrée éphémère.
     if body.get("type") == 2:
+        # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : `/dcs` va aux ordres à l'agent, le reste à `/readyroom`.
+        if (body.get("data") or {}).get("name") == "dcs":
+            return await agent_discord.traiter(db, body)
         return await connexion_secours.traiter_commande(db, body)
 
     # Tout autre type non géré à ce stade : réponse éphémère propre,

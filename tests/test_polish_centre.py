@@ -9,7 +9,7 @@
    inconnu reste tel quel ; `role_ids` n'est pas touché.
 4. `test_diagnostic_adjoint_et_compte` -- le cas de Hunter, sur l'état de la base du
    banc : égal aux `droits` de la maquette validée.
-5. `test_diagnostic_admin` -- huit droits par `admin` ; `relances.destinataire` à
+5. `test_diagnostic_admin` -- neuf droits par `admin` ; `relances.destinataire` à
    `None` sans rôle ni compte.
 7. `test_callsign_sans_limite` -- trois préfixes empilés s'en vont tous ; un nom fait
    de préfixes seuls rend le nom d'origine.
@@ -94,6 +94,7 @@ _HUNTER_MAQUETTE = [
     {"cle": "app.access", "accorde": True, "source": {"type": "role", "role_id": PILOTE}},
     {"cle": "command.access", "accorde": True, "source": {"type": "adjoint", "escadrille": "ALPHA-11"}},
     {"cle": "debrief.access", "accorde": True, "source": {"type": "role", "role_id": PILOTE}},
+    {"cle": "agent.pilot", "accorde": False, "source": None},      # rr-v1.3.0+61 : « Piloter l'agent »
     {"cle": "event.create", "accorde": True, "source": {"type": "compte"}},
     {"cle": "event.edit_any", "accorde": False, "source": None},
     {"cle": "session.edit", "accorde": True, "source": {"type": "role", "role_id": PILOTE}},
@@ -113,7 +114,7 @@ def test_diagnostic_admin():
     droits = diagnostic(PORTEUR, [], False, _etat())
     par_cle = {d["cle"]: d for d in droits}
     admins = [d for d in droits if d["source"] == {"type": "admin"}]
-    assert len(admins) == 8
+    assert len(admins) == 9      # rr-v1.3.0+61 : + « Piloter l'agent »
     assert all(d["accorde"] for d in admins)
     assert par_cle["relances.destinataire"] == {"cle": "relances.destinataire", "accorde": False, "source": None}
     # un administrateur désigné nommément reçoit les relances, comme tout compte

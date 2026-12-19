@@ -107,6 +107,9 @@
  "PUT /api/command/rights/debrief-access": {
   "json": {}
  },
+ "PUT /api/command/rights/agent-pilot": {
+  "json": {}
+ },
  "PUT /api/command/rights/relances": {
   "json": {}
  },

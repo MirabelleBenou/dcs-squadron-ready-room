@@ -1,0 +1,241 @@
+"""Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`, `rr-ordres-agent`) -- la commande Discord `/dcs`, qui pose à l'agent du
+serveur DCS les mêmes ordres que les trois boutons de l'onglet Serveur DCS du Centre : `rrlog`, `agent-maj`, `agent-version`.
+
+Une interaction `/dcs` arrive à `POST /discord/interactions` (signature déjà vérifiée) ; `traiter` la prend et ne lève jamais.
+La réponse est immédiate et éphémère (visible du seul demandeur) ; le suivi la modifie ensuite, au résultat de l'agent.
+
+Le jeton d'interaction ne vit qu'en mémoire : il passe de `traiter` à `suivre`, jamais en base, jamais au journal ni dans un
+log (le chemin du webhook est masqué par `discord_rsvp._masquer` dans les logs de `_bot_request`).
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import agent as agent_mod
+from app import agent_ordres, langue, taches
+from app.capabilities import AGENT_PILOT, has_capability
+from app.command import journal
+from app.config import settings
+from app.db import AsyncSessionLocal
+from app.models import AgentOrdre, Profile
+
+logger = logging.getLogger(__name__)
+
+# Le bit ADMINISTRATOR des permissions d'un membre (`member.permissions`, un entier en texte).
+_ADMINISTRATOR = 1 << 3
+
+# Le suivi : tant que le jeton d'interaction vit (15 min), on s'arrête à 14 ; l'attente se fait par tranches de 30 s.
+SUIVI_MAX = timedelta(minutes=14)
+SUIVI_ATTENTE = 30
+
+# Un résultat rendu : `fait`, `refuse`, `echec` (`agent_ordres.STATUTS_RENDUS`).
+_CODES_MAJ = ("a-jour", "disponible", "installee", "manuelle", "echec")
+
+
+def _cle_ordre(type_: str) -> str:
+    return "dcs_" + type_.replace("-", "_")
+
+
+def commande_dcs() -> dict:
+    """La définition de la commande, telle que Discord la reçoit : `/dcs` et ses trois sous-commandes, décrites en anglais
+    (par défaut) et en français (localisation)."""
+    en, fr = langue.TEXTES["en"], langue.TEXTES["fr"]
+    return {
+        "name": "dcs",
+        "type": 1,
+        "description": en["dcs_desc"],
+        "description_localizations": {"fr": fr["dcs_desc"]},
+        "options": [
+            {
+                "type": 1,
+                "name": type_,
+                "description": en[_cle_ordre(type_)],
+                "description_localizations": {"fr": fr[_cle_ordre(type_)]},
+            }
+            for type_ in agent_ordres.TYPES
+        ],
+    }
+
+
+def _ephemere(contenu: str) -> dict:
+    """Une réponse éphémère (type 4, flags 64) -- jamais d'« interaction failed » côté Discord."""
+    return {"type": 4, "data": {"flags": 64, "content": contenu}}
+
+
+def _remplir(modele: str, **valeurs: str) -> str:
+    """Remplit les `{…}` d'un texte ; un `{resultat}` vide ne laisse pas d'espace final."""
+    for cle, valeur in valeurs.items():
+        modele = modele.replace("{" + cle + "}", valeur)
+    return modele.rstrip()
+
+
+def _etat_maj(t: dict, code: str | None) -> str:
+    """`{état}` : le code de mise à jour traduit par `dcs_maj_<etat>` ; un autre texte, tel quel."""
+    if not code:
+        return ""
+    return t["dcs_maj_" + code] if code in _CODES_MAJ else code
+
+
+def _resultat(t: dict, type_: str, detail: str | None, version: str | None) -> str:
+    """Ce que l'agent a rendu, affiché : `agent-version` -> `{version} · {état}` ; `agent-maj` -> `{état}` ; `rrlog` -> le
+    détail tel quel. Rien d'autre."""
+    if type_ == "agent-version":
+        etat = _etat_maj(t, detail)
+        if version:
+            return version + " · " + etat if etat else version
+        return etat
+    if type_ == "agent-maj":
+        return _etat_maj(t, detail)
+    return detail or ""
+
+
+def _droit(member: dict, user: dict) -> bool:
+    """Le premier droit qui se présente, hors la capacité (qui demande la base) : un administrateur de la Ready Room, ou un
+    administrateur du serveur Discord (le bit 8 de `member.permissions`)."""
+    if str(user.get("id")) in settings.admin_ids_set:
+        return True
+    try:
+        return bool(int(member.get("permissions") or 0) & _ADMINISTRATOR)
+    except (TypeError, ValueError):
+        return False
+
+
+def _nom(member: dict, user: dict) -> str:
+    """Le nom que garde l'ordre : le pseudo du serveur, sinon le nom affiché, sinon le nom d'utilisateur."""
+    return member.get("nick") or user.get("global_name") or user.get("username") or str(user.get("id"))
+
+
+async def _traiter(db: AsyncSession, body: dict) -> dict:
+    data = body.get("data") or {}
+    langue_ = langue.langue_discord(body.get("locale"))
+    t = langue.textes(langue_)
+
+    member = body.get("member")
+    options = data.get("options") or []
+    type_ = options[0].get("name") if options and isinstance(options[0], dict) else None
+    if not member or type_ not in agent_ordres.TYPES:
+        # Message privé (la commande ne vaut que dans le serveur) ou sous-commande inconnue.
+        return _ephemere(t["dcs_refus_droit"])
+
+    user = member.get("user") or {}
+    user_id = str(user["id"])
+    roles = [str(r) for r in member.get("roles", [])]
+    if not (_droit(member, user) or await has_capability(db, roles, AGENT_PILOT)):
+        return _ephemere(t["dcs_refus_droit"])
+
+    actifs = await agent_mod._jetons_actifs(db)
+    if not actifs:
+        return _ephemere(t["dcs_sans_jeton"])
+
+    # Poser l'ordre ; le journal ne s'écrit que si un profil existe (`command_journal.par_id` référence `profiles`) : sans
+    # profil, la trace reste dans la ligne de l'ordre (`par_id`, `par_nom`, `source='discord'`). Aucun profil n'est créé.
+    ordre = await agent_ordres.poser(db, type_, par_id=user_id, par_nom=_nom(member, user), source="discord")
+    if await db.get(Profile, int(user_id)) is not None:
+        journal.consigner(db, {"id": user_id}, "agent.ordre.pose", objet=type_, toujours=True)
+    ordre_id = ordre.id
+    jeton_actif = actifs[0]
+    await db.commit()
+    agent_ordres.signaler()
+
+    # Le suivi se lance avant de répondre ; le jeton d'interaction ne va nulle part ailleurs qu'à cette tâche.
+    jeton_interaction = body.get("token")
+    if isinstance(jeton_interaction, str) and jeton_interaction:
+        taches.lancer(suivre(ordre_id, type_, jeton_interaction, langue_))
+
+    contenu = _remplir(t["dcs_pose"], ordre=t[_cle_ordre(type_)])
+    if type_ == "agent-version" and jeton_actif.annonce_version and jeton_actif.annonce_le is not None:
+        # `<t:…:f>` : Discord l'affiche dans le fuseau de chacun, aucune conversion ici.
+        unix = int(_aware(jeton_actif.annonce_le).timestamp())
+        contenu += "\n" + _remplir(t["dcs_version_annoncee"], version=jeton_actif.annonce_version, heure=f"<t:{unix}:f>")
+    return _ephemere(contenu)
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+async def traiter(db: AsyncSession, body: dict) -> dict:
+    """Traite une interaction `/dcs` (type 2) pour `discord_interactions` : ne lève jamais -- toute exception imprévue se
+    journalise (sans le jeton d'interaction), annule la transaction et rend l'éphémère `dcs_erreur`."""
+    try:
+        return await _traiter(db, body)
+    except Exception:
+        logger.exception("Commande /dcs : erreur imprévue")
+        try:
+            await db.rollback()
+        except Exception:
+            logger.exception("Commande /dcs : annulation de la transaction impossible")
+        return _ephemere(langue.textes(langue.langue_discord(body.get("locale")))["dcs_erreur"])
+
+
+# --- Le suivi ------------------------------------------------------------------------------------------------------------
+
+
+async def _lire_ordre(ordre_id: str):
+    """L'ordre, relu dans une session neuve fermée aussitôt (aucune connexion tenue pendant l'attente) : `(etat, remis_le,
+    rendu_le, detail, version)`, ou `None` quand la file ne le garde plus."""
+    async with AsyncSessionLocal() as db:
+        ordre = await db.get(AgentOrdre, ordre_id)
+        if ordre is None:
+            return None
+        return (ordre.etat, ordre.remis_le, ordre.rendu_le, ordre.detail, ordre.version)
+
+
+def _verdict(t: dict, type_: str, ligne, ecoule: timedelta, maintenant: datetime) -> str | None:
+    """Le texte final de la réponse, ou `None` tant que l'ordre est en cours."""
+    ordre = t[_cle_ordre(type_)]
+    etat, remis_le, _rendu_le, detail, version = ligne
+    if etat == "fait":
+        return _remplir(t["dcs_fait"], ordre=ordre, resultat=_resultat(t, type_, detail, version))
+    if etat in ("refuse", "echec"):
+        return _remplir(t["dcs_" + etat], ordre=ordre, resultat=detail or "")
+    if etat == "remis" and remis_le is not None and maintenant - _aware(remis_le) >= agent_ordres.SANS_REPONSE_APRES:
+        return _remplir(t["dcs_sans_reponse"], ordre=ordre)
+    if ecoule >= SUIVI_MAX:
+        # Le jeton d'interaction touche à sa fin : encore `pose`, l'agent n'a pas appelé ; `remis`, il n'a rien rendu.
+        return _remplir(t["dcs_sans_reponse" if etat == "remis" else "dcs_non_recupere"], ordre=ordre)
+    return None
+
+
+async def _modifier_la_reponse(jeton: str, contenu: str) -> None:
+    """Modifie la réponse éphémère (`PATCH …/messages/@original`). Un échec se journalise (une ligne, sans le jeton), sans
+    nouvel essai, sans lever. L'import de `_bot_request` est local : `discord_rsvp` importe ce module."""
+    from app.discord_rsvp import _bot_request
+
+    try:
+        reponse = await _bot_request(
+            "PATCH", f"/webhooks/{settings.DISCORD_CLIENT_ID}/{jeton}/messages/@original",
+            json_body={"content": contenu},
+        )
+        if reponse is None:
+            logger.warning("Commande /dcs : pas de réponse de Discord à la modification du message.")
+        elif not 200 <= reponse.status_code < 300:
+            logger.warning("Commande /dcs : modification du message refusée (%s).", reponse.status_code)
+    except Exception as exc:
+        logger.warning("Commande /dcs : modification du message impossible (%s).", type(exc).__name__)
+
+
+async def suivre(ordre_id: str, type_: str, jeton: str, langue_: str) -> None:
+    """Le suivi d'un ordre posé : jusqu'à `SUIVI_MAX` après la pose, attend un résultat (`attendre_rendu`, par tranches de
+    `SUIVI_ATTENTE` secondes), relit l'ordre dans une session neuve, et à la fin modifie la réponse. Ne lève jamais ; la
+    tâche s'arrête une fois la réponse modifiée. Un redémarrage de l'App perd le suivi (le message reste « posé »)."""
+    try:
+        t = langue.textes(langue_)
+        debut = agent_ordres._maintenant()
+        while True:
+            depuis = agent_ordres.generation_rendu()
+            ligne = await _lire_ordre(ordre_id)
+            if ligne is None:
+                return
+            maintenant = agent_ordres._maintenant()
+            ecoule = maintenant - debut
+            texte = _verdict(t, type_, ligne, ecoule, maintenant)
+            if texte is not None:
+                await _modifier_la_reponse(jeton, texte)
+                return
+            await agent_ordres.attendre_rendu(min(SUIVI_ATTENTE, (SUIVI_MAX - ecoule).total_seconds()), depuis)
+    except Exception as exc:
+        logger.warning("Commande /dcs : suivi interrompu (%s).", type(exc).__name__)

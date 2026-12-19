@@ -18,7 +18,7 @@ l'application. Aucun identifiant Discord réel : des identifiants fictifs de 18 
 7. `test_clic_discord_ami` -- l'éphémère pour l'ami, la réponse pour l'administrateur ;
 8. `test_prive_retire_les_amis` -- 409 qui compte, puis le retrait, le MP, le journal ;
 9. `test_prive_serie_seulement` -- la création privée, 400 en portée occurrence, décocher ;
-10. `test_put_amis` -- la route de l'écran Droits ;
+10. `test_put_amis` -- la route de l'écran Droits ; `test_put_agent_pilot` (rr-v1.3.0+61) -- celle de « Piloter l'agent » ;
 11. `test_digest_sans_prive` -- le digest écarte le privé ;
 12. `test_case_deplace_les_messages` -- cocher puis décocher la case déplace les messages.
 """
@@ -775,6 +775,44 @@ def test_put_amis(monkeypatch):
         asyncio.run(command_api.put_amis(command_api.AmisPayload(role_ids=[]), MEMBRE, base))
     assert e.value.status_code == 403 and e.value.detail == "Réservé à l'administrateur."
     assert base.capacites == {(ROLE_AMI, "planif.ami")} and len(base.journal) == 1
+
+
+def test_put_agent_pilot(monkeypatch):
+    """Lot `rr-v1.3.0+61` : `PUT /rights/agent-pilot` (copie de `debrief-access`) et la clé `agent_pilot` de `GET /rights`."""
+    _admins(monkeypatch)
+
+    async def portes(db):
+        return set()
+
+    monkeypatch.setattr(command_api, "_app_access_role_ids", portes)
+    base = _Base(capacites={(ROLE_PILOTE, "debrief.access")})
+    rendu = asyncio.run(command_api.put_agent_pilot(command_api.AgentPilotPayload(role_ids=[ROLE_AMI, ROLE_PILOTE]), ADMIN, base))
+    assert rendu == {"agent_pilot": {"role_ids": [ROLE_AMI, ROLE_PILOTE]}}
+    assert base.capacites == {(ROLE_AMI, "agent.pilot"), (ROLE_PILOTE, "agent.pilot"), (ROLE_PILOTE, "debrief.access")}
+    assert [(j.action, j.lignes) for j in base.journal] == [
+        ("rights.agent_pilot", [{"champ": "role_ids", "ajoutes": [ROLE_AMI, ROLE_PILOTE], "retires": []}])
+    ]
+    droits = asyncio.run(command_api.get_rights(ADMIN, base))
+    assert droits["agent_pilot"] == {"role_ids": [ROLE_PILOTE, ROLE_AMI]} and droits["debrief_access"] == {"role_ids": [ROLE_PILOTE]}
+    # Le tableau des rôles : un rôle qui n'a que `agent.pilot` y figure, une fois.
+    assert {"role_id": ROLE_AMI, "count": 0} in droits["role_reference"]
+    assert [r["role_id"] for r in droits["role_reference"]].count(ROLE_PILOTE) == 1
+
+    # Le remplacement : la liste est remplacée, l'ancienne s'efface ; la liste vide est permise.
+    rendu = asyncio.run(command_api.put_agent_pilot(command_api.AgentPilotPayload(role_ids=[ROLE_AMI]), ADMIN, base))
+    assert rendu == {"agent_pilot": {"role_ids": [ROLE_AMI]}}
+    assert base.capacites == {(ROLE_AMI, "agent.pilot"), (ROLE_PILOTE, "debrief.access")}
+    assert base.journal[-1].lignes == [{"champ": "role_ids", "ajoutes": [], "retires": [ROLE_PILOTE]}]
+    rendu = asyncio.run(command_api.put_agent_pilot(command_api.AgentPilotPayload(role_ids=[]), ADMIN, base))
+    assert rendu == {"agent_pilot": {"role_ids": []}} and base.capacites == {(ROLE_PILOTE, "debrief.access")}
+    assert asyncio.run(command_api.get_rights(ADMIN, base))["agent_pilot"] == {"role_ids": []}
+
+    # Un non-administrateur : 403, rien d'écrit (même sans rôle qui pilote).
+    avant = (set(base.capacites), len(base.journal))
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(command_api.put_agent_pilot(command_api.AgentPilotPayload(role_ids=[ROLE_AMI]), MEMBRE, base))
+    assert e.value.status_code == 403 and e.value.detail == "Réservé à l'administrateur."
+    assert (set(base.capacites), len(base.journal)) == avant
 
 
 def test_digest_sans_prive(monkeypatch):

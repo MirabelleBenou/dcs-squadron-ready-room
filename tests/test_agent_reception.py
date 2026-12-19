@@ -632,7 +632,7 @@ def test_centre_admin_seul(banc):
     assert c.get("/api/command/agent").json() == {
         "jeton": None, "recus": [],
         "maj": {"serveur": None, "designee": None, "mode_impose": None, "maintenant": None},
-        "ordres": {"a_l_ecoute": False, "ecoute_le": None, "liste": []},     # lot « Les ordres à l'agent »
+        "ordres": {"jeton_actif": False, "a_l_ecoute": False, "ecoute_le": None, "liste": []},     # lot « Les ordres à l'agent » (+ `jeton_actif`, rr-v1.3.0+61)
         "battleground": None}      # lot « Le calque Battleground » : `null`, le réglage est éteint
     jeton = donner_un_jeton(banc.db)
     base = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)

@@ -80,6 +80,7 @@ PUT	/api/command/squadrons/{squadron_id}/deputy	401	403	403	403	403	403	403	403	
 PUT	/api/command/rights/event-editors	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/app-access	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/debrief-access	401	403	403	403	403	403	403	403	403	E
+PUT	/api/command/rights/agent-pilot	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/relances	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/amis	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/content	401	403	403	403	403	403	403	403	403	E

@@ -13,6 +13,7 @@ connexion à la base : la route libère la sienne (`rollback`) avant d'appeler `
 from __future__ import annotations
 
 import asyncio
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select, update
@@ -120,7 +121,63 @@ async def attendre(secondes: float, depuis: int | None = None) -> bool:
         _attentes.discard(futur)
 
 
+# Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) : un second réveil, distinct du premier -- un résultat vient d'être rendu
+# (`POST /api/agent/ordres/{id}`, après son commit). Le suivi d'un ordre posé depuis Discord l'attend, au lieu de relire la
+# base à intervalle serré. Même patron que `signaler`/`attendre`, ses propres compteurs et ses propres attentes.
+
+_generation_rendu = 0
+_attentes_rendu: set[asyncio.Future] = set()
+
+
+def generation_rendu() -> int:
+    """Le nombre de résultats signalés jusqu'ici."""
+    return _generation_rendu
+
+
+def signaler_rendu() -> None:
+    """Réveille toutes les attentes de résultat (un résultat vient d'être écrit et validé)."""
+    global _generation_rendu
+    _generation_rendu += 1
+    for futur in list(_attentes_rendu):
+        try:
+            futur.get_loop().call_soon_threadsafe(_reveiller, futur)
+        except RuntimeError:     # la boucle de cette attente est fermée : rien à réveiller
+            _attentes_rendu.discard(futur)
+
+
+async def attendre_rendu(secondes: float, depuis: int | None = None) -> bool:
+    """Rend dès un résultat signalé (vrai), ou à la fin du délai (faux). `depuis` : la valeur de `generation_rendu()` lue
+    avant de relire l'ordre ; un signal arrivé depuis rend aussitôt."""
+    if depuis is not None and depuis != _generation_rendu:
+        return True
+    if secondes <= 0:
+        return False
+    futur = asyncio.get_running_loop().create_future()
+    _attentes_rendu.add(futur)
+    try:
+        await asyncio.wait_for(futur, secondes)
+        return True
+    except asyncio.TimeoutError:
+        return False
+    finally:
+        _attentes_rendu.discard(futur)
+
+
 # --- La file ------------------------------------------------------------------------------------------------------------
+
+
+async def poser(db: AsyncSession, type: str, *, par_id: str, par_nom: str, source: str) -> AgentOrdre:
+    """Lot « /dcs et « Piloter l'agent » » : pose un ordre `pose` (id `uuid4`, heure de `_maintenant`, `par_nom` tronqué à 100
+    caractères) puis purge la file au-delà de ses `GARDER` plus récents. Ni commit, ni journal, ni signal : l'appelant
+    les fait (Centre : `post_agent_ordre` ; Discord : `agent_discord.traiter`)."""
+    ordre = AgentOrdre(
+        id=str(uuid.uuid4()), type=type, etat="pose", emis_le=_maintenant(),
+        par_id=par_id, par_nom=par_nom[:100], source=source,
+    )
+    db.add(ordre)
+    await purger(db)
+    return ordre
+
 
 
 async def ordres_poses(db: AsyncSession, maintenant: datetime) -> list[AgentOrdre]:
@@ -194,12 +251,14 @@ async def vue_centre(db: AsyncSession, jeton: AgentJeton | None, maintenant: dat
     """La clé `ordres` de `GET /api/command/agent` et la réponse de la pose d'un ordre : `a_l_ecoute` (le jeton actif a
     appelé le canal dans les `ECOUTE` dernières secondes), `ecoute_le` (son dernier appel, `None` s'il n'y en a jamais eu)
     et `liste` (les `LISTE` ordres les plus récents, du plus récent au plus ancien, chacun à son état affiché). Sans jeton
-    actif : jamais à l'écoute, mais la liste reste."""
+    actif : jamais à l'écoute, mais la liste reste. `jeton_actif` (rr-v1.3.0+61) : un jeton est actif -- c'est ce que lit
+    l'écran d'un non-administrateur, qui ne reçoit pas la clé `jeton`."""
     appel = jeton.ordres_appel_le if jeton is not None else None
     liste = (
         await db.execute(select(AgentOrdre).order_by(AgentOrdre.emis_le.desc(), AgentOrdre.id.desc()).limit(LISTE))
     ).scalars().all()
     return {
+        "jeton_actif": jeton is not None,
         "a_l_ecoute": appel is not None and maintenant - _aware(appel) <= ECOUTE,
         "ecoute_le": _iso(appel),
         "liste": [

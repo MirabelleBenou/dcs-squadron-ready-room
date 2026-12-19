@@ -1,5 +1,5 @@
 """Lot « Polish du Centre » -- le diagnostic d'accès : pour un membre, chacun
-des neuf droits de l'écran Droits, s'il l'a et ce qui le lui ouvre.
+des dix droits de l'écran Droits, s'il l'a et ce qui le lui ouvre.
 
 `diagnostic` est PURE et ne fait que rejouer, dans le même ordre, les chemins
 des vrais résolveurs (`app/capabilities.py`, `app/auth.py`, `app/relances.py`),
@@ -17,11 +17,12 @@ from app.auth import _app_access_role_ids
 from app.config import settings
 from app.models import AccountCapability, RoleCapability, Squadron, SquadronMembership
 
-# Les neuf droits de l'écran Droits, dans l'ordre où l'écran les dit.
+# Les dix droits de l'écran Droits, dans l'ordre où l'écran les dit (rr-v1.3.0+61 : « Piloter l'agent », après l'Escadre).
 DROITS = (
     "app.access",
     "command.access",
     "debrief.access",
+    "agent.pilot",
     "event.create",
     "event.edit_any",
     "session.edit",

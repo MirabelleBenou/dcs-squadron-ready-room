@@ -3,7 +3,7 @@ contrôlé sur le texte de `app/static/{app.js,index.html,styles.css}`, hors lig
 Le comportement (le clic, le focus, l'état gardé, l'icône, la langue) se prouve à l'écran, non ici.
 
 1. `test_cles_des_replis_fr_en` -- les trente clés du lot, chacune une fois en français et une fois en anglais.
-2. `test_droits_dix_entetes_replies` -- les dix blocs de l'écran Droits : un bouton d'en-tête `.ui-fold-head`
+2. `test_droits_dix_entetes_replies` -- les onze blocs de l'écran Droits (rr-v1.3.0+61 : `blk-agent`, « Piloter l'agent ») : un bouton d'en-tête `.ui-fold-head`
    (`data-fold`, `aria-expanded="false"`, `aria-controls`) et un corps `hidden`.
 3. `test_stockage_une_cle` -- une seule clé de stockage pour le Centre : `rr_cc_folds_v1`.
 4. `test_relances_ancien_repli_retire` -- l'ancien repli des relances n'a laissé aucune trace.
@@ -32,10 +32,10 @@ CLES = (
 
 DROITS = (
     "blk-role", "blk-cmd", "blk-plan", "blk-conn", "blk-invites",
-    "blk-debrief", "blk-relances", "blk-amis", "blk-droits", "blk-ref",
+    "blk-debrief", "blk-agent", "blk-relances", "blk-amis", "blk-droits", "blk-ref",
 )
 
-# Les boîtes qui se replient (la table du cadrage) : les dix de Droits et les dix autres, posées par app.js.
+# Les boîtes qui se replient (la table du cadrage) : les onze de Droits et les dix autres, posées par app.js.
 REPLIABLES = set(DROITS) | {
     "cc-mbr-relances", "cc-mbr-acces", "cc-arch-mbr", "cc-arch-sav", "cc-arch-journal",
     "cc-cfg-adm", "cc-cfg-reg", "cc-cfg-dos",
@@ -71,7 +71,7 @@ def test_droits_dix_entetes_replies():
         assert re.search(r'<h3\b[^>]*\bclass="cc-sub ui-fa-box"[^>]*>\s*<button\b[^>]*\bdata-fold="%s"' % re.escape(ident), INDEX), ident
         corps = _balise(r'<div\b[^>]*\bid="%s-corps"[^>]*>' % re.escape(ident))
         assert re.search(r"\shidden(?=[\s>])", corps), ident
-    # Ni plus ni moins de dix en-têtes dans la page : les autres boîtes sont posées par app.js.
+    # Ni plus ni moins de onze en-têtes dans la page : les autres boîtes sont posées par app.js.
     assert INDEX.count("data-fold=") == len(DROITS)
 
 

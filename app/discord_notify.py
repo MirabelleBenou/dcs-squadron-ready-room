@@ -2,7 +2,7 @@
 
 Cf. BRIEF_SONNET_ReadyRoom_Lot7_Notifications_Discord. Digest hebdomadaire
 (semaine en cours + à venir) posté via **webhook classique** (pas de bot,
-pas d'endpoint d'interactions entrant — Phase 2b hors périmètre).
+les interactions entrantes sont dans `discord_rsvp.py` (`/discord/interactions`) — Phase 2b hors périmètre).
 
 Réutilise intégralement le moteur de récurrence existant
 (`_load_events_and_overrides` + `expand`, cf. `app/events.py`) : aucune

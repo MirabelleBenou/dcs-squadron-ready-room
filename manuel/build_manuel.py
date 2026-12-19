@@ -40,7 +40,7 @@ SECTIONS = ("10_section_0.html", "20_section_I.html", "30_section_II.html", "40_
             "50_annexe_A.html", "60_annexe_B.html", "70_annexe_C.html")
 FIGURES = ("fig_0-1.svg", "fig_1-1.svg", "fig_1-2.svg", "fig_1-3.svg", "fig_1-4.svg",
            "fig_2-1.svg", "fig_2-2.svg", "fig_2-3.svg", "fig_2-4.svg", "fig_2-5.svg", "fig_2-6.svg", "fig_2-7.svg",
-           "fig_3-1.svg", "fig_3-2.svg", "fig_3-3.svg", "fig_3-4.svg", "fig_A-1.svg", "fig_C-1.svg")
+           "fig_3-1.svg", "fig_3-2.svg", "fig_3-3.svg", "fig_3-4.svg", "fig_A-1.svg", "fig_A-2.svg", "fig_C-1.svg")
 PIECES = (COUVERTURE,) + SECTIONS + tuple("figures/" + f for f in FIGURES)
 
 IMG = "/static/assets/img/"

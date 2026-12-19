@@ -82,7 +82,7 @@ def test_le_mur_route_par_route():
         assert reponse.status_code == 403, (methode, chemin)
         assert reponse.json() == MURMUR, (methode, chemin)
         eprouvees += 1
-    assert eprouvees == 74      # +2 : les routes d'ordres de l'agent (`POST /api/agent/ordres/{id}`, `POST /api/command/agent/ordres`)
+    assert eprouvees == 75      # +2 : les routes d'ordres de l'agent (`POST /api/agent/ordres/{id}`, `POST /api/command/agent/ordres`) ; +1 : `PUT /api/command/rights/agent-pilot`
     assert client.post("/auth/logout", headers=en_tetes).status_code == 204
     # Le même cookie, en lecture, n'est pas arrêté par le mur.
     reponse = client.get("/outils/mission-plan", headers=en_tetes)

@@ -75,6 +75,7 @@ _EXPOSED_CAPABILITIES = (
     "event.edit_any",
     "debrief.access",
     "command.access",
+    "agent.pilot",   # rr-v1.3.0+61 : « Piloter l'agent »
     # Lot 3.4, §6 : le front en a besoin pour révéler le formulaire de
     # l'écran Campagnes (`campaign.manage`) et l'action de suppression
     # (`campaign.delete`) -- même patron que `event.edit_any`, jamais
@@ -129,6 +130,8 @@ async def read_me(
         capabilities.append("event.edit_any")
     if is_admin(user) and "debrief.access" not in capabilities:
         capabilities.append("debrief.access")
+    if is_admin(user) and "agent.pilot" not in capabilities:   # rr-v1.3.0+61 : même patron que `debrief.access`
+        capabilities.append("agent.pilot")
     if await has_command_access(db, user) and "command.access" not in capabilities:
         capabilities.append("command.access")
     # Lot 3.4, §6 : « les administrateurs les ont toujours, en dur » --

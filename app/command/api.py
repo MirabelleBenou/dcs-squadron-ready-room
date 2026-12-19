@@ -48,10 +48,12 @@ from app.auth import (
     invitation_active,
 )
 from app.capabilities import (
+    AGENT_PILOT,
     can_admin_squadron,
     can_delete_campaigns,
     can_manage_campaigns,
     is_admin,
+    peut_piloter_agent,
 )
 from app.config import settings
 from app.db import get_db
@@ -80,7 +82,6 @@ from app.models import (
     AccountCapability,
     AgentCalque,
     AgentJeton,
-    AgentOrdre,
     AgentRrlog,
     AgentVersionDesignee,
     CommandJournal,
@@ -149,6 +150,13 @@ class DebriefAccessPayload(BaseModel):
     mais SANS ses deux garde-fous (409 sur liste vide, invalidation de
     cache) : vider cette liste ne ferme aucune porte, `debrief.access`
     n'est ni cachée ni lue à chaque requête (§4/§5 du brief)."""
+
+    role_ids: list[str] = []
+
+
+class AgentPilotPayload(BaseModel):
+    """Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) -- corps de `PUT /command/rights/agent-pilot`. Remplacement COMPLET
+    de la liste des rôles qui envoient des ordres à l'agent (capacité `agent.pilot`), même patron que `DebriefAccessPayload`."""
 
     role_ids: list[str] = []
 
@@ -1902,6 +1910,10 @@ async def get_rights(
         ).scalars().all()
     )
 
+    # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : les rôles qui envoient des ordres à l'agent -- même forme que
+    # `debrief_access`.
+    agent_pilot_role_ids = await _roles_de(db, AGENT_PILOT)
+
     # Lot « L'évènement privé » (C3) : les rôles « amis », qui ne voient pas les
     # évènements privés -- même forme que `debrief_access`.
     amis_role_ids = list(
@@ -1997,6 +2009,8 @@ async def get_rights(
         _add_ref_role(rid)
     for rid in amis_role_ids:
         _add_ref_role(rid)
+    for rid in agent_pilot_role_ids:   # rr-v1.3.0+61 : « Piloter l'agent » (l'office se déduit au front)
+        _add_ref_role(rid)
 
     # Compte simple par rôle référencé -- TOUS les profils (aucune
     # exclusion d'administrateur ici, à la différence de l'impact
@@ -2041,6 +2055,9 @@ async def get_rights(
         },
         "debrief_access": {
             "role_ids": debrief_access_role_ids,
+        },
+        "agent_pilot": {
+            "role_ids": agent_pilot_role_ids,
         },
         "relances": {
             "role_ids": relances_role_ids,
@@ -2450,6 +2467,40 @@ async def put_debrief_access(
 
     return {
         "debrief_access": {
+            "role_ids": role_ids,
+        }
+    }
+
+
+@router.put("/rights/agent-pilot")
+async def put_agent_pilot(
+    payload: AgentPilotPayload,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) -- remplacement COMPLET de la liste des rôles qui envoient des
+    ordres à l'agent du serveur DCS (capacité `agent.pilot` : `/dcs` sur Discord et les boutons de l'onglet Serveur DCS).
+    Copie de `PUT /rights/debrief-access` : administrateur seul -> 403 sinon ; aucun 409 sur liste vide (les
+    administrateurs pilotent toujours), aucune invalidation, aucun rôle refusé."""
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+
+    role_ids = [str(r) for r in payload.role_ids]
+
+    avant_roles = await _roles_de(db, AGENT_PILOT)
+    await db.execute(
+        delete(RoleCapability).where(RoleCapability.capability == AGENT_PILOT)
+    )
+    for rid in role_ids:
+        db.add(RoleCapability(role_id=rid, capability=AGENT_PILOT))
+    journal.consigner(
+        db, user, "rights.agent_pilot",
+        lignes=journal.ecarts({"role_ids": avant_roles}, {"role_ids": role_ids}),
+    )
+    await db.commit()
+
+    return {
+        "agent_pilot": {
             "role_ids": role_ids,
         }
     }
@@ -3475,8 +3526,15 @@ async def get_agent(
     db: AsyncSession = Depends(get_db),
 ):
     """L'état du jeton de l'agent et les 20 derniers fichiers reçus (le plus récent
-    d'abord). Administrateur seul."""
-    _admin_seul(user)
+    d'abord). Administrateur seul.
+
+    Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) : un non-administrateur qui a le droit « Piloter l'agent »
+    (`agent.pilot`) reçoit la seule clé `ordres` (l'écran se réduit au bloc Ordres) ; sans ce droit, 403."""
+    if not is_admin(user):
+        if not await peut_piloter_agent(db, user):
+            raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+        actifs = await agent_mod._jetons_actifs(db)
+        return {"ordres": await agent_ordres.vue_centre(db, actifs[0] if actifs else None, agent_ordres._maintenant())}
     actifs = await agent_mod._jetons_actifs(db)
     jeton = None
     if actifs:
@@ -3589,8 +3647,9 @@ async def post_agent_ordre(
     """Lot « Les ordres à l'agent » (rr-v1.3.0+60) -- pose un ordre à l'agent (`rrlog`, `agent-maj` ou `agent-version`) :
     422 pour un autre type, 409 sans jeton actif. Aucun blocage des doublons. L'ordre se consigne au journal, la file
     se purge au-delà de ses 200 plus récents, puis, la transaction close, les attentes de l'agent se réveillent. Rend la clé
-    `ordres` à jour. Administrateur seul."""
-    _admin_seul(user)
+    `ordres` à jour. Administrateur, ou un rôle qui a le droit « Piloter l'agent » (`rr-v1.3.0+61`) ; 403 sinon."""
+    if not await peut_piloter_agent(db, user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     if payload.type not in agent_ordres.TYPES:
         raise HTTPException(status_code=422, detail="Ordre inconnu.")
     actifs = await agent_mod._jetons_actifs(db)
@@ -3603,14 +3662,8 @@ async def post_agent_ordre(
         profil = None
     if profil is not None:
         nom = profil.global_name or profil.username
-    db.add(
-        AgentOrdre(
-            id=str(uuid.uuid4()), type=payload.type, etat="pose", emis_le=agent_ordres._maintenant(),
-            par_id=str(user["id"]), par_nom=nom[:100], source="centre",
-        )
-    )
+    await agent_ordres.poser(db, payload.type, par_id=str(user["id"]), par_nom=nom, source="centre")
     journal.consigner(db, user, "agent.ordre.pose", objet=payload.type, toujours=True)
-    await agent_ordres.purger(db)
     await db.commit()
     agent_ordres.signaler()
     return {"ordres": await agent_ordres.vue_centre(db, actifs[0], agent_ordres._maintenant())}

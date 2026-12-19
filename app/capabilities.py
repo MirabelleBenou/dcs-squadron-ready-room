@@ -30,6 +30,11 @@ from app.models import AccountCapability, RoleCapability, Squadron, SquadronMemb
 OPEN_CAPABILITIES: set[str] = set()
 
 
+# Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) : la capacité des rôles qui envoient des ordres à l'agent du serveur DCS
+# (les trois boutons de l'onglet Serveur DCS et `/dcs` sur Discord). Un administrateur de la Ready Room l'a toujours.
+AGENT_PILOT = "agent.pilot"
+
+
 def is_admin(user: dict) -> bool:
     """Compte listé dans ADMIN_IDS (.env)."""
     return str(user["id"]) in settings.admin_ids_set
@@ -54,6 +59,15 @@ async def has_capability(db: AsyncSession, roles: list[str], capability: str) ->
     )
     result = await db.execute(stmt)
     return result.first() is not None
+
+
+async def peut_piloter_agent(db: AsyncSession, user: dict) -> bool:
+    """Lot « /dcs et « Piloter l'agent » » : administrateur de la Ready Room, ou un rôle du profil qui porte `agent.pilot`
+    (les rôles se lisent à la même source que `GET /api/me` : `user["roles"]`). Le statut d'administrateur du serveur Discord
+    ne compte qu'à Discord (`agent_discord`) : ici, aucun appel de plus."""
+    if is_admin(user):
+        return True
+    return await has_capability(db, user.get("roles", []), AGENT_PILOT)
 
 
 async def _amis_role_ids(db: AsyncSession) -> set[str]:

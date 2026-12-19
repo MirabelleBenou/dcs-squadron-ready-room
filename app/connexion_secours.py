@@ -217,29 +217,32 @@ async def traiter_commande(db: AsyncSession, body: dict) -> dict:
 
 
 async def enregistrer_commande() -> None:
-    """Déclare la commande `/readyroom` sur le serveur de l'escadre. Discord crée
-    ou met à jour la commande de même nom : l'appel est idempotent. Ne propage
-    jamais d'exception. L'import de `_bot_request` est local : `discord_rsvp`
-    importe ce module."""
+    """Déclare les commandes `/readyroom` puis `/dcs` sur le serveur de l'escadre, un `POST` chacune. Discord crée ou met à
+    jour la commande de même nom : l'appel est idempotent, et rien d'autre n'est écrasé. Ne propage jamais d'exception ; un
+    journal par commande. L'import de `_bot_request` est local : `discord_rsvp` importe ce module.
+
+    Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : `/dcs` s'enregistre à la suite de `/readyroom`."""
+    from app.agent_discord import commande_dcs
     from app.discord_rsvp import _bot_request
 
-    try:
-        reponse = await _bot_request(
-            "POST",
-            f"/applications/{settings.DISCORD_CLIENT_ID}/guilds/{settings.DISCORD_GUILD_ID}/commands",
-            json_body=commande_readyroom(),
-        )
-        if reponse is None:
-            logger.warning("Commande /readyroom : pas de réponse de Discord à l'enregistrement.")
-        elif reponse.status_code in (200, 201):
-            logger.info("Commande /readyroom enregistrée sur le serveur.")
-        else:
-            logger.warning(
-                "Commande /readyroom : enregistrement refusé (%s) : %s",
-                reponse.status_code, reponse.text[:300],
+    for nom, commande in (("readyroom", commande_readyroom()), ("dcs", commande_dcs())):
+        try:
+            reponse = await _bot_request(
+                "POST",
+                f"/applications/{settings.DISCORD_CLIENT_ID}/guilds/{settings.DISCORD_GUILD_ID}/commands",
+                json_body=commande,
             )
-    except Exception:
-        logger.exception("Commande /readyroom : erreur à l'enregistrement")
+            if reponse is None:
+                logger.warning("Commande /%s : pas de réponse de Discord à l'enregistrement.", nom)
+            elif reponse.status_code in (200, 201):
+                logger.info("Commande /%s enregistrée sur le serveur.", nom)
+            else:
+                logger.warning(
+                    "Commande /%s : enregistrement refusé (%s) : %s",
+                    nom, reponse.status_code, reponse.text[:300],
+                )
+        except Exception:
+            logger.exception("Commande /%s : erreur à l'enregistrement", nom)
 
 
 # --- L'entrée : POST /auth/lien ----------------------------------------------

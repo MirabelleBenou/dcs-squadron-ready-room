@@ -1071,6 +1071,7 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
         await db.rollback()
         return _refus(404, "Ordre inconnu ou déjà rendu.")
     await db.commit()
+    agent_ordres.signaler_rendu()   # rr-v1.3.0+61 : le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
     return JSONResponse({"ok": True})
 
 

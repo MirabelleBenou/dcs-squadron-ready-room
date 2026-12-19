@@ -2,7 +2,8 @@
 affiché d'un ordre, le canal que l'agent appelle (`GET /api/agent/ordres`, `POST /api/agent/ordres/{id}`) et les deux routes
 du Centre (`POST` et `GET /api/command/agent`).
 
-Quinze tests, hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI remplacent ;
+Dix-neuf tests (quatre de plus au lot `rr-v1.3.0+61` : `poser`, le Centre pose et lit pour un rôle qui pilote l'agent, le
+réveil des résultats, `peut_piloter_agent` et `/api/me`), hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI remplacent ;
 l'heure est celle de `agent_ordres._maintenant`, que le banc remplace par une horloge à la main.
 """
 from __future__ import annotations
@@ -38,7 +39,7 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile, RoleCapability
 
 CANAL = "/api/agent/ordres"
 CENTRE = "/api/command/agent"
@@ -81,6 +82,7 @@ class FausseBase:
 
     def __init__(self):
         self.jetons: list = []
+        self.capacites: set = set()      # rr-v1.3.0+61 : `role_capabilities`, `(role_id, capacité)`
         self.ordres: list = []
         self.journal: list = []
         self.profils = {int(ADMIN["id"]): SimpleNamespace(global_name="Kestrel", username="kestrel")}
@@ -151,6 +153,9 @@ class FausseBase:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite in (AgentRrlog, AgentVersionDesignee):
             return _Resultat([])
+        if entite is RoleCapability:     # rr-v1.3.0+61 : `has_capability(db, roles, capacité)`
+            p = instruction.compile().params
+            return _Resultat([(r,) for r, c in sorted(self.capacites) if c == p["capability_1"] and r in p["role_id_1"]])
         assert entite is AgentOrdre
         p = instruction.compile().params
         if "etat_1" in p:       # les ordres posés, non expirés, dans l'ordre d'émission
@@ -569,7 +574,8 @@ def test_centre_pose_un_ordre(banc):
     r = banc.centre.post(CENTRE + "/ordres", json={"type": "agent-version"})
     assert r.status_code == 201
     ordres = r.json()["ordres"]
-    assert set(ordres) == {"a_l_ecoute", "ecoute_le", "liste"} and ordres["a_l_ecoute"] is False and ordres["ecoute_le"] is None
+    assert set(ordres) == {"jeton_actif", "a_l_ecoute", "ecoute_le", "liste"} and ordres["a_l_ecoute"] is False and ordres["ecoute_le"] is None
+    assert ordres["jeton_actif"] is True      # rr-v1.3.0+61
     assert len(ordres["liste"]) == 1
     x = ordres["liste"][0]
     assert x == {"id": x["id"], "type": "agent-version", "etat": "pose", "emis_le": T0.isoformat(),
@@ -627,3 +633,103 @@ def test_centre_lit_les_ordres(banc):
     assert [(x["id"], x["etat"]) for x in liste[:4]] == [("e4", "pose"), ("e1", "expire"), ("e2", "sans_reponse"), ("e3", "fait")]
     e3 = liste[3]
     assert (e3["detail"], e3["version"], e3["rendu_le"]) == ("ok", "RRA-V1.7.0", (T0 - 24 * MIN).isoformat())
+
+
+# --- rr-v1.3.0+61 : `poser`, le droit « Piloter l'agent » au Centre, le réveil des résultats -------------------------------
+
+PILOTE = {"id": "333", "name": "Hunter", "roles": ["800000000000000001", "800000000000000009"]}
+ROLE_PILOTE_AGENT = "800000000000000001"
+
+
+def test_poser(banc):
+    """`poser` : la forme de l'ordre, sans commit ni journal ni signal ; la file garde ses 200 plus récents."""
+    avant = agent_ordres.generation()
+    o = asyncio.run(agent_ordres.poser(banc.db, "agent-maj", par_id="42", par_nom="n" * 150, source="discord"))
+    assert (o.type, o.etat, o.emis_le, o.par_id, o.par_nom, o.source) == ("agent-maj", "pose", T0, "42", "n" * 100, "discord")
+    assert len(o.id) == 36 and o.remis_le is None and o.rendu_le is None
+    assert banc.db.commits == 0 and banc.db.journal == [] and agent_ordres.generation() == avant
+    assert banc.db.ordres == [o]           # ajouté à la session, vidé par la purge (l'autovidage), jamais validé
+    banc.db.ordres.clear()
+    for i in range(200):
+        poser(banc.db, f"vieux{i:03d}", timedelta(hours=2) + timedelta(seconds=200 - i))
+    asyncio.run(agent_ordres.poser(banc.db, "rrlog", par_id="42", par_nom="x", source="centre"))
+    assert len(banc.db.ordres) == 200 and "vieux000" not in {x.id for x in banc.db.ordres} and banc.db.commits == 0
+
+
+def test_centre_pilote_pose_et_lit(banc):
+    """Un non-administrateur qui a `agent.pilot` : `POST` 201, `GET` réduit à la clé `ordres` ; sans le droit : 403."""
+    banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
+    donner_un_jeton(banc.db)
+    # Sans le droit (un autre rôle) : 403 aux deux routes, rien d'écrit.
+    banc.acteur["user"] = {"id": "444", "name": "Odin", "roles": ["800000000000000009"]}
+    assert banc.centre.post(CENTRE + "/ordres", json={"type": "rrlog"}).status_code == 403
+    r = banc.centre.get(CENTRE)
+    assert r.status_code == 403 and r.json() == {"detail": "Réservé à l'administrateur."}
+    assert banc.db.ordres == [] and banc.db.journal == []
+    # Avec le droit : 201, ordre posé au nom du Centre, une ligne au journal.
+    banc.acteur["user"] = PILOTE
+    r = banc.centre.post(CENTRE + "/ordres", json={"type": "agent-version"})
+    assert r.status_code == 201 and r.json()["ordres"]["jeton_actif"] is True
+    assert [(o.type, o.source, o.par_id) for o in banc.db.ordres] == [("agent-version", "centre", "333")]
+    assert [(j.action, j.par_id) for j in banc.db.journal] == [("agent.ordre.pose", 333)]
+    # `GET` : la seule clé `ordres`, avec `jeton_actif` ; sans jeton actif, `false`.
+    r = banc.centre.get(CENTRE)
+    assert r.status_code == 200 and set(r.json()) == {"ordres"}
+    assert r.json()["ordres"]["jeton_actif"] is True and [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
+    banc.db.jetons[0].revoque_le = T0
+    assert banc.centre.get(CENTRE).json()["ordres"]["jeton_actif"] is False
+    assert banc.centre.post(CENTRE + "/ordres", json={"type": "rrlog"}).status_code == 409
+    # Un administrateur : la lecture complète, `jeton_actif` dans `ordres`.
+    banc.acteur["user"] = ADMIN
+    r = banc.centre.get(CENTRE)
+    assert {"jeton", "maj", "ordres", "recus"} <= set(r.json()) and r.json()["ordres"]["jeton_actif"] is False
+
+
+def test_canal_le_resultat_reveille_le_suivi(banc):
+    """`POST /api/agent/ordres/{id}` signale le résultat après son commit, et seulement alors."""
+    jeton = donner_un_jeton(banc.db)
+    poser(banc.db, "x1", etat="remis", remis_le=T0)
+    g = agent_ordres.generation_rendu()
+    assert rendre(banc, jeton, "x1", {"statut": "boum"}).status_code == 422 and agent_ordres.generation_rendu() == g
+    assert rendre(banc, jeton, "inconnu", {"statut": "fait"}).status_code == 404 and agent_ordres.generation_rendu() == g
+    assert rendre(banc, jeton, "x1", {"statut": "fait"}).status_code == 200 and agent_ordres.generation_rendu() == g + 1
+    assert rendre(banc, jeton, "x1", {"statut": "fait"}).status_code == 404 and agent_ordres.generation_rendu() == g + 1
+    # La pose d'un ordre ne signale pas un résultat.
+    assert banc.centre.post(CENTRE + "/ordres", json={"type": "rrlog"}).status_code == 201
+    assert agent_ordres.generation_rendu() == g + 1
+
+
+def test_peut_piloter_agent_et_api_me(banc, monkeypatch):
+    """`peut_piloter_agent` : administrateur, ou un rôle qui a `agent.pilot` (sans lecture en base quand il n'y a aucun rôle) ;
+    `GET /api/me` expose `agent.pilot`, toujours aux administrateurs, jamais à l'invité."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from app import api as api_module
+    from app.capabilities import AGENT_PILOT, peut_piloter_agent
+
+    assert AGENT_PILOT == "agent.pilot" and "agent.pilot" in api_module._EXPOSED_CAPABILITIES
+    banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
+    assert asyncio.run(peut_piloter_agent(banc.db, ADMIN)) is True
+    assert asyncio.run(peut_piloter_agent(banc.db, PILOTE)) is True
+    assert asyncio.run(peut_piloter_agent(banc.db, {"id": "444", "roles": ["800000000000000009"]})) is False
+    assert asyncio.run(peut_piloter_agent(banc.db, {"id": "444", "roles": []})) is False
+    assert asyncio.run(peut_piloter_agent(banc.db, {"id": "444", "invite": True, "roles": []})) is False
+
+    base = MagicMock()
+    base.execute = AsyncMock(return_value=MagicMock(all=MagicMock(return_value=[])))
+
+    async def cap(db, roles, capacite):
+        return capacite == "agent.pilot" and ROLE_PILOTE_AGENT in roles
+
+    def moi(user):
+        with patch.object(api_module, "has_capability", cap), \
+                patch.object(api_module, "can_create_event", AsyncMock(return_value=False)), \
+                patch.object(api_module, "has_command_access", AsyncMock(return_value=False)), \
+                patch.object(api_module, "get_name_strip_tokens", AsyncMock(return_value=[])), \
+                patch.object(api_module, "_read_wing_dict", AsyncMock(return_value=None)):
+            return asyncio.run(api_module.read_me(user=user, db=base))["capabilities"]
+
+    assert "agent.pilot" in moi(ADMIN)                                   # un administrateur l'a toujours
+    assert "agent.pilot" in moi(PILOTE)                                  # un rôle qui le porte
+    assert "agent.pilot" not in moi({"id": "444", "name": "Odin", "roles": ["800000000000000009"]})
+    assert "agent.pilot" not in moi({"id": "555", "name": "Invité", "roles": [], "invite": True, "invite_jusqua": "2999-01-01T00:00:00+00:00"})
