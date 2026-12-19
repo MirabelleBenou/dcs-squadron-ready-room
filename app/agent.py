@@ -975,6 +975,12 @@ async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)
 # rendre le résultat. Le jeton d'abord (401), comme partout ; les en-têtes `X-RR-Agent-*` ne sont ni exigés ni enregistrés.
 
 
+def _nettoye(texte: str) -> str:
+    """Le texte que l'agent rend, rendu rangeable en base : sans `NUL` (que PostgreSQL refuse), et ce qui ne s'encode pas en
+    UTF-8 (un demi-substitut) remplacé. Jamais de refus pour cela."""
+    return texte.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+
+
 def _attente_demandee(brut: str | None) -> int:
     """L'attente que demande l'agent (`?attente=`, en secondes) : absente ou illisible, `ATTENTE_DEFAUT` ; sinon ramenée
     dans [0, `ATTENTE_MAX`]."""
@@ -1007,6 +1013,11 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
             if await request.is_disconnected():
                 await db.rollback()
                 return Response(status_code=204)
+            # Le jeton a pu être remplacé ou révoqué pendant l'attente : revérifié par son identifiant, dans la même
+            # transaction que la remise (rien n'est remis à un jeton qui n'est plus actif).
+            if not any(j.id == jeton_id for j in await _jetons_actifs(db)):
+                await db.rollback()
+                return _refus_jeton()
             remis = await agent_ordres.remettre(db, [o.id for o in ordres], maintenant)
             if remis:
                 await db.commit()
@@ -1029,12 +1040,14 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
 @router.post("/ordres/{id}")
 async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
     """Le résultat d'un ordre remis : corps `{"statut": "fait" | "refuse" | "echec", "detail", "version"}`. `422` pour un
-    statut inconnu ou un corps illisible ; `detail` (chaîne ou nul) est tronqué à 200 caractères, `version` (chaîne, nulle
+    statut inconnu ou un corps illisible ; `detail` (chaîne ou nul) est nettoyé (sans `NUL`, rien d'inencodable) puis tronqué à 200 caractères, `version` (chaîne, nulle
     ou absente) à 32, jamais refusés pour leur longueur ; `404` quand l'ordre est inconnu, jamais remis ou déjà rendu.
     Un résultat arrivé après 10 min s'accepte. Rien au journal du Centre."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
         return _refus_jeton()
+    # Motif « A3 » : la transaction de lecture se clôt ; la connexion ne reste pas prise pendant la lecture du corps.
+    await db.rollback()
     try:
         corps = await request.json()
     except ValueError:
@@ -1050,8 +1063,8 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
     ordre_id = request.path_params["id"]
     rendu = await agent_ordres.rendre(
         db, ordre_id, statut,
-        detail[:agent_ordres.DETAIL_MAX] if detail is not None else None,
-        version[:agent_ordres.VERSION_MAX] if version is not None else None,
+        _nettoye(detail)[:agent_ordres.DETAIL_MAX] if detail is not None else None,
+        _nettoye(version)[:agent_ordres.VERSION_MAX] if version is not None else None,
         agent_ordres._maintenant(),
     )
     if not rendu:

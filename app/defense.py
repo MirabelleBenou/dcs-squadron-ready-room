@@ -247,6 +247,9 @@ _CHEMIN_DEPOT_DEBRIEF = "/api/debrief/upload"
 _CHEMIN_AGENT = "/api/agent/rrlog"
 _CHEMIN_CALQUE = "/api/agent/battleground"
 _CHEMIN_CALQUE_IMAGES = "/api/agent/battleground/images"
+# Lot « Les ordres à l'agent » : le résultat d'un ordre (`POST /api/agent/ordres/<id>`) est un petit JSON : 64 Kio au plus.
+PLAFOND_ORDRE = 65_536  # 64 Kio
+_PREFIXE_ORDRE = "/api/agent/ordres/"
 # `POST /api/events/<uuid>/occurrences/<date>/depots` : le chemin seul, sans la requête.
 _MOTIF_DEPOT_TRAVAIL = re.compile(
     r"/api/events/[0-9a-fA-F-]{32,36}/occurrences/[0-9]{4}-[0-9]{2}-[0-9]{2}/depots"
@@ -260,6 +263,7 @@ _METHODES_SANS_CORPS = ("GET", "HEAD", "OPTIONS")
 def plafond_du_corps(chemin: str) -> int:
     """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 1 Mio à celle de son calque Battleground,
     8 Mio à celle de ses images (`/api/agent/battleground/images`, chemin exact),
+    64 Kio au résultat d'un ordre (préfixe `/api/agent/ordres/`, lot « Les ordres à l'agent »),
     10 Mio au dépôt d'un travail à une occurrence (un motif : l'évènement et la date varient) et à son remplacement
     (`/api/depots/<uuid>`), 8 Mio ailleurs."""
     if chemin == _CHEMIN_AGENT:
@@ -268,6 +272,8 @@ def plafond_du_corps(chemin: str) -> int:
         return PLAFOND_CALQUE
     if chemin == _CHEMIN_CALQUE_IMAGES:
         return PLAFOND_IMAGE
+    if chemin.startswith(_PREFIXE_ORDRE):
+        return PLAFOND_ORDRE
     if _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin) or _MOTIF_REMPLACER_DEPOT.fullmatch(chemin):
         return PLAFOND_DEPOT_TRAVAIL
     return PLAFOND_DEPOT_DEBRIEF if chemin == _CHEMIN_DEPOT_DEBRIEF else PLAFOND_DEFAUT
@@ -281,7 +287,7 @@ def chemin_machine(chemin: str) -> bool:
     garde)."""
     return (
         chemin in ("/auth/lien", _CHEMIN_AGENT, _CHEMIN_CALQUE, _CHEMIN_CALQUE_IMAGES)
-        or chemin.startswith(("/discord/", "/api/internal/", "/api/agent/ordres/"))
+        or chemin.startswith(("/discord/", "/api/internal/", _PREFIXE_ORDRE))
     )
 
 

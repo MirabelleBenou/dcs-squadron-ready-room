@@ -2,14 +2,16 @@
 affiché d'un ordre, le canal que l'agent appelle (`GET /api/agent/ordres`, `POST /api/agent/ordres/{id}`) et les deux routes
 du Centre (`POST` et `GET /api/command/agent`).
 
-Huit tests, hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI remplacent ;
+Quinze tests, hors ligne : la base est une session simulée en mémoire (`FausseBase`) que les dépendances de FastAPI remplacent ;
 l'heure est celle de `agent_ordres._maintenant`, que le banc remplace par une horloge à la main.
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
+import threading
 import time
 import warnings
 from base64 import b64encode
@@ -19,6 +21,7 @@ from types import SimpleNamespace
 
 import itsdangerous
 import pytest
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.sql.dml import Delete, Update
 from sqlalchemy.sql.selectable import Select
 
@@ -334,6 +337,161 @@ def test_canal_perdant_reprend_son_attente(banc, monkeypatch):
     poser(banc.db, "suivant", 1 * MIN)
     r = lire(banc, jeton, 12)
     assert r.status_code == 200 and [o["id"] for o in r.json()["ordres"]] == ["suivant"]
+
+
+def test_canal_jeton_revoque_pendant_l_attente(banc, monkeypatch):
+    """Le jeton est revérifié avant la remise : révoqué (ou remplacé) pendant l'attente, il reçoit 401 et l'ordre reste `pose`."""
+    jeton = donner_un_jeton(banc.db)
+    revoques: list[float] = []
+
+    async def attente_ou_le_jeton_tombe(secondes, depuis=None):
+        revoques.append(secondes)
+        banc.db.jetons[0].revoque_le = T0         # révoqué ou remplacé pendant l'attente...
+        poser(banc.db, "tard", 1 * MIN)            # ... et un ordre est posé
+        return True
+
+    monkeypatch.setattr(agent_ordres, "attendre", attente_ou_le_jeton_tombe)
+    r = lire(banc, jeton, 12)
+    assert r.status_code == 401 and r.json() == {"detail": "Jeton refusé."}
+    assert revoques == [12]
+    assert [(o.id, o.etat, o.remis_le) for o in banc.db.ordres] == [("tard", "pose", None)]
+    assert banc.db.rollbacks >= 1
+
+
+def test_plafond_du_corps_d_un_resultat(banc):
+    """`POST /api/agent/ordres/{id}` a son plafond, 64 Kio : au-delà, 413 comme les autres plafonds (avant la lecture)."""
+    from app import defense
+
+    jeton = donner_un_jeton(banc.db)
+    assert defense.PLAFOND_ORDRE == 65_536 == defense.plafond_du_corps(CANAL + "/x") == defense.plafond_du_corps(CANAL + "/a-b-1")
+    assert defense.plafond_du_corps("/api/agent/rrlog") == 33_554_432 and defense.plafond_du_corps(CANAL) == 8_388_608
+    entetes = {"Authorization": f"Bearer {jeton}", "Content-Type": "application/json"}
+    r = banc.client.post(f"{CANAL}/x1", content=b"{}", headers={**entetes, "content-length": str(65_537)})
+    assert r.status_code == 413 and r.json() == {"detail": "Requête trop volumineuse."}
+    # Sans `Content-Length` (par morceaux) : les octets se comptent à la lecture.
+    r = banc.client.post(f"{CANAL}/x1", content=iter([b" " * 40_000, b" " * 30_000]), headers=entetes)
+    assert r.status_code == 413
+    # À 64 Kio pile, le corps passe la garde (ici : 404, l'ordre n'existe pas).
+    debut, fin = b'{"statut": "fait", "detail": "', b'"}'
+    corps = debut + b"x" * (65_536 - len(debut) - len(fin)) + fin
+    assert len(corps) == 65_536
+    r = banc.client.post(f"{CANAL}/x1", content=corps, headers=entetes)
+    assert r.status_code == 404
+
+
+def test_canal_resultat_nettoye(banc):
+    """`detail` et `version` : sans `NUL`, un demi-substitut remplacé, puis tronqués ; jamais refusés pour cela."""
+    jeton = donner_un_jeton(banc.db)
+    poser(banc.db, "n1", etat="remis", remis_le=T0)
+    corps = b'{"statut": "fait", "detail": "a\\u0000b\\ud800c", "version": "RRA\\u0000-V1\\udfff"}'
+    r = banc.client.post(f"{CANAL}/n1", content=corps, headers={"Authorization": f"Bearer {jeton}", "Content-Type": "application/json"})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    o = banc.db.ordres[0]
+    assert (o.detail, o.version) == ("ab?c", "RRA-V1?")
+    o.detail.encode("utf-8")                         # rangeable : rien d'inencodable
+    # Le nettoyage précède la troncature : les NUL ne mangent pas la place du texte.
+    poser(banc.db, "n2", etat="remis", remis_le=T0)
+    r = rendre(banc, jeton, "n2", {"statut": "echec", "detail": "\u0000" * 300 + "y" * 250})
+    assert r.status_code == 200
+    assert next(o for o in banc.db.ordres if o.id == "n2").detail == "y" * 200
+
+
+# --- Le SQL de la file, figé : les requêtes compilées (PostgreSQL, valeurs en clair) ----------------------------------------
+
+
+class _Enregistreur:
+    """Une session qui ne garde que les requêtes qu'on lui passe."""
+
+    def __init__(self):
+        self.requetes: list = []
+
+    async def execute(self, instruction, parametres=None):
+        self.requetes.append(instruction)
+        return _Resultat([])
+
+
+def _sql(instruction) -> str:
+    texte = str(instruction.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+    return re.sub(r"\s+", " ", texte).strip()
+
+
+def test_sql_ordres_poses():
+    base = _Enregistreur()
+    asyncio.run(agent_ordres.ordres_poses(base, T0))
+    sql = _sql(base.requetes[0])
+    seuil = (T0 - agent_ordres.EXPIRE_APRES).isoformat(sep=" ")[:19]
+    assert "FROM agent_ordre" in sql and "agent_ordre.etat = 'pose'" in sql
+    assert re.search(r"agent_ordre\.emis_le > '%s" % re.escape(seuil), sql), sql        # la borne stricte, 15 min avant
+    assert "agent_ordre.emis_le >=" not in sql
+    assert "ORDER BY agent_ordre.emis_le, agent_ordre.id" in sql and "DESC" not in sql
+    assert sql.endswith("LIMIT %d" % agent_ordres.PAR_APPEL)
+
+
+def test_sql_remise_et_resultat():
+    base = _Enregistreur()
+    asyncio.run(agent_ordres.remettre(base, ["a", "b"], T0))
+    asyncio.run(agent_ordres.rendre(base, "a", "fait", "ok", "RRA-V1.7.0", T0))
+    remise, rendu = (_sql(r) for r in base.requetes)
+    assert remise.startswith("UPDATE agent_ordre SET etat='remis', remis_le=")
+    assert "agent_ordre.id IN ('a', 'b')" in remise and "agent_ordre.etat = 'pose'" in remise
+    assert remise.endswith("RETURNING agent_ordre.id")
+    assert rendu.startswith("UPDATE agent_ordre SET etat='fait', rendu_le=")
+    assert "detail='ok'" in rendu and "version='RRA-V1.7.0'" in rendu
+    assert "agent_ordre.id = 'a'" in rendu and "agent_ordre.etat = 'remis'" in rendu
+    assert rendu.endswith("RETURNING agent_ordre.id")
+
+
+def test_sql_purge_et_liste_du_centre():
+    base = _Enregistreur()
+    asyncio.run(agent_ordres.purger(base))
+    purge = _sql(base.requetes[0])
+    assert purge.startswith("DELETE FROM agent_ordre WHERE (agent_ordre.id NOT IN (SELECT agent_ordre.id FROM agent_ordre ")
+    assert "ORDER BY agent_ordre.emis_le DESC, agent_ordre.id DESC" in purge       # les plus récents sont gardés
+    assert purge.endswith("LIMIT %d))" % agent_ordres.GARDER)
+    asyncio.run(agent_ordres.vue_centre(base, None, T0))
+    liste = _sql(base.requetes[1])
+    assert "ORDER BY agent_ordre.emis_le DESC, agent_ordre.id DESC" in liste and liste.endswith("LIMIT %d" % agent_ordres.LISTE)
+    assert "WHERE" not in liste
+
+
+# --- Le réveil de bout en bout ---------------------------------------------------------------------------------
+
+
+def _attendre_qu_une_attente_commence(delai: float = 5.0) -> bool:
+    fin = time.monotonic() + delai
+    while time.monotonic() < fin:
+        if agent_ordres._attentes:
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_canal_reveil_de_bout_en_bout(banc):
+    """Avec le vrai `attendre` : l'attente de la route est débloquée par la pose d'un ordre (`200`, bien avant son délai) ;
+    rien venu, elle rend `204` à la fin du délai ; `_attentes` est vide dans les deux cas."""
+    jeton = donner_un_jeton(banc.db)
+    assert agent_ordres._attentes == set()
+    reponse = {}
+
+    def appel():
+        t = time.monotonic()
+        reponse["r"] = lire(banc, jeton, 15)
+        reponse["duree"] = time.monotonic() - t
+
+    fil = threading.Thread(target=appel)
+    fil.start()
+    assert _attendre_qu_une_attente_commence(), "l'attente de la route n'a pas commencé"
+    assert banc.centre.post(CENTRE + "/ordres", json={"type": "rrlog"}).status_code == 201     # pose, puis `signaler()`
+    fil.join(10)
+    assert not fil.is_alive()
+    assert reponse["r"].status_code == 200 and [o["type"] for o in reponse["r"].json()["ordres"]] == ["rrlog"]
+    assert reponse["duree"] < 5                                  # le délai demandé était de 15 s (tenu à 18 au plus)
+    assert agent_ordres._attentes == set()
+    # Rien venu : `204` à la fin du délai, `_attentes` vide.
+    debut = time.monotonic()
+    r = lire(banc, jeton, 1)
+    assert r.status_code == 204 and 0.9 < time.monotonic() - debut < 5
+    assert agent_ordres._attentes == set()
 
 
 # --- Le réveil -------------------------------------------------------------------------------
