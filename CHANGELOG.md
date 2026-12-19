@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map: zoom by gesture, an overview button, the map view first**
+- The + and − buttons are gone from the operations map: zoom with the mouse wheel, a pinch, a double-click or double-tap, or the keyboard; the new "Overview" button reframes the map as it first opened, in one click or tap.
+- The operations map now opens on its "Map" background, even on a theatre that has a satellite photo; "Sat" is one click away.
+
 **Series edits clean up Discord, and the sheet names its creator**
 - When you change a series so that some of its dates disappear (an earlier end, other days, another rhythm), the "Post on Discord" messages of the files shared on those dates are now removed from Discord too; the dates that stay keep theirs.
 - An event sheet opened straight from its link now shows who created it by name, no longer by a number.

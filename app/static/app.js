@@ -522,8 +522,7 @@ const I18N = {
     carte_impact_piste:"Sur la piste {piste}, {aerodrome}.",
     carte_credit_sat:"Imagerie : DCS World (vue F10)",
     carte_legende_filtres:"Légende et filtres",
-    carte_zoom_plus:"Zoom avant",
-    carte_zoom_moins:"Zoom arrière",
+    carte_vue_ensemble:"Vue d'ensemble",
     carte_nord:"Remettre le nord en haut",
     carte_credits:"Crédits de la carte",
     carte_resume:"{h} vols humains · {m} mobiles suivis",
@@ -2095,8 +2094,7 @@ const I18N = {
     carte_impact_piste:"On runway {piste}, {aerodrome}.",
     carte_credit_sat:"Imagery: DCS World (F10 view)",
     carte_legende_filtres:"Legend and filters",
-    carte_zoom_plus:"Zoom in",
-    carte_zoom_moins:"Zoom out",
+    carte_vue_ensemble:"Overview",
     carte_nord:"Reset north to the top",
     carte_credits:"Map credits",
     carte_resume:"{h} human flights · {m} tracked movers",
@@ -11509,8 +11507,7 @@ const CARTE_PLEIN = {panneau:null, profil:false, profilPilote:""};
 let carteObsPieces = null;        // l'observateur de taille des pièces posées : il tient la marge de la carte
 // Les icônes des commandes de la carte : trait 1,75, bouts ronds, currentColor (charte §6) ; la CSS pose le trait.
 const CARTE_ICO = {
-  plus:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>`,
-  moins:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M5.5 12h13"/></svg>`,
+  ensemble:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4.5 8.5v-4h4M15.5 4.5h4v4M19.5 15.5v4h-4M8.5 19.5h-4v-4"/><rect x="8.75" y="8.75" width="6.5" height="6.5" rx="1"/></svg>`,
   nord:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><g class="carte-cmd-aiguille"><path d="M12 3.5 15.6 12H8.4z" fill="currentColor"/><path d="M8.4 12h7.2L12 20.5z"/></g></svg>`,
   info:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.6"/><circle cx="12" cy="7.7" r="1" fill="currentColor" stroke="none"/></svg>`,
   chevron:`<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>`,
@@ -11774,9 +11771,9 @@ async function carteSatLire(theatre){
   return info;
 }
 function carteSat(){ return CARTE ? CARTE_SAT.get(CARTE.theatre) || null : null; }
-// La vue effective : « sat » si le théâtre a son satellite et que « Carte » n'est pas choisie ; la photo ne se montre que
+// La vue effective : « sat » seulement si le théâtre a son satellite et que « Sat » est choisi (la carte s'ouvre sur « Carte ») ; la photo ne se montre que
 // si « Fond » est coché.
-function carteVueEffective(){ return carteSat() && !(carteEtat && carteEtat.vue === "carte") ? "sat" : "carte"; }
+function carteVueEffective(){ return carteSat() && carteEtat && carteEtat.vue === "sat" ? "sat" : "carte"; }
 function carteSatVisible(){ return carteVueEffective() === "sat" && !!carteEtat && !!carteEtat.couches.fond; }
 function carteVolSession(id){ return (CARTE_DERIVE && CARTE_DERIVE.volsParId.get(id)) || null; }
 function carteVolsDuPilote(cle){ const g = CARTE_DERIVE.pilotes.find(p=> p.cle === cle); return g ? g.vols : new Set(); }
@@ -12869,27 +12866,22 @@ async function carteDemarrer(cadrage){
   carteCreer(ml, fond, images, cadrage, jeton);
 }
 
-// Lot « La carte en plein cadre » : les commandes de la carte (zoom +, zoom −, boussole) à l'habit des boutons de l'App, en cibles de 44 px,
+// Lot « La carte en plein cadre » : les commandes de la carte (vue d'ensemble, boussole) à l'habit des boutons de l'App, en cibles de 44 px,
 // dans la colonne sous l'étiquette ; elles remplacent le contrôle de navigation de MapLibre. `carteBrancher` y ajoute « Carte / Sat ».
+// Pas de boutons + et − (K15) : on zoome à la molette, au pincement, au double-clic ou double-toucher et au clavier, gestes de MapLibre.
 function carteCommandesPoser(carte){
   const boite = $("#carte-mount .carte-commandes");
   if(!boite) return;
   const bouton = (cmd, cle)=> `<button type="button" class="carte-cmd" data-carte-cmd="${cmd}" aria-label="${escapeAttr(t(cle))}" title="${escapeAttr(t(cle))}">${CARTE_ICO[cmd]}</button>`;
   // Une carte refaite (le fond de repli) reprend la colonne : on la vide avant de la remplir.
-  boite.innerHTML = `<div class="carte-cmd-groupe">${bouton("plus", "carte_zoom_plus")}${bouton("moins", "carte_zoom_moins")}</div>${bouton("nord", "carte_nord")}`;
-  const plus = boite.querySelector('[data-carte-cmd="plus"]'), moins = boite.querySelector('[data-carte-cmd="moins"]');
+  boite.innerHTML = `<div class="carte-cmd-groupe">${bouton("ensemble", "carte_vue_ensemble")}${bouton("nord", "carte_nord")}</div>`;
+  const ensemble = boite.querySelector('[data-carte-cmd="ensemble"]');
   const nord = boite.querySelector('[data-carte-cmd="nord"]'), aiguille = boite.querySelector(".carte-cmd-aiguille");
-  // Comme le contrôle de navigation : les boutons de zoom s'éteignent aux bornes, l'aiguille suit le cap de la carte.
-  const maj = ()=>{
-    plus.disabled = carte.getZoom() >= carte.getMaxZoom();
-    moins.disabled = carte.getZoom() <= carte.getMinZoom();
-    aiguille.style.transform = `rotate(${-carte.getBearing()}deg)`;
-  };
-  carte.on("zoom", maj);
+  const maj = ()=>{ aiguille.style.transform = `rotate(${-carte.getBearing()}deg)`; };   // l'aiguille suit le cap de la carte
   carte.on("rotate", maj);
   maj();
-  plus.addEventListener("click", ()=>{ if(carteMap === carte) carte.zoomIn(); });
-  moins.addEventListener("click", ()=>{ if(carteMap === carte) carte.zoomOut(); });
+  // « Vue d'ensemble » : le cadrage de l'ouverture (carteBornes), pour dézoomer d'un seul doigt.
+  ensemble.addEventListener("click", ()=>{ if(carteMap === carte) carte.fitBounds(carteBornes(), {padding:40}); });
   nord.addEventListener("click", ()=>{ if(carteMap === carte) carte.resetNorth(); });   // la boussole remet le nord ; elle ne se tire pas
 }
 
