@@ -474,7 +474,6 @@ const I18N = {
     carte_touche_par:"Touché par",
     carte_fond_absent:"Le fond de carte n'est pas disponible : les marques sont posées sur une grille.",
     carte_aucune:"Pas de carte pour cette session : aucun aérodrome nommé ne permet d'en reconnaître le théâtre.",
-    carte_aria:"Carte d'opérations de la session",
     carte_quand:"Quand",
     carte_qui:"Qui",
     carte_quoi:"Quoi",
@@ -526,6 +525,8 @@ const I18N = {
     carte_nord:"Remettre le nord en haut",
     carte_credits:"Crédits de la carte",
     carte_toile:"Carte d'opérations",
+    carte_fiche_fermer:"Fermer la fiche",
+    carte_marque:"Repère de la carte",
     carte_resume:"{h} vols humains · {m} mobiles suivis",
     cart_title_flight:"VOL",
     cart_sub_flight:"{wing} · Fiche de vol",
@@ -2047,7 +2048,6 @@ const I18N = {
     carte_touche_par:"Hit by",
     carte_fond_absent:"The base map is not available: the marks are placed on a grid.",
     carte_aucune:"No map for this session: no named airfield tells which theatre it was flown on.",
-    carte_aria:"Session operations map",
     carte_quand:"When",
     carte_qui:"Who",
     carte_quoi:"What",
@@ -2099,6 +2099,8 @@ const I18N = {
     carte_nord:"Reset north to the top",
     carte_credits:"Map credits",
     carte_toile:"Operations map",
+    carte_fiche_fermer:"Close",
+    carte_marque:"Map marker",
     carte_resume:"{h} human flights · {m} tracked movers",
     cart_title_flight:"FLIGHT",
     cart_sub_flight:"{wing} · Flight record",
@@ -12252,7 +12254,7 @@ function renderCarte(garderVue){
     : `<div class="carte-panneau-tete"><button type="button" class="carte-panneau-btn" data-carte-panneau aria-expanded="${ouvert}" aria-controls="carte-panneau-corps">`
       + `<span>${escapeHtml(t("carte_legende_filtres"))}</span>${CARTE_ICO.chevron}</button></div><div class="carte-panneau-corps" id="carte-panneau-corps">${cartePanneauHtml()}</div>`;
   mount.innerHTML = `<div class="carte-zone">
-      <div id="carte-carte" class="carte-carte" role="img" aria-label="${escapeAttr(t("carte_aria"))}"></div>
+      <div id="carte-carte" class="carte-carte"></div>
       ${haut(true)}
       <div class="carte-bas">
         <div id="carte-profil" class="carte-profil"${CARTE_PLEIN.profil ? "" : " hidden"}></div>
@@ -12994,7 +12996,7 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   // Lot « La carte en plein cadre » : le nom accessible du bouton des crédits, traduit (MapLibre le prend de `locale`) ; lot « Les têtes et
   // les étiquettes » : celui de la toile aussi (« Map » sinon, en anglais, pour les lecteurs d'écran).
   const carte = new ml.Map({container:conteneur, style, attributionControl:{compact:true},
-    locale:{"AttributionControl.ToggleAttribution": t("carte_credits"), "Map.Title": t("carte_toile")}, bounds:carteBornes()});
+    locale:{"AttributionControl.ToggleAttribution": t("carte_credits"), "Map.Title": t("carte_toile"), "Popup.Close": t("carte_fiche_fermer"), "Marker.Title": t("carte_marque")}, bounds:carteBornes()});
   carteMap = carte;
   carteVisFond = null;
   // La marge des pièces posées d'abord, puis le cadrage (celui d'avant le redessin, ou la session entière).
@@ -18192,7 +18194,7 @@ function commandRefLigne(liste, e, admin){
     return `<tr class="cc-you" data-liste="${liste}"><td>${cle}</td>
       <td><input class="cc-set" type="text" size="20" maxlength="60" data-act="ref-f" data-f="libelle" aria-label="${escapeAttr(t("cc_ref_col_libelle"))}" value="${escapeAttr(ed.libelle)}"></td>
       ${isTypes ? `<td><select class="cc-set" data-act="ref-f" data-f="categorie" aria-label="${escapeAttr(t("cc_ref_col_categorie"))}">${cats}${auto}</select></td>` : ""}
-      <td><div class="rr-actions"><button type="button" class="btn btn-sm cc-act rr-pousse" data-act="ref-cancel">${escapeHtml(t("cc_rights_cancel"))}</button> <button type="button" class="btn btn-sm btn-accent cc-act arm rr-principal" data-act="ref-save">${escapeHtml(t("cc_esc_save"))}</button></div></td></tr>`;
+      <td><div class="rr-actions"><button type="button" class="btn btn-sm cc-act rr-pousse" data-act="ref-cancel">${escapeHtml(t("cc_rights_cancel"))}</button> <button type="button" class="btn btn-sm btn-accent cc-act rr-principal" data-act="ref-save">${escapeHtml(t("cc_esc_save"))}</button></div></td></tr>`;
   }
   const lib = e.libelle ? escapeHtml(e.libelle) : `<span class="ref-vide">${escapeHtml(t("cc_ref_cle_affichee"))}</span>`;
   const cat = isTypes ? `<td>${escapeHtml(catLabel(e.categorie))}${e.forcee ? ` <span class="ref-force">${escapeHtml(t("cc_ref_forcee"))}</span>` : ""}</td>` : "";

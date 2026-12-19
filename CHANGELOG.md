@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map opens to screen readers; a readable Save button in Command Center references**
+- Screen readers now reach what the operations map holds: the map is announced once, as "Operations map", and its markers, info sheets and controls are no longer hidden.
+- The button that closes a map info sheet is now named in the app's language.
+- In Command Center references, the Save button shown while editing now has dark text on amber, like the other main buttons, instead of red text that could hardly be read.
+
 **Command Center on a tablet held upright: values stay beside their labels**
 - On a tablet held upright, the Command Center's squadron names, counts and action buttons now stay in the value column beside their label, as on a phone.
 - On a phone and on a tablet held upright, a role with several duties under "What it does here" in Rights lists them one under the other, beside the label.
