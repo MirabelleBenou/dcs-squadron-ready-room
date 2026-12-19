@@ -14,6 +14,12 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Agent orders from Discord, and an "Agent control" right**
+- New Discord command /dcs: rrlog, agent-maj and agent-version post the same orders as the DCS server tab. The reply, visible to the requester only, is completed with the agent's result.
+- Rights: "Agent control" picks the Discord roles allowed to send orders, on Discord and in the DCS server tab. Ready Room administrators always can; on Discord, Discord server administrators too.
+- A role with this right that enters the Command Center sees the DCS server tab reduced to the orders.
+- Pilot Manual: figure A-1 and section A-9 brought up to date with the DCS server tab and the orders.
+
 **Command Center: a DCS server tab, with orders to the server agent**
 - The DCS server block leaves Archives for its own Command Center tab, "DCS server", for administrators: agent token, orders, agent version, files received.
 - Three orders to the agent: send the .rrlog files, check for updates, read the agent version. The agent fetches them on its next call (agent RRA-V1.7.0 or later, "Accept commands from the Ready Room" ticked). The tab shows whether the agent is listening, and the last 20 orders with their result.
