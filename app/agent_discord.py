@@ -97,10 +97,11 @@ def _droit(member: dict, user: dict) -> bool:
     administrateur du serveur Discord (le bit 8 de `member.permissions`)."""
     if str(user.get("id")) in settings.admin_ids_set:
         return True
-    try:
-        return bool(int(member.get("permissions") or 0) & _ADMINISTRATOR)
-    except (TypeError, ValueError):
+    # Une chaîne de chiffres seuls (ASCII) : « -1 », « 8 », « 1_0 » ou un chiffre non ASCII ne comptent pas.
+    permissions = member.get("permissions")
+    if not (isinstance(permissions, str) and permissions.isascii() and permissions.isdigit()):
         return False
+    return bool(int(permissions) & _ADMINISTRATOR)
 
 
 def _nom(member: dict, user: dict) -> str:
@@ -196,7 +197,7 @@ def _verdict(t: dict, type_: str, ligne, ecoule: timedelta, maintenant: datetime
         return _remplir(t["dcs_sans_reponse"], ordre=ordre)
     if ecoule >= SUIVI_MAX:
         # Le jeton d'interaction touche à sa fin : encore `pose`, l'agent n'a pas appelé ; `remis`, il n'a rien rendu.
-        return _remplir(t["dcs_sans_reponse" if etat == "remis" else "dcs_non_recupere"], ordre=ordre)
+        return _remplir(t["dcs_sans_resultat" if etat == "remis" else "dcs_non_recupere"], ordre=ordre)
     return None
 
 

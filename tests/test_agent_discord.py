@@ -204,6 +204,13 @@ def test_le_droit(banc):
     for permissions in ("0", str(1 << 5), "", None, "pas un entier"):
         assert texte(traiter(banc.db, corps(permissions=permissions))) == FR["dcs_refus_droit"], permissions
     assert len(banc.db.ordres) == 3
+    # Strict : seule une chaîne de chiffres ASCII seuls se lit. « -1 » (tous les bits), « 8 » avec une espace, « 1_0 »
+    # (que `int()` lirait 10, bit 8 compris), un chiffre non ASCII, un entier JSON : refus.
+    for permissions in ("-1", " 8", "8 ", "1_0", "+8", "\u0668", 8):
+        assert texte(traiter(banc.db, corps(permissions=permissions))) == FR["dcs_refus_droit"], permissions
+    assert len(banc.db.ordres) == 3
+    assert texte(traiter(banc.db, corps(permissions="8"))) == FR["dcs_pose"].replace("{ordre}", FR["dcs_rrlog"])
+    assert len(banc.db.ordres) == 4
 
 
 # --- 4 · sans jeton -----------------------------------------------------------------------------------------------------------
@@ -387,8 +394,13 @@ def test_suivi_non_recupere_a_quatorze_minutes(suivi):
 def test_suivi_recupere_tard_s_arrete_a_quatorze_minutes(suivi):
     o = ordre_en_base(suivi.banc, "agent-maj", etat="remis", remis_le=T0 + 8 * MIN)    # sans résultat à 14 min, avant les 10 min de la remise
     suivre(o)
-    assert [c[2]["content"] for c in suivi.appels] == ["Vérifier les mises à jour : sans réponse. Récupéré, aucun résultat sous 10 min."]
+    assert [c[2]["content"] for c in suivi.appels] == ["Vérifier les mises à jour : récupéré, aucun résultat au bout de 14 min."]
     assert suivi.banc.horloge["t"] - T0 == 14 * MIN
+
+
+def test_suivi_texte_sans_resultat_en_anglais():
+    assert langue.textes("en")["dcs_sans_resultat"] == "{ordre}: fetched, no result after 14 min."
+    assert set(langue.textes("fr")) >= {"dcs_sans_resultat"}
 
 
 def test_suivi_ordre_purge(suivi):
@@ -482,6 +494,16 @@ def vrai_bot(monkeypatch):
 
 CHEMIN = f"/webhooks/{CLIENT_ID}/{JETON_INTERACTION}/messages/@original"
 CHEMIN_MASQUE = f"/webhooks/{CLIENT_ID}/***/messages/@original"
+
+
+def test_journaux_httpx_et_httpcore_a_warning():
+    """L'URL d'un PATCH de /dcs porte le jeton d'interaction : httpx et httpcore ne l'écrivent pas à INFO."""
+    from app.main import _configure_app_logging
+    for nom in ("httpx", "httpcore"):
+        logging.getLogger(nom).setLevel(logging.NOTSET)
+    _configure_app_logging()
+    for nom in ("httpx", "httpcore"):
+        assert logging.getLogger(nom).getEffectiveLevel() == logging.WARNING, nom
 
 
 def test_masque_erreur_reseau(vrai_bot, caplog):

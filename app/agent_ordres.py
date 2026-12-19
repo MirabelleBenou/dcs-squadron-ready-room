@@ -179,7 +179,6 @@ async def poser(db: AsyncSession, type: str, *, par_id: str, par_nom: str, sourc
     return ordre
 
 
-
 async def ordres_poses(db: AsyncSession, maintenant: datetime) -> list[AgentOrdre]:
     """Les ordres `pose` non expirés, dans l'ordre d'émission, `PAR_APPEL` au plus."""
     return list(

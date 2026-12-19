@@ -38,6 +38,9 @@ def _configure_app_logging() -> None:
     # par log (évite un double-affichage si uvicorn attache aussi un
     # handler racine).
     app_logger.propagate = False
+    # httpx et httpcore écrivent l'URL complète à INFO : celle d'un PATCH de /dcs porte le jeton d'interaction.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 _configure_app_logging()
