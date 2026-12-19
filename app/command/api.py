@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
+from app import agent_ordres
 from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
@@ -79,6 +80,7 @@ from app.models import (
     AccountCapability,
     AgentCalque,
     AgentJeton,
+    AgentOrdre,
     AgentRrlog,
     AgentVersionDesignee,
     CommandJournal,
@@ -3516,6 +3518,8 @@ async def get_agent(
         # Lot « Le calque Battleground » : `null` quand le réglage est éteint ; sinon ce que dit la ligne unique du
         # dernier calque reçu (`recu_le` à `null` sans ligne).
         "battleground": await _agent_battleground(db),
+        # Lot « Les ordres à l'agent » (rr-v1.3.0+60) : la pastille d'écoute et les 20 derniers ordres.
+        "ordres": await agent_ordres.vue_centre(db, actifs[0] if actifs else None, agent_ordres._maintenant()),
         "recus": [
             {
                 "recu_le": r.recu_le.astimezone(timezone.utc).isoformat(),
@@ -3568,6 +3572,48 @@ async def post_agent_jeton(
     journal.consigner(db, user, "agent.jeton.emis", toujours=True)
     await db.commit()
     return {"jeton": clair, "emis_le": maintenant.isoformat()}
+
+
+class OrdreAgentPayload(BaseModel):
+    """Corps de `POST /command/agent/ordres`."""
+
+    type: str
+
+
+@router.post("/agent/ordres", status_code=201)
+async def post_agent_ordre(
+    payload: OrdreAgentPayload,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « Les ordres à l'agent » (rr-v1.3.0+60) -- pose un ordre à l'agent (`rrlog`, `agent-maj` ou `agent-version`) :
+    422 pour un autre type, 409 sans jeton actif. Aucun blocage des doublons. L'ordre se consigne au journal, la file
+    se purge au-delà de ses 200 plus récents, puis, la transaction close, les attentes de l'agent se réveillent. Rend la clé
+    `ordres` à jour. Administrateur seul."""
+    _admin_seul(user)
+    if payload.type not in agent_ordres.TYPES:
+        raise HTTPException(status_code=422, detail="Ordre inconnu.")
+    actifs = await agent_mod._jetons_actifs(db)
+    if not actifs:
+        raise HTTPException(status_code=409, detail="Aucun jeton actif.")
+    nom = str(user["id"])
+    try:
+        profil = await db.get(Profile, int(user["id"]))
+    except ValueError:
+        profil = None
+    if profil is not None:
+        nom = profil.global_name or profil.username
+    db.add(
+        AgentOrdre(
+            id=str(uuid.uuid4()), type=payload.type, etat="pose", emis_le=agent_ordres._maintenant(),
+            par_id=str(user["id"]), par_nom=nom[:100], source="centre",
+        )
+    )
+    journal.consigner(db, user, "agent.ordre.pose", objet=payload.type, toujours=True)
+    await agent_ordres.purger(db)
+    await db.commit()
+    agent_ordres.signaler()
+    return {"ordres": await agent_ordres.vue_centre(db, actifs[0], agent_ordres._maintenant())}
 
 
 @router.delete("/agent/jeton", status_code=204)

@@ -144,4 +144,5 @@ def test_attributs():
         assert 'data-i18n-title="%s"' % cle in balise, nav
     # 6 : « Réf » et « Arch », plus le « ? » de la barre (lot v1.0063) ; plus les deux réglages et « Configuration »
     # (lot « L'accessibilité et les patrons communs »).
-    assert INDEX.count("data-i18n-title=") == 6
+    # Lot « Les ordres à l'agent » : plus l'onglet « Serveur DCS » (7).
+    assert INDEX.count("data-i18n-title=") == 7

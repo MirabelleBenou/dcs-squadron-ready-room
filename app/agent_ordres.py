@@ -1,0 +1,219 @@
+"""Lot « Les ordres à l'agent » (`rr-v1.3.0+60`, `rr-ordres-agent`) -- tout ce que le canal d'ordres de l'agent du serveur
+DCS porte hors des routes : les délais, l'état affiché d'un ordre, le réveil en mémoire des attentes, les requêtes de la file
+et la vue que lit le Centre.
+
+Un ordre se pose au Centre (`POST /api/command/agent/ordres`), l'agent le récupère (`GET /api/agent/ordres`, qui attend
+quelques secondes un ordre à venir) puis en rend le résultat (`POST /api/agent/ordres/{id}`). `etat` s'écrit `pose`, `remis`,
+puis `fait`, `refuse` ou `echec` ; « expiré » et « sans réponse » ne s'écrivent jamais : `etat_affiche` les calcule à la
+lecture.
+
+Le réveil vit en mémoire : un seul processus uvicorn sert la production (`entrypoint.sh`). Une attente ne tient jamais de
+connexion à la base : la route libère la sienne (`rollback`) avant d'appeler `attendre`.
+"""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import AgentJeton, AgentOrdre
+
+# Les délais. Un ordre posé et jamais récupéré expire après `EXPIRE_APRES` ; un ordre récupéré dont l'agent ne rend rien
+# passe à « sans réponse » après `SANS_REPONSE_APRES` ; l'agent est « à l'écoute » quand il a appelé le canal dans les
+# `ECOUTE` dernières secondes.
+EXPIRE_APRES = timedelta(minutes=15)
+SANS_REPONSE_APRES = timedelta(minutes=10)
+ECOUTE = timedelta(seconds=60)
+# L'attente du canal, en secondes : celle que l'agent obtient sans la demander, la plus longue qu'il puisse demander, et le
+# plafond tenu pour de bon -- sous la coupure d'une requête muette par le Tailscale Funnel (~20 s) : l'agent rappelle (`204`).
+ATTENTE_DEFAUT = 25
+ATTENTE_MAX = 30
+ATTENTE_PLAFOND = 18
+PAR_APPEL = 10      # les ordres qu'un appel du canal remet au plus
+LISTE = 20          # les ordres que le Centre lit
+GARDER = 200        # les ordres que la file garde : les plus récents
+DETAIL_MAX = 200    # le détail d'un résultat, tronqué au-delà
+VERSION_MAX = 32    # la version rendue, tronquée au-delà
+
+TYPES = ("rrlog", "agent-maj", "agent-version")
+STATUTS_RENDUS = ("fait", "refuse", "echec")
+
+
+def _maintenant() -> datetime:
+    """Le seul point d'heure du module (et des routes d'ordres) : les tests le remplacent."""
+    return datetime.now(timezone.utc)
+
+
+def _aware(dt: datetime) -> datetime:
+    """Une heure lue sans fuseau se lit en UTC."""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _iso(dt: datetime | None) -> str | None:
+    """L'heure en ISO UTC (la forme de `_iso_utc` du Centre), ou `None`."""
+    return dt.astimezone(timezone.utc).isoformat() if dt is not None else None
+
+
+def etat_affiche(ordre, maintenant: datetime) -> str:
+    """L'état qu'on montre : `pose` depuis 15 min ou plus devient `expire` ; `remis`, sans résultat, depuis 10 min ou plus,
+    devient `sans_reponse` ; tout autre état est celui de la ligne. Pure : rien ne s'écrit en base."""
+    if ordre.etat == "pose" and maintenant - _aware(ordre.emis_le) >= EXPIRE_APRES:
+        return "expire"
+    if (
+        ordre.etat == "remis"
+        and ordre.rendu_le is None
+        and ordre.remis_le is not None
+        and maintenant - _aware(ordre.remis_le) >= SANS_REPONSE_APRES
+    ):
+        return "sans_reponse"
+    return ordre.etat
+
+
+# --- Le réveil en mémoire -------------------------------------------------------------------------------------------------
+# Un ordre posé réveille toutes les attentes en cours. `_generation` compte les signaux : une route la lit AVANT de
+# chercher les ordres puis la passe à `attendre`, qui rend aussitôt si un signal est arrivé entre-temps (aucun signal perdu
+# entre la lecture de la base et le début de l'attente). Une attente est un futur de la boucle qui l'attend : le réveil
+# passe par `call_soon_threadsafe`, de sorte qu'il vaut d'où qu'il parte.
+
+_generation = 0
+_attentes: set[asyncio.Future] = set()
+
+
+def generation() -> int:
+    """Le nombre de signaux donnés jusqu'ici."""
+    return _generation
+
+
+def _reveiller(futur: asyncio.Future) -> None:
+    if not futur.done():
+        futur.set_result(True)
+
+
+def signaler() -> None:
+    """Réveille toutes les attentes en cours (un ordre vient d'être posé)."""
+    global _generation
+    _generation += 1
+    for futur in list(_attentes):
+        try:
+            futur.get_loop().call_soon_threadsafe(_reveiller, futur)
+        except RuntimeError:     # la boucle de cette attente est fermée : rien à réveiller
+            _attentes.discard(futur)
+
+
+async def attendre(secondes: float, depuis: int | None = None) -> bool:
+    """Rend dès un signal (vrai), ou à la fin du délai (faux). `depuis` : la valeur de `generation()` lue avant de chercher
+    les ordres ; un signal arrivé depuis rend aussitôt."""
+    if depuis is not None and depuis != _generation:
+        return True
+    if secondes <= 0:
+        return False
+    futur = asyncio.get_running_loop().create_future()
+    _attentes.add(futur)
+    try:
+        await asyncio.wait_for(futur, secondes)
+        return True
+    except asyncio.TimeoutError:
+        return False
+    finally:
+        _attentes.discard(futur)
+
+
+# --- La file ------------------------------------------------------------------------------------------------------------
+
+
+async def ordres_poses(db: AsyncSession, maintenant: datetime) -> list[AgentOrdre]:
+    """Les ordres `pose` non expirés, dans l'ordre d'émission, `PAR_APPEL` au plus."""
+    return list(
+        (
+            await db.execute(
+                select(AgentOrdre)
+                .where(AgentOrdre.etat == "pose", AgentOrdre.emis_le > maintenant - EXPIRE_APRES)
+                .order_by(AgentOrdre.emis_le, AgentOrdre.id)
+                .limit(PAR_APPEL)
+            )
+        ).scalars().all()
+    )
+
+
+async def remettre(db: AsyncSession, ids: list[str], maintenant: datetime) -> set[str]:
+    """Passe à `remis` ceux des ordres `ids` encore `pose` ; rend les identifiants effectivement passés."""
+    return set(
+        (
+            await db.execute(
+                update(AgentOrdre)
+                .where(AgentOrdre.id.in_(ids), AgentOrdre.etat == "pose")
+                .values(etat="remis", remis_le=maintenant)
+                .returning(AgentOrdre.id)
+                .execution_options(synchronize_session=False)
+            )
+        ).scalars().all()
+    )
+
+
+async def rendre(
+    db: AsyncSession, ordre_id: str, statut: str, detail: str | None, version: str | None, maintenant: datetime
+) -> bool:
+    """Écrit le résultat de l'agent sur un ordre `remis` (un résultat tardif, après « sans réponse », s'accepte) ; faux
+    quand l'ordre n'existe pas ou n'est pas `remis` (jamais remis, ou déjà rendu)."""
+    lignes = (
+        await db.execute(
+            update(AgentOrdre)
+            .where(AgentOrdre.id == ordre_id, AgentOrdre.etat == "remis")
+            .values(etat=statut, rendu_le=maintenant, detail=detail, version=version)
+            .returning(AgentOrdre.id)
+            .execution_options(synchronize_session=False)
+        )
+    ).scalars().all()
+    return bool(lignes)
+
+
+async def noter_l_appel(db: AsyncSession, jeton_id: int, maintenant: datetime) -> None:
+    """Le jeton a appelé le canal à `maintenant` (la pastille « à l'écoute »)."""
+    await db.execute(
+        update(AgentJeton)
+        .where(AgentJeton.id == jeton_id)
+        .values(ordres_appel_le=maintenant)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def purger(db: AsyncSession) -> None:
+    """Au-delà des `GARDER` ordres les plus récents, les plus anciens s'effacent (dans la transaction de l'appelant)."""
+    gardes = select(AgentOrdre.id).order_by(AgentOrdre.emis_le.desc(), AgentOrdre.id.desc()).limit(GARDER)
+    await db.execute(
+        delete(AgentOrdre).where(AgentOrdre.id.not_in(gardes)).execution_options(synchronize_session=False)
+    )
+
+
+# --- Ce que lit le Centre ---------------------------------------------------------------------------------------------------
+
+
+async def vue_centre(db: AsyncSession, jeton: AgentJeton | None, maintenant: datetime) -> dict:
+    """La clé `ordres` de `GET /api/command/agent` et la réponse de la pose d'un ordre : `a_l_ecoute` (le jeton actif a
+    appelé le canal dans les `ECOUTE` dernières secondes), `ecoute_le` (son dernier appel, `None` s'il n'y en a jamais eu)
+    et `liste` (les `LISTE` ordres les plus récents, du plus récent au plus ancien, chacun à son état affiché). Sans jeton
+    actif : jamais à l'écoute, mais la liste reste."""
+    appel = jeton.ordres_appel_le if jeton is not None else None
+    liste = (
+        await db.execute(select(AgentOrdre).order_by(AgentOrdre.emis_le.desc(), AgentOrdre.id.desc()).limit(LISTE))
+    ).scalars().all()
+    return {
+        "a_l_ecoute": appel is not None and maintenant - _aware(appel) <= ECOUTE,
+        "ecoute_le": _iso(appel),
+        "liste": [
+            {
+                "id": o.id,
+                "type": o.type,
+                "etat": etat_affiche(o, maintenant),
+                "emis_le": _iso(o.emis_le),
+                "par": {"nom": o.par_nom, "source": o.source},
+                "remis_le": _iso(o.remis_le),
+                "rendu_le": _iso(o.rendu_le),
+                "detail": o.detail,
+                "version": o.version,
+            }
+            for o in liste
+        ],
+    }

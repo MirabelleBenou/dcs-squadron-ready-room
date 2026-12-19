@@ -37,8 +37,10 @@ DROITS = (
 
 # Les boîtes qui se replient (la table du cadrage) : les dix de Droits et les dix autres, posées par app.js.
 REPLIABLES = set(DROITS) | {
-    "cc-mbr-relances", "cc-mbr-acces", "cc-arch-mbr", "cc-arch-sav", "cc-arch-agent", "cc-arch-journal",
+    "cc-mbr-relances", "cc-mbr-acces", "cc-arch-mbr", "cc-arch-sav", "cc-arch-journal",
     "cc-cfg-adm", "cc-cfg-reg", "cc-cfg-dos",
+    # Lot « Les ordres à l'agent » : la boîte de l'agent quitte Archives pour l'écran « Serveur DCS », en quatre boîtes.
+    "cc-srv-jeton", "cc-srv-ordres", "cc-srv-version", "cc-srv-recus",
 }
 
 # Les deux icônes de Mission Plan (dcs-mission-plan, `ui_block.py`, `UIFA_SVG`), au caractère près.

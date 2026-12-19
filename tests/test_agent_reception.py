@@ -44,7 +44,7 @@ from app.config import settings
 from app.db import get_db
 from app.defense import plafond_du_corps
 from app.main import app
-from app.models import AgentJeton, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
 
 CHEMIN = "/api/agent/rrlog"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -178,6 +178,8 @@ class FausseBase:
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentVersionDesignee:      # `GET /agent` lit la version désignée : ici, aucune
+            return _Resultat([])
+        if entite is AgentOrdre:                # lot « Les ordres à l'agent » : `GET /agent` lit les ordres : ici, aucun
             return _Resultat([])
         assert entite is AgentRrlog
         empreintes = [v for v in params.values() if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)]
@@ -630,6 +632,7 @@ def test_centre_admin_seul(banc):
     assert c.get("/api/command/agent").json() == {
         "jeton": None, "recus": [],
         "maj": {"serveur": None, "designee": None, "mode_impose": None, "maintenant": None},
+        "ordres": {"a_l_ecoute": False, "ecoute_le": None, "liste": []},     # lot « Les ordres à l'agent »
         "battleground": None}      # lot « Le calque Battleground » : `null`, le réglage est éteint
     jeton = donner_un_jeton(banc.db)
     base = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -639,7 +642,7 @@ def test_centre_admin_seul(banc):
             recu_le=base + timedelta(hours=i), jeton_id=1, mission=f"M{i}", theatre="SYRIA", date_mission="1985-06-14",
             etat="en_attente"))
     etat = c.get("/api/command/agent").json()
-    assert set(etat) == {"jeton", "recus", "maj", "battleground"}
+    assert set(etat) == {"jeton", "recus", "maj", "battleground", "ordres"}
     assert set(etat["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
     assert etat["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and etat["jeton"]["dernier_envoi_le"] is None
     assert jeton not in json.dumps(etat)

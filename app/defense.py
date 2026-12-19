@@ -276,10 +276,12 @@ def plafond_du_corps(chemin: str) -> int:
 def chemin_machine(chemin: str) -> bool:
     """Les chemins qu'appellent des machines, sans session : `/auth/lien` (exact), `/discord/…`,
     `/api/internal/…`, `/api/agent/rrlog`, `/api/agent/battleground` et `/api/agent/battleground/images`
-    (exacts, l'agent du serveur DCS, qui porte un jeton)."""
+    (exacts, l'agent du serveur DCS, qui porte un jeton), et, lot « Les ordres à l'agent », `/api/agent/ordres/<id>` (le
+    résultat d'un ordre : le seul préfixe de l'agent, l'identifiant varie ; le `GET` du canal n'est pas concerné par la
+    garde)."""
     return (
         chemin in ("/auth/lien", _CHEMIN_AGENT, _CHEMIN_CALQUE, _CHEMIN_CALQUE_IMAGES)
-        or chemin.startswith(("/discord/", "/api/internal/"))
+        or chemin.startswith(("/discord/", "/api/internal/", "/api/agent/ordres/"))
     )
 
 

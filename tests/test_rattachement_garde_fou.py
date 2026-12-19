@@ -452,7 +452,7 @@ def pg(banc, monkeypatch):
                              capture_output=True, text=True, timeout=240)
         assert mig.returncode == 0, "alembic upgrade head : " + mig.stderr[-1500:]
     else:
-        assert _sql(base, "SELECT version_num FROM alembic_version")[0][0] == "0065", "base non migrée à 0065"
+        assert _sql(base, "SELECT version_num FROM alembic_version")[0][0] == "0066", "base non migrée à 0066"
     _sql(base, "TRUNCATE profiles, agent_jeton, agent_rrlog, debrief_session RESTART IDENTITY CASCADE")
 
     monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])

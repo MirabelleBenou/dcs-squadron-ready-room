@@ -2983,11 +2983,16 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:var(--fs-xs); paddin
    .cc-note sans marge haute, sa date en étiquette, le bouton poussé à
    droite, le compte rendu sur sa propre ligne. */
 #screen-app[data-module="command"] .cc-note.cc-appel{margin:0 0 var(--sp-16);}
-/* Lot « La réception du .rrlog de l'agent » : le bloc « Serveur DCS » de l'écran Archives. */
-#screen-app[data-module="command"] #cc-arch-agent .cc-agent-recus,
-#screen-app[data-module="command"] #cc-arch-agent .cc-agent-maj{margin-top:var(--sp-20);}
-#screen-app[data-module="command"] #cc-arch-agent .cc-agent-champ{flex:1 1 100%;min-width:0;}
-#screen-app[data-module="command"] #cc-arch-agent .cc-agent-champ .cc-set{flex:1 1 12rem;min-width:0;width:100%;}
+/* Lot « La réception du .rrlog de l'agent » : le jeton de l'agent (rr-v1.3.0+60 : boîte « Jeton de l'agent » de l'écran Serveur DCS). */
+#screen-app[data-module="command"] #cc-srv-jeton .cc-agent-champ{flex:1 1 100%;min-width:0;}
+#screen-app[data-module="command"] #cc-srv-jeton .cc-agent-champ .cc-set{flex:1 1 12rem;min-width:0;width:100%;}
+/* rr-v1.3.0+60 « Les ordres à l'agent » : la liste sous la note d'écoute ; un résultat sans espace se coupe (tableau et cartes) ;
+   au téléphone, les 5 derniers ordres, puis « Afficher les {n} » qui déplie le reste ; ailleurs, toute la liste et pas de bouton. */
+#screen-app[data-module="command"] #cc-srv-ordres #cc-agent-ordres-liste{margin-top:var(--sp-20);}
+#screen-app[data-module="command"] #cc-agent-ordres-liste td:last-child{overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #cc-srv-ordres .cc-agent-ordres-tout{display:none;}
+html[data-layout="compact"] #screen-app[data-module="command"] #cc-srv-ordres .cc-agent-ordres-tout{display:flex;}
+html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-liste:not(.tout) tbody tr:nth-child(n+6){display:none;}
 #screen-app[data-module="command"] .cc-appel-quand{font-family:var(--font-label);text-transform:uppercase;letter-spacing:.07em;font-size:var(--fs-xs);color:var(--text-mute);}
 #screen-app[data-module="command"] .cc-appel .cc-act{margin-left:auto;}
 #screen-app[data-module="command"] .cc-appel-bilan{flex-basis:100%;}

@@ -23,6 +23,10 @@ des images de Battleground (`images`) ; l'App répond au calque par celles qui l
 reçoit une à une (`POST /api/agent/battleground/images`), les range sur le disque (`_battleground/`, hors des
 sauvegardes), ne garde que celles du dernier calque (24 h de grâce) et les sert avec lui (`app.api`).
 
+Lot « Les ordres à l'agent » (`rr-v1.3.0+60`) : le canal d'ordres, sur le même jeton -- `GET /api/agent/ordres` remet à
+l'agent les ordres que le Centre a posés (il attend quelques secondes un ordre à venir, sans tenir de connexion à la base),
+`POST /api/agent/ordres/{id}` en reçoit le résultat. La file et ses délais sont dans `app.agent_ordres`.
+
 Ce module sert aussi les routes du Centre (`app.command.api`) : fabrication et empreinte
 du jeton.
 """
@@ -44,13 +48,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import taches
+from app import agent_ordres, taches
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
@@ -67,6 +71,7 @@ _PREFIXE_JETON = "rra_"
 _FORME_AUTORISATION = re.compile("^Bearer (" + re.escape(_PREFIXE_JETON) + "[A-Za-z0-9_-]{1,128})$")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _ENTIER = re.compile(r"[0-9]{1,9}")
+_ENTIER_SIGNE = re.compile(r"-?[0-9]{1,9}")
 _POURCENT_MAL_FORME = re.compile(r"%(?![0-9A-Fa-f]{2})")
 _TETE_MAX = 65_536  # la première ligne doit tenir dans ces octets
 _PAS_DECOMPRESSION = 1_048_576  # `max_length` d'un appel de décompression
@@ -963,6 +968,93 @@ async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)
     if annonce is not None:
         await db.commit()
     return JSONResponse(reponse)
+
+
+# --- Les ordres à l'agent ---------------------------------------------------------------
+# Lot « Les ordres à l'agent » (`rr-v1.3.0+60`) : le canal que l'agent appelle pour recevoir les ordres du Centre, puis pour en
+# rendre le résultat. Le jeton d'abord (401), comme partout ; les en-têtes `X-RR-Agent-*` ne sont ni exigés ni enregistrés.
+
+
+def _attente_demandee(brut: str | None) -> int:
+    """L'attente que demande l'agent (`?attente=`, en secondes) : absente ou illisible, `ATTENTE_DEFAUT` ; sinon ramenée
+    dans [0, `ATTENTE_MAX`]."""
+    if brut is None or not _ENTIER_SIGNE.fullmatch(brut.strip()):
+        return agent_ordres.ATTENTE_DEFAUT
+    return max(0, min(int(brut), agent_ordres.ATTENTE_MAX))
+
+
+@router.get("/ordres")
+async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)):
+    """Remet à l'agent les ordres posés (`PAR_APPEL` au plus, dans l'ordre d'émission) : `200 {"ordres": [{id, type, emis}]}`,
+    ou `204` sans corps quand rien n'est venu pendant l'attente (`min(attente, ATTENTE_PLAFOND)` secondes ; l'agent
+    rappelle). L'attente rend la connexion de la base au pool (`rollback`) et se réveille dès qu'un ordre est posé. Un
+    appelant parti pendant l'attente ne reçoit rien et rien n'est remis : les ordres restent `pose`."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    delai = min(_attente_demandee(request.query_params.get("attente")), agent_ordres.ATTENTE_PLAFOND)
+    debut = agent_ordres._maintenant()
+    await agent_ordres.noter_l_appel(db, jeton_id, debut)
+    await db.commit()
+    dernier = False
+    while True:
+        # Lu avant de chercher : un ordre posé entre la recherche et l'attente réveille quand même.
+        depuis = agent_ordres.generation()
+        maintenant = agent_ordres._maintenant()
+        ordres = await agent_ordres.ordres_poses(db, maintenant)
+        if ordres:
+            if await request.is_disconnected():
+                await db.rollback()
+                return Response(status_code=204)
+            remis = await agent_ordres.remettre(db, [o.id for o in ordres], maintenant)
+            await db.commit()
+            return JSONResponse({
+                "ordres": [
+                    {"id": o.id, "type": o.type, "emis": agent_ordres._iso(o.emis_le)}
+                    for o in ordres if o.id in remis
+                ]
+            })
+        # Motif « A3 » : la connexion revient au pool pendant l'attente.
+        await db.rollback()
+        reste = delai - (maintenant - debut).total_seconds()
+        if dernier or reste <= 0:
+            return Response(status_code=204)
+        dernier = not await agent_ordres.attendre(reste, depuis)
+
+
+@router.post("/ordres/{id}")
+async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
+    """Le résultat d'un ordre remis : corps `{"statut": "fait" | "refuse" | "echec", "detail", "version"}`. `422` pour un
+    statut inconnu ou un corps illisible ; `detail` (chaîne ou nul) est tronqué à 200 caractères, `version` (chaîne, nulle
+    ou absente) à 32, jamais refusés pour leur longueur ; `404` quand l'ordre est inconnu, jamais remis ou déjà rendu.
+    Un résultat arrivé après 10 min s'accepte. Rien au journal du Centre."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    try:
+        corps = await request.json()
+    except ValueError:
+        corps = None
+    if not isinstance(corps, dict):
+        return _refus(422, "Corps illisible.")
+    statut = corps.get("statut")
+    if not isinstance(statut, str) or statut not in agent_ordres.STATUTS_RENDUS:
+        return _refus(422, "Statut inconnu.")
+    detail, version = corps.get("detail"), corps.get("version")
+    if (detail is not None and not isinstance(detail, str)) or (version is not None and not isinstance(version, str)):
+        return _refus(422, "Détail ou version illisible.")
+    ordre_id = request.path_params["id"]
+    rendu = await agent_ordres.rendre(
+        db, ordre_id, statut,
+        detail[:agent_ordres.DETAIL_MAX] if detail is not None else None,
+        version[:agent_ordres.VERSION_MAX] if version is not None else None,
+        agent_ordres._maintenant(),
+    )
+    if not rendu:
+        await db.rollback()
+        return _refus(404, "Ordre inconnu ou déjà rendu.")
+    await db.commit()
+    return JSONResponse({"ok": True})
 
 
 # --- La lecture par le Débrief ----------------------------------------------------------

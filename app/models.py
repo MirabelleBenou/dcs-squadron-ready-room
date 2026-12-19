@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     PrimaryKeyConstraint,
+    String,
     Text,
     UniqueConstraint,
     false,
@@ -556,6 +557,9 @@ class AgentJeton(Base):
     # « maintenant » (nulle : aucune ; elle retombe quand l'agent annonce la version désignée installée).
     mode_impose: Mapped[str | None] = mapped_column(Text, nullable=True)
     maintenant_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Lot « Les ordres à l'agent » (rr-v1.3.0+60, migration 0066) -- le dernier appel du canal des ordres
+    # (`GET /api/agent/ordres`) par ce jeton : la pastille « à l'écoute » du Centre s'en lit. Nulle : jamais appelé.
+    ordres_appel_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AgentVersionDesignee(Base):
@@ -579,6 +583,37 @@ class AgentVersionDesignee(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     designee_par: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AgentOrdre(Base):
+    """Lot « Les ordres à l'agent » (rr-v1.3.0+60, migration 0066) -- un ordre que la Ready Room pose à l'agent du serveur
+    DCS, que l'agent vient chercher (`GET /api/agent/ordres`) puis dont il rend le résultat (`POST /api/agent/ordres/{id}`).
+    `id` : un uuid en texte (1 à 64 caractères `[A-Za-z0-9-]`, le contrat de l'agent). `type` : `rrlog`, `agent-maj` ou
+    `agent-version` ; `etat` : `pose` (en attente), `remis` (l'agent l'a récupéré), puis `fait`, `refuse` ou `echec` (le
+    résultat de l'agent). « Expiré » (posé depuis 15 min, jamais récupéré) et « sans réponse » (récupéré depuis 10 min, sans
+    résultat) ne s'écrivent pas : ils se calculent à la lecture (`app.agent_ordres.etat_affiche`). `par_id` (nul admis) et
+    `par_nom` : qui a posé l'ordre, `source` : d'où (`centre` ou `discord`). `detail` (200 caractères au plus) et `version` :
+    ce que l'agent rend. Aucune clé étrangère : un compte retiré ne retire pas son ordre. Les 200 plus récents se gardent."""
+
+    __tablename__ = "agent_ordre"
+    __table_args__ = (
+        CheckConstraint("type IN ('rrlog', 'agent-maj', 'agent-version')", name="ck_agent_ordre_type"),
+        CheckConstraint("etat IN ('pose', 'remis', 'fait', 'refuse', 'echec')", name="ck_agent_ordre_etat"),
+        CheckConstraint("source IN ('centre', 'discord')", name="ck_agent_ordre_source"),
+        Index("ix_agent_ordre_emis_le", "emis_le"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    type: Mapped[str] = mapped_column(String(32), nullable=False)
+    etat: Mapped[str] = mapped_column(String(16), nullable=False)
+    emis_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    par_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    par_nom: Mapped[str] = mapped_column(String(100), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    remis_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rendu_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    version: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class AgentCalque(Base):

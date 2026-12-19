@@ -48,7 +48,7 @@ def _cles(langue: str) -> str:
 def test_accessibilite_patrons():
     # ① un seul `<h1` par vue.
     vues = _vues()
-    assert len(vues) == 21, [v[0] for v in vues]
+    assert len(vues) == 22, [v[0] for v in vues]   # lot « Les ordres à l'agent » : `view-cc-serveur`
     for ident, texte in vues:
         assert texte.count("<h1") == 1, "%s : %d <h1" % (ident, texte.count("<h1"))
 
