@@ -24,6 +24,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 **Wrecks appear when they are destroyed**
 - On the operations map, a wreck now shows only from the time of its destruction as you move the "When" slider, like shots and hits; a wreck whose time is unknown stays visible from the start.
+- A shot-down aircraft now also appears at the time of its kill, even when its ejection is recorded a few metres from its wreck.
 
 **The tools open faster**
 - Mission Plan, Mission Tools and Mission Map now open quicker, most of all when several pilots open them right after an update: each tool is prepared once on the server instead of on every visit.

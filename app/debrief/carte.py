@@ -299,13 +299,21 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
     # --- Les épaves : une par ligne du cimetière.
     # Lot « Les épaves suivent le curseur de temps » : l'heure d'une épave est celle du plus ancien évènement `dead` ou
     # `crash` de même type, de même camp et de même position arrondie ; l'éjection ou la mort du pilote datent aussi
-    # l'épave d'un avion, dont le cimetière garde la position de l'éjection. L'arrondi est celui de `_merge_graveyard`
+    # l'épave d'un avion, dont le cimetière garde la position de l'éjection ; la cible d'un `kill` date aussi l'épave,
+    # son éjection pouvant être notée à un mètre du cimetière. L'arrondi est celui de `_merge_graveyard`
     # (engine.py : `round(x)`, `round(y)`), recopié ici : il fait l'identité d'une épave du cimetière.
     morts: dict[tuple, float] = {}
     for e in evenements:
         if e.type not in TYPES_EVENEMENTS_DATENT_EPAVE or e.initiator_x is None or e.initiator_y is None:
             continue
         cle_mort = (e.initiator_unit_type or "Inconnu", camp(e.initiator_coalition), round(e.initiator_x), round(e.initiator_y))
+        if cle_mort not in morts or e.t < morts[cle_mort]:
+            morts[cle_mort] = e.t
+    # Lot « Le kill date aussi l'épave de sa cible » : même clé, même plus petit `t`, sans tolérance de distance.
+    for e in evenements:
+        if e.type != "kill" or e.target_x is None or e.target_y is None:
+            continue
+        cle_mort = (e.target_unit_type or "Inconnu", camp(e.target_coalition), round(e.target_x), round(e.target_y))
         if cle_mort not in morts or e.t < morts[cle_mort]:
             morts[cle_mort] = e.t
     epaves = []

@@ -352,6 +352,51 @@ def test_epave_prend_l_heure_de_l_ejection() -> None:
     assert r["epaves"][0]["t"] is None
 
 
+# Lot « Le kill date aussi l'épave de sa cible » : la cible d'un `kill` date l'épave, au rapprochement exact.
+def _kill_cible(t, ttype, tcoal, xy):
+    e = _e(t, "kill", None, itype="Mi-24P", icoal="2", ttype=ttype, tcoal=tcoal)
+    e.target_x, e.target_y = xy
+    return e
+
+
+def test_epave_prend_l_heure_du_kill_de_sa_cible() -> None:
+    xy, ailleurs = XY["a"], XY["c"]
+    cimetiere = [_g("F-4E-45MC", "1", xy)]
+
+    def t_epave(*evts):
+        base = [_e(10.0, "takeoff", "100", itype="Mi-24P", place="Frankfurt")]
+        return carte.construire_carte(ENTETE, [], base + list(evts), cimetiere, {})["epaves"][0]["t"]
+
+    # (a) l'éjection est à 1 m du cimetière, le crash ailleurs et plus tard : le `kill` date l'épave à sa position.
+    ejection = _mort(300.0, "eject", "F-4E-45MC", "1", (xy[0] + 1.0, xy[1]))
+    crash = _mort(400.0, "crash", "F-4E-45MC", "1", ailleurs)
+    assert t_epave(ejection, crash) is None
+    assert t_epave(ejection, crash, _kill_cible(250.4, "F-4E-45MC", "1", (xy[0] + 0.3, xy[1] - 0.2))) == 250
+    # Le plus petit `t` l'emporte, quel que soit l'ordre.
+    assert t_epave(_mort(200.0, "crash", "F-4E-45MC", "1", xy), _kill_cible(250.0, "F-4E-45MC", "1", xy)) == 200
+    assert t_epave(_kill_cible(250.0, "F-4E-45MC", "1", xy), _mort(200.0, "crash", "F-4E-45MC", "1", xy)) == 200
+    # (b) un autre type, un autre camp, une autre position, ou pas de position : le `kill` ne date rien.
+    assert t_epave(_kill_cible(250.0, "BMP-2", "1", xy)) is None
+    assert t_epave(_kill_cible(250.0, "F-4E-45MC", "2", xy)) is None
+    assert t_epave(_kill_cible(250.0, "F-4E-45MC", "1", (xy[0] + 5.0, xy[1]))) is None
+    assert t_epave(_kill_cible(250.0, "F-4E-45MC", "1", (None, None))) is None
+    # (c) le `kill` n'ajoute rien à la réponse hors l'heure d'une épave : les `tirs` et les autres clés restent ceux d'avant.
+    vols, evenements, cim = _monde()
+    ref = carte.construire_carte(ENTETE, vols, evenements, cim, {7: "Wren-nom"})
+    # Les `kill` du monde d'essai n'ont pas de position : on leur en donne une, sur l'épave du T-72B, sans toucher aux tirs.
+    avec_evts = []
+    for e in evenements:
+        if e.type == "kill" and e.target_unit_type == "T-72B":
+            e = NS(**{**vars(e), "target_x": XY["a"][0], "target_y": XY["a"][1]})
+        avec_evts.append(e)
+    avec = carte.construire_carte(ENTETE, vols, avec_evts, cim, {7: "Wren-nom"})
+    assert set(avec) == set(ref)
+    assert avec["tirs"] == [{**t, "cible_lon": a["cible_lon"], "cible_lat": a["cible_lat"]} for t, a in zip(ref["tirs"], avec["tirs"])]
+    assert all(avec[k] == ref[k] for k in ref if k not in ("epaves", "tirs"))
+    assert [{k: v for k, v in e.items() if k != "t"} for e in avec["epaves"]] == [{k: v for k, v in e.items() if k != "t"} for e in ref["epaves"]]
+    assert [e for e in avec["epaves"] if e["type"] == "T-72B" and e["t"] == 100] != []
+
+
 # =============================================================================
 # 5. La route
 # =============================================================================
