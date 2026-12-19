@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map: one label per pilot, a head for ships and ground vehicles**
+- Each pilot now has a single label on the operations map, on what they have in hand at the cursor’s time: their aircraft, their parachute after an ejection, or the place where they were killed. A pilot who took off again after a crash no longer leaves a label on every flight; departure and arrival times are in the track’s card.
+- Ships now show a hull at the head of their track, turned to their heading, and ground vehicles a small square.
+- Ejection and pilot-killed marks are drawn above wrecks, and screen readers announce the map as "Operations map".
+
 **The operations map: zoom by gesture, an overview button, the map view first**
 - The + and − buttons are gone from the operations map: zoom with the mouse wheel, a pinch, a double-click or double-tap, or the keyboard; the new "Overview" button reframes the map as it first opened, in one click or tap.
 - The operations map now opens on its "Map" background, even on a theatre that has a satellite photo; "Sat" is one click away.
