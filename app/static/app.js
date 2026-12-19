@@ -1153,6 +1153,10 @@ const I18N = {
     cc_rights_debrief_title:"Accès au module Escadre",
     cc_rights_debrief_hint:"Les porteurs de ces rôles entrent dans le module Escadre, en plus des administrateurs, qui y entrent toujours.",
     cc_rights_debrief_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page — pas immédiatement, à la différence de l'accès à l'application.",
+    // rr-v1.3.0+61 : le droit « Piloter l'agent » (capacité agent.pilot) : /dcs sur Discord et les ordres de l'onglet Serveur DCS.
+    cc_rights_agent_title:"Piloter l'agent",
+    cc_rights_agent_hint:"Rôles Discord autorisés à envoyer des ordres à l'agent du serveur DCS : /dcs sur Discord et onglet Serveur DCS. Les administrateurs de la Ready Room et du serveur Discord le sont toujours.",
+    cc_rights_agent_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page.",
     // Lot « Les relances » (R7) : le réglage, à l'écran Droits.
     cc_rights_relances_title:"Relances de planning",
     cc_rights_relances_hint:"Les porteurs de ces rôles et ces comptes reçoivent un MP Discord quand un pilote d'escadrille n'a répondu à aucune occurrence du planning, ni des quatre dernières semaines ni des 90 jours à venir — une fois, quand son nom s'ajoute. Un destinataire ajouté reçoit aussitôt la liste en cours. Sans destinataire, aucun MP ne part ; la liste reste à l'écran Membres.",
@@ -1197,6 +1201,7 @@ const I18N = {
     cc_rights_ref_office_campaign:"Crée et modifie les campagnes",
     cc_rights_ref_office_campaign_delete:"Supprime les campagnes",
     cc_rights_ref_office_debrief:"Entre dans l'Escadre",
+    cc_rights_ref_office_agent:"Pilote l'agent",
     cc_rights_ref_office_ami:"Ami : inscription par le bot, sans portail, hors privés",
     cc_rights_ref_count_none:"aucun membre connu",
     cc_rights_ref_absent_note:"Rôle(s) référencé(s) ici mais absent(s) du serveur Discord : {roles}.",
@@ -1372,6 +1377,7 @@ const I18N = {
     cc_diag_d_app_access:"Connexion à l'application",
     cc_diag_d_command_access:"Centre de Commandement",
     cc_diag_d_debrief_access:"Escadre",
+    cc_diag_d_agent_pilot:"Piloter l'agent",
     cc_diag_d_event_create:"Planning — créer",
     cc_diag_d_event_edit_any:"Planning — modifier tout",
     cc_diag_d_session_edit:"Missions — modifier",
@@ -1420,6 +1426,7 @@ const I18N = {
     cc_jr_a_rights_event_editors:"Éditeurs du planning",
     cc_jr_a_rights_app_access:"Accès à l'application",
     cc_jr_a_rights_debrief_access:"Accès à l'Escadre",
+    cc_jr_a_rights_agent_pilot:"Piloter l'agent",
     cc_jr_a_rights_relances:"Destinataires des relances",
     // Lot « L'évènement privé » : les rôles amis, l'évènement rendu privé, les MP non remis.
     cc_jr_a_rights_amis:"Rôles amis",
@@ -2766,6 +2773,10 @@ const I18N = {
     cc_rights_debrief_title:"Access to the Wing module",
     cc_rights_debrief_hint:"Holders of these roles enter the Wing module, in addition to administrators, who always enter.",
     cc_rights_debrief_reload_hint:"A grant only takes effect on page reload — not immediately, unlike application access.",
+    // rr-v1.3.0+61: the "Agent control" right (capability agent.pilot): /dcs on Discord and the orders of the DCS server tab.
+    cc_rights_agent_title:"Agent control",
+    cc_rights_agent_hint:"Discord roles allowed to send orders to the DCS server agent: /dcs on Discord and the DCS server tab. Ready Room and Discord server administrators always are.",
+    cc_rights_agent_reload_hint:"A grant only takes effect on page reload.",
     cc_rights_relances_title:"Planning reminders",
     cc_rights_relances_hint:"Holders of these roles and these accounts receive a Discord DM when a squadron pilot has answered no planning occurrence, neither from the last four weeks nor from the next 90 days — once, when the name is added. A newly added recipient receives the current list at once. With no recipient, no DM is sent; the list stays on the Members screen.",
     // Lot « Les relances nominatives » (R1) : the accounts row.
@@ -2809,6 +2820,7 @@ const I18N = {
     cc_rights_ref_office_campaign:"Creates and edits campaigns",
     cc_rights_ref_office_campaign_delete:"Deletes campaigns",
     cc_rights_ref_office_debrief:"Enters the Wing",
+    cc_rights_ref_office_agent:"Controls the agent",
     cc_rights_ref_office_ami:"Friend: signs up through the bot, no portal, no private events",
     cc_rights_ref_count_none:"no known member",
     cc_rights_ref_absent_note:"Role(s) referenced here but absent from the Discord server: {roles}.",
@@ -2983,6 +2995,7 @@ const I18N = {
     cc_diag_d_app_access:"Sign in to the app",
     cc_diag_d_command_access:"Command Center",
     cc_diag_d_debrief_access:"Wing",
+    cc_diag_d_agent_pilot:"Agent control",
     cc_diag_d_event_create:"Planning — create",
     cc_diag_d_event_edit_any:"Planning — edit any",
     cc_diag_d_session_edit:"Missions — edit",
@@ -3030,6 +3043,7 @@ const I18N = {
     cc_jr_a_rights_event_editors:"Planning editors",
     cc_jr_a_rights_app_access:"App access",
     cc_jr_a_rights_debrief_access:"Wing access",
+    cc_jr_a_rights_agent_pilot:"Agent control",
     cc_jr_a_rights_relances:"Reminder recipients",
     // Lot « L'évènement privé » : friends roles, event made private, removal DMs not delivered.
     cc_jr_a_rights_amis:"Friends roles",
@@ -3924,6 +3938,10 @@ async function loadMe(){
 function ccSyncAdmin(){
   const admin = !!(ME && ME.is_admin === true);
   $$("[data-cc-admin]").forEach(el=>{ el.hidden = !admin; });
+  // rr-v1.3.0+61 : l'onglet Serveur DCS et sa ligne de « Plus » : un administrateur, ou le droit « Piloter l'agent » avec l'accès au Centre.
+  const caps = (ME && ME.capabilities) || [];
+  const pilote = admin || (caps.includes("agent.pilot") && caps.includes("command.access"));
+  $$("[data-cc-serveur]").forEach(el=>{ el.hidden = !pilote; });
 }
 
 /* ---------- Compte / thème / langue ---------- */
@@ -4281,6 +4299,8 @@ function ccFoldResume(id){
       return invitesLoadState === "ready" ? aucun([ccSumOmis("cc_sum_invites", INVITES.length)]) : "";
     case "blk-debrief":
       return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.debrief_access))]) : "";
+    case "blk-agent":
+      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.agent_pilot))]) : "";
     case "blk-relances":
       return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.relances)), ccSumOmis("cc_sum_comptes", nbComptes(d.relances))]) : "";
     case "blk-amis":
@@ -4318,7 +4338,7 @@ function ccFoldResume(id){
       const o = COMMAND_AGENT && COMMAND_AGENT.ordres;
       if(commandAgentEtat === "error" || !o) return "";
       const l = o.liste || [];
-      const ecoute = !COMMAND_AGENT.jeton ? t("cc_sum_jeton_aucun") : t(o.a_l_ecoute ? "cc_sum_ecoute_oui" : "cc_sum_ecoute_non");
+      const ecoute = !commandAgentJetonActif() ? t("cc_sum_jeton_aucun") : t(o.a_l_ecoute ? "cc_sum_ecoute_oui" : "cc_sum_ecoute_non");
       const dernier = l.length
         ? ccSumFill("cc_sum_ordre_dernier", {etat: commandAgentOrdreEtatNom(l[0].etat).toLocaleLowerCase(currentLang === "fr" ? "fr-FR" : "en-GB")})
         : t("cc_sum_ordre_aucun");
@@ -16574,6 +16594,21 @@ async function putDebriefAccess(nextRoleIds){
   }
 }
 
+// rr-v1.3.0+61 : « Piloter l'agent », au patron de `putDebriefAccess` (route dédiée, liste unique, vider ne ferme aucune porte :
+// les administrateurs pilotent toujours).
+async function putAgentPilot(nextRoleIds){
+  try {
+    await apiFetch("/api/command/rights/agent-pilot", {
+      method:"PUT", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({role_ids: nextRoleIds}),
+    });
+    await loadCommandRights();
+  } catch(e){
+    showToast(e.message || t("error_generic"), "erreur");
+    renderCommandRights();
+  }
+}
+
 // Lot « L'évènement privé » (C5) : les rôles amis, au patron de `putDebriefAccess`.
 async function putAmis(nextRoleIds){
   try {
@@ -16803,6 +16838,12 @@ function renderCommandRights(){
     renderDebriefAccessBlock(data);
   }
 
+  // rr-v1.3.0+61 : #blk-agent « Piloter l'agent », juste après #blk-debrief. Réservé aux administrateurs (le PUT l'est) : absent pour les autres.
+  $("#blk-agent").classList.toggle("hidden", !admin);
+  if(admin){
+    renderAgentPilotBlock(data);
+  }
+
   // Lot « Les relances » (R7) : #blk-relances, juste après #blk-debrief.
   // Réservé aux administrateurs -- même patron (PUT /rights/relances est
   // admin seul) : absent pour les autres, jamais grisé.
@@ -17013,6 +17054,14 @@ function renderDebriefAccessBlock(data){
   $("#row-debrief").innerHTML = ccChipsHtml(items, "debrief", roleDispo);
 }
 
+// rr-v1.3.0+61 : le droit « Piloter l'agent » (agent.pilot), au patron exact de `renderDebriefAccessBlock`.
+function renderAgentPilotBlock(data){
+  const ap = data.agent_pilot || {role_ids:[]};
+  const roleDispo = ((COMMAND_DISCORD_ROLES && COMMAND_DISCORD_ROLES.roles) || []).map(r=>({id:r.id, label:r.name}));
+  const items = (ap.role_ids||[]).map(rid=>({id:rid, label: ccRoleName(rid)}));
+  $("#row-agent").innerHTML = ccChipsHtml(items, "agent", roleDispo);
+}
+
 // Lot « L'évènement privé » (C5) : les rôles amis, au patron de `renderDebriefAccessBlock` (une rangée de pastilles de
 // rôles Discord, mêmes fonctions génériques, aucun mécanisme propre).
 function renderAmisBlock(data){
@@ -17066,6 +17115,7 @@ function renderRoleReferenceBlock(data){
   const campDelSet = new Set(((cr.campaign_delete && cr.campaign_delete.role_ids) || []).map(String));
   const debriefSet = new Set((data.debrief_access && data.debrief_access.role_ids || []).map(String));
   const amisSet = new Set((data.amis && data.amis.role_ids || []).map(String));
+  const agentSet = new Set((data.agent_pilot && data.agent_pilot.role_ids || []).map(String));   // rr-v1.3.0+61
   const squadronByRole = {};
   (data.squadrons||[]).forEach(sq=>{
     if(sq.discord_role_id) squadronByRole[String(sq.discord_role_id)] = sq.designation;
@@ -17103,6 +17153,7 @@ function renderRoleReferenceBlock(data){
     if(campSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_campaign"))}</span>`);
     if(campDelSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_campaign_delete"))}</span>`);
     if(debriefSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_debrief"))}</span>`);
+    if(agentSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_agent"))}</span>`);   // rr-v1.3.0+61
     if(amisSet.has(rid)) parts.push(`<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_ami"))}</span>`);
     const officeCell = `<td>${parts.length ? parts.join(" &middot; ") : `<span class="cc-office">${escapeHtml(t("cc_rights_ref_office_none"))}</span>`}</td>`;
 
@@ -17273,6 +17324,13 @@ function wireCommandRightsEvents(){
       putDebriefAccess([...(da.role_ids||[]), value]);
       return;
     }
+    if(act === "pick-agent"){   // rr-v1.3.0+61
+      if(!value) return;
+      commandRightsAddMode = null;
+      const ap = COMMAND_RIGHTS.agent_pilot || {role_ids:[]};
+      putAgentPilot([...(ap.role_ids||[]), value]);
+      return;
+    }
     // Lot « L'évènement privé » (C5) : un rôle ami choisi.
     if(act === "pick-amis"){
       if(!value) return;
@@ -17413,6 +17471,7 @@ function wireCommandRightsEvents(){
     if(act === "add-id"){ commandRightsAddMode = "id"; renderCommandRights(); return; }
     if(act === "add-conn"){ commandRightsAddMode = "conn"; renderCommandRights(); return; }
     if(act === "add-debrief"){ commandRightsAddMode = "debrief"; renderCommandRights(); return; }
+    if(act === "add-agent"){ commandRightsAddMode = "agent"; renderCommandRights(); return; }   // rr-v1.3.0+61
     if(act === "add-amis"){ commandRightsAddMode = "amis"; renderCommandRights(); return; }   // Lot « L'évènement privé » (C5)
     if(act === "add-relances"){ commandRightsAddMode = "relances"; renderCommandRights(); return; }
     if(act === "add-relances-id"){ commandRightsAddMode = "relances-id"; renderCommandRights(); return; }
@@ -17421,7 +17480,7 @@ function wireCommandRightsEvents(){
     if(act === "add-camp"){ commandRightsAddMode = "camp"; renderCommandRights(); return; }
     if(act === "add-campdel"){ commandRightsAddMode = "campdel"; renderCommandRights(); return; }
     if(act === "cancel-add-role" || act === "cancel-add-id" || act === "cancel-add-conn"
-       || act === "cancel-add-debrief" || act === "cancel-add-amis" || act === "cancel-add-relances" || act === "cancel-add-relances-id"
+       || act === "cancel-add-debrief" || act === "cancel-add-agent" || act === "cancel-add-amis" || act === "cancel-add-relances" || act === "cancel-add-relances-id"
        || act === "cancel-add-sess" || act === "cancel-add-evt"
        || act === "cancel-add-camp" || act === "cancel-add-campdel"){ commandRightsAddMode = null; renderCommandRights(); return; }
 
@@ -17461,6 +17520,13 @@ function wireCommandRightsEvents(){
       const roleIds = [...(da.role_ids||[])];
       roleIds.splice(+b.dataset.i, 1);
       putDebriefAccess(roleIds);
+      return;
+    }
+    if(act === "rm-agent"){   // rr-v1.3.0+61 : retrait IMMÉDIAT, comme rm-debrief
+      const ap = COMMAND_RIGHTS.agent_pilot || {role_ids:[]};
+      const roleIds = [...(ap.role_ids||[])];
+      roleIds.splice(+b.dataset.i, 1);
+      putAgentPilot(roleIds);
       return;
     }
     // Lot « L'évènement privé » (C5) : retrait IMMÉDIAT, comme rm-debrief -- aucune réponse n'est retirée.
@@ -18833,10 +18899,19 @@ function commandAgentOrdreHtml(x, suite){
 
 // Le corps de la boîte « Ordres à l'agent » (son titre est celui de la boîte) : une aide, les boutons, la note d'état (ici
 // l'écoute), puis la liste. Sans clé `ordres`, rien (et pas de boîte).
+// rr-v1.3.0+61 : un non-administrateur qui a `agent.pilot` ne reçoit de `GET /api/command/agent` que la clé `ordres` : l'écran se réduit
+// à la boîte Ordres, et le jeton actif se lit sur `ordres.jeton_actif` (absent : actif ; un ordre sans jeton, le serveur le refuse).
+function commandAgentReduit(){ return !(ME && ME.is_admin === true); }
+function commandAgentJetonActif(){
+  if(!COMMAND_AGENT) return false;
+  if(commandAgentReduit()) return !!COMMAND_AGENT.ordres && COMMAND_AGENT.ordres.jeton_actif !== false;
+  return !!COMMAND_AGENT.jeton;
+}
+
 function commandAgentOrdresHtml(){
   const o = COMMAND_AGENT && COMMAND_AGENT.ordres;
   if(!o) return "";
-  const j = COMMAND_AGENT.jeton;
+  const j = commandAgentJetonActif();
   const dis = !j || commandAgentOrdreOccupe ? " disabled" : "";
   const boutons = `<div class="cc-row">${AGENT_ORDRES.map(ty => `<button type="button" class="btn btn-sm cc-act" data-act="agent-ordre" data-type="${ty}"${dis}>${escapeHtml(commandAgentOrdreNom(ty))}</button>`).join("")}</div>`;
   let ecoute;
@@ -18886,7 +18961,7 @@ function commandAgentSuivre(n){
 }
 
 async function commandAgentOrdre(type){
-  if(commandAgentOrdreOccupe || !AGENT_ORDRES.includes(type) || !(COMMAND_AGENT && COMMAND_AGENT.jeton)) return;
+  if(commandAgentOrdreOccupe || !AGENT_ORDRES.includes(type) || !commandAgentJetonActif()) return;
   commandAgentOrdreOccupe = true;
   commandAgentOrdreErr = null;
   renderCommandServeur();   // les trois boutons se dessinent occupés le temps de l'appel
@@ -18919,6 +18994,10 @@ function commandAgentOrdresDeplier(){
    la clé `maj`) et les derniers fichiers reçus. Une seule lecture, `GET /command/agent` (403 sans être administrateur : la
    page ouverte par l'adresse ramène alors à l'Escadre, comme Configuration). */
 function commandAgentHtml(){
+  if(commandAgentReduit()){   // rr-v1.3.0+61 : la seule boîte Ordres (ni jeton, ni version, ni fichiers reçus)
+    const o = commandAgentOrdresHtml();
+    return o ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", o)}</div>` : "";
+  }
   const j = COMMAND_AGENT.jeton;
   const dis = commandAgentOccupe ? " disabled" : "";
   const boutons = `<div class="cc-row"><button type="button" class="btn btn-sm cc-act" data-act="${j ? "agent-remplacer" : "agent-emettre"}"${dis}>${escapeHtml(t(j ? "cc_agent_remplacer" : "cc_agent_emettre"))}</button>` +
@@ -19029,7 +19108,7 @@ async function loadCommandAgent(){
     if(rrChargeRefusee("serveur", "serveur", e)) return;   // sans être administrateur : la 403 ramène à l'Escadre
   }
   renderCommandServeur();
-  if(commandAgentEtat === "ready") loadCommandAgentReleases();
+  if(commandAgentEtat === "ready" && !commandAgentReduit()) loadCommandAgentReleases();   // rr-v1.3.0+61 : les releases sont à l'administrateur
 }
 
 // La liste des releases officielles de l'agent (lue sur GitHub par l'App) : un échec vaut « indisponible ».

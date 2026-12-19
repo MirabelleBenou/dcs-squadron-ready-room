@@ -3784,7 +3784,9 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-camp-create .
 /* Lot « La page Configuration du Centre » (v1.0106) : l'onglet et la ligne de « Plus » réservés aux administrateurs restent
    absents tant que `hidden` est posé (les règles d'affichage de la barre au doigt et de la feuille l'emporteraient sur `[hidden]`). */
 .topbar-nav button[data-cc-admin][hidden],
-.rr-plus-feuille button[data-cc-admin][hidden]{display:none;}
+.rr-plus-feuille button[data-cc-admin][hidden],
+.topbar-nav button[data-cc-serveur][hidden],
+.rr-plus-feuille button[data-cc-serveur][hidden]{display:none;}
 /* Lot « Les liens de la soirée » (rr-debrief-liens-temps-reel, v1.0107) : la soirée sur la fiche, la fiche sur la session */
 #fiche-soiree{flex-basis:100%;margin:var(--sp-4) 0 var(--sp-16);min-width:0;max-width:100%;}
 #fiche-soiree .soiree-liste{display:flex;flex-direction:column;gap:var(--sp-4);}
