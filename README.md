@@ -11,11 +11,13 @@ the Command Center, and the Pilot's Manual, behind a Discord sign-in.
 
 ## What it does
 
-- **Scheduling** — the month, week and agenda boards, event sheets with their series, attendance answers, and the
-  Discord reminders that go with them.
-- **Wing** — the squadrons and their pilots, mission debriefings built from the server's logs, the operations map.
-- **Command Center** — members, ranks and rights, squadrons and their liveries, configuration, backups and the
-  journal of every change.
+- **Scheduling** — the month, week and agenda boards, event sheets with their series, attendance answers, the
+  Discord reminders that go with them, and **My calendar**, which sends the events you attend to your own calendar.
+- **Wing** — the squadrons and their pilots, mission debriefings built from the server's logs, and the **operations
+  map**: each mission replayed flight by flight over a map or satellite background, with every weapon impact where it
+  came down.
+- **Command Center** — members, ranks and rights, squadrons and their liveries, configuration, backups, the journal
+  of every change, and the **DCS server**: the agent that sends the server's logs, its orders and what it last sent.
 - **Pilot's Manual** — the illustrated guide to every screen, served with the application.
 - **Other tools** — opens [DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan) and
   [DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools) from the home screen.
@@ -28,6 +30,19 @@ Every screen works on a desktop, a tablet and a phone, in English and in French,
 
 <p align="center"><img src=".github/captures/home-en.png" alt="Home — the three stations and the other tools" width="100%"><br><b>Home</b> — the three stations and the other tools</p>
 
+### The operations map
+
+<p align="center"><img src=".github/captures/map-en.png" alt="The operations map — a mission replayed, flight by flight" width="100%"><br><b>The operations map</b> — a mission replayed, flight by flight</p>
+
+<table>
+<tr><td width="50%"><img src=".github/captures/map-profile-en.png" alt="A flight — its track and altitude profile"></td><td width="50%"><img src=".github/captures/strike-large-en.png" alt="A runway strike — on the satellite background"></td></tr>
+<tr><td align="center"><b>A flight</b> — its track and altitude profile</td><td align="center"><b>A runway strike</b> — on the satellite background</td></tr>
+</table>
+
+<p align="center"><img src=".github/captures/runway-strike-en.png" alt="An impact — where the bomb came down, and what it destroyed" width="100%"><br><b>An impact</b> — where the bomb came down, and what it destroyed</p>
+
+### The stations
+
 <table>
 <tr><td width="50%"><img src=".github/captures/board-en.png" alt="The Board — the month of the wing's events"></td><td width="50%"><img src=".github/captures/mission-en.png" alt="A mission — the roster built from the server's logs"></td></tr>
 <tr><td align="center"><b>The Board</b> — the month of the wing's events</td><td align="center"><b>A mission</b> — the roster built from the server's logs</td></tr>
@@ -35,12 +50,12 @@ Every screen works on a desktop, a tablet and a phone, in English and in French,
 <tr><td align="center"><b>The wing</b> — its organisation chart</td><td align="center"><b>A squadron</b> — its unit file</td></tr>
 <tr><td><img src=".github/captures/pilot-file-en.png" alt="A pilot's personal file"></td><td><img src=".github/captures/flight-en.png" alt="A flight — its log, shot by shot"></td></tr>
 <tr><td align="center"><b>A pilot's personal file</b></td><td align="center"><b>A flight</b> — its log, shot by shot</td></tr>
-<tr><td><img src=".github/captures/members-en.png" alt="Command Center — the members"></td><td><img src=".github/captures/pilot-maps-en.png" alt="A pilot, as the wing sees him — the DCS maps he owns"></td></tr>
-<tr><td align="center"><b>Command Center</b> — the members</td><td align="center"><b>A pilot, as the wing sees him</b> — the DCS maps he owns</td></tr>
+<tr><td><img src=".github/captures/members-en.png" alt="Command Center — the members"></td><td><img src=".github/captures/dcs-server-en.png" alt="Command Center — the DCS server and its agent"></td></tr>
+<tr><td align="center"><b>Command Center</b> — the members</td><td align="center"><b>Command Center</b> — the DCS server and its agent</td></tr>
 <tr><td colspan="2" align="center">
 <table>
-<tr><td align="center"><img src=".github/captures/board-phone-en.png" alt="The Board on a phone" width="220"></td><td align="center"><img src=".github/captures/pilot-file-phone-en.png" alt="A pilot's personal file on a phone" width="220"></td></tr>
-<tr><td align="center"><b>The Board</b> on a phone</td><td align="center"><b>A pilot's personal file</b> on a phone</td></tr>
+<tr><td align="center"><img src=".github/captures/board-phone-en.png" alt="The Board on a phone" width="220"></td><td align="center"><img src=".github/captures/map-phone-en.png" alt="The operations map on a phone" width="220"></td></tr>
+<tr><td align="center"><b>The Board</b> on a phone</td><td align="center"><b>The operations map</b> on a phone</td></tr>
 </table>
 </td></tr>
 </table>
