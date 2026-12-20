@@ -12278,9 +12278,11 @@ function carteSvgChevron(c){ return `<svg viewBox="0 0 20 20" class="ico"><path 
 function carteSvgTir(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M3 5 L10 12 L17 5" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><path d="M3 10 L10 17 L17 10" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/></svg>`; }
 function carteSvgCroix(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M5 5 L15 15 M15 5 L5 15" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`; }
 function carteSvgPara(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M2.5 9 A7.5 6.5 0 0 1 17.5 9 Z" fill="${c}"/><path d="M3 9 L10 16 M17 9 L10 16 M10 9 L10 16" stroke="${c}" stroke-width="1.3" fill="none"/><circle cx="10" cy="17" r="1.6" fill="${c}"/></svg>`; }
-// Lot « La zone de frappe au débrief » : une cible pleine (mesuré, prolongé), la même en tirets au centre vide (estimé).
-// Lot « L'impact reste où l'arme est tombée » : plus de disque « touché » -- le coup au but ne déplace plus l'impact.
+// Lot « La zone de frappe au débrief » : une cible pleine (mesuré, prolongé), la même en tirets au centre vide (estimé), un disque
+// à la couleur des coups au but (touché).
+// Lot « Le coup au but ressort » : le disque revient, pour un impact `but` (le point ne change pas).
 function carteSvgImpact(col, papier, q){
+  if(q === "touche") return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="8.4" fill="${col}" stroke="${papier}" stroke-width="1.6"/><circle cx="10" cy="10" r="3" fill="${papier}"/></svg>`;
   const tirets = q === "estime" ? ` stroke-dasharray="3.4 2.4"` : "";
   const centre = q === "estime" ? `<circle cx="10" cy="10" r="2.6" fill="${papier}" stroke="${col}" stroke-width="1.3"/>` : `<circle cx="10" cy="10" r="3.2" fill="${col}"/>`;
   return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="8.6" fill="none" stroke="${papier}" stroke-width="3.6" stroke-opacity="0.85"/><circle cx="10" cy="10" r="8.2" fill="${papier}" fill-opacity="0.3" stroke="${col}" stroke-width="2"${tirets}/>${centre}</svg>`;
@@ -13053,14 +13055,14 @@ function carteGeoImpacts(){
   const f = [];
   if(CARTE && carteEtat && carteEtat.evts.impacts) (CARTE.impacts || []).forEach((im, i)=>{
     if(!carteDansFenetre(im.t) || !carteCampVisible(im.tireur_camp) || !carteActeurVisible(im.vol, im.tireur_cle, im.tireur_camp)) return;
-    f.push({type:"Feature", properties:{i, camp:im.tireur_camp || "neutral", etat:im.etat}, geometry:{type:"Point", coordinates:[im.lon, im.lat]}});
+    f.push({type:"Feature", properties:{i, camp:im.tireur_camp || "neutral", etat:im.etat, but:im.but ? 1 : 0}, geometry:{type:"Point", coordinates:[im.lon, im.lat]}});
   });
   return {type:"FeatureCollection", features:f};
 }
 
 // Lot « L'impact reste où l'arme est tombée » : les objets touchés de la séance, un par objet (`objet`), sur tous les impacts : son
 // premier coup (l'heure, l'arme, le tireur), détruit si un de ses coups le dit ; les genres qui se dessinent seulement.
-const CARTE_GENRES_DESSINES = new Set(["unite", "balise", "installation", "batiment"]);
+const CARTE_GENRES_DESSINES = new Set(["unite", "installation", "batiment"]);   // ni le décor, ni les balises de piste (des loupiotes)
 const CARTE_GENRES_ORDRE = ["unite", "installation", "batiment", "balise", "decor"];
 function carteObjetsTouches(){
   const par = new Map();
@@ -13308,7 +13310,7 @@ function carteCouches(){
     // Lot « La zone de frappe au débrief » : une cible par arme air-sol tombée, à la couleur du camp du tireur -- pleine (mesuré,
     // prolongé), en tirets (estimé) ; sous la ligne de tir, au-dessus des pistes.
     {id:"ops-impacts", type:"symbol", source:"impacts",
-      layout:{"icon-image":["match", ["get", "etat"], "estime", ["concat", "imp-tirets-", ["get", "camp"]],
+      layout:{"icon-image":["case", ["==", ["get", "but"], 1], "imp-touche", ["==", ["get", "etat"], "estime"], ["concat", "imp-tirets-", ["get", "camp"]],
         ["concat", "imp-plein-", ["get", "camp"]]],
         "icon-allow-overlap":true, "icon-ignore-placement":true,
         "icon-size":["interpolate", ["linear"], ["zoom"], 12, 0.32, 15, 0.5, 18, 0.85]}},
@@ -13388,6 +13390,7 @@ async function carteDemarrer(cadrage){
     images["obj-croix-" + c] = await carteImage(carteSvgObjet(carteCouleurCamp(c), K.papier, true), 40);
     images["obj-anneau-" + c] = await carteImage(carteSvgObjet(carteCouleurCamp(c), K.papier, false), 40);
   }
+  images["imp-touche"] = await carteImage(carteSvgImpact(K.croix, K.papier, "touche"), 40);
   if(jeton !== carteJeton || !$("#carte-carte")) return;
   carteCreer(ml, fond, images, cadrage, jeton);
 }
@@ -13640,10 +13643,11 @@ function carteGenreLib(genre, n, cle, nom){
 function carteCoupsListe(coups){
   const g = new Map();
   coups.forEach(k=>{
-    const cle = k.genre === "unite" ? "unite|" + (k.cle || k.nom || "") : k.genre;
+    const genre = k.genre === "balise" ? "decor" : k.genre;   // une balise se compte avec le décor, sans ligne à part
+    const cle = genre === "unite" ? "unite|" + (k.cle || k.nom || "") : genre;
     const e = g.get(cle);
     if(e){ e.n++; e.dmin = Math.min(e.dmin, k.d); e.dmax = Math.max(e.dmax, k.d); }
-    else g.set(cle, {genre:k.genre, cle:k.cle, nom:k.nom, n:1, dmin:k.d, dmax:k.d});
+    else g.set(cle, {genre, cle:k.cle, nom:k.nom, n:1, dmin:k.d, dmax:k.d});
   });
   const liste = [...g.values()].sort((a, b)=> CARTE_GENRES_ORDRE.indexOf(a.genre) - CARTE_GENRES_ORDRE.indexOf(b.genre));
   return liste.map(e=>{
@@ -13652,7 +13656,7 @@ function carteCoupsListe(coups){
   }).join(" · ");
 }
 function carteFicheImpactHtml(im){
-  const tete = `<b>${escapeHtml(t("carte_impact"))}</b>`;
+  const tete = `<b>${escapeHtml(t(im.but ? "carte_touche" : "carte_impact"))}</b>`;   // Lot « Le coup au but ressort » : « Coup au but » pour un impact qui a porté
   // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : un impact tombé sur une piste la nomme, avant la note.
   const surPiste = im.piste
     ? `<br>${escapeHtml(t("carte_impact_piste").split("{piste}").join(im.piste.piste).split("{aerodrome}").join(im.piste.aerodrome))}`

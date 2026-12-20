@@ -190,6 +190,42 @@ def test_format_3(tmp_path) -> None:
 
 
 # =============================================================================
+# 4 bis. Le coup au but (addendum 1) : `but`
+# =============================================================================
+
+
+def _coup_d(genre, d):
+    return {"objet": "9", "genre": genre, "type": None, "coalition": None, "x": 0, "y": 0, "t": 1.0, "d": d, "detruit": False}
+
+
+def test_but(tmp_path) -> None:
+    assert pistes.IMPACT_DIRECT_M == 15.0
+    # Sur une piste : vrai, sans aucun coup ; hors piste et sans coup : faux.
+    assert pistes.a_but({"piste": PISTE_ABU, "coups": []}) is True and pistes.a_but({"piste": None, "coups": []}) is False
+    # Un bâtiment à 15 m : vrai ; à 16 m : faux ; une unité et une installation à 15 m : vrai.
+    assert pistes.a_but({"piste": None, "coups": [_coup_d("batiment", 15)]}) is True
+    assert pistes.a_but({"piste": None, "coups": [_coup_d("batiment", 16)]}) is False
+    assert pistes.a_but({"piste": None, "coups": [_coup_d("unite", 3)]}) is True
+    assert pistes.a_but({"piste": None, "coups": [_coup_d("installation", 15)]}) is True
+    # Le décor à 2 m : faux ; une balise à 2 m, hors piste : faux (une loupiote).
+    assert pistes.a_but({"piste": None, "coups": [_coup_d("decor", 2)]}) is False
+    assert pistes.a_but({"piste": None, "coups": [_coup_d("balise", 2)]}) is False
+    # De bout en bout : 401 et 402 sur la piste ; 403 (une maison à 10 m) ; 404 (véhicule à 500 m) : non.
+    vus = _par_arme(pistes.extraire(_ecrire(tmp_path, _texte())).impacts)
+    assert [vus[k]["but"] for k in ("401", "402", "403", "404")] == [True, True, True, False]
+    # Le fichier : un format 3 sans `but` se relit à `False`.
+    p = pistes.extraire(_ecrire(tmp_path, _texte()))
+    chemin = tmp_path / "b.json.gz"
+    pistes.ecrire(p, chemin)
+    assert pistes.lire_fichier(chemin).impacts == p.impacts
+    brut = json.loads(gzip.decompress(chemin.read_bytes()))
+    for i in brut["impacts"]:
+        del i["but"]
+    chemin.write_bytes(gzip.compress(json.dumps(brut).encode("utf-8")))
+    assert [i["but"] for i in pistes.lire_fichier(chemin).impacts] == [False] * len(p.impacts)
+
+
+# =============================================================================
 # 5. La route /carte
 # =============================================================================
 
@@ -216,6 +252,7 @@ def test_route_carte_coups(monkeypatch, tmp_path) -> None:
     r = asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=db))
     (i,) = r["impacts"]
     assert "cible" not in i and "cible_camp" not in i and "coups" in i and i["etat"] == "mesure"
+    assert i["but"] is False                                  # (impact sans `but` au fichier : faux ; la route le porte tel quel)
     assert all(set(k) == {"objet", "genre", "cle", "nom", "camp", "lon", "lat", "t", "d", "detruit"} for k in i["coups"])
     balise, unite, decor = i["coups"]
     lon, lat = carte.dcs_vers_lonlat("germanycw", -444030, -853500)
@@ -226,6 +263,7 @@ def test_route_carte_coups(monkeypatch, tmp_path) -> None:
     assert (decor["genre"], decor["cle"], decor["nom"], decor["camp"]) == ("decor", None, None, "neutral")
     # La construction pure : un impact sans `coups` (ancien fichier) rend `[]`.
     assert carte.construire_impacts("germanycw", [{k: v for k, v in impact.items() if k != "coups"}], {}, {})[0]["coups"] == []
+    assert carte.construire_impacts("germanycw", [{**impact, "but": True}], {}, {})[0]["but"] is True
 
 
 # =============================================================================

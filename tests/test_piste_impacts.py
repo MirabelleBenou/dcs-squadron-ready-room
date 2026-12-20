@@ -148,7 +148,7 @@ def test_donnee() -> None:
 def test_extraire_la_piste(tmp_path) -> None:
     p = pistes.extraire(_ecrire(tmp_path, _texte()))
     vus = _par_arme(p.impacts)
-    assert all("piste" in i and list(i)[-2:] == ["piste", "coups"] for i in p.impacts)
+    assert all("piste" in i and list(i)[-3:] == ["piste", "coups", "but"] for i in p.impacts)
     # Dans le rectangle : au centre, au seuil et au bord (1 m dedans) ; hors : à 1 m dehors.
     assert vus["301"]["piste"] == PISTE_ABU and vus["302"]["piste"] == PISTE_ABU and vus["303"]["piste"] == PISTE_ABU
     assert vus["304"]["piste"] is None and vus["305"]["piste"] is None

@@ -16,6 +16,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 **The operations map: an impact stays where the weapon came down**
 - An air-to-ground weapon's impact is now always drawn where the weapon came down, never on what it hit: a Durandal that broke runway lights is no longer moved onto a light, and the runway it came down on is counted from its own point.
+- A red disc still marks a hit: a weapon that came down on a runway, or within 15 m of a vehicle, a facility or a building.
 - What a weapon hit is drawn apart, at the time of the hit: a cross for an object destroyed, a ring for an object only hit; the "Objects hit" line of the panel hides or shows them. The impact's card lists what it destroyed and hit, with the distance.
 - All sessions are recomputed once.
 

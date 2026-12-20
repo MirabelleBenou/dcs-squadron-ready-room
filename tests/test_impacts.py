@@ -256,7 +256,7 @@ def test_extraire_les_impacts(tmp_path) -> None:
     assert not {"212", "213", "214", "215", "216"} & set(vus)
     # Trié par `t` puis `arme_id` ; les clés dans l'ordre du fichier.
     assert [(i["t"], i["arme_id"]) for i in p.impacts] == sorted((i["t"], i["arme_id"]) for i in p.impacts)
-    assert list(p.impacts[0]) == ["t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "piste", "coups"]
+    assert list(p.impacts[0]) == ["t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "piste", "coups", "but"]
     # Un coup au but ne déplace jamais l'impact ; il est dans `coups` (un par objet) -- 209 : le T-72B (101,5 s) puis le hangar.
     c209 = next(i for i in p.impacts if i["arme_id"] == "209")["coups"]
     assert [(c["objet"], c["genre"], c["type"], c["t"], c["detruit"]) for c in c209] == [
@@ -390,7 +390,7 @@ def test_route_carte_impacts(monkeypatch, tmp_path) -> None:
     db = _FauxDb(session, vols, evenements, cimetiere, [(7, "Wren-nom", "wren")])
     r = asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=db))
     assert "impacts" in r and len(r["impacts"]) == 4
-    cles = {"t", "vol", "tireur_type", "tireur_cle", "tireur_camp", "arme", "lon", "lat", "etat", "coups", "piste"}
+    cles = {"t", "vol", "tireur_type", "tireur_cle", "tireur_camp", "arme", "lon", "lat", "etat", "coups", "but", "piste"}
     assert all(set(i) == cles for i in r["impacts"])
     a, b, c, d = r["impacts"]
     # Le tireur d'un vol humain : son `vol` ; une IA : `null`, et son type, son camp.

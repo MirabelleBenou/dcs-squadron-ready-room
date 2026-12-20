@@ -45,6 +45,8 @@ l'arme a touché va à part, dans la clé `coups` de l'impact : un par objet (so
 (`unite`, `balise`, `installation`, `batiment` ou `decor`), sa position, sa distance au point de l'impact et `detruit`
 (un `S_EVENT_DEAD` ou `S_EVENT_UNIT_LOST` de la séance nomme l'objet). Pas de distinction entre coup direct et souffle.
 Le fichier passe au format 3 ; un format 2 se relit avec `coups` vide.
+Addendum 1 : l'impact gagne `but` (vrai sur une piste, ou à 15 m au plus d'une unité, d'une installation ou d'un bâtiment) ;
+un fichier sans `but` se relit à `False`.
 
 Le fichier (`ecrire`, `lire_fichier`) :
   {"format": 3, "sources": [<sha256 des dépôts lus>],
@@ -81,6 +83,10 @@ ETATS_IMPACT = ("mesure", "prolonge", "estime")
 
 # Lot « L'impact reste où l'arme est tombée » : les genres d'un objet touché.
 GENRES_COUP = ("unite", "balise", "installation", "batiment", "decor")
+# Lot « Le coup au but ressort » (addendum 1) : un objet à 15 m ou moins du point de l'impact a été touché directement.
+IMPACT_DIRECT_M = 15.0
+# Les genres qui donnent le coup au but : pas une balise de piste (une loupiote), pas le décor.
+GENRES_BUT = ("unite", "installation", "batiment")
 
 # Lot « Les impacts sur une piste » : la donnée des pistes du jeu, lue une fois.
 _TABLE_PISTES = Path(__file__).resolve().parent.parent / "data" / "pistes_dcs.json"
@@ -199,6 +205,13 @@ def genre_de(o: list[str] | None) -> str:
     if classe == decor.BATIMENTS:
         return "batiment"
     return "decor"
+
+
+def a_but(impact: dict) -> bool:
+    """Lot « Le coup au but ressort » : l'impact a porté -- il est sur une piste, ou un de ses coups est une unité, une installation
+    ou un bâtiment à `IMPACT_DIRECT_M` mètres au plus (une balise ou un objet du décor ne le donne pas). Le point ne change pas. Pure."""
+    return bool(impact.get("piste")) or any(
+        c["genre"] in GENRES_BUT and c["d"] <= IMPACT_DIRECT_M for c in impact.get("coups") or ())
 
 
 def extraire(chemin: Union[str, Path]) -> Pistes:
@@ -356,6 +369,7 @@ def _impacts(objets: dict[str, list[str]], morceaux: dict[str, list[dict]], agls
             "piste": piste_de(theatre, p["x"], p["y"]),
             "coups": sorted(touches.values(), key=lambda c: (c["t"], c["d"])),
         })
+        impacts[-1]["but"] = a_but(impacts[-1])
     impacts.sort(key=lambda i: (i["t"], i["arme_id"]))
     return impacts
 
@@ -445,7 +459,7 @@ def lire_fichier(chemin: Union[str, Path]) -> Pistes:
         donnees = json.loads(f.read().decode("utf-8"))
     # Lot « La zone de frappe au débrief » : un fichier de format 1 n'a pas d'impacts.
     # Lot « L'impact reste où l'arme est tombée » : un impact du format 2 se relit avec `coups` vide.
-    impacts = [{"piste": None, "coups": [], **i} for i in (donnees.get("impacts") or [])] if donnees.get("format", 1) >= 2 else []
+    impacts = [{"piste": None, "coups": [], "but": False, **i} for i in (donnees.get("impacts") or [])] if donnees.get("format", 1) >= 2 else []
     return Pistes(sources=list(donnees.get("sources") or []), objets=list(donnees.get("objets") or []), impacts=impacts)
 
 

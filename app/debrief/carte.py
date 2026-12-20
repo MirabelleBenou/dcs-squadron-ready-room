@@ -227,6 +227,8 @@ def construire_impacts(theatre: str, impacts, tireurs: dict, vol_par_oid: dict) 
             "lat": lat,
             "etat": i["etat"],
             "coups": objets,
+            # Lot « Le coup au but ressort » : l'arme a porté (sur une piste, ou à 15 m d'une unité, installation, bâtiment).
+            "but": bool(i.get("but")),
             # Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : la piste où l'arme est tombée, `{"aerodrome", "piste"}` ou `None`.
             "piste": i.get("piste"),
         })
