@@ -4753,18 +4753,18 @@ html[data-layout="compact"] .mag-btn{order:3;margin-top:-.45rem;}
 .mag-note{margin:var(--sp-12) 0 0;font-size:var(--fs-sm);line-height:1.45;color:var(--text-dim);}
 .mag-actions{margin-top:var(--sp-4);}
 .mag-modal .rr-confirm{margin:0;}
-html[data-layout="compact"] #modal-agenda{padding:0;align-items:stretch;justify-content:stretch;}
-html[data-layout="compact"] #modal-agenda .modal{max-width:none;width:100%;height:100dvh;max-height:none;border:none;border-radius:0;}
-html[data-layout="compact"] #modal-agenda .modal-accent-bar{border-radius:0;}
-html[data-layout="compact"] #modal-agenda .modal-head{padding:var(--sp-16) var(--sp-16) var(--sp-12);}
-html[data-layout="compact"] #modal-agenda .modal-body{padding:1rem 1rem calc(1.2rem + env(safe-area-inset-bottom,0px));}
-html[data-layout="compact"] #modal-agenda .modal-footer{padding:var(--sp-8) 1rem calc(var(--sp-8) + env(safe-area-inset-bottom,0px));}
+html[data-layout="compact"] .mag-overlay{padding:0;align-items:stretch;justify-content:stretch;}
+html[data-layout="compact"] .mag-modal{max-width:none;width:100%;height:100dvh;max-height:none;border:none;border-radius:0;}
+html[data-layout="compact"] .mag-modal .modal-accent-bar{border-radius:0;}
+html[data-layout="compact"] .mag-modal .modal-head{padding:var(--sp-16) var(--sp-16) var(--sp-12);}
+html[data-layout="compact"] .mag-modal .modal-body{padding:1rem 1rem calc(1.2rem + env(safe-area-inset-bottom,0px));}
+html[data-layout="compact"] .mag-modal .modal-footer{padding:var(--sp-8) 1rem calc(var(--sp-8) + env(safe-area-inset-bottom,0px));}
 html[data-layout="compact"] .mag-url{min-height:44px;font-size:var(--fs-base);}
-#modal-agenda .modal-close{min-width:44px;min-height:44px;margin:-.5rem -.6rem 0 0;}
+.mag-modal .modal-close{min-width:44px;min-height:44px;margin:-.5rem -.6rem 0 0;}
 @media (pointer: coarse){
   .mag-case{min-height:44px;}
   .mag-case input{width:24px;height:24px;}
   .mag-url{min-height:44px;}
   .mag-autres{min-height:44px;}
-  #modal-agenda .btn{min-height:44px;}
+  .mag-modal .btn{min-height:44px;}
 }
