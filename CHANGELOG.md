@@ -14,6 +14,8 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+## RR-V2.0.0 — 2026-12-20
+
 **The operations map: "Full labels" becomes "Take-offs and landings"**
 - The setting under Layers now says what it shows: each airfield's full name and its number of take-offs and landings.
 - Pilot Manual: section 2-13 brought up to date.
