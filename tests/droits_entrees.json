@@ -209,5 +209,10 @@
    "salon_id": "123456789012345678",
    "role_id": null
   }
+ },
+ "PUT /api/agenda": {
+  "json": {
+   "peut_etre": true
+  }
  }
 }

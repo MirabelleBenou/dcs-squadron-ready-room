@@ -398,6 +398,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <button data-viewmode="week" data-i18n="view_week">Semaine</button>
       </div>
       <button id="mr-compteur" class="mr-compteur hidden" type="button"></button>
+      <button id="mag-btn" class="btn btn-sm mag-btn hidden" type="button" data-i18n="mag_btn">Mon agenda</button>
       <div class="toolbar-spacer"></div>
       <span class="pl-filter-label" data-i18n="filters_show">Afficher</span>
       <div id="filter-chips" class="filter-chips"></div>
@@ -1405,6 +1406,26 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       </div>
       <div class="report-gen-busy hidden" id="report-gen-busy"></div>
       <div class="report-gen-error hidden" id="report-gen-error"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODALE : MON AGENDA (lot « Mon agenda », rr-v1.3.0+63) ============
+     Overlay DISTINCT des trois autres, classes de shell partagées à l'identique (.modal-overlay/.modal/
+     .modal-accent-bar/.modal-head/.modal-title/.modal-close/.modal-body/.modal-footer) ; contenu propre,
+     préfixe .mag- dans styles.css. Le corps se dessine en JS (`renderModalAgenda`). -->
+<div id="modal-agenda" class="modal-overlay hidden">
+  <div class="modal mag-modal" role="dialog" aria-modal="true" aria-labelledby="mag-titre">
+    <div class="modal-accent-bar"></div>
+    <div class="modal-head">
+      <div class="modal-head-text">
+        <div class="modal-title" id="mag-titre" data-i18n="mag_titre">Mon agenda</div>
+      </div>
+      <button type="button" class="modal-close" data-close data-i18n-aria="close" aria-label="Fermer">×</button>
+    </div>
+    <div class="modal-body mag-corps" id="mag-corps"></div>
+    <div class="modal-footer rr-actions">
+      <button type="button" class="btn rr-pousse" data-close data-i18n="close">Fermer</button>
     </div>
   </div>
 </div>

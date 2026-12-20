@@ -14,6 +14,12 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Planning: "My calendar", the events you attend in your own calendar**
+- A "My calendar" button in the Board's toolbar gives each pilot a personal, secret address (.ics) to add once to Google Calendar, Apple Calendar or Outlook.
+- The feed carries the occurrences the pilot answered Present to (and Maybe, if ticked), from 30 days back to 90 days ahead; answers, changes and cancellations follow at each refresh of the calendar app.
+- "New address" replaces the address and the old one stops answering; "Turn off" stops the feed. The address is shown once and stored hashed.
+- Pilot Manual: section 1-1 describes "My calendar".
+
 **Agent orders from Discord, and an "Agent control" right**
 - New Discord command /rr-agent: rrlog, maj and version post the same orders as the DCS server tab. The reply, visible to the requester only, is completed with the agent's result.
 - Rights: "Agent control" picks the Discord roles allowed to send orders, on Discord and in the DCS server tab. Ready Room administrators always can; on Discord, Discord server administrators too.

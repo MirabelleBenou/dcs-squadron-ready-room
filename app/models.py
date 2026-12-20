@@ -99,6 +99,20 @@ class Profile(Base):
         Integer, ForeignKey("squadron.id", ondelete="SET NULL"), nullable=True
     )
 
+    # Lot « Mon agenda » (migration 0067, `rr-v1.3.0+63`) : l'adresse secrète du flux iCalendar du pilote
+    # (`GET /agenda/{jeton}.ics`). Seule l'empreinte (sha256 hexadécimal) du jeton se garde, jamais le jeton ;
+    # NULL : aucune adresse. `agenda_le` date sa création ; `agenda_peut_etre` : le flux porte aussi les
+    # réponses « Peut-être » (la case reste quand l'adresse est effacée).
+    agenda_empreinte: Mapped[str | None] = mapped_column(
+        Text, nullable=True, unique=True, index=True
+    )
+    agenda_le: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    agenda_peut_etre: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+
     events_created: Mapped[list["Event"]] = relationship(back_populates="creator")
 
 

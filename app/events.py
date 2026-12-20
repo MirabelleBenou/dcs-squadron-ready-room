@@ -291,15 +291,24 @@ def _schedule_delete_event_messages_safe(pairs: list[tuple[str, str]]) -> None:
 # --- Helpers de sérialisation -----------------------------------------------
 
 
+async def prive_cache_pour(db: AsyncSession, *, invite: bool, admin: bool, roles: list[str]) -> bool:
+    """Lot « Mon agenda » (`rr-v1.3.0+63`) : la règle des évènements privés, hors de toute session -- le flux d'un
+    pilote la joue sur les rôles de son profil (`roles_snapshot`). Oui pour l'invité ; jamais pour un administrateur ;
+    sinon, oui si l'un des `roles` porte la capacité `planif.ami`."""
+    if invite:
+        return True
+    if admin:
+        return False
+    return await has_capability(db, roles, "planif.ami")
+
+
 async def _prive_cache(db: AsyncSession, user: dict) -> bool:
     """Lot « L'évènement privé » (E5) : les évènements privés sont-ils cachés à `user` ?
     Oui pour l'invité ; jamais pour un administrateur ; sinon, oui s'il porte un rôle de la
     capacité `planif.ami`. Calculée une fois par requête."""
     if est_invite(user):
         return True
-    if is_admin(user):
-        return False
-    return await has_capability(db, user.get("roles", []), "planif.ami")
+    return await prive_cache_pour(db, invite=False, admin=is_admin(user), roles=user.get("roles", []))
 
 
 async def _amies_de(db: AsyncSession, event_id: UUID) -> list[int]:

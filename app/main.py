@@ -53,7 +53,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from sqlalchemy import select
 
-from app import agent, api, appel, auth, connexion_secours, crests, defense, discord_digest, discord_rsvp, langue, reglages, sauvegardes_auto, taches, tuiles_dcs, wing_config
+from app import agenda, agent, api, appel, auth, connexion_secours, crests, defense, discord_digest, discord_rsvp, langue, reglages, sauvegardes_auto, taches, tuiles_dcs, wing_config
 from app.auth import get_current_user_optional
 from app.config import settings
 from app.db import AsyncSessionLocal
@@ -340,6 +340,8 @@ app.include_router(discord_digest.router)
 app.include_router(agent.router)
 app.include_router(discord_rsvp.router)
 app.include_router(connexion_secours.router)
+# Lot « Mon agenda » (`rr-v1.3.0+63`) : les routes de l'agenda personnel du pilote et le flux public `/agenda/{jeton}.ics`.
+app.include_router(agenda.router)
 
 templates = Jinja2Templates(directory="app/templates")
 

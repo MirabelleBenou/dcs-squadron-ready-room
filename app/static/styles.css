@@ -4728,3 +4728,43 @@ html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tb
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-office ~ .cc-office){padding-left:calc(34% + var(--sp-8));}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:has(> .cc-office ~ .cc-office)::before{flex:0 0 calc((100% + var(--sp-8)) * 34 / 66);margin-left:calc((100% + var(--sp-8)) * -34 / 66 - var(--sp-8));}
 }
+
+/* ===== Lot « Mon agenda » (rr-v1.3.0+63) : le bouton de La Planche et sa fenêtre ; règles neuves sous `.mag-`, aucune règle existante ne change ===== */
+.mag-btn{white-space:nowrap;}
+html[data-layout="compact"] .mag-btn{order:3;margin-top:-.45rem;}
+.mag-modal{max-width:520px;}
+.mag-corps{display:flex;flex-direction:column;gap:var(--sp-16);}
+.mag-corps .rr-squelette{display:grid;gap:var(--sp-8);padding:var(--sp-8) 0;}
+.mag-corps .rr-etat{padding:var(--sp-24) var(--sp-16);text-align:center;color:var(--text-dim);font-size:var(--fs-md);border:1px solid var(--border);border-left:4px solid var(--rsvp-absent);border-radius:var(--radius);background:var(--panel);}
+.mag-corps .rr-etat-titre{color:var(--text);font-weight:600;margin:0 0 var(--sp-4);font-size:var(--fs-base);}
+.mag-corps .rr-etat-detail{margin:0 0 var(--sp-16);color:var(--text-dim);font-size:var(--fs-sm);}
+.mag-corps .rr-etat .rr-actions{justify-content:center;}
+.mag-intro{margin:0;font-size:var(--fs-md);line-height:1.5;color:var(--text-dim);}
+.mag-actif{margin:0;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text-dim);}
+.mag-case{display:flex;align-items:center;gap:.55em;min-height:36px;font-size:var(--fs-md);color:var(--text);cursor:pointer;}
+.mag-case input{flex:none;width:17px;height:17px;margin:0;accent-color:var(--accent);}
+.mag-adresse{padding:var(--sp-12);border-left:3px solid var(--accent);background:var(--panel-raised);border-radius:0 var(--radius) var(--radius) 0;}
+.mag-adresse-titre{margin-bottom:var(--sp-8);font:600 var(--fs-xs)/1.2 var(--font-title);text-transform:uppercase;letter-spacing:.08em;color:var(--text-mute);}
+.mag-ligne{display:flex;gap:var(--sp-8);align-items:center;}
+.mag-url{flex:1 1 auto;min-width:0;min-height:36px;padding:.45em .6em;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text);font-family:var(--font-mono);font-size:var(--fs-sm);}
+.mag-liens{display:flex;flex-wrap:wrap;gap:var(--sp-8) var(--sp-16);align-items:center;margin-top:var(--sp-12);}
+.mag-google{text-decoration:none;}
+.mag-autres{color:var(--text-dim);font-size:var(--fs-sm);text-decoration:underline;display:inline-flex;align-items:center;min-height:36px;}
+.mag-note{margin:var(--sp-12) 0 0;font-size:var(--fs-sm);line-height:1.45;color:var(--text-dim);}
+.mag-actions{margin-top:var(--sp-4);}
+.mag-modal .rr-confirm{margin:0;}
+html[data-layout="compact"] #modal-agenda{padding:0;align-items:stretch;justify-content:stretch;}
+html[data-layout="compact"] #modal-agenda .modal{max-width:none;width:100%;height:100dvh;max-height:none;border:none;border-radius:0;}
+html[data-layout="compact"] #modal-agenda .modal-accent-bar{border-radius:0;}
+html[data-layout="compact"] #modal-agenda .modal-head{padding:var(--sp-16) var(--sp-16) var(--sp-12);}
+html[data-layout="compact"] #modal-agenda .modal-body{padding:1rem 1rem calc(1.2rem + env(safe-area-inset-bottom,0px));}
+html[data-layout="compact"] #modal-agenda .modal-footer{padding:var(--sp-8) 1rem calc(var(--sp-8) + env(safe-area-inset-bottom,0px));}
+html[data-layout="compact"] .mag-url{min-height:44px;font-size:var(--fs-base);}
+#modal-agenda .modal-close{min-width:44px;min-height:44px;margin:-.5rem -.6rem 0 0;}
+@media (pointer: coarse){
+  .mag-case{min-height:44px;}
+  .mag-case input{width:24px;height:24px;}
+  .mag-url{min-height:44px;}
+  .mag-autres{min-height:44px;}
+  #modal-agenda .btn{min-height:44px;}
+}

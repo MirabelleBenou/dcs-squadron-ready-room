@@ -147,3 +147,8 @@ GET	/manuel/	307	L	L	L	L	L	L	L	L	L
 GET	/manuel	307	307	307	307	307	307	307	307	307	307
 GET	/outils/wing-config.json	401	L	L	L	L	L	L	L	L	L
 GET	/outils/tuiles/dcs/{cle}/{z}/{x}/{y}.png	401	L	L	L	L	L	L	L	L	L
+GET	/api/agenda	401	403	L	L	L	L	L	L	L	L
+POST	/api/agenda	401	403	E	E	E	E	E	E	E	E
+PUT	/api/agenda	401	403	E	E	E	E	E	E	E	E
+DELETE	/api/agenda	401	403	E	E	E	E	E	E	E	E
+GET	/agenda/{jeton}.ics	L	L	L	L	L	L	L	L	L	L

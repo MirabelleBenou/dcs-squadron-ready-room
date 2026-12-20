@@ -1817,6 +1817,21 @@ const I18N = {
     slip_forget_done:"Nom oublié ✓",
     slip_forget_ucid_done:"Compte oublié ✓",
     slip_forget_fail:"Échec de l'oubli.",
+    // Lot « Mon agenda » (rr-v1.3.0+63) : le flux iCalendar personnel, à La Planche.
+    mag_btn:"Mon agenda",
+    mag_titre:"Mon agenda",
+    mag_intro:"Les évènements où vous êtes Présent, dans votre agenda (Google, Apple, Outlook). Il se met à jour seul ; Google le relit toutes les quelques heures.",
+    mag_peut_etre:"Inclure mes réponses Peut-être",
+    mag_activer:"Activer",
+    mag_adresse:"Adresse de votre agenda",
+    mag_une_fois:"Cette adresse ne s'affiche qu'une fois : ajoutez-la maintenant. Elle est personnelle : qui la connaît voit vos évènements.",
+    mag_google:"Ajouter à Google Agenda",
+    mag_autres:"Apple, Outlook",
+    mag_actif:"Actif depuis le {date}",
+    mag_nouvelle:"Nouvelle adresse",
+    mag_nouvelle_note:"L'adresse actuelle cessera de répondre ; ajoutez la nouvelle à votre agenda.",
+    mag_desactiver:"Désactiver",
+    mag_desactiver_note:"Votre agenda ne recevra plus rien de la Ready Room.",
   },
   en:{
     signin:"Sign in with Discord",
@@ -3429,6 +3444,21 @@ const I18N = {
     slip_forget_done:"Name forgotten ✓",
     slip_forget_ucid_done:"Account forgotten ✓",
     slip_forget_fail:"Failed to forget the name.",
+    // Lot « Mon agenda » (rr-v1.3.0+63) : the personal iCalendar feed, on the Board.
+    mag_btn:"My calendar",
+    mag_titre:"My calendar",
+    mag_intro:"The events you attend, in your own calendar (Google, Apple, Outlook). It updates on its own; Google re-reads it every few hours.",
+    mag_peut_etre:"Include my Maybe answers",
+    mag_activer:"Turn on",
+    mag_adresse:"Your calendar address",
+    mag_une_fois:"This address is shown only once: add it now. It is personal: anyone who has it sees your events.",
+    mag_google:"Add to Google Calendar",
+    mag_autres:"Apple, Outlook",
+    mag_actif:"On since {date}",
+    mag_nouvelle:"New address",
+    mag_nouvelle_note:"The current address will stop answering; add the new one to your calendar.",
+    mag_desactiver:"Turn off",
+    mag_desactiver_note:"Your calendar will no longer receive anything from the Ready Room.",
   }
 };
 
@@ -4494,6 +4524,7 @@ function setLang(lang){
   if(DEBRIEF_SESSIONS) renderMissions();
   if(!$("#modal-deposer").classList.contains("hidden")) renderDeposerFileList();
   if(!$("#modal-report").classList.contains("hidden")) renderModalReport();
+  if(!$("#modal-agenda").classList.contains("hidden")) renderModalAgenda();   // lot « Mon agenda » : la fenêtre ouverte se retraduit
   if(CURRENT_SESSION && sessionDetailLoadState === "ready") renderSession();
   if(CARTE && carteLoadState === "ready") renderCarte(true);   // Lot « La carte des destructions » : le cadrage de la carte est gardé
   if(CURRENT_FLIGHT  && flightDetailLoadState  === "ready") renderFlight();
@@ -4735,6 +4766,201 @@ async function majCompteur(){
   compteurResultat = aRepondre.length ? {n:aRepondre.length, premiere:aRepondre[0]} : null;
   afficherCompteur();
   renderAVenir();
+}
+
+/* ---------- Lot « Mon agenda » (rr-v1.3.0+63) : le flux iCalendar personnel du pilote ----------
+   Un bouton dans la barre de La Planche (`#mag-btn`, caché pour un invité) ouvre une fenêtre (`#modal-agenda`, la forme des
+   fenêtres de la Planification : en-tête, corps, pied ; une entrée d'historique). Elle lit `GET /api/agenda` à l'ouverture.
+   Inactif : l'introduction, la case « Peut-être » et « Activer » (`POST`). Juste après `POST` : l'adresse, qui ne s'affiche
+   qu'une fois (le serveur ne garde que son empreinte) -- `magAdresse` ne survit pas à la fermeture. Actif : la date, la
+   case (`PUT` au changement), « Nouvelle adresse » et « Désactiver », chacun derrière la confirmation sous le geste. */
+let magEtat = null;     // null (fermée) · {etat:"loading"} · {etat:"error", detail} · {etat:"ready", actif, depuis, peut_etre}
+let magAdresse = null;  // {url, webcal, google} : la réponse du dernier POST ; jamais relue, jamais gardée à la fermeture
+let magOccupe = false;  // un appel de la fenêtre court : elle ne se ferme pas
+let magLecture = 0;     // jeton de génération : une lecture dépassée est écartée
+
+// La date de `depuis` au format de date de la Planification (JJ/MM/AAAA, jour de l'escadre), sans l'heure.
+function magDate(iso){
+  const p = partiesDansFuseau(Date.parse(iso), fuseauEscadre());
+  return `${p.day}/${p.month}/${p.year}`;
+}
+
+function majMagBtn(){
+  const btn = $("#mag-btn");
+  if(btn) btn.classList.toggle("hidden", !ME || estInviteEcran());
+}
+
+function renderModalAgenda(){
+  const corps = $("#mag-corps");
+  if(!corps) return;
+  const e = magEtat;
+  rrOccupe(corps, !e || e.etat === "loading");
+  if(!e || e.etat === "loading"){ corps.innerHTML = rrSqueletteHtml(); return; }
+  if(e.etat === "error"){ corps.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-mag-retry", e.detail); return; }
+  const caseHtml = `<label class="mag-case"><input type="checkbox" id="mag-peut-etre" data-mag="case"${e.peut_etre ? " checked" : ""}><span>${escapeHtml(t("mag_peut_etre"))}</span></label>`;
+  let html = "";
+  if(magAdresse){
+    html += `<section class="mag-adresse" aria-labelledby="mag-adresse-titre">
+      <div class="mag-adresse-titre" id="mag-adresse-titre">${escapeHtml(t("mag_adresse"))}</div>
+      <div class="mag-ligne"><input class="mag-url" id="mag-url" type="text" readonly value="${escapeAttr(magAdresse.url)}" aria-labelledby="mag-adresse-titre"><button type="button" class="btn btn-sm" data-mag="copier">${escapeHtml(t("cc_lien_copy"))}</button></div>
+      <div class="mag-liens"><a class="btn btn-sm btn-accent mag-google" href="${escapeAttr(magAdresse.google)}" target="_blank" rel="noopener">${escapeHtml(t("mag_google"))}</a>
+        <a class="mag-autres" href="${escapeAttr(magAdresse.webcal)}">${escapeHtml(t("mag_autres"))}</a></div>
+      <p class="mag-note">${escapeHtml(t("mag_une_fois"))}</p>
+    </section>`;
+  }
+  if(e.actif){
+    html += `<p class="mag-actif">${escapeHtml(t("mag_actif").split("{date}").join(magDate(e.depuis)))}</p>` + caseHtml +
+      `<div class="mag-actions rr-actions">
+        <button type="button" class="btn btn-sm" id="mag-nouvelle" data-mag="nouvelle">${escapeHtml(t("mag_nouvelle"))}</button>
+        <button type="button" class="btn btn-sm" id="mag-desactiver" data-mag="desactiver">${escapeHtml(t("mag_desactiver"))}</button>
+      </div>`;
+  } else {
+    html += `<p class="mag-intro">${escapeHtml(t("mag_intro"))}</p>` + caseHtml +
+      `<div class="mag-actions rr-actions"><button type="button" class="btn btn-sm btn-accent rr-principal" id="mag-activer" data-mag="activer">${escapeHtml(t("mag_activer"))}</button></div>`;
+  }
+  corps.innerHTML = html;
+}
+
+async function magCharger(){
+  const jeton = ++magLecture;
+  magEtat = {etat:"loading"};
+  renderModalAgenda();
+  let d;
+  try { d = await apiFetch("/api/agenda"); }
+  catch(err){
+    if(jeton !== magLecture || !magEtat) return;
+    magEtat = {etat:"error", detail: rrDetailErreur(err)};
+    renderModalAgenda();
+    return;
+  }
+  if(jeton !== magLecture || !magEtat) return;   // fermée, ou une lecture plus récente
+  magEtat = {etat:"ready", actif: !!d.actif, depuis: d.depuis, peut_etre: !!d.peut_etre};
+  renderModalAgenda();
+}
+
+function openModalAgenda(){
+  if(estInviteEcran()) return;
+  if(rrConfirmCourante) rrConfirmCourante(false);
+  magAdresse = null;
+  magEtat = {etat:"loading"};
+  renderModalAgenda();
+  $("#modal-agenda").classList.remove("hidden");
+  rrFenetreOuverte({t:"agenda"});   // une entrée d'historique de plus
+  magCharger();
+  const x = $("#modal-agenda .modal-close");
+  if(x) x.focus();
+}
+
+function closeModalAgenda(){
+  if(magOccupe || (rrConfirmCourante && rrConfirmCourante.enCours)) return;   // un appel court : pas de fermeture accidentelle
+  if(rrConfirmCourante) rrConfirmCourante(false);
+  const etaitOuverte = !$("#modal-agenda").classList.contains("hidden");
+  $("#modal-agenda").classList.add("hidden");
+  magEtat = null; magAdresse = null; magLecture++;   // l'adresse ne survit pas à la fermeture
+  rrFenetreFermee("agenda");   // la fermeture consomme son entrée
+  const btn = $("#mag-btn");
+  if(etaitOuverte && btn && !btn.classList.contains("hidden")) btn.focus();
+}
+
+// Copie de l'adresse : presse-papiers, repli par sélection du champ et `execCommand("copy")` (la logique de `copierLienSecours`).
+async function magCopier(){
+  const url = magAdresse && magAdresse.url;
+  const champ = $("#mag-url");
+  if(!url || !champ) return;
+  let copie = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    copie = true;
+  } catch(err){
+    try {
+      champ.focus();
+      champ.select();
+      champ.setSelectionRange(0, url.length);
+      copie = document.execCommand("copy");
+    } catch(err2){ /* le champ reste sélectionné : copie à la main */ }
+  }
+  if(copie) showToast(t("cc_lien_copied"));
+}
+
+// `POST /api/agenda` : crée ou remplace l'adresse ; la réponse est la seule qui porte le jeton. Lève si l'appel échoue.
+async function magPoster(corps){
+  const d = await apiFetch("/api/agenda", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(corps)});
+  magAdresse = {url: d.url, webcal: d.webcal, google: d.google};
+  magEtat = {etat:"ready", actif: !!d.actif, depuis: d.depuis, peut_etre: !!d.peut_etre};
+  renderModalAgenda();
+  const champ = $("#mag-url");
+  if(champ){ champ.focus(); champ.select(); }
+}
+
+async function magActiver(){
+  if(magOccupe) return;
+  const bouton = $("#mag-activer"), caseEl = $("#mag-peut-etre");
+  magOccupe = true;
+  if(bouton) bouton.disabled = true;
+  try {
+    await magPoster({peut_etre: !!(caseEl && caseEl.checked)});
+  } catch(err){
+    showToast(t("error_generic"), "erreur");
+    if(bouton && bouton.isConnected){ bouton.disabled = false; bouton.focus(); }
+  } finally { magOccupe = false; }
+}
+
+async function magChangerCase(caseEl){
+  const voulu = caseEl.checked;
+  if(!magEtat || magEtat.etat !== "ready") return;
+  if(!magEtat.actif){ magEtat.peut_etre = voulu; return; }   // inactive : la case ne part qu'avec « Activer »
+  if(magOccupe){ caseEl.checked = !voulu; return; }
+  magOccupe = true;
+  caseEl.disabled = true;
+  try {
+    const d = await apiFetch("/api/agenda", {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify({peut_etre: voulu})});
+    magEtat.peut_etre = !!d.peut_etre;
+  } catch(err){
+    caseEl.checked = !voulu;   // l'échec : la case revient
+    showToast(t("error_generic"), "erreur");
+  } finally {
+    magOccupe = false;
+    caseEl.disabled = false;
+  }
+}
+
+function magConfirmer(geste, danger, action){
+  const cle = geste.dataset.mag;   // « nouvelle » ou « desactiver »
+  return rrConfirmer({
+    ancre: geste.closest(".mag-actions"), geste,
+    titre: t("mag_" + cle), texte: escapeHtml(t("mag_" + cle + "_note")), libelle: t("mag_" + cle), danger,
+    action,
+  });
+}
+
+function wireModalAgenda(){
+  const overlay = $("#modal-agenda");
+  if(!overlay) return;
+  overlay.addEventListener("click", (e)=>{
+    if(e.target === overlay){ closeModalAgenda(); return; }
+    if(e.target.closest("[data-close]")){ closeModalAgenda(); return; }
+    if(e.target.closest("[data-mag-retry]")){ magCharger(); return; }
+    const b = e.target.closest("[data-mag]");
+    if(!b || b.tagName === "INPUT") return;
+    if(b.dataset.mag === "activer") magActiver();
+    else if(b.dataset.mag === "copier") magCopier();
+    else if(b.dataset.mag === "nouvelle"){
+      magConfirmer(b, false, async ()=>{ await magPoster({}); });
+    }
+    else if(b.dataset.mag === "desactiver"){
+      magConfirmer(b, true, async ()=>{
+        await apiFetch("/api/agenda", {method:"DELETE"});
+        magAdresse = null;
+        magEtat = Object.assign({}, magEtat, {actif:false, depuis:null});
+        renderModalAgenda();
+        const a = $("#mag-activer"); if(a) a.focus();
+      });
+    }
+  });
+  overlay.addEventListener("change", (e)=>{
+    if(e.target && e.target.id === "mag-peut-etre") magChangerCase(e.target);
+  });
+  $("#mag-btn").addEventListener("click", openModalAgenda);
 }
 
 // Lot « La Planification en grand écran » (v1.0077) : le panneau « À venir » (`#pl-aside`, visible dès 1 600 px).
@@ -11038,6 +11264,7 @@ async function fetchReportData(sessionId){
     REPORT_DATA = { exists:false, texte_fr:null, texte_en:null, a_corriger:false };
   }
   if(!$("#modal-report").classList.contains("hidden")) renderModalReport();
+  if(!$("#modal-agenda").classList.contains("hidden")) renderModalAgenda();   // lot « Mon agenda » : la fenêtre ouverte se retraduit
 }
 
 async function onReportGenerateClick(){
@@ -20282,6 +20509,7 @@ function wireDebriefNav(){
   wireModalDeposer();
   wireFlightMount();
   wireModalReport();
+  wireModalAgenda();   // lot « Mon agenda »
 }
 
 /* Nav ‹ › contextuelle à `currentView` (Lot 4 §2) : ± 1 mois en vue Mois,
@@ -20441,8 +20669,10 @@ const RR_FEN = {
   edition: {o:"overlay", montre: ()=> currentModalMode === "edit", ouvre: f=> openEventModal(f.ev, f.date)},
   deposer: {o:"deposer", montre: ()=> true, ouvre: f=> openModalDeposer(f.camp || null)},
   rapport: {o:"report", montre: ()=> true, ouvre: ()=> openModalReport()},
+  // rr-v1.3.0+63 : « Mon agenda », la fenêtre du bouton de La Planche (sans adresse propre : celle de la Planche dessous).
+  agenda: {o:"agenda", montre: ()=> true, ouvre: ()=> openModalAgenda()},
 };
-const RR_CADRES = {overlay:"modal-overlay", deposer:"modal-deposer", report:"modal-report"};
+const RR_CADRES = {overlay:"modal-overlay", deposer:"modal-deposer", report:"modal-report", agenda:"modal-agenda"};
 
 const RR = {etat:null, garde:null, enDessin:false, pret:false};
 // `etat` : l'état logique de l'historique (ce qu'il sera quand les gestes en file seront joués) ; `garde` : l'écran ouvert
@@ -20684,11 +20914,13 @@ function rrFenOuverte(o){ const el = document.getElementById(RR_CADRES[o]); retu
 function rrPeutFermer(o){
   if(o === "overlay") return !(rrConfirmCourante && rrConfirmCourante.enCours);
   if(o === "deposer") return !deposerBusy;
+  if(o === "agenda") return !(magOccupe || (rrConfirmCourante && rrConfirmCourante.enCours));
   return true;
 }
 function rrFermerUI(o){
   if(o === "overlay") closeModal();
   else if(o === "deposer") closeModalDeposer();
+  else if(o === "agenda") closeModalAgenda();
   else closeModalReport();
 }
 function rrFermerMenus(){
@@ -20703,6 +20935,7 @@ function rrFenNorm(et){
   if(!f || !RR_FEN[f.t]) return null;
   if(f.t === "edition") return {t:"fiche", ev:f.ev, date:f.date};
   if(f.t === "rapport" && !(CURRENT_SESSION && String(CURRENT_SESSION.id) === String(CURRENT_SESSION_ID))) return null;
+  if(f.t === "agenda" && (et.mod !== "planif" || estInviteEcran())) return null;   // la fenêtre de La Planche, jamais pour un invité
   return f;
 }
 // Dessine l'écran que décrit un état (module, pile, fenêtre), sans toucher à l'historique ; rend la fenêtre montrée.
@@ -21066,6 +21299,7 @@ function wireStaticUI(){
     if(e.key==="Escape" && !$("#modal-overlay").classList.contains("hidden")) fermerFiche($("#modal-secondary-close"));
     if(e.key==="Escape" && !$("#modal-deposer").classList.contains("hidden")) closeModalDeposer();
     if(e.key==="Escape" && $("#modal-report") && !$("#modal-report").classList.contains("hidden")) closeModalReport();
+    if(e.key==="Escape" && !$("#modal-agenda").classList.contains("hidden")) closeModalAgenda();
     if(e.key==="Escape" && $("#settings-menu").classList.contains("open")){
       $("#settings-menu").classList.remove("open");
       $("#settings-btn").setAttribute("aria-expanded","false");
@@ -21300,6 +21534,7 @@ async function init(){
 
   renderAccountChip();
   $("#add-event-btn").classList.toggle("hidden", !(ME.capabilities||[]).includes("event.create"));
+  majMagBtn();   // lot « Mon agenda » : « Mon agenda » dans la barre de La Planche, caché pour un invité
 
   // v0.76 -- Debrief "en chantier" : ME.capabilities n'est connu qu'ici
   // (après loadMe()), donc l'état de la tuile ne peut être posé avant.
