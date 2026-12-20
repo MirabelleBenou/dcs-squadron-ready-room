@@ -346,6 +346,27 @@ def test_poster_puis_lire_le_flux_et_la_base_ne_garde_que_l_empreinte(monkeypatc
     assert jeton not in r.text
 
 
+def test_head_du_flux_memes_statuts_et_en_tetes_sans_corps(monkeypatch):
+    _reglages(monkeypatch)
+    profil = _profil()
+    base = _Base(profils=[profil])
+    jeton = _jeton_de(_poster(base))
+    client, app = _client(base)
+    try:
+        h = client.head(f"/agenda/{jeton}.ics")
+        g = client.get(f"/agenda/{jeton}.ics")
+        inconnu = client.head("/agenda/" + "A" * 43 + ".ics")
+        mal_forme = client.head("/agenda/court.ics")
+    finally:
+        app.dependency_overrides.clear()
+    assert h.status_code == 200 and h.content == b""
+    assert h.headers["content-type"].startswith("text/calendar")
+    for nom in ("cache-control", "content-disposition", "x-robots-tag", "referrer-policy"):
+        assert h.headers[nom] == g.headers[nom], nom
+    assert g.status_code == 200 and g.text.startswith("BEGIN:VCALENDAR")
+    assert inconnu.status_code == 404 and mal_forme.status_code == 404 and inconnu.content == b""
+
+
 def test_un_second_post_remplace_l_adresse(monkeypatch):
     _reglages(monkeypatch)
     profil = _profil()

@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -346,10 +346,10 @@ async def effacer_agenda(user: dict = Depends(pilote_connecte), db: AsyncSession
 # --- La route publique ------------------------------------------------------------------------------------------------
 
 
-@router.get("/agenda/{jeton}.ics")
-async def flux_agenda(jeton: str, db: AsyncSession = Depends(get_db)) -> Response:
+@router.api_route("/agenda/{jeton}.ics", methods=["GET", "HEAD"])
+async def flux_agenda(request: Request, jeton: str, db: AsyncSession = Depends(get_db)) -> Response:
     """Le flux d'un pilote, sans session : l'adresse est le secret. Un jeton mal formé, inconnu, ou d'un profil
-    archivé : 404, le même corps vide."""
+    archivé : 404, le même corps vide. `HEAD` : mêmes statuts et mêmes en-têtes, sans corps."""
     introuvable = Response(status_code=404)
     if not _FORME_JETON.fullmatch(jeton):
         return introuvable
@@ -359,7 +359,8 @@ async def flux_agenda(jeton: str, db: AsyncSession = Depends(get_db)) -> Respons
     if profil is None or profil.archived_at is not None:
         return introuvable
     maintenant = datetime.now(timezone.utc)
-    ics = construire_ics(await selectionner(db, profil, maintenant), maintenant, hote_de_base())
+    tete = request.method == "HEAD"
+    ics = "" if tete else construire_ics(await selectionner(db, profil, maintenant), maintenant, hote_de_base())
     return Response(
         content=ics.encode("utf-8"),
         headers={

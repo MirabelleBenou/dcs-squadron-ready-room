@@ -4524,7 +4524,10 @@ function setLang(lang){
   if(DEBRIEF_SESSIONS) renderMissions();
   if(!$("#modal-deposer").classList.contains("hidden")) renderDeposerFileList();
   if(!$("#modal-report").classList.contains("hidden")) renderModalReport();
-  if(!$("#modal-agenda").classList.contains("hidden")) renderModalAgenda();   // lot « Mon agenda » : la fenêtre ouverte se retraduit
+  if(!$("#modal-agenda").classList.contains("hidden")){   // lot « Mon agenda » : la fenêtre ouverte se retraduit
+    if(rrConfirmCourante) rrConfirmCourante(false);   // une confirmation ouverte se résout à « Annuler » avant le redessin
+    renderModalAgenda();
+  }
   if(CURRENT_SESSION && sessionDetailLoadState === "ready") renderSession();
   if(CARTE && carteLoadState === "ready") renderCarte(true);   // Lot « La carte des destructions » : le cadrage de la carte est gardé
   if(CURRENT_FLIGHT  && flightDetailLoadState  === "ready") renderFlight();
@@ -4748,6 +4751,7 @@ function afficherCompteur(){
 }
 
 async function majCompteur(){
+  majMagBtn();   // lot « Mon agenda » : le bouton suit la session, comme le compteur
   if(!$("#mr-compteur")) return;
   const jeton = ++compteurJeton;
   // Lot « La Planification à l'heure de l'escadre » : la fenêtre de 14 jours se compte en jours de l'escadre.
@@ -4779,10 +4783,13 @@ let magAdresse = null;  // {url, webcal, google} : la réponse du dernier POST ;
 let magOccupe = false;  // un appel de la fenêtre court : elle ne se ferme pas
 let magLecture = 0;     // jeton de génération : une lecture dépassée est écartée
 
-// La date de `depuis` au format de date de la Planification (JJ/MM/AAAA, jour de l'escadre), sans l'heure.
+// La date de `depuis` en toutes lettres comme la Planification (le jour, le mois de `MONTHS`, l'année), au jour de
+// l'escadre et dans la langue de l'interface ; le mois en minuscules en français (« 20 décembre 2026 »).
 function magDate(iso){
   const p = partiesDansFuseau(Date.parse(iso), fuseauEscadre());
-  return `${p.day}/${p.month}/${p.year}`;
+  const mois = MONTHS[currentLang][+p.month - 1];
+  const jour = (currentLang === "fr" && +p.day === 1) ? "1er" : String(+p.day);
+  return `${jour} ${currentLang === "fr" ? mois.toLowerCase() : mois} ${p.year}`;
 }
 
 function majMagBtn(){
@@ -11268,7 +11275,6 @@ async function fetchReportData(sessionId){
     REPORT_DATA = { exists:false, texte_fr:null, texte_en:null, a_corriger:false };
   }
   if(!$("#modal-report").classList.contains("hidden")) renderModalReport();
-  if(!$("#modal-agenda").classList.contains("hidden")) renderModalAgenda();   // lot « Mon agenda » : la fenêtre ouverte se retraduit
 }
 
 async function onReportGenerateClick(){
