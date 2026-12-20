@@ -16,9 +16,36 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## RR-V2.0.0 — 2026-12-20
 
-**The operations map: "Full labels" becomes "Take-offs and landings"**
-- The setting under Layers now says what it shows: each airfield's full name and its number of take-offs and landings.
-- Pilot Manual: section 2-13 brought up to date.
+**The operations map takes the whole screen**
+- The operations map now fills the screen under the top bar: the session's label sits on it at the top left, the legend and filters panel on its right, where it can be folded away, the "When" bar runs along its bottom and the altitude profile opens above it with its own button. The zoom, compass, Map / Sat and credits buttons take the look of the app's buttons, at 44 px.
+
+**The operations map plays back and shows a pilot's altitude**
+- The operations map can now replay the mission: a play button at the top of the time bar moves the slider on its own, ten, thirty or sixty times faster than the flight, and stops at the end; taking the slider by hand pauses it. When a pilot is chosen, their altitude profile above sea level shows under the map, with the slider's time marked on it.
+
+**The operations map fills large screens**
+- On a computer or a tablet held landscape, the operations map and its panel now take the whole width of the window and the height of the screen, where they used to stay in a narrow frame in the middle; phones and upright tablets are unchanged.
+
+**The operations map: zoom by gesture, an overview button, the map view first**
+- The + and − buttons are gone from the operations map: zoom with the mouse wheel, a pinch, a double-click or double-tap, or the keyboard; the new "Overview" button reframes the map as it first opened, in one click or tap.
+- The operations map now opens on its "Map" background, even on a theatre that has a satellite photo; "Sat" is one click away.
+
+**The operations map: one label per pilot, a head for ships and ground vehicles**
+- Each pilot now has a single label on the operations map, on what they have in hand at the cursor’s time: their aircraft, their parachute after an ejection, or the place where they were killed. A pilot who took off again after a crash no longer leaves a label on every flight; departure and arrival times are in the track’s card.
+- Ships now show a hull at the head of their track, turned to their heading, and ground vehicles a small square.
+- Ejection and pilot-killed marks are drawn above wrecks, and screen readers announce the map as "Operations map".
+
+**Sides, flights and labels on the operations map**
+- On the operations map, blue and red are now the DCS coalition colours, brightened in the dark theme; the colour tells the side, the symbol tells the object. Each human flight has its own letter and line pattern, listed under "Human flights" in the legend, where any flight can be unticked; the AI keeps its thin dashed line. Labels are short by default (letter and callsign at departure), full when zoomed in or with "Full labels", and no longer overlap.
+
+**The operations map uses your labels**
+- In the operations map's pop-ups, wrecks, AI shooters, aircraft at airfields and weapons now show the labels set in the Command Center's Reference lists, as the flight's log does; without a label, the name the server knows is kept.
+
+**"Map / Sat" fits its buttons on a touch screen**
+- On the operations map, the background switch now reads "Map / Sat". On a tablet or a phone, each of its buttons takes the width of its label (44 px at least): "Satellite" no longer overflowed its button and got cut off at the edge of the map.
+
+**Airfields of DCS 2.9.32 on the operations map**
+- The operations map now knows the airfields DCS 2.9.32 added to Cold War Germany (Ahlhorn, Bremerhaven, Lahr, Stuttgart and sixteen more) and to Kola (Hasvik, Honningsvåg, Vardø): take-offs and landings there are placed on the map.
+- When a mission log does not name its theatre, the Ready Room now recognises any theatre from the airfields the log names; an airfield name shared by two theatres (Syria and Sinai, Normandy and The Channel) counts for neither.
 
 **Planning: "My calendar", the events you attend in your own calendar**
 - A "My calendar" button in the Board's toolbar gives each pilot a personal, secret address (.ics) to add once to Google Calendar, Apple Calendar or Outlook.
@@ -47,15 +74,6 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - On a tablet held upright, the Command Center's squadron names, counts and action buttons now stay in the value column beside their label, as on a phone.
 - On a phone and on a tablet held upright, a role with several duties under "What it does here" in Rights lists them one under the other, beside the label.
 
-**The operations map: one label per pilot, a head for ships and ground vehicles**
-- Each pilot now has a single label on the operations map, on what they have in hand at the cursor’s time: their aircraft, their parachute after an ejection, or the place where they were killed. A pilot who took off again after a crash no longer leaves a label on every flight; departure and arrival times are in the track’s card.
-- Ships now show a hull at the head of their track, turned to their heading, and ground vehicles a small square.
-- Ejection and pilot-killed marks are drawn above wrecks, and screen readers announce the map as "Operations map".
-
-**The operations map: zoom by gesture, an overview button, the map view first**
-- The + and − buttons are gone from the operations map: zoom with the mouse wheel, a pinch, a double-click or double-tap, or the keyboard; the new "Overview" button reframes the map as it first opened, in one click or tap.
-- The operations map now opens on its "Map" background, even on a theatre that has a satellite photo; "Sat" is one click away.
-
 **Series edits clean up Discord, and the sheet names its creator**
 - When you change a series so that some of its dates disappear (an earlier end, other days, another rhythm), the "Post on Discord" messages of the files shared on those dates are now removed from Discord too; the dates that stay keep theirs.
 - An event sheet opened straight from its link now shows who created it by name, no longer by a number.
@@ -71,17 +89,8 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 **The tools open faster**
 - Mission Plan, Mission Tools and Mission Map now open quicker, most of all when several pilots open them right after an update: each tool is prepared once on the server instead of on every visit.
 
-**Sides, flights and labels on the operations map**
-- On the operations map, blue and red are now the DCS coalition colours, brightened in the dark theme; the colour tells the side, the symbol tells the object. Each human flight has its own letter and line pattern, listed under "Human flights" in the legend, where any flight can be unticked; the AI keeps its thin dashed line. Labels are short by default (letter and callsign at departure), full when zoomed in or with "Full labels", and no longer overlap.
-
-**The operations map takes the whole screen**
-- The operations map now fills the screen under the top bar: the session's label sits on it at the top left, the legend and filters panel on its right, where it can be folded away, the "When" bar runs along its bottom and the altitude profile opens above it with its own button. The zoom, compass, Map / Sat and credits buttons take the look of the app's buttons, at 44 px.
-
 **Weapon impacts on runways**
 - On Caucasus, Germany Cold War and Syria, the air-to-ground weapons that came down inside a runway's outline are now counted per runway in the flight's log, under its destructions and the session's, and the map card of such an impact names its runway; a weapon that hits a runway light marks its impact there. This replaces the runway hit counted from destroyed runway lights. The map card of an impact no longer carries a note on how its point was found. All past sessions are recomputed once.
-
-**"Map / Sat" fits its buttons on a touch screen**
-- On the operations map, the background switch now reads "Map / Sat". On a tablet or a phone, each of its buttons takes the width of its label (44 px at least): "Satellite" no longer overflowed its button and got cut off at the edge of the map.
 
 **The strike on the satellite photo**
 - The operations map now opens on the DCS F10 satellite photo where the theatre has one (Syria today), with a Map / Satellite switch, and marks where each air-to-ground weapon came down: on the target it hit, on the ground, or at its last known position. Impacts can be filtered like the other events. All past sessions are recomputed once.
@@ -144,12 +153,6 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 **The light theme is called Light**
 - In the settings, the light theme, until now named "Greaseboard", is now simply "Light" ("Clair" in French), next to "Dark" and "System".
 
-**The operations map plays back and shows a pilot's altitude**
-- The operations map can now replay the mission: a play button at the top of the time bar moves the slider on its own, ten, thirty or sixty times faster than the flight, and stops at the end; taking the slider by hand pauses it. When a pilot is chosen, their altitude profile above sea level shows under the map, with the slider's time marked on it.
-
-**The operations map fills large screens**
-- On a computer or a tablet held landscape, the operations map and its panel now take the whole width of the window and the height of the screen, where they used to stay in a narrow frame in the middle; phones and upright tablets are unchanged.
-
 **Attaching a flight by hand says what it entails; detaching undoes it**
 - Before attaching a flight to a member, a confirmation now says which name will be retained, whether the flight's DCS account will be linked (and taken from another member if so), and how many other missions will be recalculated.
 - Detaching a flight that was attached by hand now also undoes the retained name and the DCS account link that attachment set, giving the account back to its previous member, unless they have changed since; the confirmation says what will be undone. Attachments made before this version keep the former behaviour.
@@ -159,9 +162,6 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 **Battleground drawings in Mission Plan**
 - With the new Battleground drawings setting (Configuration, Suites), the Ready Room receives from the DCS server agent the drawings your coalition makes in DCS Battleground and shows them to members in Mission Plan's Route Planner. Only the latest layer is kept; Archives › DCS server shows when it arrived. Off by default.
-
-**The operations map uses your labels**
-- In the operations map's pop-ups, wrecks, AI shooters, aircraft at airfields and weapons now show the labels set in the Command Center's Reference lists, as the flight's log does; without a label, the name the server knows is kept.
 
 **Runway hits in the session's destruction summary**
 - The session's destruction summary now shows its flights' runway hits under the bars, as each flight's summary does, still outside the kill count.
@@ -213,10 +213,6 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 **Mission Map in the hosting guide**
 - The hosting guide now covers Mission Map alongside Mission Plan and Mission Tools: downloading it into the suites folder, keeping it up to date, and what it gains when the Ready Room serves it.
-
-**Airfields of DCS 2.9.32 on the operations map**
-- The operations map now knows the airfields DCS 2.9.32 added to Cold War Germany (Ahlhorn, Bremerhaven, Lahr, Stuttgart and sixteen more) and to Kola (Hasvik, Honningsvåg, Vardø): take-offs and landings there are placed on the map.
-- When a mission log does not name its theatre, the Ready Room now recognises any theatre from the airfields the log names; an airfield name shared by two theatres (Syria and Sinai, Normandy and The Channel) counts for neither.
 
 ## RR-V1.3.0 — 2026-12-10
 
