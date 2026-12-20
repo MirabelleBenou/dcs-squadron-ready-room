@@ -1153,9 +1153,9 @@ const I18N = {
     cc_rights_debrief_title:"Accès au module Escadre",
     cc_rights_debrief_hint:"Les porteurs de ces rôles entrent dans le module Escadre, en plus des administrateurs, qui y entrent toujours.",
     cc_rights_debrief_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page — pas immédiatement, à la différence de l'accès à l'application.",
-    // rr-v1.3.0+61 : le droit « Piloter l'agent » (capacité agent.pilot) : /dcs sur Discord et les ordres de l'onglet Serveur DCS.
+    // rr-v1.3.0+61 : le droit « Piloter l'agent » (capacité agent.pilot) : /rr-agent sur Discord et les ordres de l'onglet Serveur DCS.
     cc_rights_agent_title:"Piloter l'agent",
-    cc_rights_agent_hint:"Rôles Discord autorisés à envoyer des ordres à l'agent du serveur DCS : /dcs sur Discord et onglet Serveur DCS. Les administrateurs de la Ready Room et du serveur Discord le sont toujours.",
+    cc_rights_agent_hint:"Rôles Discord autorisés à envoyer des ordres à l'agent du serveur DCS : /rr-agent sur Discord et onglet Serveur DCS. Les administrateurs de la Ready Room et du serveur Discord le sont toujours.",
     cc_rights_agent_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page.",
     // Lot « Les relances » (R7) : le réglage, à l'écran Droits.
     cc_rights_relances_title:"Relances de planning",
@@ -2773,9 +2773,9 @@ const I18N = {
     cc_rights_debrief_title:"Access to the Wing module",
     cc_rights_debrief_hint:"Holders of these roles enter the Wing module, in addition to administrators, who always enter.",
     cc_rights_debrief_reload_hint:"A grant only takes effect on page reload — not immediately, unlike application access.",
-    // rr-v1.3.0+61: the "Agent control" right (capability agent.pilot): /dcs on Discord and the orders of the DCS server tab.
+    // rr-v1.3.0+61: the "Agent control" right (capability agent.pilot): /rr-agent on Discord and the orders of the DCS server tab.
     cc_rights_agent_title:"Agent control",
-    cc_rights_agent_hint:"Discord roles allowed to send orders to the DCS server agent: /dcs on Discord and the DCS server tab. Ready Room and Discord server administrators always are.",
+    cc_rights_agent_hint:"Discord roles allowed to send orders to the DCS server agent: /rr-agent on Discord and the DCS server tab. Ready Room and Discord server administrators always are.",
     cc_rights_agent_reload_hint:"A grant only takes effect on page reload.",
     cc_rights_relances_title:"Planning reminders",
     cc_rights_relances_hint:"Holders of these roles and these accounts receive a Discord DM when a squadron pilot has answered no planning occurrence, neither from the last four weeks nor from the next 90 days — once, when the name is added. A newly added recipient receives the current list at once. With no recipient, no DM is sent; the list stays on the Members screen.",

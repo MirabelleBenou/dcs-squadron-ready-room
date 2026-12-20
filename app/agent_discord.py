@@ -1,7 +1,9 @@
-"""Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`, `rr-ordres-agent`) -- la commande Discord `/dcs`, qui pose à l'agent du
+"""Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`, `rr-ordres-agent`) -- la commande Discord `/rr-agent`, qui pose à l'agent du
 serveur DCS les mêmes ordres que les trois boutons de l'onglet Serveur DCS du Centre : `rrlog`, `agent-maj`, `agent-version`.
+(Lot `rr-v1.3.0+62` : la commande s'appelait `/dcs`, nom pris par un autre bot du serveur ; ses sous-commandes sont `rrlog`,
+`maj`, `version`.)
 
-Une interaction `/dcs` arrive à `POST /discord/interactions` (signature déjà vérifiée) ; `traiter` la prend et ne lève jamais.
+Une interaction `/rr-agent` arrive à `POST /discord/interactions` (signature déjà vérifiée) ; `traiter` la prend et ne lève jamais.
 La réponse est immédiate et éphémère (visible du seul demandeur) ; le suivi la modifie ensuite, au résultat de l'agent.
 
 Le jeton d'interaction ne vit qu'en mémoire : il passe de `traiter` à `suivre`, jamais en base, jamais au journal ni dans un
@@ -35,27 +37,33 @@ SUIVI_ATTENTE = 30
 _CODES_MAJ = ("a-jour", "disponible", "installee", "manuelle", "echec")
 
 
+# Lot `rr-v1.3.0+62` : la table unique sous-commande Discord -> type d'ordre (`agent_ordres.TYPES`, le contrat avec l'agent, ne
+# change pas). L'ordre de la table est celui des sous-commandes déclarées.
+NOM_COMMANDE = "rr-agent"
+SOUS_COMMANDES = {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
+
+
 def _cle_ordre(type_: str) -> str:
     return "dcs_" + type_.replace("-", "_")
 
 
 def commande_dcs() -> dict:
-    """La définition de la commande, telle que Discord la reçoit : `/dcs` et ses trois sous-commandes, décrites en anglais
+    """La définition de la commande, telle que Discord la reçoit : `/rr-agent` et ses trois sous-commandes, décrites en anglais
     (par défaut) et en français (localisation)."""
     en, fr = langue.TEXTES["en"], langue.TEXTES["fr"]
     return {
-        "name": "dcs",
+        "name": NOM_COMMANDE,
         "type": 1,
         "description": en["dcs_desc"],
         "description_localizations": {"fr": fr["dcs_desc"]},
         "options": [
             {
                 "type": 1,
-                "name": type_,
+                "name": sous,
                 "description": en[_cle_ordre(type_)],
                 "description_localizations": {"fr": fr[_cle_ordre(type_)]},
             }
-            for type_ in agent_ordres.TYPES
+            for sous, type_ in SOUS_COMMANDES.items()
         ],
     }
 
@@ -116,8 +124,9 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
 
     member = body.get("member")
     options = data.get("options") or []
-    type_ = options[0].get("name") if options and isinstance(options[0], dict) else None
-    if not member or type_ not in agent_ordres.TYPES:
+    sous = options[0].get("name") if options and isinstance(options[0], dict) else None
+    type_ = SOUS_COMMANDES.get(sous) if isinstance(sous, str) else None
+    if not member or type_ is None:
         # Message privé (la commande ne vaut que dans le serveur) ou sous-commande inconnue.
         return _ephemere(t["dcs_refus_droit"])
 
@@ -159,16 +168,16 @@ def _aware(dt: datetime) -> datetime:
 
 
 async def traiter(db: AsyncSession, body: dict) -> dict:
-    """Traite une interaction `/dcs` (type 2) pour `discord_interactions` : ne lève jamais -- toute exception imprévue se
+    """Traite une interaction `/rr-agent` (type 2) pour `discord_interactions` : ne lève jamais -- toute exception imprévue se
     journalise (sans le jeton d'interaction), annule la transaction et rend l'éphémère `dcs_erreur`."""
     try:
         return await _traiter(db, body)
     except Exception:
-        logger.exception("Commande /dcs : erreur imprévue")
+        logger.exception("Commande /rr-agent : erreur imprévue")
         try:
             await db.rollback()
         except Exception:
-            logger.exception("Commande /dcs : annulation de la transaction impossible")
+            logger.exception("Commande /rr-agent : annulation de la transaction impossible")
         return _ephemere(langue.textes(langue.langue_discord(body.get("locale")))["dcs_erreur"])
 
 
@@ -212,11 +221,11 @@ async def _modifier_la_reponse(jeton: str, contenu: str) -> None:
             json_body={"content": contenu},
         )
         if reponse is None:
-            logger.warning("Commande /dcs : pas de réponse de Discord à la modification du message.")
+            logger.warning("Commande /rr-agent : pas de réponse de Discord à la modification du message.")
         elif not 200 <= reponse.status_code < 300:
-            logger.warning("Commande /dcs : modification du message refusée (%s).", reponse.status_code)
+            logger.warning("Commande /rr-agent : modification du message refusée (%s).", reponse.status_code)
     except Exception as exc:
-        logger.warning("Commande /dcs : modification du message impossible (%s).", type(exc).__name__)
+        logger.warning("Commande /rr-agent : modification du message impossible (%s).", type(exc).__name__)
 
 
 async def suivre(ordre_id: str, type_: str, jeton: str, langue_: str) -> None:
@@ -239,4 +248,4 @@ async def suivre(ordre_id: str, type_: str, jeton: str, langue_: str) -> None:
                 return
             await agent_ordres.attendre_rendu(min(SUIVI_ATTENTE, (SUIVI_MAX - ecoule).total_seconds()), depuis)
     except Exception as exc:
-        logger.warning("Commande /dcs : suivi interrompu (%s).", type(exc).__name__)
+        logger.warning("Commande /rr-agent : suivi interrompu (%s).", type(exc).__name__)

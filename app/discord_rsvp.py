@@ -1214,8 +1214,8 @@ async def discord_interactions(request: Request, db: AsyncSession = Depends(get_
     # Lot « La connexion de secours » (R325) : la commande `/readyroom`
     # (APPLICATION_COMMAND) rend un lien d'entrée éphémère.
     if body.get("type") == 2:
-        # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : `/dcs` va aux ordres à l'agent, le reste à `/readyroom`.
-        if (body.get("data") or {}).get("name") == "dcs":
+        # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : `/rr-agent` va aux ordres à l'agent, le reste à `/readyroom`.
+        if (body.get("data") or {}).get("name") == "rr-agent":
             return await agent_discord.traiter(db, body)
         return await connexion_secours.traiter_commande(db, body)
 

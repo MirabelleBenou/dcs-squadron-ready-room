@@ -1,8 +1,9 @@
-"""Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) -- la commande Discord `/dcs`, qui pose à l'agent du serveur DCS les
+"""Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) -- la commande Discord `/rr-agent` (lot `rr-v1.3.0+62` : ex-`/dcs`), qui pose à l'agent du serveur DCS les
 ordres des boutons du Centre (`app/agent_discord.py`), et le masque du jeton d'interaction dans `_bot_request`.
 
-1. `test_commande_dcs_et_enregistrement` -- la définition de `/dcs` ; `/readyroom` puis `/dcs`, un `POST` chacun ;
-2. `test_routage` -- `dcs` va à `agent_discord.traiter`, `readyroom` à `traiter_commande` ;
+1. `test_commande_dcs_et_enregistrement` -- la définition de `/rr-agent` ; `/readyroom` puis `/rr-agent`, un `POST` chacun, puis
+   le retrait de l'ancienne `dcs` (le `GET` de la liste, un `DELETE` de la seule entrée `dcs`) ;
+2. `test_routage` -- `rr-agent` va à `agent_discord.traiter`, `readyroom` et `dcs` à `traiter_commande` ;
 3. `test_le_droit` -- refus sans droit ; accepté : administrateur, bit 8 de `permissions`, rôle `agent.pilot` ; message privé ;
 4. `test_sans_jeton_actif` -- `dcs_sans_jeton`, aucun ordre ;
 5. `test_pose_reussie` -- l'ordre, la réponse, `agent-version`, l'anglais ; `test_journal_seulement_avec_un_profil` ;
@@ -74,8 +75,8 @@ def banc(monkeypatch):
 
 
 def corps(sous="rrlog", *, user_id=MEMBRE_ID, roles=(), permissions="0", nick=None, global_name="Hunter", username="hunter42",
-          locale="fr", member=True, nom="dcs"):
-    """Une interaction `/dcs` telle que Discord l'envoie (type 2), à peu de champs près."""
+          locale="fr", member=True, nom="rr-agent"):
+    """Une interaction `/rr-agent` telle que Discord l'envoie (type 2), à peu de champs près."""
     user = {"id": user_id, "username": username, "global_name": global_name}
     b = {"type": 2, "locale": locale, "token": JETON_INTERACTION,
          "data": {"name": nom, "type": 1, "options": [{"name": sous, "type": 1}]}}
@@ -110,9 +111,11 @@ def logs_app(caplog) -> str:
 
 def test_commande_dcs_et_enregistrement(monkeypatch):
     c = agent_discord.commande_dcs()
-    assert (c["name"], c["type"]) == ("dcs", 1)
+    assert (c["name"], c["type"]) == ("rr-agent", 1)
     assert c["description"] == "Orders to the DCS server agent" and c["description_localizations"] == {"fr": "Ordres à l'agent du serveur DCS"}
-    assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "rrlog"), (1, "agent-maj"), (1, "agent-version")]
+    assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "rrlog"), (1, "maj"), (1, "version")]
+    assert agent_discord.SOUS_COMMANDES == {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
+    assert set(agent_discord.SOUS_COMMANDES.values()) == set(agent_ordres.TYPES)      # le contrat avec l'agent ne change pas
     assert [o["description"] for o in c["options"]] == ["Send .rrlog files", "Check for updates", "Read the agent version"]
     assert [o["description_localizations"]["fr"] for o in c["options"]] == [
         "Envoyer les .rrlog", "Vérifier les mises à jour", "Lire la version de l'agent"]
@@ -120,32 +123,81 @@ def test_commande_dcs_et_enregistrement(monkeypatch):
     assert set(c) == {"name", "type", "description", "description_localizations", "options"}   # ni permissions, ni autre option
 
     appels = []
+    liste = [{"id": "11", "name": "readyroom"}, {"id": "12", "name": "dcs"}, {"id": "13", "name": "autre"}]
 
     async def faux(methode, chemin, *, json_body=None):
         appels.append((methode, chemin, json_body))
-        return SimpleNamespace(status_code=200, text="")
+        if methode == "GET":
+            return SimpleNamespace(status_code=200, text="", json=lambda: liste)
+        return SimpleNamespace(status_code=204 if methode == "DELETE" else 200, text="")
 
     monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
     monkeypatch.setattr(settings, "DISCORD_CLIENT_ID", CLIENT_ID)
     monkeypatch.setattr(settings, "DISCORD_GUILD_ID", "800000000000000200")
     asyncio.run(connexion_secours.enregistrer_commande())
     chemin = f"/applications/{CLIENT_ID}/guilds/800000000000000200/commands"
-    assert [(m, p, b["name"]) for m, p, b in appels] == [("POST", chemin, "readyroom"), ("POST", chemin, "dcs")]
+    assert [(m, p) for m, p, _ in appels] == [("POST", chemin), ("POST", chemin), ("GET", chemin), ("DELETE", f"{chemin}/12")]
+    assert [b["name"] for _, _, b in appels[:2]] == ["readyroom", "rr-agent"]
     assert appels[0][2] == connexion_secours.commande_readyroom() and appels[1][2] == c
+    assert appels[2][2] is None and appels[3][2] is None
+
+
+def _enregistrer(monkeypatch, liste, *, get=200, delete=204, caplog=None):
+    """Joue `enregistrer_commande` contre un Discord factice ; rend la suite des appels `(méthode, chemin)`."""
+    appels = []
+
+    async def faux(methode, chemin, *, json_body=None):
+        appels.append((methode, chemin))
+        if methode == "GET":
+            if get is None:
+                raise RuntimeError("boum")
+            return SimpleNamespace(status_code=get, text="", json=lambda: liste)
+        return SimpleNamespace(status_code=delete if methode == "DELETE" else 200, text="")
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
+    monkeypatch.setattr(settings, "DISCORD_CLIENT_ID", CLIENT_ID)
+    monkeypatch.setattr(settings, "DISCORD_GUILD_ID", "800000000000000200")
+    asyncio.run(connexion_secours.enregistrer_commande())
+    return appels
+
+
+def test_retrait_aucun_delete_sans_dcs(monkeypatch):
+    appels = _enregistrer(monkeypatch, [{"id": "11", "name": "readyroom"}, {"id": "13", "name": "rr-agent"}])
+    assert [m for m, _ in appels] == ["POST", "POST", "GET"]
+
+
+def test_retrait_un_get_qui_echoue_ne_leve_pas(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    appels = _enregistrer(monkeypatch, [], get=None)
+    assert [m for m, _ in appels] == ["POST", "POST", "GET"]
+    assert "lecture des commandes impossible" in logs_app(caplog)
+    caplog.clear()
+    appels = _enregistrer(monkeypatch, [{"id": "12", "name": "dcs"}], get=403)
+    assert [m for m, _ in appels] == ["POST", "POST", "GET"]            # un statut autre que 200 : aucun DELETE
+    assert "lecture des commandes refusée (403)" in logs_app(caplog)
+
+
+def test_retrait_journaux_du_delete(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    _enregistrer(monkeypatch, [{"id": "12", "name": "dcs"}])
+    assert "Ancienne commande /dcs retirée du serveur." in logs_app(caplog)
+    caplog.clear()
+    _enregistrer(monkeypatch, [{"id": "12", "name": "dcs"}], delete=403)       # un DELETE refusé : un warning, rien ne lève
+    assert "retrait refusé (403)" in logs_app(caplog) and "retirée" not in logs_app(caplog)
 
 
 def test_enregistrement_un_echec_ne_bloque_pas_l_autre(monkeypatch):
     appels = []
 
     async def faux(methode, chemin, *, json_body=None):
-        appels.append(json_body["name"])
-        if json_body["name"] == "readyroom":
+        appels.append(methode + (" " + json_body["name"] if json_body else ""))
+        if json_body and json_body["name"] == "readyroom":
             raise RuntimeError("boum")
         return None
 
     monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
     asyncio.run(connexion_secours.enregistrer_commande())    # ne lève pas
-    assert appels == ["readyroom", "dcs"]
+    assert appels == ["POST readyroom", "POST rr-agent", "GET"]
 
 
 # --- 2 · le routage -----------------------------------------------------------------------------------------------------
@@ -157,8 +209,8 @@ def test_routage(monkeypatch):
     vus = []
 
     async def faux_dcs(db, body):
-        vus.append(("dcs", body["data"]["name"]))
-        return {"type": 4, "data": {"content": "dcs"}}
+        vus.append(("rr-agent", body["data"]["name"]))
+        return {"type": 4, "data": {"content": "rr-agent"}}
 
     async def faux_secours(db, body):
         vus.append(("readyroom", body["data"]["name"]))
@@ -174,12 +226,14 @@ def test_routage(monkeypatch):
     try:
         client = TestClient(app, follow_redirects=False)
         entetes = {"X-Signature-Ed25519": "00", "X-Signature-Timestamp": "1"}
-        r1 = client.post("/discord/interactions", json=corps(nom="dcs"), headers=entetes)
+        r1 = client.post("/discord/interactions", json=corps(nom="rr-agent"), headers=entetes)
         r2 = client.post("/discord/interactions", json=corps(nom="readyroom"), headers=entetes)
+        r3 = client.post("/discord/interactions", json=corps(nom="dcs"), headers=entetes)
     finally:
         app.dependency_overrides.clear()
-    assert r1.json()["data"]["content"] == "dcs" and r2.json()["data"]["content"] == "readyroom"
-    assert vus == [("dcs", "dcs"), ("readyroom", "readyroom")]
+    assert r1.json()["data"]["content"] == "rr-agent" and r2.json()["data"]["content"] == "readyroom"
+    assert r3.json()["data"]["content"] == "readyroom"          # l'ancien nom `dcs` va à `traiter_commande`, comme tout autre nom
+    assert vus == [("rr-agent", "rr-agent"), ("readyroom", "readyroom"), ("readyroom", "dcs")]
 
 
 # --- 3 · le droit -------------------------------------------------------------------------------------------------------------
@@ -193,8 +247,9 @@ def test_le_droit(banc):
     assert banc.db.ordres == [] and banc.db.commits == 0
     # Un message privé (pas de `member`) : refus.
     assert texte(traiter(banc.db, corps(member=False, user_id=ADMIN["id"]))) == FR["dcs_refus_droit"]
-    # Une sous-commande inconnue : refus.
-    assert texte(traiter(banc.db, corps("reboot", user_id=ADMIN["id"]))) == FR["dcs_refus_droit"]
+    # Une sous-commande inconnue : refus -- l'ancien nom `agent-maj` comme les types d'ordres, hors de la table, aussi.
+    for inconnue in ("reboot", "agent-maj", "agent-version"):
+        assert texte(traiter(banc.db, corps(inconnue, user_id=ADMIN["id"]))) == FR["dcs_refus_droit"], inconnue
     assert banc.db.ordres == []
     # Un administrateur de la Ready Room ; le bit 8 de `permissions` (avec d'autres bits) ; un rôle qui a `agent.pilot`.
     for b in (corps(user_id=ADMIN["id"]), corps(permissions=str((1 << 3) | (1 << 5))), corps(roles=[ROLE_AUTRE, ROLE_PILOTE_AGENT])):
@@ -230,7 +285,7 @@ def test_pose_reussie(banc):
     donner_un_jeton(banc.db)
     banc.db.profils[int(MEMBRE_ID)] = SimpleNamespace()
     avant = agent_ordres.generation()
-    rep = traiter(banc.db, corps("agent-maj", permissions="8", nick="Hunter [KHR]", global_name="Hunter"))
+    rep = traiter(banc.db, corps("maj", permissions="8", nick="Hunter [KHR]", global_name="Hunter"))
     assert rep == {"type": 4, "data": {"flags": 64, "content": "Vérifier les mises à jour : ordre posé, en attente de l'agent."}}
     [o] = banc.db.ordres
     assert (o.type, o.etat, o.source, o.par_id, o.par_nom, o.emis_le) == ("agent-maj", "pose", "discord", MEMBRE_ID, "Hunter [KHR]", T0)
@@ -248,14 +303,14 @@ def test_pose_reussie(banc):
 def test_pose_version_et_anglais(banc):
     donner_un_jeton(banc.db, annonce_version="RRA-V1.7.0", annonce_le=T0 - timedelta(hours=3))
     unix = int((T0 - timedelta(hours=3)).timestamp())
-    rep = traiter(banc.db, corps("agent-version", permissions="8", locale="en-US"))
+    rep = traiter(banc.db, corps("version", permissions="8", locale="en-US"))
     assert texte(rep) == ("Read the agent version: order posted, waiting for the agent.\n"
                           f"Last version announced: RRA-V1.7.0, <t:{unix}:f>.")
     assert banc.suivis[0][1:] == ("agent-version", JETON_INTERACTION, "en")
     # Sans annonce : une seule ligne ; les deux autres ordres n'ajoutent jamais la ligne de version.
     banc.db.jetons.clear()
     donner_un_jeton(banc.db)
-    assert "\n" not in texte(traiter(banc.db, corps("agent-version", permissions="8")))
+    assert "\n" not in texte(traiter(banc.db, corps("version", permissions="8")))
     banc.db.jetons.clear()
     donner_un_jeton(banc.db, annonce_version="RRA-V1.7.0", annonce_le=T0)
     assert "\n" not in texte(traiter(banc.db, corps("rrlog", permissions="8")))
@@ -497,7 +552,7 @@ CHEMIN_MASQUE = f"/webhooks/{CLIENT_ID}/***/messages/@original"
 
 
 def test_journaux_httpx_et_httpcore_a_warning():
-    """L'URL d'un PATCH de /dcs porte le jeton d'interaction : httpx et httpcore ne l'écrivent pas à INFO."""
+    """L'URL d'un PATCH de /rr-agent porte le jeton d'interaction : httpx et httpcore ne l'écrivent pas à INFO."""
     from app.main import _configure_app_logging
     for nom in ("httpx", "httpcore"):
         logging.getLogger(nom).setLevel(logging.NOTSET)

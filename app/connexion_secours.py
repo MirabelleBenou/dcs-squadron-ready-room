@@ -217,15 +217,17 @@ async def traiter_commande(db: AsyncSession, body: dict) -> dict:
 
 
 async def enregistrer_commande() -> None:
-    """Déclare les commandes `/readyroom` puis `/dcs` sur le serveur de l'escadre, un `POST` chacune. Discord crée ou met à
-    jour la commande de même nom : l'appel est idempotent, et rien d'autre n'est écrasé. Ne propage jamais d'exception ; un
-    journal par commande. L'import de `_bot_request` est local : `discord_rsvp` importe ce module.
+    """Déclare les commandes `/readyroom` puis `/rr-agent` sur le serveur de l'escadre, un `POST` chacune. Discord crée ou
+    met à jour la commande de même nom : l'appel est idempotent, et rien d'autre n'est écrasé. Ne propage jamais d'exception ;
+    un journal par commande. L'import de `_bot_request` est local : `discord_rsvp` importe ce module.
 
-    Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : `/dcs` s'enregistre à la suite de `/readyroom`."""
+    Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : la commande des ordres à l'agent s'enregistre à la suite de
+    `/readyroom`. Lot « `/dcs` devient `/rr-agent` » (rr-v1.3.0+62) : elle s'appelle `/rr-agent`, et l'ancienne `/dcs` de notre
+    application est retirée du serveur (`_retirer_commande_dcs`)."""
     from app.agent_discord import commande_dcs
     from app.discord_rsvp import _bot_request
 
-    for nom, commande in (("readyroom", commande_readyroom()), ("dcs", commande_dcs())):
+    for nom, commande in (("readyroom", commande_readyroom()), ("rr-agent", commande_dcs())):
         try:
             reponse = await _bot_request(
                 "POST",
@@ -243,6 +245,43 @@ async def enregistrer_commande() -> None:
                 )
         except Exception:
             logger.exception("Commande /%s : erreur à l'enregistrement", nom)
+    await _retirer_commande_dcs()
+
+
+async def _retirer_commande_dcs() -> None:
+    """Lot « `/dcs` devient `/rr-agent` » (rr-v1.3.0+62) : retire du serveur l'ancienne commande `dcs` de notre application.
+    Un `GET` de la liste des commandes de l'application sur le serveur, puis un `DELETE` par entrée dont le nom est `dcs` --
+    jamais un autre nom, jamais le `PUT` qui remplace toute la liste. Ne propage jamais d'exception : un échec se journalise
+    (`warning`), un retrait réussi aussi (`info`)."""
+    from app.discord_rsvp import _bot_request
+
+    base = f"/applications/{settings.DISCORD_CLIENT_ID}/guilds/{settings.DISCORD_GUILD_ID}/commands"
+    try:
+        reponse = await _bot_request("GET", base)
+        if reponse is None:
+            logger.warning("Commande /dcs : pas de réponse de Discord à la lecture des commandes.")
+            return
+        if reponse.status_code != 200:
+            logger.warning("Commande /dcs : lecture des commandes refusée (%s).", reponse.status_code)
+            return
+        liste = reponse.json()
+        anciennes = [c.get("id") for c in liste if isinstance(c, dict) and c.get("name") == "dcs"] if isinstance(liste, list) else []
+    except Exception as exc:
+        logger.warning("Commande /dcs : lecture des commandes impossible (%s).", type(exc).__name__)
+        return
+    for ident in anciennes:
+        if not ident:
+            continue
+        try:
+            reponse = await _bot_request("DELETE", f"{base}/{ident}")
+            if reponse is None:
+                logger.warning("Commande /dcs : pas de réponse de Discord au retrait.")
+            elif reponse.status_code == 204:
+                logger.info("Ancienne commande /dcs retirée du serveur.")
+            else:
+                logger.warning("Commande /dcs : retrait refusé (%s).", reponse.status_code)
+        except Exception as exc:
+            logger.warning("Commande /dcs : retrait impossible (%s).", type(exc).__name__)
 
 
 # --- L'entrée : POST /auth/lien ----------------------------------------------

@@ -44,7 +44,7 @@ TEXTES: dict[str, dict[str, str]] = {
         "cmd_erreur": "La Ready Room n'a pas pu préparer ton lien. Réessaie dans un instant.",
         "cmd_lien": "Ton lien d'entrée dans la Ready Room : valable 5 minutes, une seule fois. Ne le partage pas.",
         "cmd_bouton": "Entrer dans la Ready Room",
-        # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : la commande `/dcs` (`app/agent_discord.py`).
+        # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : la commande `/rr-agent` (`app/agent_discord.py`).
         "dcs_desc": "Ordres à l'agent du serveur DCS",
         "dcs_rrlog": "Envoyer les .rrlog",
         "dcs_agent_maj": "Vérifier les mises à jour",
@@ -96,7 +96,7 @@ TEXTES: dict[str, dict[str, str]] = {
         "cmd_erreur": "The Ready Room could not prepare your link. Try again in a moment.",
         "cmd_lien": "Your entry link to the Ready Room: valid for 5 minutes, once only. Do not share it.",
         "cmd_bouton": "Enter the Ready Room",
-        # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : the `/dcs` command (`app/agent_discord.py`).
+        # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : the `/rr-agent` command (`app/agent_discord.py`).
         "dcs_desc": "Orders to the DCS server agent",
         "dcs_rrlog": "Send .rrlog files",
         "dcs_agent_maj": "Check for updates",
