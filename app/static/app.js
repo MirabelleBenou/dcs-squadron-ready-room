@@ -4929,7 +4929,11 @@ function magConfirmer(geste, danger, action){
   return rrConfirmer({
     ancre: geste.closest(".mag-actions"), geste,
     titre: t("mag_" + cle), texte: escapeHtml(t("mag_" + cle + "_note")), libelle: t("mag_" + cle), danger,
-    action,
+    // L'échec écrit sa raison dans la note : le texte du serveur sous 500, sinon le message commun (jamais « HTTP 500 »).
+    action: async ()=>{
+      try { await action(); }
+      catch(err){ throw (err && err.status && err.status < 500 && err.message) ? err : new Error(t("error_generic")); }
+    },
   });
 }
 
