@@ -500,7 +500,7 @@ const I18N = {
     carte_fond:"Fond de carte",
     carte_grille:"Grille",
     carte_reperes:"Repères de 5 minutes",
-    carte_etiquettes_completes:"Étiquettes complètes",
+    carte_etiquettes_completes:"Décollages et atterrissages",
     carte_fin_fenetre:"Jusqu'à",
     carte_lire:"Lire",
     carte_pause:"Pause",
@@ -2142,7 +2142,7 @@ const I18N = {
     carte_fond:"Base map",
     carte_grille:"Grid",
     carte_reperes:"5-minute marks",
-    carte_etiquettes_completes:"Full labels",
+    carte_etiquettes_completes:"Take-offs and landings",
     carte_fin_fenetre:"Up to",
     carte_lire:"Play",
     carte_pause:"Pause",
@@ -12907,7 +12907,7 @@ function carteEvenementsAero(a){
   return {dec:a.dec.filter(garde), att:a.att.filter(garde)};
 }
 // Lot « Les camps, les lettres et les étiquettes » (K8) : l'étiquette d'un aérodrome est minimale (le nom, coupé à 16) ou complète (le nom
-// entier, les décollages et les atterrissages) ; la carte passe en complet au zoom 10 ou par la case « Étiquettes complètes ».
+// entier, les décollages et les atterrissages) ; la carte passe en complet au zoom 10 ou par la case « Décollages et atterrissages ».
 const CARTE_ZOOM_COMPLET = 10;
 function carteEtiquettesCompletes(){ return !!(carteEtat && carteEtat.couches.etiquettes) || !!(carteMap && carteMap.getZoom() >= CARTE_ZOOM_COMPLET); }
 function carteCoupe(s){ s = String(s); return s.length > 16 ? s.slice(0, 15) + "…" : s; }

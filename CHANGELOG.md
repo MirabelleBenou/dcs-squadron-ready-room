@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map: "Full labels" becomes "Take-offs and landings"**
+- The setting under Layers now says what it shows: each airfield's full name and its number of take-offs and landings.
+- Pilot Manual: section 2-13 brought up to date.
+
 **Planning: "My calendar", the events you attend in your own calendar**
 - A "My calendar" button in the Board's toolbar gives each pilot a personal, secret address (.ics) to add once to Google Calendar, Apple Calendar or Outlook.
 - The feed carries the occurrences the pilot answered Present to (and Maybe, if ticked), from 30 days back to 90 days ahead; answers, changes and cancellations follow at each refresh of the calendar app.
