@@ -193,8 +193,10 @@ def construire_impacts(theatre: str, impacts, tireurs: dict, vol_par_oid: dict) 
     x et y DCS) mis à la forme de la carte, dans le même ordre. `tireurs` : l'`id` d'un objet du fichier -> `{"type",
     "coalition"}` (celui de l'arme tirée par lui) ; `vol_par_oid` : l'`object_id` d'un vol -> son `DebriefFlight`.
     `vol` : le vol dont l'`object_id` est le tireur, sinon `None` (une IA) ; `tireur_type` (nom d'affichage) et
-    `tireur_cle` (type brut) comme `tirs` ; `cible` (nom d'affichage) et `cible_camp` : `None` hors d'un coup au but.
-    Pure."""
+    `tireur_cle` (type brut) comme `tirs`.
+    Lot « L'impact reste où l'arme est tombée » (`rr-v2.0.0+1`) : l'impact est toujours au point de l'arme ; `cible` et
+    `cible_camp` disparaissent, et `coups` les remplace -- un par objet touché : `objet`, `genre`, `cle` (type brut),
+    `nom` (nom d'affichage), `camp` (le décor : `neutral`), `lon`, `lat`, `t`, `d` (m), `detruit`. Pure."""
     rep = []
     for i in impacts:
         tireur = tireurs.get(i["tireur_id"]) or {}
@@ -202,7 +204,18 @@ def construire_impacts(theatre: str, impacts, tireurs: dict, vol_par_oid: dict) 
         if lon is None:
             continue
         vol = vol_par_oid.get(str(i["tireur_id"]))
-        touche = i["etat"] == "touche"
+        objets = []
+        for k in i.get("coups") or ():
+            k_lon, k_lat = _lonlat(theatre, k["x"], k["y"])
+            if k_lon is None:
+                continue
+            fixe = k["genre"] in ("decor", "balise", "installation", "batiment")
+            objets.append({
+                "objet": k["objet"], "genre": k["genre"], "cle": k.get("type"),
+                "nom": _nom_affichage(k["type"]) if k.get("type") else None,
+                "camp": "neutral" if fixe else camp(k.get("coalition")),
+                "lon": k_lon, "lat": k_lat, "t": _seconde(k["t"]), "d": int(k["d"]), "detruit": bool(k["detruit"]),
+            })
         rep.append({
             "t": _seconde(i["t"]),
             "vol": str(vol.id) if vol is not None else None,
@@ -213,8 +226,7 @@ def construire_impacts(theatre: str, impacts, tireurs: dict, vol_par_oid: dict) 
             "lon": lon,
             "lat": lat,
             "etat": i["etat"],
-            "cible": _nom_affichage(i["cible"]) if touche and i["cible"] else None,
-            "cible_camp": camp(i["cible_coalition"]) if touche and i["cible"] else None,
+            "coups": objets,
             # Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : la piste où l'arme est tombée, `{"aerodrome", "piste"}` ou `None`.
             "piste": i.get("piste"),
         })

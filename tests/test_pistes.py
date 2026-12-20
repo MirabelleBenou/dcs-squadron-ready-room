@@ -178,7 +178,7 @@ def test_ecrire_lire(tmp_path) -> None:
     assert pistes.lire_fichier(chemin) == p
     donnees = json.loads(gzip.decompress(chemin.read_bytes()))
     assert list(donnees) == ["format", "sources", "objets", "impacts"]
-    assert donnees["format"] == 2
+    assert donnees["format"] == 3
     assert list(donnees["objets"][0]) == ["id", "categorie", "type", "coalition", "morceaux"]
     assert list(donnees["objets"][0]["morceaux"][0]) == ["t", "x", "y", "alt"]
     # Réécrire remplace le fichier.
@@ -191,7 +191,7 @@ def test_resume() -> None:
     p = pistes.extraire(FIXTURE)
     r = pistes.resume(p, 1234)
     assert r == {
-        "format": 2, "objets": 6, "morceaux": 8, "points": 2676,
+        "format": 3, "objets": 6, "morceaux": 8, "points": 2676,
         "par_categorie": {"avion": 92, "sol": 3, "helico": 2571, "arme": 10},
         "t_min": 4.0, "t_max": 5467.0, "x_min": 200829, "x_max": 303527,
         "y_min": -439880, "y_max": -33551, "octets": 1234, "impacts_par_tireur": {COUPE: 1},

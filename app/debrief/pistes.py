@@ -35,16 +35,24 @@ leurs `S_EVENT_HIT` ; `point_d_impact` en tire un point par arme (touché, mesur
 
 Lot « Les impacts sur une piste » (`rr-v1.3.0+48`) : la piste de chaque impact. `extraire` lit le théâtre sur la ligne `H` et
 `piste_de` dit dans le rectangle de quelle piste (`app/data/pistes_dcs.json`) le point tombe ; l'impact porte la clé `piste`
-(`{"aerodrome", "piste"}` ou `None`) et `resume` les compte par tireur (`impacts_piste_par_tireur`). Une arme qui touche une
-balise de piste prend la position de la balise (`touche`). Le fichier reste au format 2 : un impact du `+46` se relit avec
-`"piste": None`.
+(`{"aerodrome", "piste"}` ou `None`) et `resume` les compte par tireur (`impacts_piste_par_tireur`). Le fichier reste au
+format 2 : un impact du `+46` se relit avec `"piste": None`.
+
+Lot « L'impact reste où l'arme est tombée » (`rr-v2.0.0+1`) : la règle change. L'impact est TOUJOURS au point de l'arme
+elle-même (`mesure`, `prolonge`, `estime`) ; un coup au but ne le déplace plus jamais (l'état `touche` disparaît : une balise
+cassée par le souffle d'une bombe ne tirait plus l'impact sur elle). La piste de l'impact se calcule sur ce point. Ce que
+l'arme a touché va à part, dans la clé `coups` de l'impact : un par objet (son premier coup au but), avec son genre
+(`unite`, `balise`, `installation`, `batiment` ou `decor`), sa position, sa distance au point de l'impact et `detruit`
+(un `S_EVENT_DEAD` ou `S_EVENT_UNIT_LOST` de la séance nomme l'objet). Pas de distinction entre coup direct et souffle.
+Le fichier passe au format 3 ; un format 2 se relit avec `coups` vide.
 
 Le fichier (`ecrire`, `lire_fichier`) :
-  {"format": 2, "sources": [<sha256 des dépôts lus>],
+  {"format": 3, "sources": [<sha256 des dépôts lus>],
    "objets": [{"id", "categorie", "type", "coalition",
                "morceaux": [{"t": [...], "x": [...], "y": [...], "alt": [...]}]}],
-   "impacts": [{"t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "cible", "cible_coalition", "piste"}]}
-Un fichier de format 1 (sans `impacts`) se relit : `impacts` vaut `[]`.
+   "impacts": [{"t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "piste",
+                "coups": [{"objet", "genre", "type", "coalition", "x", "y", "t", "d", "detruit"}]}]}
+Un fichier de format 1 (sans `impacts`) se relit : `impacts` vaut `[]` ; un format 2, avec `coups` vide.
 """
 from __future__ import annotations
 
@@ -61,7 +69,7 @@ from typing import Union
 
 from app.debrief import carte, decor, rrlog
 
-FORMAT = 2
+FORMAT = 3
 # Les catégories d'objets jamais suivies : un statique ne bouge pas, le décor n'a pas de `P`.
 ECARTEES = frozenset({"statique", "decor"})
 
@@ -69,7 +77,10 @@ ECARTEES = frozenset({"statique", "decor"})
 IMPACT_AGL_SOL_M = 5.0           # une arme à 5 m ou moins du sol y est arrivée
 IMPACT_VITESSE_SOL_MS = 5.0      # une arme qui ne se déplace plus (moins de 5 m/s) y est arrivée
 IMPACT_PROLONGEMENT_MAX_M = 1500.0   # au-delà, le prolongement n'est plus un point : l'estimé
-ETATS_IMPACT = ("touche", "mesure", "prolonge", "estime")
+ETATS_IMPACT = ("mesure", "prolonge", "estime")
+
+# Lot « L'impact reste où l'arme est tombée » : les genres d'un objet touché.
+GENRES_COUP = ("unite", "balise", "installation", "batiment", "decor")
 
 # Lot « Les impacts sur une piste » : la donnée des pistes du jeu, lue une fois.
 _TABLE_PISTES = Path(__file__).resolve().parent.parent / "data" / "pistes_dcs.json"
@@ -122,6 +133,9 @@ class Pistes:
     tetes: set[str] = field(default_factory=set, compare=False)
     premiers: dict[str, float] = field(default_factory=dict, compare=False)
     derniers: dict[str, float] = field(default_factory=dict, compare=False)
+    # Lot « L'impact reste où l'arme est tombée » : les ids nommés par un `S_EVENT_DEAD` / `S_EVENT_UNIT_LOST` du fichier ;
+    # `fusionner` s'en sert pour qu'un objet mort dans une autre partie soit `detruit`. Jamais écrit au fichier.
+    morts: set[str] = field(default_factory=set, compare=False)
 
 
 def _morceau() -> dict:
@@ -136,29 +150,24 @@ def arme_air_sol(categorie: str | None, missile: str | None) -> bool:
     return rrlog.famille_arme(categorie, missile) in (8, 33) or categorie == "3"
 
 
-def point_d_impact(morceau: dict | None, agls: list | None, hit: dict | None) -> dict | None:
+def point_d_impact(morceau: dict | None, agls: list | None) -> dict | None:
     """Lot « La zone de frappe au débrief » : le point d'impact d'une arme air-sol qui a un `shot`. Pure.
+    Lot « L'impact reste où l'arme est tombée » : le coup au but ne déplace plus l'impact (le paramètre `hit` a disparu).
 
     `morceau` : le DERNIER morceau de l'arme (`t`, `x`, `y`, `alt`) ; `agls` : l'`agl` de chacun de ses points, dans le
-    même ordre (`None` : inconnu) ; `hit` : son premier `S_EVENT_HIT` qui compte (`t`, `x`, `y`, `cible`,
-    `cible_coalition`), ou `None`. Rend `{"t", "x", "y", "etat", "cible", "cible_coalition"}` (coordonnées DCS au mètre),
-    ou `None` sans coup au but ni point. Dans cet ordre :
-      - `touche` : le point est la position de la cible touchée, à l'heure du `hit` ;
-      - sur le dernier point `P1` (et `P0`, celui d'avant, s'il existe) : `mesure` si l'`agl` de `P1` est connue et d'au
-        plus 5 m, ou, SEULEMENT si l'`agl` de `P1` est inconnue, si l'arme va à moins de 5 m/s de `P0` à `P1` -- le point
-        est `P1` ; `prolonge` si l'`agl` de `P1` est
-        connue et supérieure à 5 m et que l'arme descend de `P0` à `P1` -- le dernier segment se prolonge jusqu'à l'`agl` 0
-        (`k = agl(P1) / (alt(P0) - alt(P1))`), à moins de 1 500 m de `P1`, sinon `estime` ; `estime` dans tous les autres
-        cas (pas d'`agl`, un seul point, une arme qui ne descend pas) -- le point est `P1`, la dernière position connue."""
-    if hit is not None:
-        return {"t": hit["t"], "x": int(round(hit["x"])), "y": int(round(hit["y"])), "etat": "touche",
-                "cible": hit["cible"], "cible_coalition": hit["cible_coalition"]}
+    même ordre (`None` : inconnu). Rend `{"t", "x", "y", "etat"}` (coordonnées DCS au mètre), ou `None` sans point.
+    Sur le dernier point `P1` (et `P0`, celui d'avant, s'il existe) : `mesure` si l'`agl` de `P1` est connue et d'au
+    plus 5 m, ou, SEULEMENT si l'`agl` de `P1` est inconnue, si l'arme va à moins de 5 m/s de `P0` à `P1` -- le point
+    est `P1` ; `prolonge` si l'`agl` de `P1` est
+    connue et supérieure à 5 m et que l'arme descend de `P0` à `P1` -- le dernier segment se prolonge jusqu'à l'`agl` 0
+    (`k = agl(P1) / (alt(P0) - alt(P1))`), à moins de 1 500 m de `P1`, sinon `estime` ; `estime` dans tous les autres
+    cas (pas d'`agl`, un seul point, une arme qui ne descend pas) -- le point est `P1`, la dernière position connue."""
     if not morceau or not morceau["t"]:
         return None
     n = len(morceau["t"]) - 1
     t1, x1, y1, alt1 = morceau["t"][n], morceau["x"][n], morceau["y"][n], morceau["alt"][n]
     agl1 = agls[n] if agls is not None and n < len(agls) else None
-    base = {"t": t1, "cible": None, "cible_coalition": None}
+    base = {"t": t1}
     t0 = x0 = y0 = alt0 = None
     if n >= 1:
         t0, x0, y0, alt0 = morceau["t"][n - 1], morceau["x"][n - 1], morceau["y"][n - 1], morceau["alt"][n - 1]
@@ -174,6 +183,24 @@ def point_d_impact(morceau: dict | None, agls: list | None, hit: dict | None) ->
     return {**base, "x": int(x1), "y": int(y1), "etat": "estime"}
 
 
+def genre_de(o: list[str] | None) -> str:
+    """Lot « L'impact reste où l'arme est tombée » : le genre d'un objet touché, d'après sa première ligne `O` (`None` : pas de
+    ligne `O`). `unite` : une `O` qui n'est pas `decor` ; `balise`, `installation`, `batiment` : un décor que
+    `decor.classer` range ainsi ; `decor` : tout autre décor, ou une cible sans `O`. Pure."""
+    if o is None:
+        return "decor"
+    if rrlog._champ(o, 4) != "decor":
+        return "unite"
+    classe = decor.classer(rrlog._champ(o, 5))
+    if classe == decor.BALISE:
+        return "balise"
+    if classe == decor.INSTALLATIONS:
+        return "installation"
+    if classe == decor.BATIMENTS:
+        return "batiment"
+    return "decor"
+
+
 def extraire(chemin: Union[str, Path]) -> Pistes:
     """Les pistes d'un `.rrlog`, lu en flux. Lève `rrlog.RrlogErreur` comme `rrlog.lire`."""
     objets: dict[str, list[str]] = {}
@@ -183,13 +210,15 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
     tetes: set[str] = set()
     premiers: dict[str, float] = {}
     # Lot « La zone de frappe au débrief » : dans le même passage, l'`agl` de chaque point des armes air-sol (aligné sur
-    # `morceaux`, jamais écrit dans un morceau), les `shot` et les `hit` du journal, et les cibles possibles d'un `hit`
-    # (toute `O`, le décor excepté hors de ses bâtiments -- la règle `A_CIBLE` de `rrlog`).
+    # `morceaux`, jamais écrit dans un morceau), les `shot` et les `hit` du journal.
     agls: dict[str, list[list]] = {}        # seulement pour une arme dont la `O` précède son premier `P`
     retenues: set[str] = set()
     tireurs: dict[str, tuple[str, str | None]] = {}      # id de l'arme -> (tireur, type d'arme du `shot`), le premier `shot`
     coups: dict[str, list[dict]] = {}                   # id de l'arme -> ses `hit`, dans l'ordre du fichier
-    cibles: dict[str, list[str]] = {}
+    # Lot « L'impact reste où l'arme est tombée » : la première `O` de chaque id, décor compris (le genre d'un objet touché),
+    # et les ids nommés par un `S_EVENT_DEAD` / `S_EVENT_UNIT_LOST` (c[4]).
+    premieres: dict[str, list[str]] = {}
+    morts: set[str] = set()
     try:
         with rrlog._ouvrir(Path(chemin)) as f:
             premiere = f.readline()
@@ -243,13 +272,9 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
                         objets[c[2]] = c
                         if rrlog._champ(c, 4) == "arme" and arme_air_sol(rrlog._champ(c, 11), rrlog._champ(c, 12)):
                             retenues.add(c[2])
-                    # Une cible de `hit` : toute première `O`, un objet du décor seulement s'il est un bâtiment
-                    # ou, lot « Les impacts sur une piste », une balise de piste.
-                    if len(c) > 2 and c[2] not in cibles and (
-                        rrlog._champ(c, 4) != "decor"
-                        or decor.classer(rrlog._champ(c, 5)) in (decor.INSTALLATIONS, decor.BATIMENTS, decor.BALISE)
-                    ):
-                        cibles[c[2]] = c
+                    # Lot « L'impact reste où l'arme est tombée » : la première `O` de tout id, décor compris (genre d'un objet touché).
+                    if len(c) > 2 and c[2] not in premieres:
+                        premieres[c[2]] = c
                 elif genre == "E":
                     # `S_EVENT_SHOT` et `S_EVENT_HIT`, les indices de `rrlog._construire` : le tireur c[4], la cible c[5],
                     # l'arme c[6], son type c[7], la position de la cible c[12], c[13]. `Renaissances` a déjà réécrit c[4] et c[5].
@@ -265,6 +290,11 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
                                 "t": t_hit, "cible_id": rrlog._champ(c, 5),
                                 "x": rrlog._nombre(rrlog._champ(c, 12)), "y": rrlog._nombre(rrlog._champ(c, 13)),
                             })
+                    elif nom in ("S_EVENT_DEAD", "S_EVENT_UNIT_LOST"):
+                        # Lot « L'impact reste où l'arme est tombée » : l'objet nommé en c[4] est mort, à n'importe quelle heure.
+                        mort = rrlog._champ(c, 4)
+                        if mort:
+                            morts.add(mort)
     except rrlog.RrlogErreur:
         raise
     except (OSError, EOFError, zlib.error) as exc:
@@ -283,40 +313,48 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
             "morceaux": morceaux[oid],
         })
     return Pistes(
-        sources=[], objets=gardes, impacts=_impacts(objets, morceaux, agls, tireurs, coups, cibles, theatre),
-        tetes=tetes & {o["id"] for o in gardes}, premiers=premiers, derniers=dict(dernier_t),
+        sources=[], objets=gardes, impacts=_impacts(objets, morceaux, agls, tireurs, coups, premieres, morts, theatre),
+        tetes=tetes & {o["id"] for o in gardes}, premiers=premiers, derniers=dict(dernier_t), morts=morts,
     )
 
 
 def _impacts(objets: dict[str, list[str]], morceaux: dict[str, list[dict]], agls: dict[str, list[list]],
              tireurs: dict[str, tuple[str, str | None]], coups: dict[str, list[dict]],
-             cibles: dict[str, list[str]], theatre: str | None = None) -> list[dict]:
+             premieres: dict[str, list[str]], morts: set[str], theatre: str | None = None) -> list[dict]:
     """Lot « La zone de frappe au débrief » : un impact par arme air-sol qui a un `shot` (un tir sans tireur n'en a pas),
-    triés par `t` puis `arme_id`. Le coup au but retenu est le premier dont la cible a une ligne `O` (la règle `A_CIBLE`
-    de `rrlog`) et une position lisible ; son type et sa coalition sont ceux de cette `O`.
-    Lot « Les impacts sur une piste » : chaque impact porte `piste`, `piste_de(theatre, x, y)`."""
+    triés par `t` puis `arme_id`.
+    Lot « Les impacts sur une piste » : chaque impact porte `piste`, `piste_de(theatre, x, y)`.
+    Lot « L'impact reste où l'arme est tombée » : le point est celui de l'arme (`point_d_impact`), jamais celui d'un coup au
+    but ; `coups` : un par objet touché (son premier coup, de position lisible), triés par `t` puis distance."""
     impacts: list[dict] = []
     for arme_id, (tireur, type_tir) in tireurs.items():
         o = objets.get(arme_id)
         if o is None or rrlog._champ(o, 4) != "arme" or not arme_air_sol(rrlog._champ(o, 11), rrlog._champ(o, 12)):
             continue
-        hit = None
-        for k in sorted(coups.get(arme_id, ()), key=lambda k: k["t"]):
-            cible = cibles.get(k["cible_id"] or "")
-            if cible is None or k["x"] is None or k["y"] is None:
-                continue
-            hit = {"t": k["t"], "x": k["x"], "y": k["y"],
-                   "cible": rrlog._champ(cible, 5), "cible_coalition": rrlog._champ(cible, 7)}
-            break
         liste = morceaux.get(arme_id)
         suite = agls.get(arme_id)
-        p = point_d_impact(liste[-1] if liste else None, suite[-1] if suite else None, hit)
+        p = point_d_impact(liste[-1] if liste else None, suite[-1] if suite else None)
         if p is None:
             continue
+        touches: dict[str, dict] = {}
+        for k in sorted(coups.get(arme_id, ()), key=lambda k: k["t"]):
+            cible_id = k["cible_id"]
+            if not cible_id or cible_id in touches or k["x"] is None or k["y"] is None:
+                continue
+            premiere = premieres.get(cible_id)
+            touches[cible_id] = {
+                "objet": cible_id, "genre": genre_de(premiere),
+                "type": rrlog._champ(premiere, 5) if premiere is not None else None,
+                "coalition": rrlog._champ(premiere, 7) if premiere is not None else None,
+                "x": int(round(k["x"])), "y": int(round(k["y"])), "t": round(k["t"], 1),
+                "d": int(round(math.hypot(k["x"] - p["x"], k["y"] - p["y"]))),
+                "detruit": cible_id in morts,
+            }
         impacts.append({
             "t": round(p["t"], 1), "arme_id": arme_id, "arme": rrlog._champ(o, 5) or type_tir, "tireur_id": tireur,
-            "x": p["x"], "y": p["y"], "etat": p["etat"], "cible": p["cible"], "cible_coalition": p["cible_coalition"],
+            "x": p["x"], "y": p["y"], "etat": p["etat"],
             "piste": piste_de(theatre, p["x"], p["y"]),
+            "coups": sorted(touches.values(), key=lambda c: (c["t"], c["d"])),
         })
     impacts.sort(key=lambda i: (i["t"], i["arme_id"]))
     return impacts
@@ -335,8 +373,10 @@ def fusionner(liste: list[Pistes]) -> Pistes:
     dernier_brut: dict[str, float | None] = {}
     sources: list[str] = []
     impacts: list[dict] = []
+    morts: set[str] = set()
     for pistes in liste:
         sources.extend(pistes.sources)
+        morts |= pistes.morts
         impacts.extend(dict(i) for i in pistes.impacts)
         for o in pistes.objets:
             oid = o["id"]
@@ -366,7 +406,11 @@ def fusionner(liste: list[Pistes]) -> Pistes:
                 dernier_brut[oid] = pistes.derniers[oid]
     # Lot « La zone de frappe au débrief » : les impacts des sources, mis bout à bout dans l'ordre du temps.
     impacts.sort(key=lambda i: (i["t"], i["arme_id"]))
-    return Pistes(sources=sources, objets=list(par_id.values()), impacts=impacts)
+    # Lot « L'impact reste où l'arme est tombée » : un objet mort dans une autre partie de la séance est `detruit`.
+    for i in impacts:
+        if any(not c["detruit"] and c["objet"] in morts for c in i.get("coups") or ()):
+            i["coups"] = [{**c, "detruit": c["detruit"] or c["objet"] in morts} for c in i["coups"]]
+    return Pistes(sources=sources, objets=list(par_id.values()), impacts=impacts, morts=morts)
 
 
 def ecrire(pistes: Pistes, chemin: Union[str, Path]) -> int:
@@ -400,7 +444,8 @@ def lire_fichier(chemin: Union[str, Path]) -> Pistes:
     with gzip.open(Path(chemin), "rb") as f:
         donnees = json.loads(f.read().decode("utf-8"))
     # Lot « La zone de frappe au débrief » : un fichier de format 1 n'a pas d'impacts.
-    impacts = [{"piste": None, **i} for i in (donnees.get("impacts") or [])] if donnees.get("format", 1) >= 2 else []
+    # Lot « L'impact reste où l'arme est tombée » : un impact du format 2 se relit avec `coups` vide.
+    impacts = [{"piste": None, "coups": [], **i} for i in (donnees.get("impacts") or [])] if donnees.get("format", 1) >= 2 else []
     return Pistes(sources=list(donnees.get("sources") or []), objets=list(donnees.get("objets") or []), impacts=impacts)
 
 

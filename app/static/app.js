@@ -519,6 +519,20 @@ const I18N = {
     carte_impacts:"Impacts",
     carte_impact:"Impact",
     carte_impact_piste:"Sur la piste {piste}, {aerodrome}.",
+    carte_objets_touches:"Objets touchés",
+    carte_impact_detruit:"Détruit : {liste}",
+    carte_impact_touche_l:"Touché : {liste}",
+    carte_objet_detruit:"détruit",
+    carte_objet_touche:"touché",
+    carte_plage:"{a} à {b} m",
+    carte_genre_balise:"balise de piste",
+    carte_genre_balise_n:"balises de piste",
+    carte_genre_installation:"installation aéroportuaire",
+    carte_genre_installation_n:"installations aéroportuaires",
+    carte_genre_batiment:"bâtiment",
+    carte_genre_batiment_n:"bâtiments",
+    carte_genre_decor:"objet du décor",
+    carte_genre_decor_n:"objets du décor",
     carte_credit_sat:"Imagerie : DCS World (vue F10)",
     carte_legende_filtres:"Légende et filtres",
     carte_vue_ensemble:"Vue d'ensemble",
@@ -2161,6 +2175,20 @@ const I18N = {
     carte_impacts:"Impacts",
     carte_impact:"Impact",
     carte_impact_piste:"On runway {piste}, {aerodrome}.",
+    carte_objets_touches:"Objects hit",
+    carte_impact_detruit:"Destroyed: {liste}",
+    carte_impact_touche_l:"Hit: {liste}",
+    carte_objet_detruit:"destroyed",
+    carte_objet_touche:"hit",
+    carte_plage:"{a} to {b} m",
+    carte_genre_balise:"runway light",
+    carte_genre_balise_n:"runway lights",
+    carte_genre_installation:"airfield facility",
+    carte_genre_installation_n:"airfield facilities",
+    carte_genre_batiment:"building",
+    carte_genre_batiment_n:"buildings",
+    carte_genre_decor:"scenery object",
+    carte_genre_decor_n:"scenery objects",
     carte_credit_sat:"Imagery: DCS World (F10 view)",
     carte_legende_filtres:"Legend and filters",
     carte_vue_ensemble:"Overview",
@@ -11897,7 +11925,7 @@ const CARTE_EMPRISES = {syria:[[35, 32], [42.5, 37.5]], germanycw:[[5.5, 47], [1
   falklands:[[-73.5, -55.5], [-57, -47.5]], normandy:[[-3.5, 47.5], [3.5, 52.5]], thechannel:[[-0.5, 49.5], [3.5, 52]]};
 const CARTE_COALITION = {"1":"red", "2":"blue"};   // la coalition d'une piste ; toute autre : neutre
 const CARTE_CATEGORIES = [["avion", "carte_avions"], ["helico", "carte_helicos"], ["sol", "carte_sol"], ["mer", "carte_navires"]];
-const CARTE_EVENEMENTS = [["tirs", "carte_tirs"], ["touches", "carte_touches"], ["impacts", "carte_impacts"], ["destructions", "carte_destructions"], ["chutes", "carte_chutes_titre"], ["aeros", "carte_aeros"]];
+const CARTE_EVENEMENTS = [["tirs", "carte_tirs"], ["touches", "carte_touches"], ["impacts", "carte_impacts"], ["objets", "carte_objets_touches"], ["destructions", "carte_destructions"], ["chutes", "carte_chutes_titre"], ["aeros", "carte_aeros"]];
 const CARTE_PAS = 300;            // un repère toutes les 5 minutes
 const CARTE_MOUVEMENT = 0.005;    // un objet dont l'étendue ne dépasse pas ce seuil (≈ 500 m) n'est ni tracé ni compté
 const CARTE_GROUPE_S = 10;        // un coup au but ouvre un groupe s'il arrive plus de 10 s après le premier du groupe
@@ -11972,7 +12000,7 @@ function carteEtatNeuf(){
   // décochés dans la section « Vols humains » de la légende).
   return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false},
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes", volsMasques:[],
-    cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, impacts:true, destructions:true, chutes:true, aeros:true},
+    cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, impacts:true, objets:true, destructions:true, chutes:true, aeros:true},
     t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
 }
 // La relecture de la même session : les choix d'avant, pour ce que les nouvelles données contiennent encore.
@@ -12250,13 +12278,17 @@ function carteSvgChevron(c){ return `<svg viewBox="0 0 20 20" class="ico"><path 
 function carteSvgTir(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M3 5 L10 12 L17 5" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><path d="M3 10 L10 17 L17 10" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/></svg>`; }
 function carteSvgCroix(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M5 5 L15 15 M15 5 L5 15" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`; }
 function carteSvgPara(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M2.5 9 A7.5 6.5 0 0 1 17.5 9 Z" fill="${c}"/><path d="M3 9 L10 16 M17 9 L10 16 M10 9 L10 16" stroke="${c}" stroke-width="1.3" fill="none"/><circle cx="10" cy="17" r="1.6" fill="${c}"/></svg>`; }
-// Lot « La zone de frappe au débrief » : une cible pleine (mesuré, prolongé), la même en tirets au centre vide (estimé), un disque
-// à la couleur des coups au but (touché).
+// Lot « La zone de frappe au débrief » : une cible pleine (mesuré, prolongé), la même en tirets au centre vide (estimé).
+// Lot « L'impact reste où l'arme est tombée » : plus de disque « touché » -- le coup au but ne déplace plus l'impact.
 function carteSvgImpact(col, papier, q){
-  if(q === "touche") return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="8.4" fill="${col}" stroke="${papier}" stroke-width="1.6"/><circle cx="10" cy="10" r="3" fill="${papier}"/></svg>`;
   const tirets = q === "estime" ? ` stroke-dasharray="3.4 2.4"` : "";
   const centre = q === "estime" ? `<circle cx="10" cy="10" r="2.6" fill="${papier}" stroke="${col}" stroke-width="1.3"/>` : `<circle cx="10" cy="10" r="3.2" fill="${col}"/>`;
   return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="8.6" fill="none" stroke="${papier}" stroke-width="3.6" stroke-opacity="0.85"/><circle cx="10" cy="10" r="8.2" fill="${papier}" fill-opacity="0.3" stroke="${col}" stroke-width="2"${tirets}/>${centre}</svg>`;
+}
+// Lot « L'impact reste où l'arme est tombée » : un objet touché -- une croix (détruit) ou un anneau (seulement touché), cerné de --paper.
+function carteSvgObjet(col, papier, detruit){
+  if(detruit) return `<svg viewBox="0 0 20 20" class="ico"><path d="M4.5 4.5 L15.5 15.5 M15.5 4.5 L4.5 15.5" stroke="${papier}" stroke-width="5.4" stroke-linecap="round" stroke-opacity="0.85"/><path d="M4.5 4.5 L15.5 15.5 M15.5 4.5 L4.5 15.5" stroke="${col}" stroke-width="3" stroke-linecap="round"/></svg>`;
+  return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="6" fill="none" stroke="${papier}" stroke-width="5" stroke-opacity="0.85"/><circle cx="10" cy="10" r="6" fill="none" stroke="${col}" stroke-width="2.4"/></svg>`;
 }
 function carteSvgTue(c){ return `<svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="7.5" fill="none" stroke="${c}" stroke-width="1.8"/><path d="M10 5 V15 M6.5 8.5 H13.5" stroke="${c}" stroke-width="2.2"/></svg>`; }
 // Lot « carte-ecran-ajustements » : les marques sur une pastille ronde --paper, aux couleurs de la palette de sévérité.
@@ -12552,8 +12584,8 @@ function cartePanneauHtml(){
   CARTE_CATEGORIES.forEach(([k, cle])=>{ const n = nb(o=> o.categorie === k); if(n) h += carteLigne("cat:" + k, "", t(cle), n, e.cats[k]); });
   h += carteLigne("couche:armes", carteSvgTrait(ink, "arme"), t("carte_armes"), nb(o=> o.categorie === "arme"), e.couches.armes);
   h += `<div class="sec ink">${escapeHtml(t("carte_evenements"))}</div>`;
-  const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, impacts:(CARTE.impacts || []).length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
-  const icoEvt = {tirs:carteSvgTir(carteCouleur("--sev-aimed")), touches:carteSvgCroix(carteCouleur("--sev-hit")), impacts:carteSvgImpact(ink, carteCouleur("--paper"), "mesure"), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
+  const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, impacts:(CARTE.impacts || []).length, objets:carteObjetsTouches().length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
+  const icoEvt = {tirs:carteSvgTir(carteCouleur("--sev-aimed")), touches:carteSvgCroix(carteCouleur("--sev-hit")), impacts:carteSvgImpact(ink, carteCouleur("--paper"), "mesure"), objets:carteSvgObjet(ink, carteCouleur("--paper"), true), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
   CARTE_EVENEMENTS.forEach(([k, cle])=>{ h += carteLigne("evt:" + k, icoEvt[k], t(cle), nEvt[k], e.evts[k]); });
   h += `<div class="sec ink">${escapeHtml(t("carte_couches"))}</div>`;
   h += carteLigne("couche:fond", "", t("carte_fond"), null, e.couches.fond);
@@ -13026,6 +13058,34 @@ function carteGeoImpacts(){
   return {type:"FeatureCollection", features:f};
 }
 
+// Lot « L'impact reste où l'arme est tombée » : les objets touchés de la séance, un par objet (`objet`), sur tous les impacts : son
+// premier coup (l'heure, l'arme, le tireur), détruit si un de ses coups le dit ; les genres qui se dessinent seulement.
+const CARTE_GENRES_DESSINES = new Set(["unite", "balise", "installation", "batiment"]);
+const CARTE_GENRES_ORDRE = ["unite", "installation", "batiment", "balise", "decor"];
+function carteObjetsTouches(){
+  const par = new Map();
+  (CARTE && CARTE.impacts || []).forEach((im, i)=>{
+    (im.coups || []).forEach((k, j)=>{
+      if(!CARTE_GENRES_DESSINES.has(k.genre)) return;
+      const o = par.get(k.objet);
+      if(!o){ par.set(k.objet, {i, j, t:k.t, detruit:!!k.detruit}); return; }
+      if(k.detruit) o.detruit = true;
+      if(k.t < o.t){ o.i = i; o.j = j; o.t = k.t; }
+    });
+  });
+  return [...par.values()];
+}
+function carteGeoObjets(){
+  const f = [];
+  if(CARTE && carteEtat && carteEtat.evts.objets) carteObjetsTouches().forEach(o=>{
+    const im = CARTE.impacts[o.i], k = im.coups[o.j];
+    if(!carteDansFenetre(o.t) || !carteCampVisible(im.tireur_camp) || !carteActeurVisible(im.vol, im.tireur_cle, im.tireur_camp) || k.lon == null) return;
+    f.push({type:"Feature", properties:{i:o.i, j:o.j, det:o.detruit ? 1 : 0, ico:(o.detruit ? "obj-croix-" : "obj-anneau-") + (k.camp || "neutral")},
+      geometry:{type:"Point", coordinates:[k.lon, k.lat]}});
+  });
+  return {type:"FeatureCollection", features:f};
+}
+
 // Tout ce qui se redessine quand un filtre, la fenêtre ou un choix change : les sources, les couches du fond, les indicatifs.
 function carteRafraichirMarques(){
   carteProfilMaj();   // Lot « La carte d'opérations, v2 » : le profil suit le pilote et l'heure, même avant que la carte soit prête
@@ -13039,6 +13099,7 @@ function carteRafraichirMarques(){
   carteMap.getSource("epaves").setData(carteGeoEpaves());
   carteMap.getSource("aeros").setData(carteGeoAeros());
   if(carteMap.getSource("impacts")) carteMap.getSource("impacts").setData(carteGeoImpacts());
+  if(carteMap.getSource("objets")) carteMap.getSource("objets").setData(carteGeoObjets());
   carteAppliquerCouches();
   carteIndicatifsPoser();
 }
@@ -13202,6 +13263,7 @@ function carteSources(){
     epaves:{type:"geojson", data:carteGeoEpaves(), cluster:true, clusterRadius:14, clusterMaxZoom:10, clusterProperties:{vus:["+", ["get", "vu"]]}},
     aeros:{type:"geojson", data:carteGeoAeros()},
     impacts:{type:"geojson", data:carteGeoImpacts()},
+    objets:{type:"geojson", data:carteGeoObjets()},
   };
   // Lot « La zone de frappe au débrief » : une source raster par passage du satellite F10, déclarée à 128 px (64 px pour les
   // aérodromes) : la carte prend les tuiles d'un zoom au-dessus de ce qu'elle afficherait à 256 px. `tuiles.json` donne
@@ -13238,10 +13300,15 @@ function carteCouches(){
       paint:{"circle-radius":["case", ["==", ["get", "quart"], 1], 4.2, 2.8], "circle-color":carteCouleur("--paper"),
         "circle-stroke-color":camp, "circle-stroke-width":["case", ["==", ["get", "quart"], 1], 2.2, 1.6],
         "circle-opacity":["get", "op"], "circle-stroke-opacity":["get", "op"]}},
+    // Lot « L'impact reste où l'arme est tombée » : les objets touchés, une croix (détruit) ou un anneau (touché) à la couleur de
+    // leur camp, à 60 % d'un impact plein ; SOUS les impacts.
+    {id:"ops-objets", type:"symbol", source:"objets",
+      layout:{"icon-image":["get", "ico"], "icon-allow-overlap":true, "icon-ignore-placement":true,
+        "icon-size":["interpolate", ["linear"], ["zoom"], 12, 0.19, 15, 0.3, 18, 0.51]}},
     // Lot « La zone de frappe au débrief » : une cible par arme air-sol tombée, à la couleur du camp du tireur -- pleine (mesuré,
-    // prolongé), en tirets (estimé), un disque (touché) ; sous la ligne de tir, au-dessus des pistes.
+    // prolongé), en tirets (estimé) ; sous la ligne de tir, au-dessus des pistes.
     {id:"ops-impacts", type:"symbol", source:"impacts",
-      layout:{"icon-image":["match", ["get", "etat"], "touche", "imp-touche", "estime", ["concat", "imp-tirets-", ["get", "camp"]],
+      layout:{"icon-image":["match", ["get", "etat"], "estime", ["concat", "imp-tirets-", ["get", "camp"]],
         ["concat", "imp-plein-", ["get", "camp"]]],
         "icon-allow-overlap":true, "icon-ignore-placement":true,
         "icon-size":["interpolate", ["linear"], ["zoom"], 12, 0.32, 15, 0.5, 18, 0.85]}},
@@ -13317,8 +13384,10 @@ async function carteDemarrer(cadrage){
   for(const c of CARTE_CAMPS){
     images["imp-plein-" + c] = await carteImage(carteSvgImpact(carteCouleurCamp(c), K.papier, "mesure"), 40);
     images["imp-tirets-" + c] = await carteImage(carteSvgImpact(carteCouleurCamp(c), K.papier, "estime"), 40);
+    // Lot « L'impact reste où l'arme est tombée » : les objets touchés, détruit (croix) ou touché (anneau), à la couleur de leur camp.
+    images["obj-croix-" + c] = await carteImage(carteSvgObjet(carteCouleurCamp(c), K.papier, true), 40);
+    images["obj-anneau-" + c] = await carteImage(carteSvgObjet(carteCouleurCamp(c), K.papier, false), 40);
   }
-  images["imp-touche"] = await carteImage(carteSvgImpact(K.croix, K.papier, "touche"), 40);
   if(jeton !== carteJeton || !$("#carte-carte")) return;
   carteCreer(ml, fond, images, cadrage, jeton);
 }
@@ -13469,7 +13538,7 @@ function carteBrancher(ml, carte){
     carteEtiquettesBrancher(carte);   // Lot « Les camps, les lettres et les étiquettes » : après `majMarques`, qui repose les marqueurs à chaque repos
   });
   // Un clic ouvre la fiche de ce qu'il touche : une marque (ou une épave) l'emporte sur une piste au même point.
-  const sensibles = ["ops-chutes", "epaves", "amas", "ops-marques", "aeros", "ops-impacts", "ops-humains"];   // la priorité vient de l'ordre des couches
+  const sensibles = ["ops-chutes", "epaves", "amas", "ops-marques", "aeros", "ops-impacts", "ops-objets", "ops-humains"];   // la priorité vient de l'ordre des couches
   const sous = (pt)=>{
     const pas = 5;   // un trait fin se touche au doigt : quelques pixels de marge
     return carte.queryRenderedFeatures([[pt.x - pas, pt.y - pas], [pt.x + pas, pt.y + pas]], {layers:sensibles.filter(l=> carte.getLayer(l))});
@@ -13500,6 +13569,9 @@ function carteBrancher(ml, carte){
         break;
       case "ops-impacts":
         popup(carteFicheImpactHtml(CARTE.impacts[f.properties.i]));
+        break;
+      case "ops-objets":
+        popup(carteFicheObjetHtml(CARTE.impacts[f.properties.i], f.properties.j, f.properties.det === 1));
         break;
       case "ops-humains": {
         const vol = f.properties.vol, v = carteVolSession(vol);
@@ -13559,17 +13631,43 @@ function carteFicheMarqueHtml(p){
   const c = CARTE.chutes[p.i];
   return `<b>${escapeHtml(t(c.quoi === "ejection" ? "carte_ejection" : "carte_pilote_tue"))}</b><br>${escapeHtml(carteNomVol(c.vol))} · ${escapeHtml(carteLibType(c.cle, c.type))} · ${escapeHtml(carteHeure(c.t))}`;
 }
-// Lot « La zone de frappe au débrief » : la fiche d'un impact -- l'arme, le tireur et l'heure, puis ce que dit son état du point.
+// Lot « La zone de frappe au débrief » : la fiche d'un impact -- l'arme, le tireur et l'heure, puis la piste où il est tombé.
+// Lot « L'impact reste où l'arme est tombée » : puis ce qu'il a détruit et ce qu'il a seulement touché, avec les distances.
+function carteGenreLib(genre, n, cle, nom){
+  return genre === "unite" ? carteLibType(cle, nom) : t("carte_genre_" + genre + (n > 1 ? "_n" : ""));
+}
+// Une liste de coups en une ligne : « 3 balises de piste (21 à 49 m) · 1 KS-19 (104 m) » -- par genre (une unité, par type), dans l'ordre des genres.
+function carteCoupsListe(coups){
+  const g = new Map();
+  coups.forEach(k=>{
+    const cle = k.genre === "unite" ? "unite|" + (k.cle || k.nom || "") : k.genre;
+    const e = g.get(cle);
+    if(e){ e.n++; e.dmin = Math.min(e.dmin, k.d); e.dmax = Math.max(e.dmax, k.d); }
+    else g.set(cle, {genre:k.genre, cle:k.cle, nom:k.nom, n:1, dmin:k.d, dmax:k.d});
+  });
+  const liste = [...g.values()].sort((a, b)=> CARTE_GENRES_ORDRE.indexOf(a.genre) - CARTE_GENRES_ORDRE.indexOf(b.genre));
+  return liste.map(e=>{
+    const plage = e.dmin === e.dmax ? e.dmin + " m" : carteFmt("carte_plage", {a:e.dmin, b:e.dmax});
+    return `${e.n} ${escapeHtml(carteGenreLib(e.genre, e.n, e.cle, e.nom))} (${escapeHtml(plage)})`;
+  }).join(" · ");
+}
 function carteFicheImpactHtml(im){
-  const tete = im.etat === "touche"
-    ? `<b>${escapeHtml(t("carte_touche"))}</b> · ${escapeHtml(carteLibType(im.cible, im.cible))} (${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[im.cible_camp || "neutral"]))})`
-    : `<b>${escapeHtml(t("carte_impact"))}</b>`;
+  const tete = `<b>${escapeHtml(t("carte_impact"))}</b>`;
   // Lot « Les impacts sur une piste » (rr-v1.3.0+48) : un impact tombé sur une piste la nomme, avant la note.
   const surPiste = im.piste
     ? `<br>${escapeHtml(t("carte_impact_piste").split("{piste}").join(im.piste.piste).split("{aerodrome}").join(im.piste.aerodrome))}`
     : "";
+  const ligne = (cle, coups)=> coups.length ? `<br>${escapeHtml(t(cle)).split("{liste}").join(carteCoupsListe(coups))}` : "";
+  const coups = im.coups || [];
   return `${tete} · ${escapeHtml(libArme(im.arme))}<br>${escapeHtml(carteNomVol(im.vol))} (${escapeHtml(carteLibType(im.tireur_cle, im.tireur_type))}) · ${escapeHtml(carteHeure(im.t))}`
-    + surPiste;
+    + surPiste + ligne("carte_impact_detruit", coups.filter(k=> k.detruit)) + ligne("carte_impact_touche_l", coups.filter(k=> !k.detruit));
+}
+// Lot « L'impact reste où l'arme est tombée » : la fiche d'un objet touché -- son nom et son état, puis l'arme de son premier coup, son vol et l'heure.
+function carteFicheObjetHtml(im, j, detruit){
+  const k = im.coups[j];
+  const nom = carteGenreLib(k.genre, 1, k.cle, k.nom);
+  return `<b>${escapeHtml(nom)}</b> · ${escapeHtml(t(detruit ? "carte_objet_detruit" : "carte_objet_touche"))}`
+    + `<br>${escapeHtml(libArme(im.arme))} · ${escapeHtml(carteNomVol(im.vol))} (${escapeHtml(carteLibType(im.tireur_cle, im.tireur_type))}) · ${escapeHtml(carteHeure(k.t))}`;
 }
 // La fiche d'un aérodrome : ses décollages ↑ et atterrissages ↓ de la fenêtre, avec l'heure. Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : le type sous son libellé.
 function carteFicheAeroHtml(a){

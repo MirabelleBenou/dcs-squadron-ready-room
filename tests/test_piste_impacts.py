@@ -8,7 +8,7 @@ donnée des pistes (`app/data/pistes_dcs.json`) ; dix tests :
    et sa règle d'égalité, deux pistes du même nom, un théâtre sans pistes, `None`.
 2. `test_donnee` -- la pièce : son sha256, ses trois théâtres, la forme de chaque piste.
 3. `test_extraire_la_piste` -- un `.rrlog` v6 sur Syria : la clé `piste` de chaque impact, un `hit` sur une balise
-   `RUNWAY_…` -> `touche` au point de la balise, un théâtre sans pistes, un hit sur une balise hors de toute piste.
+   `RUNWAY_…` -> l'impact reste au point de l'arme (`coups` nomme la balise), un théâtre sans pistes, un hit sur une balise hors de toute piste.
 4. `test_resume_par_piste` -- `resume` : `impacts_piste_par_tireur` (n, t, tri) ; seulement les tireurs qui en ont.
 5. `test_pistes_des_tireurs` -- le regroupement par `(aerodrome, piste)`, les `n` additionnés, le plus petit `t`, le tri ; `None`.
 6. `test_fichier_sans_piste` -- le format 2 relu : un impact du `+46` (sans `piste`) vaut `None` ; l'aller-retour garde la clé.
@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app.debrief import api, engine, pistes, revision
 from app.debrief_models import DebriefSession
 from test_debrief_carte import _FauxDb, _monde, _session
-from test_impacts import _impact, _journal as _journal_texte, _ecrire, _l, _o_arme, _p, _e as _e_impact
+from test_impacts import _coup, _impact, _journal as _journal_texte, _ecrire, _l, _o_arme, _p, _e as _e_impact
 from test_rrlog_batiments import AVION, _journal, _vols
 from test_rrlog_ingestion import _base, banc, chiffres, lire_rrlog  # noqa: F401 -- `banc` est une fixture pytest
 from test_rrlog_sources import ADMIN, _base_lot, admin  # noqa: F401 -- `admin` est une fixture pytest
@@ -148,19 +148,24 @@ def test_donnee() -> None:
 def test_extraire_la_piste(tmp_path) -> None:
     p = pistes.extraire(_ecrire(tmp_path, _texte()))
     vus = _par_arme(p.impacts)
-    assert all("piste" in i and list(i)[-1] == "piste" for i in p.impacts)
+    assert all("piste" in i and list(i)[-2:] == ["piste", "coups"] for i in p.impacts)
     # Dans le rectangle : au centre, au seuil et au bord (1 m dedans) ; hors : à 1 m dehors.
     assert vus["301"]["piste"] == PISTE_ABU and vus["302"]["piste"] == PISTE_ABU and vus["303"]["piste"] == PISTE_ABU
     assert vus["304"]["piste"] is None and vus["305"]["piste"] is None
     assert vus["308"]["piste"] == PISTE_ABU and vus["308"]["tireur_id"] == "110"       # une IA aussi : le calcul est au fichier
     assert [vus[k]["etat"] for k in ("301", "302", "303", "304", "305")] == ["mesure"] * 5
-    # Une balise touchée : le point est celui de la balise, `touche` ; l'arbre ne compte pas ; la cible nomme la balise.
+    # Une balise de piste touchée par une arme tombée ailleurs : l'impact reste au point de l'arme (5, 5), hors piste -- la piste ne
+    # vient plus de la balise ; `coups` garde la balise (genre `balise`, à sa position) et l'arbre (genre `decor`).
     b = vus["306"]
-    assert (b["etat"], b["cible"], b["cible_coalition"], (b["x"], b["y"])) == ("touche", "RUNWAY_OMNI_WHITE", "1", (76049, 111344))
-    assert b["piste"] == PISTE_ABU and b["t"] == 51.5
-    # Une balise hors de toute piste : touchée, sans piste.
+    assert (b["etat"], (b["x"], b["y"]), b["piste"], b["t"]) == ("mesure", (5, 5), None, 71.0)
+    assert [(k["objet"], k["genre"], k["type"], k["t"]) for k in b["coups"]] == [
+        ("410", "decor", "Arbre", 51.0), ("400", "balise", "RUNWAY_OMNI_WHITE", 51.5)]
+    assert [(k["x"], k["y"]) for k in b["coups"]] == [(1, 1), (76049, 111344)]
+    assert b["coups"][1]["d"] == round(math.hypot(76049 - 5, 111344 - 5))
+    # Une balise hors de toute piste, au point de l'arme : distance 0.
     h = vus["307"]
-    assert (h["etat"], h["cible"], (h["x"], h["y"]), h["piste"]) == ("touche", "RUNWAY_OMNI_YELLOW", (9000, 9000), None)
+    assert (h["etat"], (h["x"], h["y"]), h["piste"]) == ("mesure", (9000, 9000), None)
+    assert [(k["genre"], k["type"], k["d"]) for k in h["coups"]] == [("balise", "RUNWAY_OMNI_YELLOW", 0)]
     # Le même journal sur un théâtre sans pistes dans la donnée, ou inconnu : aucune piste, les points ne changent pas.
     for theatre in ("Kola", "Inconnu", ""):
         q = pistes.extraire(_ecrire(tmp_path, _texte(theatre), nom="autre.rrlog.gz"))
@@ -174,10 +179,11 @@ def test_extraire_la_piste(tmp_path) -> None:
 def test_resume_par_piste(tmp_path) -> None:
     p = pistes.extraire(_ecrire(tmp_path, _texte()))
     r = pistes.resume(p, 99)
-    # Le tireur 100 : 301 (t 21), 302 (t 31), 303 (t 41) et la balise 306 (t 51,5) sur la même piste -> n = 4, t = 21 ;
+    # Le tireur 100 : 301 (t 21), 302 (t 31) et 303 (t 41) sur la même piste -> n = 3, t = 21 (306 touche une balise de la piste,
+    # mais tombe hors piste : elle ne compte plus) ;
     # le tireur 110 : 308 ; le tireur sans impact sur une piste n'a pas d'entrée.
     assert r["impacts_piste_par_tireur"] == {
-        "100": [{"aerodrome": "Abu al-Duhur", "piste": "27-09", "n": 4, "t": 21.0}],
+        "100": [{"aerodrome": "Abu al-Duhur", "piste": "27-09", "n": 3, "t": 21.0}],
         "110": [{"aerodrome": "Abu al-Duhur", "piste": "27-09", "n": 1, "t": 91.0}],
     }
     assert r["impacts_par_tireur"] == {"100": 7, "110": 1}
@@ -225,10 +231,10 @@ def test_fichier_sans_piste(tmp_path) -> None:
     chemin = tmp_path / "pistes.json.gz"
     pistes.ecrire(p, chemin)
     lu = pistes.lire_fichier(chemin)
-    assert lu.impacts == p.impacts and pistes.FORMAT == 2
+    assert lu.impacts == p.impacts and pistes.FORMAT == 3
     brut = json.loads(gzip.decompress(chemin.read_bytes()))
-    assert brut["format"] == 2 and all("piste" in i for i in brut["impacts"])
-    # Un fichier du `+46` : le même format 2, des impacts sans `piste` -> relus avec `"piste": None`.
+    assert brut["format"] == 3 and all("piste" in i and "coups" in i for i in brut["impacts"])
+    # Un fichier du `+46` : sans `piste` (ni `coups`), des impacts sans `piste` -> relus avec `"piste": None`.
     for i in brut["impacts"]:
         del i["piste"]
     ancien = tmp_path / "ancien.json.gz"
@@ -253,7 +259,8 @@ def test_route_carte_piste(monkeypatch, tmp_path) -> None:
     impacts = [
         _impact(100.4, "5", "100", "mesure", (-444000.0, -853500.0), piste={"aerodrome": "Hamburg", "piste": "23-05"}),
         _impact(130.6, "7", "100", "mesure", (-443000.0, -852000.0)),
-        _impact(140.0, "8", "100", "touche", (-430000.0, -850000.0), "RUNWAY_OMNI_WHITE", "1", piste={"aerodrome": "Hamburg", "piste": "33-15"}),
+        _impact(140.0, "8", "100", "mesure", (-430000.0, -850000.0), [_coup("9", "balise", "RUNWAY_OMNI_WHITE", (-430030.0, -850000.0), 139.0, 30)],
+                piste={"aerodrome": "Hamburg", "piste": "33-15"}),
     ]
     chemin = tmp_path / "pistes.json.gz"
     pistes.ecrire(pistes.Pistes(sources=["s"], objets=objets, impacts=impacts), chemin)
@@ -265,9 +272,10 @@ def test_route_carte_piste(monkeypatch, tmp_path) -> None:
     db = _FauxDb(session, vols, evenements, cimetiere, [(7, "Wren-nom", "wren")])
     r = asyncio.run(api.get_session_carte(session_id=session.id, user={}, db=db))
     a, b, c = r["impacts"]
-    assert list(a)[-1] == "piste"
+    assert "piste" in a and "coups" in a
     assert a["piste"] == {"aerodrome": "Hamburg", "piste": "23-05"} and b["piste"] is None
-    assert (c["piste"], c["etat"]) == ({"aerodrome": "Hamburg", "piste": "33-15"}, "touche")
+    assert (c["piste"], c["etat"]) == ({"aerodrome": "Hamburg", "piste": "33-15"}, "mesure")
+    assert [(k["genre"], k["d"], k["detruit"]) for k in c["coups"]] == [("balise", 30, False)]
     # Le nombre de requêtes ne change pas : sans pistes, le même compte.
     sans = _session()
     sans.pistes = None
@@ -405,8 +413,12 @@ def test_balise_sans_effet_sur_le_bilan(banc) -> None:
     (ev0, cim0, k0, i0), (ev1, cim1, k1, i1) = resultats
     assert ev0 == ev1 and cim0 == cim1 and k0 == k1
     # La fixture a ses propres impacts : on ne regarde que celui de notre bombe (9201) ; les autres sont les mêmes des deux côtés.
-    assert [(i["etat"], i["cible"], i["piste"]) for i in i0 if i["arme_id"] == "9201"] == [("mesure", None, PISTE_ABU)]
-    assert [(i["etat"], i["cible"], i["piste"]) for i in i1 if i["arme_id"] == "9201"] == [("touche", "RUNWAY_OMNI_WHITE", PISTE_ABU)]
+    # L'impact est au même point des deux côtés ; seule la liste `coups` nomme la balise.
+    assert [(i["etat"], i["piste"], i["coups"]) for i in i0 if i["arme_id"] == "9201"] == [("mesure", PISTE_ABU, [])]
+    p1 = [i for i in i1 if i["arme_id"] == "9201"]
+    assert [(i["etat"], i["piste"]) for i in p1] == [("mesure", PISTE_ABU)]
+    assert [(k["genre"], k["type"], k["detruit"]) for k in p1[0]["coups"]] == [("balise", "RUNWAY_OMNI_WHITE", False)]
+    assert [(i["x"], i["y"]) for i in i0 if i["arme_id"] == "9201"] == [(i["x"], i["y"]) for i in p1]
     assert [i for i in i0 if i["arme_id"] != "9201"] == [i for i in i1 if i["arme_id"] != "9201"]
 
 
