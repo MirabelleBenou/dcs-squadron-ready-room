@@ -1563,6 +1563,36 @@ const I18N = {
     cc_agent_ordre_maj_installee:"Version installée",
     cc_agent_ordre_maj_manuelle:"Installation manuelle requise",
     cc_agent_ordre_maj_echec:"Échec de la mise à jour",
+    // Lot « L'état du serveur DCS » (rr-v2.0.1+1) : la bande, le panneau « Instances », la feuille « Agent ».
+    cc_srv_serveur:"Serveur",
+    cc_srv_etat_serveur:"État serveur",
+    cc_srv_demarrees:"Instances démarrées",
+    cc_srv_missions:"Missions démarrées",
+    cc_srv_pauses:"Missions en pause",
+    cc_srv_joueurs_tete:"Joueurs",
+    cc_srv_ok:"OK",
+    cc_srv_injoignable:"Injoignable",
+    cc_srv_non_transmis:"Non transmis",
+    cc_srv_en_cours:"En cours",
+    cc_srv_en_pause:"En pause",
+    cc_srv_mission_arretee:"Mission arrêtée",
+    cc_srv_dcs_arrete:"DCS arrêté",
+    cc_srv_inconnu:"État inconnu",
+    cc_srv_instances:"Instances",
+    cc_srv_agent:"Agent",
+    cc_srv_sans_mission:"Aucune mission",
+    cc_srv_joueur:"{n} joueur",
+    cc_srv_joueurs:"{n} joueurs",
+    cc_srv_age_s:"relevé il y a {n} s",
+    cc_srv_age_min:"relevé il y a {n} min",
+    cc_srv_recu_a:"dernier état reçu à {heure}",
+    cc_srv_recu_le:"dernier état reçu le {date} à {heure}",
+    cc_srv_aucun_etat:"Aucun état reçu. Requis : agent RRA-V1.8.0 ou plus, case « Transmettre l'état du serveur à la Ready Room » cochée.",
+    cc_srv_sans_jeton:"Aucun jeton actif : aucun état reçu.",
+    cc_srv_aucune_instance:"Aucune instance avec l'agent.",
+    cc_srv_minutes:"{m} min",
+    cc_srv_heures:"{h} h {mm}",
+    cc_srv_jours:"{j} j",
     // rr-v1.3.0+60 : l'onglet « Serveur DCS » (titre de page : cc_agent_title), ses quatre boîtes et leurs résumés repliés.
     nav_cc_serveur:"Serveur",
     cc_agent_jeton_titre:"Jeton de l'agent",
@@ -3209,6 +3239,36 @@ const I18N = {
     cc_agent_ordre_maj_installee:"Update installed",
     cc_agent_ordre_maj_manuelle:"Manual install required",
     cc_agent_ordre_maj_echec:"Update failed",
+    // Lot « L'état du serveur DCS » (rr-v2.0.1+1): the status band, the "Instances" panel, the "Agent" sheet.
+    cc_srv_serveur:"Server",
+    cc_srv_etat_serveur:"Server status",
+    cc_srv_demarrees:"Instances running",
+    cc_srv_missions:"Missions running",
+    cc_srv_pauses:"Missions paused",
+    cc_srv_joueurs_tete:"Players",
+    cc_srv_ok:"OK",
+    cc_srv_injoignable:"Unreachable",
+    cc_srv_non_transmis:"Not sent",
+    cc_srv_en_cours:"Running",
+    cc_srv_en_pause:"Paused",
+    cc_srv_mission_arretee:"Mission stopped",
+    cc_srv_dcs_arrete:"DCS stopped",
+    cc_srv_inconnu:"Status unknown",
+    cc_srv_instances:"Instances",
+    cc_srv_agent:"Agent",
+    cc_srv_sans_mission:"No mission",
+    cc_srv_joueur:"{n} player",
+    cc_srv_joueurs:"{n} players",
+    cc_srv_age_s:"read {n} s ago",
+    cc_srv_age_min:"read {n} min ago",
+    cc_srv_recu_a:"last status received at {heure}",
+    cc_srv_recu_le:"last status received on {date} at {heure}",
+    cc_srv_aucun_etat:"No status received. Required: agent RRA-V1.8.0 or later, “Send the server state to the Ready Room” ticked.",
+    cc_srv_sans_jeton:"No active token: no status received.",
+    cc_srv_aucune_instance:"No instance with the agent.",
+    cc_srv_minutes:"{m} min",
+    cc_srv_heures:"{h} h {mm}",
+    cc_srv_jours:"{j} d",
     // rr-v1.3.0+60: the "DCS server" tab (page title: cc_agent_title), its four boxes and their folded summaries.
     nav_cc_serveur:"Server",
     cc_agent_jeton_titre:"Agent token",
@@ -19368,20 +19428,184 @@ function commandAgentHtml(){
   const ordres = commandAgentOrdresHtml();
   const maj = commandAgentMajHtml();
   // Les identifiants des boîtes s'écrivent en clair dans chaque appel de `ccFoldBox` (la table des boîtes repliables se relit ainsi).
-  return `<div class="cc-block" id="cc-srv-jeton">${ccFoldBox("cc-srv-jeton", "cc_agent_jeton_titre", `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>${boutons}${etat}${commandAgentBgHtml()}${refus}${confirm}${emis}`)}</div>`
-    + (ordres ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", ordres)}</div>` : "")
+  // Lot « L'état du serveur DCS » : les ordres d'abord, sous le panneau « Instances », puis le jeton, la version, les fichiers.
+  return (ordres ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", ordres)}</div>` : "")
+    + `<div class="cc-block" id="cc-srv-jeton">${ccFoldBox("cc-srv-jeton", "cc_agent_jeton_titre", `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>${boutons}${etat}${commandAgentBgHtml()}${refus}${confirm}${emis}`)}</div>`
     + (maj ? `<div class="cc-block" id="cc-srv-version">${ccFoldBox("cc-srv-version", "cc_agent_maj_titre", maj)}</div>` : "")
     + `<div class="cc-block" id="cc-srv-recus">${ccFoldBox("cc-srv-recus", "cc_agent_recus", liste)}</div>`;
+}
+
+// Lot « L'état du serveur DCS » (rr-v2.0.1+1) : la bande de la cartouche (une ligne par serveur), le panneau « Instances »
+// (une fiche par instance, jamais repliable), la seconde feuille « Agent » au grand écran, et la relecture toutes les 10 s.
+// La bande et le panneau se redessinent à part : ils ne touchent ni aux boîtes ni à leur état replié.
+const COMMAND_SRV_PERIODE = 10000;
+const COMMAND_SRV_SERVEUR = {
+  "ok": ["actif", "cc_srv_ok"], "injoignable": ["sommeil creux", "cc_srv_injoignable"],
+  "non-transmis": ["sommeil creux", "cc_srv_non_transmis"],
+};
+const COMMAND_SRV_INSTANCE = {
+  "en-cours": ["actif", "cc_srv_en_cours"], "en-pause": ["pause", "cc_srv_en_pause"],
+  "mission-arretee": ["sommeil creux", "cc_srv_mission_arretee"], "dcs-arrete": ["arret", "cc_srv_dcs_arrete"],
+  "inconnu": ["sommeil creux", "cc_srv_inconnu"],
+};
+let commandSrvBandeDessinee = "";     // le HTML écrit : rien ne se redessine s'il est le même
+let commandSrvPanneauDessine = "";
+let commandSrvLayoutDessine = "";     // le palier du dernier placement des boîtes
+let commandSrvMinuterie = null;       // la seule minuterie de relecture
+let commandSrvTour = 0;               // l'arrêt d'une relecture : ce qui est en route ne se relance plus
+let commandSrvRefusee = false;        // une 401 ou une 403 : plus de relecture jusqu'au retour sur l'écran
+
+function commandSrvPastille(table, etat){
+  const [classe, cle] = table[etat] || ["sommeil creux", "cc_srv_inconnu"];
+  return `<span class="sqn-status ${classe}">${escapeHtml(t(cle))}</span>`;
+}
+
+// Sous 60 min `{m} min` ; sous 24 h `{h} h {mm}` ; au-delà `{j} j`. Arrondi en bas.
+function commandSrvDuree(secondes){
+  if(secondes === null || secondes === undefined) return "";
+  const m = Math.floor(secondes / 60);
+  if(m < 60) return escFill(t("cc_srv_minutes"), {m});
+  if(m < 24 * 60) return escFill(t("cc_srv_heures"), {h: Math.floor(m / 60), mm: pad2(m % 60)});
+  return escFill(t("cc_srv_jours"), {j: Math.floor(m / (24 * 60))});
+}
+
+// L'âge d'un serveur, en HTML : le relevé qui court depuis la réponse ; injoignable, l'heure (et le jour, s'il n'est pas
+// celui de l'escadre aujourd'hui) du dernier état, l'heure de l'appareil en info-bulle.
+function commandSrvAge(s){
+  if(s.etat === "ok"){
+    const age = s.age_s + Math.max(0, Math.floor((Date.now() - COMMAND_AGENT.etatLe) / 1000));
+    return `<span class="age">${escapeHtml(age < 60 ? escFill(t("cc_srv_age_s"), {n: age}) : escFill(t("cc_srv_age_min"), {n: Math.floor(age / 60)}))}</span>`;
+  }
+  if(s.etat === "injoignable"){
+    const p = partiesDansFuseau(Date.parse(s.vu_le), fuseauEscadre());
+    const cle = `${p.year}-${p.month}-${p.day}` === jourDeLEscadre() ? "cc_srv_recu_a" : "cc_srv_recu_le";
+    const texte = escFill(t(cle), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)});
+    return `<span class="age"${chezVousTitre(s.vu_le)}>${escapeHtml(texte)}</span>`;
+  }
+  return `<span class="age"></span>`;
+}
+
+function commandSrvBandeHtml(serveurs){
+  if(!serveurs.length) return "";
+  const multi = serveurs.length > 1;
+  const tetes = (multi ? ["cc_srv_serveur"] : []).concat(["cc_srv_etat_serveur", "cc_srv_demarrees", "cc_srv_missions", "cc_srv_pauses", "cc_srv_joueurs_tete"]);
+  const lignes = serveurs.map(s => {
+    const c = s.etat === "ok" ? s.comptes : null;
+    // Un « / y » nul ne s'écrit pas ; injoignable et non transmis : des tirets.
+    const valeur = (cle, x, y) => `<span class="v"><span class="k">${escapeHtml(t(cle))}</span>` +
+      (c ? `${x}${y ? `<small> / ${y}</small>` : ""}` : `<span class="z">—</span>`) + `</span>`;
+    return `<div class="l">` + (multi ? `<span class="v nom">${escapeHtml(s.nom || "—")}</span>` : "") +
+      `<span class="v et"><span class="k">${escapeHtml(t("cc_srv_etat_serveur"))}</span>${commandSrvPastille(COMMAND_SRV_SERVEUR, s.etat)}</span>` +
+      valeur("cc_srv_demarrees", c && c.demarrees, c && c.instances) + valeur("cc_srv_missions", c && c.missions, c && c.demarrees) +
+      valeur("cc_srv_pauses", c && c.pauses, c && c.missions) + valeur("cc_srv_joueurs_tete", c && c.joueurs, 0) + `</div>`;
+  }).join("");
+  return `<div class="srv-bande" style="--n:${tetes.length}"><div class="l tete" aria-hidden="true">` +
+    tetes.map(cle => `<span class="k">${escapeHtml(t(cle)).replace(" ", "<br>")}</span>`).join("") + `</div>${lignes}</div>`;
+}
+
+function commandSrvFicheHtml(s, i){
+  const joueurs = i.joueurs === null ? "\u00a0"
+    : escFill(t((currentLang === "fr" ? i.joueurs <= 1 : i.joueurs === 1) ? "cc_srv_joueur" : "cc_srv_joueurs"), {n: i.joueurs});
+  const mission = i.mission || (i.etat === "inconnu" ? "—" : t("cc_srv_sans_mission"));
+  return `<li class="srv-f${s.etat === "ok" ? "" : " vieux"}"><span class="i">${escapeHtml(i.nom)}</span><span class="j">${escapeHtml(joueurs)}</span>` +
+    `<span class="m">${escapeHtml(mission)}</span>${commandSrvPastille(COMMAND_SRV_INSTANCE, i.etat)}<span class="d">${escapeHtml(commandSrvDuree(i.duree_s))}</span></li>`;
+}
+
+function commandSrvPanneauHtml(serveurs){
+  const multi = serveurs.length > 1;
+  const age = !multi && serveurs.length ? commandSrvAge(serveurs[0]) : "";
+  const tete = `<div class="srv-tete"><h2>${escapeHtml(t("cc_srv_instances"))}</h2>${age}</div>`;
+  const corps = !serveurs.length ? `<div class="cc-state">${escapeHtml(t("cc_srv_sans_jeton"))}</div>` : serveurs.map(s => {
+    const groupe = multi ? `<div class="srv-grp">${escapeHtml(s.nom || "—")}${commandSrvAge(s)}</div>` : "";
+    if(s.etat === "non-transmis") return `${groupe}<div class="cc-state">${escapeHtml(t("cc_srv_aucun_etat"))}</div>`;
+    if(!s.instances.length) return `${groupe}<div class="cc-state">${escapeHtml(t("cc_srv_aucune_instance"))}</div>`;
+    return `${groupe}<ul class="srv-fiches">${s.instances.map(i => commandSrvFicheHtml(s, i)).join("")}</ul>`;
+  }).join("");
+  return `<div class="cc-block srv-inst">${tete}${corps}</div>`;
+}
+
+function commandSrvDessiner(){
+  const cartouche = $("#view-cc-serveur .cartouche"), panneau = $("#cc-srv-inst");
+  if(!cartouche || !panneau) return;
+  const etat = commandAgentEtat === "ready" && COMMAND_AGENT ? COMMAND_AGENT.etat : null;
+  if(etat && COMMAND_AGENT.etatLe === undefined) COMMAND_AGENT.etatLe = Date.now();   // la réponse vient d'arriver
+  const bande = etat ? commandSrvBandeHtml(etat.serveurs) : "";
+  if(bande !== commandSrvBandeDessinee){
+    const ancienne = cartouche.querySelector(".srv-bande");
+    if(ancienne) ancienne.remove();
+    if(bande) cartouche.insertAdjacentHTML("beforeend", bande);
+    commandSrvBandeDessinee = bande;
+  }
+  const html = etat ? commandSrvPanneauHtml(etat.serveurs) : "";
+  if(html !== commandSrvPanneauDessine){
+    panneau.innerHTML = html;
+    commandSrvPanneauDessine = html;
+  }
+}
+
+// Au grand écran et pour un administrateur, le jeton, la version et les fichiers reçus passent sur la seconde feuille. Les
+// boîtes se déplacent telles quelles : le jeton en clair, une confirmation ouverte et le focus restent.
+function commandSrvPlacer(){
+  const vue = $("#view-cc-serveur"), fiche = $("#cc-srv-fiche"), agent = $("#cc-srv-agent");
+  if(!vue || !fiche || !agent) return;
+  commandSrvLayoutDessine = document.documentElement.dataset.layout || "";
+  const deux = commandSrvLayoutDessine === "wide" && !commandAgentReduit() && commandAgentEtat === "ready" && !!COMMAND_AGENT;
+  const actif = document.activeElement, dedans = !!actif && vue.contains(actif);
+  $("#cc-srv-feuille").hidden = !deux;
+  vue.querySelector(".stage").classList.toggle("deux", deux);
+  const cible = deux ? agent : fiche;
+  ["cc-srv-jeton", "cc-srv-version", "cc-srv-recus"].forEach(id => {
+    const boite = document.getElementById(id);
+    if(boite && boite.parentElement !== cible) cible.appendChild(boite);
+  });
+  if(dedans && actif !== document.activeElement && actif.isConnected) actif.focus({preventScroll:true});
+}
+
+// La relecture : écran affiché et onglet visible, `GET /api/command/agent` toutes les 10 s, dont seule la clé `etat` est
+// prise. Un échec passager se tait (l'âge continue de courir) ; une 401 ou une 403 arrête.
+function commandSrvAffiche(){
+  const vue = $("#view-cc-serveur");
+  return !!vue && vue.getClientRects().length > 0;
+}
+
+function commandSrvArreter(){
+  commandSrvTour++;
+  clearTimeout(commandSrvMinuterie);
+  commandSrvMinuterie = null;
+}
+
+function commandSrvRelire(delai){
+  commandSrvArreter();
+  if(commandSrvRefusee || document.visibilityState === "hidden") return;
+  const tour = commandSrvTour;
+  commandSrvMinuterie = setTimeout(async () => {
+    commandSrvMinuterie = null;
+    if(tour !== commandSrvTour || commandAgentEtat !== "ready" || !commandSrvAffiche()) return;
+    const lu = COMMAND_AGENT;
+    try {
+      const d = await apiFetch("/api/command/agent");
+      if(tour !== commandSrvTour) return;
+      if(COMMAND_AGENT === lu && d && d.etat){ lu.etat = d.etat; lu.etatLe = Date.now(); }
+    } catch(e){
+      if(e && (e.status === 403 || e.message === "unauthenticated")){ commandSrvRefusee = true; return; }
+    }
+    if(tour !== commandSrvTour) return;
+    commandSrvDessiner();
+    commandSrvRelire(COMMAND_SRV_PERIODE);
+  }, delai);
 }
 
 function renderCommandServeur(){
   const box = $("#cc-srv-fiche");
   if(!box) return;
-  rrGarderFocus(box, () => renderCommandServeurDessin(box));
+  rrGarderFocus($("#view-cc-serveur"), () => renderCommandServeurDessin(box));
+  commandSrvDessiner();
 }
 
 function renderCommandServeurDessin(box){
   rrOccupe(box, false);
+  $("#cc-srv-agent").innerHTML = "";   // les boîtes de la seconde feuille se réécrivent avec les autres
+  if(commandAgentEtat !== "ready" || !COMMAND_AGENT) commandSrvPlacer();
   if(commandAgentEtat === "error"){
     box.innerHTML = rrEtatErreurHtml(t("cc_agent_error"), 'data-act="agent-retry"', rrErreurs.agent);
     return;
@@ -19393,21 +19617,33 @@ function renderCommandServeurDessin(box){
     return;
   }
   box.innerHTML = commandAgentHtml();
-  ccStampLabels(box);
+  commandSrvPlacer();
+  ccStampLabels($("#view-cc-serveur"));
   ccFoldApply($("#view-cc-serveur"));
 }
 
 function ensureCommandServeurLoaded(){
   // Revenir à l'écran Serveur DCS efface aussi le jeton en clair.
   commandAgentJeton = null;
+  commandSrvRefusee = false;
   if(commandAgentEtat === "ready" || commandAgentEtat === "loading") renderCommandServeur();
   else loadCommandAgent();
+  if(commandAgentEtat === "ready") commandSrvRelire(0);   // l'état se relit dès le retour sur l'écran
 }
 
 function wireCommandServeurEvents(){
   const view = $("#view-cc-serveur");
   if(!view || view.dataset.wired) return; // câblage unique
   view.dataset.wired = "1";
+  // Lot « L'état du serveur DCS » : l'onglet masqué arrête la relecture, son retour la reprend ; un changement de palier,
+  // écran affiché, replace les boîtes (patron `carteLayoutDessine`).
+  document.addEventListener("visibilitychange", ()=>{
+    if(document.visibilityState === "hidden") commandSrvArreter();
+    else if(commandSrvAffiche()) commandSrvRelire(0);
+  });
+  new MutationObserver(()=>{
+    if((document.documentElement.dataset.layout || "") !== commandSrvLayoutDessine && commandSrvAffiche()) commandSrvPlacer();
+  }).observe(document.documentElement, {attributes:true, attributeFilter:["data-layout"]});
   view.addEventListener("change", e=>{
     const choix = e.target.closest('[data-act="agent-maj-choix"]');
     if(choix){
@@ -19436,6 +19672,8 @@ async function loadCommandAgent(){
   commandAgentMajErr = null; commandAgentOrdreErr = null; commandAgentOrdresTout = false;
   commandAgentChoix = undefined;
   commandAgentMajConf = false;
+  commandSrvRefusee = false;
+  commandSrvArreter();
   renderCommandServeur();
   try {
     COMMAND_AGENT = await apiFetch("/api/command/agent");
@@ -19447,6 +19685,7 @@ async function loadCommandAgent(){
     if(rrChargeRefusee("serveur", "serveur", e)) return;   // sans être administrateur : la 403 ramène à l'Escadre
   }
   renderCommandServeur();
+  if(commandAgentEtat === "ready") commandSrvRelire(COMMAND_SRV_PERIODE);
   if(commandAgentEtat === "ready" && !commandAgentReduit()) loadCommandAgentReleases();   // rr-v1.3.0+61 : les releases sont à l'administrateur
 }
 
@@ -20520,6 +20759,7 @@ function goCommand(screen){
   if(screen === "configuration") ensureCommandConfigLoaded();
   else commandCfgFermerSecret();   // lot « La page Configuration du Centre » : aucune valeur tapée ne reste dans un champ caché
   if(screen === "archives") ensureCommandArchivesLoaded();
+  if(screen !== "serveur") commandSrvArreter();   // lot « L'état du serveur DCS » : la relecture s'arrête à la sortie de l'écran
   if(screen === "serveur") ensureCommandServeurLoaded();
   else if(commandAgentJeton){
     // Lot « La réception du .rrlog de l'agent » : le jeton quitte l'écran quand on quitte l'onglet (rr-v1.3.0+60 : Serveur DCS).
@@ -21059,6 +21299,7 @@ function rrAfficher(et, opts){
     rrFermerMenus();
     const m = et.mod ? RR_MODULES[et.mod] : null;
     if(et.mod !== "command") commandCfgFermerSecret();   // lot « La page Configuration du Centre » : un autre module ou les stations
+    if(et.mod !== "command") commandSrvArreter();   // lot « L'état du serveur DCS » : idem pour la relecture
     if(m){
       $("#screen-app").dataset.module = et.mod;
       $("#screen-landing").classList.add("hidden");

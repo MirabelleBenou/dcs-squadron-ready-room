@@ -1089,8 +1089,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   </div>
 
   <!-- ---- Vue : Centre de Commandement / Serveur DCS (rr-v1.3.0+60, « Les ordres à l'agent ») ----
-       #view-cc-serveur. Cartouche recopiée de #view-cc-archives ; la page (jeton, ordres, version, reçus) est remplie par
-       app.js (renderCommandServeur). -->
+       #view-cc-serveur. Cartouche recopiée de #view-cc-archives ; la page (ordres, jeton, version, reçus) est remplie par
+       app.js (renderCommandServeur). Lot « L'état du serveur DCS » : la bande (posée dans la cartouche), le panneau
+       « Instances » (#cc-srv-inst) et, au grand écran pour un administrateur, la seconde feuille « Agent ». -->
   <div id="view-cc-serveur" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
@@ -1102,8 +1103,18 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         </div>
         <div class="body">
 
+    <div id="cc-srv-inst"></div>
     <div id="cc-srv-fiche"></div>
   </div>
+      </section>
+      <section class="sheet" id="cc-srv-feuille" hidden>
+        <div class="cartouche">
+          <div class="c-tt">
+            <h2 data-i18n="cc_srv_agent" class="c-title ink worn" style="margin:0">Agent</h2>
+            <span class="c-sub">Centre de Commandement</span>
+          </div>
+        </div>
+        <div class="body" id="cc-srv-agent"></div>
       </section>
     </div>
   </div>

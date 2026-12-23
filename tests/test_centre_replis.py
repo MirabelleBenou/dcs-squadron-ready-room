@@ -80,6 +80,13 @@ def test_stockage_une_cle():
     assert set(re.findall(r"[\w-]*_folds_v1", APP_JS)) == {"rr_cc_folds_v1"}
 
 
+def test_serveur_ordre_des_boites():
+    # Lot « L'état du serveur DCS » : le panneau Instances, puis Ordres, Jeton, Version, Fichiers reçus, à tous les paliers.
+    assert INDEX.index('id="cc-srv-inst"') < INDEX.index('id="cc-srv-fiche"') < INDEX.index('id="cc-srv-agent"')
+    rendu = APP_JS.split("function commandAgentHtml(){", 1)[1].split("\nfunction ", 1)[0].rsplit("return (ordres ?", 1)[1]
+    assert re.findall(r'id="(cc-srv-\w+)"', rendu) == ["cc-srv-ordres", "cc-srv-jeton", "cc-srv-version", "cc-srv-recus"]
+
+
 def test_relances_ancien_repli_retire():
     for ancien in ("cc-relances-titre", "relances-plier", "commandRelancesOuvert", "cc-relances-liste"):
         assert ancien not in APP_JS, ancien
