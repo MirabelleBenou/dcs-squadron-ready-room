@@ -3609,19 +3609,21 @@ async def get_agent(
     Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) : la clé `etat` (`agent_etat.vue`), pour l'un comme pour l'autre.
 
     Lot « Plusieurs serveurs DCS » : la clé `serveurs`, un élément par serveur non retiré (l'administrateur : son jeton,
-    sa version, son écoute, le calque ; `agent.pilot` : ni `jeton` ni `maj`). `jeton`, `maj` et l'écoute de `ordres`
-    disent le premier serveur ; chaque reçu et chaque ordre porte son `serveur`, retiré compris."""
+    sa version, son écoute, le calque ; `agent.pilot` : ni `jeton` ni `maj`). Chaque reçu et chaque ordre porte son
+    `serveur`, retiré compris.
+
+    Lot « Plusieurs serveurs DCS : l'écran » : `serveurs` est la seule source du jeton, de la mise à jour et de l'écoute ;
+    `ordres` ne porte que la liste."""
     admin = is_admin(user)
     if not admin and not await peut_piloter_agent(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     tous, du_jeton = await agent_mod.annuaire(db)
     vivants = [s for s in tous if s.retire_le is None]
     actifs = {j.serveur_id: j for j in await agent_mod._jetons_actifs(db)}
-    premier = actifs.get(vivants[0].id) if vivants else None
     maintenant = agent_ordres._maintenant()
     if not admin:
         return {
-            "ordres": await agent_ordres.vue_centre(db, premier, maintenant, tous),
+            "ordres": await agent_ordres.vue_centre(db, maintenant, tous),
             "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
             "serveurs": [
                 {
@@ -3657,15 +3659,11 @@ async def get_agent(
             (await db.execute(select(DebriefSession.id).where(DebriefSession.id.in_(ids_sessions)))).scalars().all()
         )
     return {
-        "jeton": serveurs[0]["jeton"] if serveurs else None,
-        # Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : ce que le serveur annonce, la
-        # version désignée, le mode imposé et la demande « maintenant ».
-        "maj": serveurs[0]["maj"] if serveurs else await _agent_maj(db, None, None),
         # Lot « Le calque Battleground » : `null` quand le réglage est éteint ; sinon ce que dit la ligne unique du
         # dernier calque reçu (`recu_le` à `null` sans ligne).
         "battleground": await _agent_battleground(db),
-        # Lot « Les ordres à l'agent » (rr-v1.3.0+60) : la pastille d'écoute et les 20 derniers ordres.
-        "ordres": await agent_ordres.vue_centre(db, premier, maintenant, tous),
+        # Lot « Les ordres à l'agent » (rr-v1.3.0+60) : les 20 derniers ordres.
+        "ordres": await agent_ordres.vue_centre(db, maintenant, tous),
         # Lot « L'état du serveur DCS » : le dernier état reçu des instances.
         "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
         "recus": [
@@ -3772,7 +3770,7 @@ async def post_agent_ordre(
     await db.commit()
     agent_ordres.signaler()
     tous, _ = await agent_mod.annuaire(db)
-    return {"ordres": await agent_ordres.vue_centre(db, jeton, agent_ordres._maintenant(), tous)}
+    return {"ordres": await agent_ordres.vue_centre(db, agent_ordres._maintenant(), tous)}
 
 
 @router.delete("/agent/jeton", status_code=204)

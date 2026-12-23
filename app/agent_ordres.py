@@ -275,19 +275,16 @@ def ecoute(jeton: AgentJeton | None, maintenant: datetime) -> dict:
     return {"a_l_ecoute": appel is not None and maintenant - _aware(appel) <= ECOUTE, "ecoute_le": _iso(appel)}
 
 
-async def vue_centre(db: AsyncSession, jeton: AgentJeton | None, maintenant: datetime, serveurs: list) -> dict:
-    """La clé `ordres` de `GET /api/command/agent` et la réponse de la pose d'un ordre : l'écoute du jeton donné (voir
-    `ecoute`) et `liste` (les `LISTE` ordres les plus récents, tous serveurs, du plus récent au plus ancien, chacun à son état
-    affiché et avec le nom de son serveur, lu dans `serveurs` -- retirés compris). Sans jeton actif : jamais à l'écoute, mais
-    la liste reste. `jeton_actif` (rr-v1.3.0+61) : un jeton est actif -- c'est ce que lit l'écran d'un non-administrateur,
-    qui ne reçoit pas la clé `jeton`."""
+async def vue_centre(db: AsyncSession, maintenant: datetime, serveurs: list) -> dict:
+    """La clé `ordres` de `GET /api/command/agent` et la réponse de la pose d'un ordre : `liste` (les `LISTE` ordres les plus
+    récents, tous serveurs, du plus récent au plus ancien, chacun à son état affiché et avec le nom de son serveur, lu dans
+    `serveurs` -- retirés compris). Lot « Plusieurs serveurs DCS : l'écran » : l'écoute et le jeton actif se lisent sur
+    chaque élément de `serveurs`."""
     noms = {s.id: {"id": s.id, "nom": s.nom} for s in serveurs}
     liste = (
         await db.execute(select(AgentOrdre).order_by(AgentOrdre.emis_le.desc(), AgentOrdre.id.desc()).limit(LISTE))
     ).scalars().all()
     return {
-        "jeton_actif": jeton is not None,
-        **ecoute(jeton, maintenant),
         "liste": [
             {
                 "id": o.id,

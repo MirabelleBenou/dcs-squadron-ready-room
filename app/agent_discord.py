@@ -385,6 +385,11 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     if not serveurs:
         return _ephemere(t["dcs_sans_jeton"])
     voulu = _option_serveur(body)
+    # Lot « Plusieurs serveurs DCS : l'écran » : un ordre sans l'option à deux serveurs ou plus, ou avec à un seul, dit que
+    # la commande déclarée est périmée (Discord avait refusé) : elle se redéclare, en tâche de fond.
+    if bool(voulu) == (len(serveurs) == 1):
+        from app import connexion_secours      # local : `connexion_secours` lit ce module à la déclaration
+        connexion_secours.lancer_redeclaration_agent()
     if voulu:
         cible = _serveur_nomme(serveurs, voulu)
         if cible is None:

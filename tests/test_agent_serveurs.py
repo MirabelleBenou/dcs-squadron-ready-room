@@ -352,14 +352,13 @@ def test_un_ordre_ne_part_qu_a_son_serveur(banc):
     assert types_remis(banc, a.jeton) == ["rrlog"] * agent_ordres.PAR_APPEL
 
 
-def test_la_reponse_d_un_ordre_dit_l_ecoute_du_serveur_vise_et_get_celle_du_premier(banc):
+def test_l_ecoute_se_lit_par_serveur_apres_un_ordre(banc):
     a, b = deux(banc)
     lire_les_ordres(banc, b.jeton)
     r = banc.centre.post(CENTRE + "/ordres?serveur=2", json={"type": "agent-maj"})
-    assert r.json()["ordres"]["a_l_ecoute"] is True
+    assert set(r.json()["ordres"]) == {"liste"}
     assert r.json()["ordres"]["liste"][0]["serveur"] == {"id": 2, "nom": "Bravo"}
     lu = etat(banc)
-    assert lu["ordres"]["a_l_ecoute"] is False
     assert [s["a_l_ecoute"] for s in lu["serveurs"]] == [False, True]
 
 
@@ -396,7 +395,7 @@ def test_version_mode_et_maintenant_par_serveur(banc):
     premier, second = etat(banc)["serveurs"]
     assert premier["maj"]["designee"]["version"] == VERSIONS[0] and second["maj"]["designee"] is None
     lu = etat(banc)
-    assert lu["maj"] == lu["serveurs"][0]["maj"] and lu["jeton"] == lu["serveurs"][0]["jeton"]
+    assert "maj" not in lu and "jeton" not in lu          # tout se lit par serveur
 
 
 def test_designer_sans_aucun_serveur_cree_serveur_dcs(banc):
@@ -405,11 +404,11 @@ def test_designer_sans_aucun_serveur_cree_serveur_dcs(banc):
     assert r.status_code == 200 and r.json()["designee"]["version"] == VERSIONS[0] and r.json()["mode_impose"] is None
     [s] = banc.db[AgentServeur]
     assert (s.nom, s.fournit_calque) == ("Serveur DCS", True) and banc.db[AgentJeton] == []
-    lu = etat(banc)
+    [lu] = etat(banc)["serveurs"]
     assert lu["jeton"] is None and lu["maj"]["designee"]["version"] == VERSIONS[0]
     # Le premier jeton est pour ce serveur, et la désignation reste.
     assert banc.centre.post(CENTRE + "/jeton").status_code == 201
-    assert [x.id for x in banc.db[AgentServeur]] == [1] and etat(banc)["maj"]["designee"]["version"] == VERSIONS[0]
+    assert [x.id for x in banc.db[AgentServeur]] == [1] and etat(banc)["serveurs"][0]["maj"]["designee"]["version"] == VERSIONS[0]
 
 
 # --- Le paramètre `serveur` ------------------------------------------------------------

@@ -1111,3 +1111,39 @@ def test_deux_redeclarations_ensemble(banc, monkeypatch):
 
     for _ in range(2):
         assert asyncio.run(scenario()) == [agent_discord.commande_dcs(False), agent_discord.commande_dcs(True)]
+
+
+# --- 11 · la commande déclarée périmée se redéclare (lot « Plusieurs serveurs DCS : l'écran ») -------------------------------
+
+
+@pytest.mark.parametrize("noms, voulu, attendu", [
+    (["Alpha", "Bravo"], None, 1),       # sans l'option à deux serveurs : Discord avait refusé la forme à option
+    (["Alpha", "Bravo"], "Bravo", 0),    # le cas normal à deux
+    (["Alpha"], "Alpha", 1),             # avec l'option à un seul serveur : la forme à option est restée
+    (["Alpha"], None, 0),                # le cas normal à un
+    ([], None, 0),
+])
+def test_un_ordre_redeclare_une_commande_perimee(banc, monkeypatch, noms, voulu, attendu):
+    for nom in noms:
+        serveur(banc.db, nom)
+    lancees = []
+    monkeypatch.setattr(connexion_secours, "lancer_redeclaration_agent", lambda: lancees.append(1))
+    reponse = traiter(banc.db, ordre(nom=voulu))
+    assert len(lancees) == attendu
+    # La réponse ne change pas : l'ordre se pose dès que la cible est claire, sinon la demande de préciser.
+    if not noms:
+        assert texte(reponse) == FR["dcs_sans_jeton"] and banc.db.ordres == []
+    elif voulu is None and len(noms) > 1:
+        assert texte(reponse) == FR["dcs_serveur_a_preciser"] and banc.db.ordres == []
+    else:
+        assert len(banc.db.ordres) == 1 and banc.db.ordres[0].serveur_id == (2 if voulu == "Bravo" else 1)
+
+
+def test_statut_et_refus_de_droit_ne_redeclarent_rien(banc, monkeypatch):
+    serveur(banc.db, "Alpha")
+    serveur(banc.db, "Bravo")
+    lancees = []
+    monkeypatch.setattr(connexion_secours, "lancer_redeclaration_agent", lambda: lancees.append(1))
+    statut(banc.db)
+    assert texte(traiter(banc.db, corps("rrlog"))) == FR["dcs_refus_droit"]
+    assert lancees == []

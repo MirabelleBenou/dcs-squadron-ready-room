@@ -645,9 +645,8 @@ def test_centre_admin_seul(banc):
 
     en_tant_que(banc, ADMIN)
     assert c.get("/api/command/agent").json() == {
-        "jeton": None, "recus": [],
-        "maj": {"serveur": None, "designee": None, "mode_impose": None, "maintenant": None},
-        "ordres": {"jeton_actif": False, "a_l_ecoute": False, "ecoute_le": None, "liste": []},     # lot « Les ordres à l'agent » (+ `jeton_actif`, rr-v1.3.0+61)
+        "recus": [],
+        "ordres": {"liste": []},     # lot « Les ordres à l'agent » ; le jeton, l'écoute et la version se lisent par serveur
         "battleground": None,      # lot « Le calque Battleground » : `null`, le réglage est éteint
         "etat": {"serveurs": []},  # lot « L'état du serveur DCS » : sans jeton actif, aucun serveur
         "serveurs": []}            # lot « Plusieurs serveurs DCS » : aucun serveur avant le premier jeton
@@ -659,9 +658,10 @@ def test_centre_admin_seul(banc):
             recu_le=base + timedelta(hours=i), jeton_id=1, mission=f"M{i}", theatre="SYRIA", date_mission="1985-06-14",
             etat="en_attente"))
     etat = c.get("/api/command/agent").json()
-    assert set(etat) == {"jeton", "recus", "maj", "battleground", "ordres", "etat", "serveurs"}
-    assert set(etat["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
-    assert etat["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and etat["jeton"]["dernier_envoi_le"] is None
+    assert set(etat) == {"recus", "battleground", "ordres", "etat", "serveurs"}
+    [s] = etat["serveurs"]
+    assert set(s["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
+    assert s["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and s["jeton"]["dernier_envoi_le"] is None
     assert jeton not in json.dumps(etat)
     # Les 20 plus récents, le plus récent d'abord, dans la forme de R10.
     assert [x["fichier"] for x in etat["recus"]] == [f"rr_{i}.rrlog" for i in range(24, 4, -1)]
@@ -671,4 +671,4 @@ def test_centre_admin_seul(banc):
     assert etat["recus"][0]["recu_le"] == (base + timedelta(hours=24)).isoformat()
     # Le dernier envoi, une fois posé, se lit.
     banc.db.jetons[0].dernier_envoi_le = base
-    assert c.get("/api/command/agent").json()["jeton"]["dernier_envoi_le"] == base.isoformat()
+    assert c.get("/api/command/agent").json()["serveurs"][0]["jeton"]["dernier_envoi_le"] == base.isoformat()

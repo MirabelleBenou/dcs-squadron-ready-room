@@ -1461,7 +1461,7 @@ const I18N = {
     cc_jr_a_archives_automatique:"Sauvegarde automatique réglée",
     // Lot « La réception du .rrlog de l'agent » (v1.0089) : le bloc « Serveur DCS » de l'écran Archives et ses deux gestes du journal.
     cc_agent_title:"Serveur DCS",
-    cc_agent_hint:"L'agent du serveur DCS envoie ici le journal de chaque session jouée, que le Débrief lira. Il s'identifie par un jeton émis sur cet écran : un seul est actif à la fois.",
+    cc_agent_hint:"L'agent du serveur DCS envoie ici le journal de chaque session jouée, que le Débrief lira. Un jeton par serveur, à copier dans son agent.",
     cc_agent_actif:"Jeton actif, émis le {date} par {nom} · {envoi}",
     cc_agent_envoi_aucun:"aucun envoi reçu",
     cc_agent_envoi_le:"dernier envoi reçu le {date} à {heure}",
@@ -1481,8 +1481,6 @@ const I18N = {
     cc_agent_recus:"Derniers fichiers reçus",
     cc_agent_col_recu:"Reçu le",
     cc_agent_col_mission:"Mission",
-    cc_agent_col_theatre:"Théâtre",
-    cc_agent_col_date:"Date de mission",
     cc_agent_col_taille:"Taille",
     cc_agent_col_etat:"État",
     cc_agent_etat_attente:"En attente de lecture",
@@ -1540,7 +1538,7 @@ const I18N = {
     cc_agent_ecoute_non:"Pas à l'écoute",
     cc_agent_ecoute_oui_texte:"Délai : quelques secondes.",
     cc_agent_ecoute_non_texte:"Dernier appel : {date} à {heure}. Un ordre non récupéré sous 15 min expire.",
-    cc_agent_ecoute_jamais_texte:"Aucun appel reçu. Requis : agent RRA-V1.7.0 ou plus, case « Accepter les commandes de la Ready Room » cochée.",
+    cc_agent_ecoute_jamais_texte:"Aucun appel reçu. Requis : agent RRA-V1.9.0 ou plus.",
     cc_agent_ordre_rrlog:"Envoyer les .rrlog",
     cc_agent_ordre_agent_maj:"Vérifier les mises à jour",
     cc_agent_ordre_agent_version:"Lire la version de l'agent",
@@ -1592,7 +1590,7 @@ const I18N = {
     cc_srv_age_min:"relevé il y a {n} min",
     cc_srv_recu_a:"dernier état reçu à {heure}",
     cc_srv_recu_le:"dernier état reçu le {date} à {heure}",
-    cc_srv_aucun_etat:"Aucun état reçu. Requis : agent RRA-V1.8.0 ou plus, case « Transmettre l'état du serveur à la Ready Room » cochée.",
+    cc_srv_aucun_etat:"Aucun état reçu. Requis : agent RRA-V1.9.0 ou plus.",
     cc_srv_sans_jeton:"Aucun jeton actif : aucun état reçu.",
     cc_srv_aucune_instance:"Aucune instance avec l'agent.",
     cc_srv_minutes:"{m} min",
@@ -1608,6 +1606,42 @@ const I18N = {
     cc_sum_ordre_aucun:"aucun ordre",
     cc_sum_version:"installée : {version}",
     cc_sum_recu:"dernier reçu le {date}",
+    // rr-v2.0.1+7 : plusieurs serveurs DCS, l'écran (Serveurs et jetons, version par serveur, résumés).
+    cc_srv_jetons_titre:"Serveurs et jetons",
+    cc_srv_jetons_hint:"Un jeton par serveur, à copier dans son agent.",
+    cc_srv_ajouter:"Ajouter un serveur",
+    cc_srv_ajouter_ok:"Ajouter et émettre le jeton",
+    cc_srv_renommer:"Renommer",
+    cc_srv_retirer:"Retirer le serveur",
+    cc_srv_nom:"Nom du serveur",
+    cc_srv_nom_vide:"Nom requis.",
+    cc_srv_nom_pris:"Un serveur porte déjà ce nom.",
+    cc_srv_jeton_ligne:"Jeton émis le {date} par {nom} · {envoi}",
+    cc_srv_serveur_sans_jeton:"Aucun jeton : l'agent de ce serveur ne peut rien envoyer.",
+    cc_srv_pilotage_oui:"Pilotage du serveur : autorisé.",
+    cc_srv_pilotage_non:"Pilotage du serveur : non autorisé (case décochée dans l'agent).",
+    cc_srv_pilotage_ancien:"Pilotage du serveur : agent antérieur à RRA-V1.9.0.",
+    cc_srv_conf_remplacer:"Remplacer le jeton de « {nom} » ?",
+    cc_srv_conf_retirer:"Retirer « {nom} » ?",
+    cc_srv_conf_retirer_texte:"Son jeton cesse de fonctionner tout de suite et ses ordres en attente sont refusés. Ses fichiers reçus restent.",
+    cc_srv_conf_retirer_calque:"Les dessins de Battleground viendront de « {nom} ».",
+    cc_srv_calque_titre:"Dessins de Battleground",
+    cc_srv_calque_source:"Fournis par",
+    cc_srv_calque_autres:"Ceux des autres serveurs sont ignorés.",
+    cc_srv_calque_conf:"Prendre les dessins de « {nom} » ?",
+    cc_srv_calque_conf_texte:"Le dernier calque reçu s'efface. Le suivant arrive dans l'heure au plus.",
+    cc_srv_calque_conf_ok:"Changer",
+    cc_srv_version_publiee:"{version} est publiée depuis le {date}.",
+    cc_srv_maj_mode:"Mode",
+    cc_srv_maj_a_jour:"à jour",
+    cc_srv_maj_disponible:"mise à jour {version} disponible",
+    cc_srv_maj_installee:"{version} installée, à la mission suivante",
+    cc_srv_maj_manuelle:"mise à jour manuelle requise",
+    cc_srv_maj_echec:"échec de la mise à jour",
+    cc_srv_maj_appel:"dernier appel le {date} à {heure}",
+    cc_srv_maj_muet:"jamais annoncé",
+    cc_sum_serveurs:"{n} serveurs",
+    cc_sum_ecoute_n:"{n} / {total} à l'écoute",
     cc_jr_a_agent_version_designee:"Version de l'agent désignée",
     cc_jr_a_agent_version_retiree:"Version de l'agent retirée",
     cc_jr_a_agent_mode_impose:"Mode du serveur DCS changé",
@@ -3147,7 +3181,7 @@ const I18N = {
     cc_jr_a_archives_automatique:"Automatic backup set",
     // Lot « La réception du .rrlog de l'agent » (v1.0089) : le bloc « Serveur DCS » de l'écran Archives et ses deux gestes du journal.
     cc_agent_title:"DCS server",
-    cc_agent_hint:"The DCS server agent sends here the log of each session played, for the Debrief to read. It identifies itself with a token issued on this screen: only one is active at a time.",
+    cc_agent_hint:"The DCS server agent sends here the log of each session played, for the Debrief to read. One token per server, to copy into its agent.",
     cc_agent_actif:"Active token, issued {date} by {nom} · {envoi}",
     cc_agent_envoi_aucun:"no upload received",
     cc_agent_envoi_le:"last upload received {date} at {heure}",
@@ -3167,8 +3201,6 @@ const I18N = {
     cc_agent_recus:"Latest files received",
     cc_agent_col_recu:"Received",
     cc_agent_col_mission:"Mission",
-    cc_agent_col_theatre:"Theatre",
-    cc_agent_col_date:"Mission date",
     cc_agent_col_taille:"Size",
     cc_agent_col_etat:"Status",
     cc_agent_etat_attente:"Awaiting reading",
@@ -3226,7 +3258,7 @@ const I18N = {
     cc_agent_ecoute_non:"Not listening",
     cc_agent_ecoute_oui_texte:"Delay: a few seconds.",
     cc_agent_ecoute_non_texte:"Last call: {date} at {heure}. An order not fetched within 15 min expires.",
-    cc_agent_ecoute_jamais_texte:"No call received. Required: agent RRA-V1.7.0 or later, “Accept commands from the Ready Room” ticked.",
+    cc_agent_ecoute_jamais_texte:"No call received. Required: agent RRA-V1.9.0 or later.",
     cc_agent_ordre_rrlog:"Send .rrlog files",
     cc_agent_ordre_agent_maj:"Check for updates",
     cc_agent_ordre_agent_version:"Read agent version",
@@ -3278,7 +3310,7 @@ const I18N = {
     cc_srv_age_min:"read {n} min ago",
     cc_srv_recu_a:"last status received at {heure}",
     cc_srv_recu_le:"last status received on {date} at {heure}",
-    cc_srv_aucun_etat:"No status received. Required: agent RRA-V1.8.0 or later, “Send the server state to the Ready Room” ticked.",
+    cc_srv_aucun_etat:"No status received. Required: agent RRA-V1.9.0 or later.",
     cc_srv_sans_jeton:"No active token: no status received.",
     cc_srv_aucune_instance:"No instance with the agent.",
     cc_srv_minutes:"{m} min",
@@ -3294,6 +3326,42 @@ const I18N = {
     cc_sum_ordre_aucun:"no order",
     cc_sum_version:"installed: {version}",
     cc_sum_recu:"last received on {date}",
+    // rr-v2.0.1+7: several DCS servers, the screen (servers and tokens, version per server, summaries).
+    cc_srv_jetons_titre:"Servers and tokens",
+    cc_srv_jetons_hint:"One token per server, to copy into its agent.",
+    cc_srv_ajouter:"Add a server",
+    cc_srv_ajouter_ok:"Add and issue the token",
+    cc_srv_renommer:"Rename",
+    cc_srv_retirer:"Remove the server",
+    cc_srv_nom:"Server name",
+    cc_srv_nom_vide:"Name required.",
+    cc_srv_nom_pris:"A server already has this name.",
+    cc_srv_jeton_ligne:"Token issued on {date} by {nom} · {envoi}",
+    cc_srv_serveur_sans_jeton:"No token: this server's agent cannot send anything.",
+    cc_srv_pilotage_oui:"Server control: allowed.",
+    cc_srv_pilotage_non:"Server control: not allowed (box unticked in the agent).",
+    cc_srv_pilotage_ancien:"Server control: agent earlier than RRA-V1.9.0.",
+    cc_srv_conf_remplacer:"Replace the token of “{nom}”?",
+    cc_srv_conf_retirer:"Remove “{nom}”?",
+    cc_srv_conf_retirer_texte:"Its token stops working at once and its waiting orders are refused. Its received files stay.",
+    cc_srv_conf_retirer_calque:"The Battleground drawings will come from “{nom}”.",
+    cc_srv_calque_titre:"Battleground drawings",
+    cc_srv_calque_source:"Provided by",
+    cc_srv_calque_autres:"Those from the other servers are ignored.",
+    cc_srv_calque_conf:"Take the drawings from “{nom}”?",
+    cc_srv_calque_conf_texte:"The last layer received is erased. The next one arrives within the hour.",
+    cc_srv_calque_conf_ok:"Change",
+    cc_srv_version_publiee:"{version} was released on {date}.",
+    cc_srv_maj_mode:"Mode",
+    cc_srv_maj_a_jour:"up to date",
+    cc_srv_maj_disponible:"update {version} available",
+    cc_srv_maj_installee:"{version} installed, from the next mission",
+    cc_srv_maj_manuelle:"manual update required",
+    cc_srv_maj_echec:"update failed",
+    cc_srv_maj_appel:"last call on {date} at {heure}",
+    cc_srv_maj_muet:"never announced",
+    cc_sum_serveurs:"{n} servers",
+    cc_sum_ecoute_n:"{n} / {total} listening",
     cc_jr_a_agent_version_designee:"Agent version designated",
     cc_jr_a_agent_version_retiree:"Agent version withdrawn",
     cc_jr_a_agent_mode_impose:"DCS server mode changed",
@@ -4465,9 +4533,12 @@ function ccFoldResume(id){
       return uiJoin(parts);
     }
     // rr-v1.3.0+60 : les quatre boîtes de l'écran Serveur DCS (le jeton reprend le résumé de l'ancienne boîte « Serveur DCS »).
+    // rr-v2.0.1+7 : à partir de deux serveurs, les résumés les comptent ; à un seul, ceux d'avant.
     case "cc-srv-jeton": {
       if(commandAgentEtat === "error" || !COMMAND_AGENT) return "";
-      const j = COMMAND_AGENT.jeton;
+      const serveurs = commandAgentServeurs();
+      if(serveurs.length > 1) return ccSumFill("cc_sum_serveurs", {n: serveurs.length});
+      const j = serveurs[0] && serveurs[0].jeton;
       if(!j) return t("cc_sum_jeton_aucun");
       return uiJoin([t("cc_sum_jeton"), j.dernier_envoi_le ? ccSumFill("cc_sum_envoi", {date: fmtLocalDate(j.dernier_envoi_le)}) : ""]);
     }
@@ -4475,16 +4546,20 @@ function ccFoldResume(id){
       const o = COMMAND_AGENT && COMMAND_AGENT.ordres;
       if(commandAgentEtat === "error" || !o) return "";
       const l = o.liste || [];
-      const ecoute = !commandAgentJetonActif() ? t("cc_sum_jeton_aucun") : t(o.a_l_ecoute ? "cc_sum_ecoute_oui" : "cc_sum_ecoute_non");
+      const serveurs = commandAgentServeurs();
+      const ecoute = serveurs.length > 1 ? ccSumFill("cc_sum_ecoute_n", {n: serveurs.filter(s => s.a_l_ecoute).length, total: serveurs.length})
+        : !commandAgentActif(serveurs[0]) ? t("cc_sum_jeton_aucun") : t(serveurs[0].a_l_ecoute ? "cc_sum_ecoute_oui" : "cc_sum_ecoute_non");
       const dernier = l.length
         ? ccSumFill("cc_sum_ordre_dernier", {etat: commandAgentOrdreEtatNom(l[0].etat).toLocaleLowerCase(currentLang === "fr" ? "fr-FR" : "en-GB")})
         : t("cc_sum_ordre_aucun");
       return uiJoin([ecoute, dernier]);
     }
     case "cc-srv-version": {
-      const m = COMMAND_AGENT && COMMAND_AGENT.maj;
-      if(commandAgentEtat === "error" || !m || !m.serveur) return "";
-      return ccSumFill("cc_sum_version", {version: m.serveur.version});
+      if(commandAgentEtat === "error") return "";
+      const serveurs = commandAgentServeurs();
+      const annonces = serveurs.map(s => s.maj && s.maj.serveur ? s.maj.serveur.version : "");
+      if(serveurs.length > 1) return uiJoin([...new Set(annonces)]);
+      return annonces[0] ? ccSumFill("cc_sum_version", {version: annonces[0]}) : "";
     }
     case "cc-srv-recus": {
       if(commandAgentEtat === "error" || !COMMAND_AGENT) return "";
@@ -19141,20 +19216,74 @@ function commandArchAutoHtml(d){
 
 // Lot « La réception du .rrlog de l'agent » (v1.0089) : le bloc « Serveur DCS » de l'écran Archives, pour un
 // administrateur seul -- le jeton de l'agent du serveur DCS (émettre, remplacer, révoquer) et les vingt derniers
-// fichiers reçus. Le jeton en clair ne vit que dans `commandAgentJeton`, rempli par la réponse de l'émission et
+// fichiers reçus. Le jeton en clair ne vit que dans `commandAgentDe(id).jeton`, rempli par la réponse de l'émission et
 // effacé au prochain chargement de l'écran Serveur DCS (rr-v1.3.0+60 : il quitte l'écran Archives) : jamais dans `localStorage`, une URL ou le DOM d'un autre écran.
+// Lot « Plusieurs serveurs DCS : l'écran » (rr-v2.0.1+7) : `serveurs` (un élément par serveur, le plus ancien d'abord) est la
+// seule source du jeton, de la version et de l'écoute, à un serveur aussi. L'état d'un geste (refus, jeton montré, choix,
+// confirmation, saisie) appartient à un serveur, par `id` (0 : aucun serveur encore). À un seul serveur, l'écran reste celui
+// d'avant ; à partir de deux, chaque boîte se découpe par serveur, chacun dans son bloc `data-serveur`.
 let commandAgentEtat = "idle";   // idle | loading | ready | error
-let COMMAND_AGENT = null;        // {jeton:{emis_le, emis_par:{id, nom}, dernier_envoi_le} | null, recus:[…]}
-let commandAgentConf = null;     // null | {kind:"remplacer"|"revoquer", occupe}
-let commandAgentErr = null;      // le refus du serveur (texte), écrit en .cc-note.deny
+let COMMAND_AGENT = null;        // {serveurs:[…], recus:[…], ordres:{liste}, etat, battleground}
+let commandAgentPropre = new Map(); // id -> {err, jeton, choix, majErr, ordreErr, calqueErr} (voir `commandAgentDe`)
+let commandAgentConf = null;     // null | {kind:"remplacer"|"revoquer"|"retirer"|"calque", serveur, occupe} : une seule note
 let commandAgentOccupe = false;  // un appel est en cours : les boutons sont occupés
-let commandAgentJeton = null;    // null | {jeton, adresse} -- le panneau de l'émission
+let commandAgentSaisie = null;   // null | {kind:"ajouter"|"renommer", serveur, valeur, err} : le champ « Nom du serveur »
 // Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12) : la partie « Version de l'agent ».
 let commandAgentReleases = null; // null : la liste des releases est en cours ; sinon {disponible, releases:[{version, publiee_le, sha256}]}
-let commandAgentChoix = undefined; // le choix de la liste « Version désignée », s'il diffère de la désignée ("" : Aucune)
-let commandAgentMajConf = false; // la note de confirmation de « Désigner » est ouverte
+let commandAgentMajConf = null;  // null | le serveur dont la note de confirmation de « Désigner » est ouverte
 let commandAgentMajOccupe = false; // un geste de la partie « Version de l'agent » est en cours
-let commandAgentMajErr = null;      // rr-v1.3.0+60 : le refus d'un geste de la partie « Version de l'agent », écrit dans sa boîte
+let commandAgentGeneration = 0;  // monte au début et à la fin d'un geste : une relecture partie avant ne recouvre rien
+let commandAgentDessine = "";    // la signature de ce qui est à l'écran : une relecture ne redessine que si elle change
+const COMMAND_AGENT_MAJ_VIDE = {serveur: null, designee: null, mode_impose: null, maintenant: null};   // sans serveur
+
+function commandAgentServeurs(){ return (COMMAND_AGENT && COMMAND_AGENT.serveurs) || []; }
+function commandAgentPlusieurs(){ return commandAgentServeurs().length > 1; }
+function commandAgentServeur(id){ return commandAgentServeurs().find(s => s.id === id) || null; }
+
+// L'état propre d'un serveur. `choix` : le choix de la liste « Version désignée » s'il diffère de la désignée ("" : Aucune).
+function commandAgentDe(id){
+  let x = commandAgentPropre.get(id);
+  if(!x){
+    x = {err: null, jeton: null, choix: undefined, majErr: null, ordreErr: null, calqueErr: null};
+    commandAgentPropre.set(id, x);
+  }
+  return x;
+}
+
+// Le serveur d'un geste : celui que dit son bloc (à partir de deux), sinon le seul (0 sans serveur).
+function commandAgentCible(el){
+  const b = el && el.closest("[data-serveur]");
+  if(b) return Number(b.dataset.serveur);
+  const s = commandAgentServeurs()[0];
+  return s ? s.id : 0;
+}
+
+function commandAgentUrl(chemin, id){ return id ? chemin + "?serveur=" + id : chemin; }
+
+// Les jetons en clair s'effacent ; vrai s'il y en avait un.
+function commandAgentOublierJetons(){
+  let il_y_en_avait = false;
+  commandAgentPropre.forEach(x => { if(x.jeton){ x.jeton = null; il_y_en_avait = true; } });
+  return il_y_en_avait;
+}
+
+// Après une lecture : un premier serveur reprend ce qui attendait « sans serveur » ; l'état d'un serveur retiré part.
+function commandAgentAccorder(){
+  const ids = commandAgentServeurs().map(s => s.id);
+  if(ids.length){
+    if(commandAgentPropre.has(0)){
+      if(!commandAgentPropre.has(ids[0])) commandAgentPropre.set(ids[0], commandAgentPropre.get(0));
+      commandAgentPropre.delete(0);
+    }
+    if(commandAgentMajConf === 0) commandAgentMajConf = ids[0];
+    if(commandAgentConf && commandAgentConf.serveur === 0) commandAgentConf.serveur = ids[0];
+  }
+  const parti = id => !!id && !ids.includes(id);
+  Array.from(commandAgentPropre.keys()).forEach(id => { if(parti(id)) commandAgentPropre.delete(id); });
+  if(commandAgentMajConf !== null && parti(commandAgentMajConf)) commandAgentMajConf = null;
+  if(commandAgentConf && (parti(commandAgentConf.serveur) || (commandAgentConf.kind === "calque" && ids.length < 2))) commandAgentConf = null;
+  if(commandAgentSaisie && (commandAgentSaisie.kind === "renommer" ? parti(commandAgentSaisie.serveur) : !ids.length)) commandAgentSaisie = null;
+}
 
 function commandAgentChampHtml(cle, libelle, valeur){
   return `<div class="cc-row cc-agent-champ"><span class="cc-office">${escapeHtml(libelle)}</span>` +
@@ -19178,29 +19307,38 @@ function commandAgentEtatHtml(x){
   return `<span class="cc-office">${escapeHtml(x.etat === "en_attente" ? t("cc_agent_etat_attente") : x.etat)}</span>`;
 }
 
-function commandAgentRecuHtml(x){
+// Lot « Plusieurs serveurs DCS : l'écran » : le théâtre et la date se lisent sous la mission ; à partir de deux serveurs, le
+// nom du serveur suit la date de réception (un serveur retiré garde son nom).
+function commandAgentServeurCellule(x){
+  return `<td class="mbr-rank">${escapeHtml(x.serveur ? x.serveur.nom : "—")}</td>`;
+}
+
+function commandAgentRecuHtml(x, multi){
+  const lieu = [x.theatre, x.date_mission].filter(Boolean).join(" · ");
   return `<tr><td class="mbr-seen"${chezVousTitre(x.recu_le)}>${escapeHtml(fmtLocalDate(x.recu_le))} · ${escapeHtml(fmtLocalTime(x.recu_le))}</td>
-    <td class="sqn-full"><div class="cc-row">${escapeHtml(x.mission || "—")}</div></td><td class="mbr-rank">${escapeHtml(x.theatre || "—")}</td>
-    <td class="mbr-seen">${escapeHtml(x.date_mission || "—")}</td><td class="mbr-seen">${escapeHtml(fmtOctets(x.taille))}</td>
+    ${multi ? commandAgentServeurCellule(x) : ""}<td class="sqn-full cc-agent-mission"><div class="cc-row">${escapeHtml(x.mission || "—")}</div>${lieu ? `<span class="cc-hint">${escapeHtml(lieu)}</span>` : ""}</td>
+    <td class="mbr-seen">${escapeHtml(fmtOctets(x.taille))}</td>
     <td>${commandAgentEtatHtml(x)}</td></tr>`;
 }
 
-// Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : la partie « Version de l'agent » du bloc --
-// ce que le serveur annonce, la version désignée (une pour toute la Ready Room, choisie parmi les releases officielles),
-// puis, si le serveur s'est annoncé, le mode imposé et « Mettre à jour maintenant » (grisés sans la case du serveur).
+// Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : la partie « Version de l'agent » d'un serveur --
+// ce qu'il annonce, sa version désignée (choisie parmi les releases officielles), puis, s'il s'est annoncé, le mode imposé
+// et « Mettre à jour maintenant » (grisés sans la case du serveur).
 // Lot « Le pilotage de l'agent en clair » : deux modes (Manuel par défaut), la raison d'un grisé dite dessous, et la release
 // la plus récente signalée.
-function commandAgentMajHtml(){
-  const m = COMMAND_AGENT && COMMAND_AGENT.maj;
-  if(!m) return "";
+// Lot « Plusieurs serveurs DCS : l'écran » : les morceaux d'un serveur ; `multi` change l'ordre et le libellé du mode.
+function commandAgentMajParties(x, multi){
+  const id = x ? x.id : 0;
+  const m = (x && x.maj) || COMMAND_AGENT_MAJ_VIDE;
+  const propre = commandAgentDe(id);
   const s = m.serveur, d = m.designee;
   const rel = commandAgentReleases;
   const dispo = !!(rel && rel.disponible);
   const pilote_ = !!(s && s.pilotage);
   // Piloté, « prevenir » se dit Manuel (la mise à jour part d'ici) ; sans pilotage, le mot de l'assistant, Prévenir.
-  const modeNom = x => t(pilote_ && x === "prevenir" ? "cc_agent_maj_mode_manuel" : "cc_agent_maj_mode_" + x);
-  // 1 · Ce que le serveur annonce.
-  let annonce;
+  const modeNom = v => t(pilote_ && v === "prevenir" ? "cc_agent_maj_mode_manuel" : "cc_agent_maj_mode_" + v);
+  // 1 · Ce que le serveur annonce : à un serveur en note, à plusieurs sur la bande à son nom.
+  let annonce, bande = t("cc_srv_maj_muet"), detail = "";
   if(!s){
     annonce = `<div class="cc-note"><span>${escapeHtml(t("cc_agent_maj_muet"))}</span></div>`;
   } else {
@@ -19210,11 +19348,15 @@ function commandAgentMajHtml(){
     const etat = escFill(t("cc_agent_maj_etat_" + cle), {version: d ? d.version : "", detail: s.detail || ""});
     const vu = escFill(t("cc_agent_maj_vu"), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)});
     annonce = `<div class="cc-note${s.etat === "echec" ? " deny" : ""}"><span${chezVousTitre(s.vu_le)}>${escapeHtml(phrase)} ${escapeHtml(etat)} ${escapeHtml(vu)}</span></div>`;
+    bande = uiJoin([s.version, escFill(t("cc_srv_maj_" + s.etat.replace("-", "_")), {version: d ? d.version : ""}),
+      escFill(t("cc_srv_maj_appel"), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)})]);
+    if(s.etat === "echec" || s.etat === "manuelle") detail = `<div class="cc-note${s.etat === "echec" ? " deny" : ""}"><span>${escapeHtml(etat)}</span></div>`;
   }
   // 2 · La version désignée.
   const designee = d ? d.version : "";
-  const choisie = commandAgentChoix !== undefined ? commandAgentChoix : designee;
+  const choisie = propre.choix !== undefined ? propre.choix : designee;
   const change = choisie !== designee;
+  const conf = commandAgentMajConf === id;
   const lignes = dispo ? rel.releases.slice() : [];
   if(designee && !lignes.some(r => r.version === designee)) lignes.push({version: designee});
   const opts = [`<option value=""${choisie ? "" : " selected"}>${escapeHtml(t("cc_agent_maj_aucune"))}</option>`]
@@ -19223,14 +19365,13 @@ function commandAgentMajHtml(){
   const libelleDesignee = t("cc_agent_maj_designee");
   const ligneDesignee = `<div class="cc-row"><span class="cc-office">${escapeHtml(libelleDesignee)}</span>` +
     `<select class="cc-set" data-act="agent-maj-choix" aria-label="${escapeAttr(libelleDesignee)}"${dispo && !commandAgentMajOccupe ? "" : " disabled"}>${opts}</select>` +
-    `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-designer"${change && !commandAgentMajConf ? "" : " disabled"}>${escapeHtml(t("cc_agent_maj_designer"))}</button></div>`;
+    `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-designer"${change && !conf ? "" : " disabled"}>${escapeHtml(t("cc_agent_maj_designer"))}</button></div>`;
   const sha = d && !change
     ? `<p class="cc-hint">${escapeHtml(escFill(t("cc_agent_maj_sha"), {sha: d.sha256.slice(0, 8) + "…" + d.sha256.slice(-8)}))}</p>` : "";
-  const githubKo = rel && !rel.disponible ? `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_maj_github_ko"))}</span></div>` : "";
-  // 2 bis · Une release plus récente que la désignée (la liste est triée de la plus récente à la plus ancienne) :
-  // signalée, désignable en un clic, qui ouvre la confirmation de « Désigner ». Rien tant qu'un choix est en cours.
+  // 2 bis · Une release plus récente que la désignée (la liste est triée de la plus récente à la plus ancienne) : à un seul
+  // serveur, signalée et désignable en un clic, qui ouvre la confirmation de « Désigner ». Rien tant qu'un choix est en cours.
   let plusRecente = "";
-  if(dispo && rel.releases.length && !change && !commandAgentMajConf){
+  if(!multi && dispo && rel.releases.length && !change && !conf){
     const r0 = rel.releases[0];
     const rang = designee ? rel.releases.findIndex(r => r.version === designee) : -1;
     if(!designee || rang !== 0){
@@ -19239,31 +19380,59 @@ function commandAgentMajHtml(){
         `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-plus-recente"${commandAgentMajOccupe ? " disabled" : ""}>${escapeHtml(escFill(t("cc_agent_maj_designer_version"), {version: r0.version}))}</button></div>`;
     }
   }
-  const confirmation = commandAgentMajConf ? (choisie
+  const confirmation = conf ? (choisie
     ? ccConfirmHtml({titre: escFill(t("cc_agent_maj_conf_titre"), {version: choisie}), texte: escapeHtml(t(pilote_ ? "cc_agent_maj_conf_texte_pilote" : "cc_agent_maj_conf_texte")), danger: false,
         annuler: "agent-maj-conf-annuler", ok: "agent-maj-conf-ok", libelle: t("cc_agent_maj_designer"), occupe: commandAgentMajOccupe})
     : ccConfirmHtml({titre: t("cc_agent_maj_conf_aucune_titre"), texte: escapeHtml(t("cc_agent_maj_conf_aucune_texte")), danger: false,
         annuler: "agent-maj-conf-annuler", ok: "agent-maj-conf-ok", libelle: t("cc_agent_maj_retirer"), occupe: commandAgentMajOccupe})) : "";
   // 3 · Le pilotage : deux modes, Manuel par défaut ; grisé sans la case ou sans version désignée, la raison dessous.
-  let pilote = "";
+  let rangeeMode = "", demande = "", raison = "";
   if(s){
     const sansCase = !s.pilotage;
     const sansDesignee = !d;
-    const libelleMode = t("cc_agent_maj_mode");
+    const libelleMode = t(multi ? "cc_srv_maj_mode" : "cc_agent_maj_mode");
     const modeChoisi = m.mode_impose || "prevenir";
     const optsMode = [["prevenir", t("cc_agent_maj_mode_manuel")], ["automatique", t("cc_agent_maj_mode_automatique")]]
       .map(([v, nom]) => `<option value="${v}"${modeChoisi === v ? " selected" : ""}>${escapeHtml(nom)}</option>`).join("");
     const sansMode = sansCase || sansDesignee || commandAgentMajOccupe;
     const sansBouton = sansMode || s.version === d.version || !!m.maintenant;
-    pilote = `<div class="cc-row"><span class="cc-office">${escapeHtml(libelleMode)}</span>` +
+    rangeeMode = `<div class="cc-row"><span class="cc-office">${escapeHtml(libelleMode)}</span>` +
       `<select class="cc-set" data-act="agent-maj-mode" aria-label="${escapeAttr(libelleMode)}"${sansMode ? " disabled" : ""}>${optsMode}</select>` +
-      `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-maintenant"${sansBouton ? " disabled" : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button></div>` +
-      (m.maintenant ? `<div class="cc-note"><span${chezVousTitre(m.maintenant)}>${escapeHtml(escFill(t("cc_agent_maj_demande"), {date: fmtLocalDate(m.maintenant), heure: fmtLocalTime(m.maintenant)}))}</span></div>` : "") +
-      (sansCase ? `<p class="cc-hint">${escapeHtml(t("cc_agent_maj_pas_pilote"))}</p>`
-        : sansDesignee ? `<p class="cc-hint">${escapeHtml(t("cc_agent_maj_sans_designee"))}</p>` : "");
+      `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-maintenant"${sansBouton ? " disabled" : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button></div>`;
+    demande = m.maintenant ? `<div class="cc-note"><span${chezVousTitre(m.maintenant)}>${escapeHtml(escFill(t("cc_agent_maj_demande"), {date: fmtLocalDate(m.maintenant), heure: fmtLocalTime(m.maintenant)}))}</span></div>` : "";
+    raison = sansCase ? `<p class="cc-hint">${escapeHtml(t("cc_agent_maj_pas_pilote"))}</p>`
+      : sansDesignee ? `<p class="cc-hint">${escapeHtml(t("cc_agent_maj_sans_designee"))}</p>` : "";
   }
-  const majRefus = commandAgentMajErr ? `<div class="cc-note deny"><span>${escapeHtml(commandAgentMajErr)}</span></div>` : "";
-  return `${annonce}${ligneDesignee}${sha}${githubKo}${plusRecente}${majRefus}${confirmation}${pilote}`;
+  return {annonce, bande, vu: s ? s.vu_le : null, ligneDesignee, sha, plusRecente, majRefus: commandAgentRefusHtml(propre.majErr),
+    confirmation, rangeeMode, demande, raison, detail};
+}
+
+function commandAgentMajHtml(){
+  const serveurs = commandAgentServeurs();
+  const rel = commandAgentReleases;
+  const githubKo = rel && !rel.disponible ? `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_maj_github_ko"))}</span></div>` : "";
+  if(serveurs.length < 2){
+    const p = commandAgentMajParties(serveurs[0] || null, false);
+    return `${p.annonce}${p.ligneDesignee}${p.sha}${githubKo}${p.plusRecente}${p.majRefus}${p.confirmation}${p.rangeeMode}${p.demande}${p.raison}`;
+  }
+  // Une seule fois en tête : GitHub injoignable, et la release la plus récente qu'un serveur au moins n'a pas désignée.
+  const r0 = rel && rel.disponible ? rel.releases[0] : null;
+  const publiee = r0 && serveurs.some(s => !(s.maj && s.maj.designee && s.maj.designee.version === r0.version))
+    ? `<div class="cc-note"><span>${escapeHtml(escFill(t("cc_srv_version_publiee"), {version: r0.version, date: fmtLocalDate(r0.publiee_le)}))}</span></div>` : "";
+  return githubKo + publiee + serveurs.map(s => {
+    const p = commandAgentMajParties(s, true);
+    return commandAgentBlocHtml(s, `<div class="srv-grp">${escapeHtml(s.nom)}<span class="age"${chezVousTitre(p.vu)}>${escapeHtml(p.bande)}</span></div>` +
+      `<div class="cc-agent-rang">${p.ligneDesignee}${p.rangeeMode}</div>${p.sha}${p.demande}${p.raison}${p.detail}${p.majRefus}${p.confirmation}`);
+  }).join("");
+}
+
+// Lot « Plusieurs serveurs DCS : l'écran » : ce qui concerne un serveur, dans son bloc (les gestes y lisent leur serveur).
+function commandAgentBlocHtml(s, corps){
+  return `<div class="cc-agent-srv" data-serveur="${s.id}" role="group" aria-label="${escapeAttr(s.nom)}">${corps}</div>`;
+}
+
+function commandAgentRefusHtml(texte){
+  return texte ? `<div class="cc-note deny"><span>${escapeHtml(texte)}</span></div>` : "";
 }
 
 // Lot « Le calque Battleground » : la ligne du dernier calque reçu, sous l'état du jeton (rien si le réglage est éteint).
@@ -19285,7 +19454,7 @@ const AGENT_ORDRES = ["rrlog", "agent-maj", "agent-version"];
 const AGENT_ORDRE_ETATS = ["pose", "remis", "fait", "refuse", "echec", "sans_reponse", "expire"];
 const AGENT_MAJ_CODES = ["a-jour", "disponible", "installee", "manuelle", "echec"];
 let commandAgentOrdreOccupe = false; // un ordre est en train de se poser
-let commandAgentOrdreErr = null;     // le refus du serveur (texte), écrit sous les boutons, au-dessus de la note d'écoute
+let commandAgentOrdreServeur = null; // le serveur choisi aux ordres (à partir de deux) : gardé tant que l'écran vit
 let commandAgentSuivi = null;        // la minuterie de relecture des ordres en cours
 let commandAgentOrdresTout = false;  // au téléphone, la liste dépliée au-delà des 5 derniers
 
@@ -19318,52 +19487,62 @@ function commandAgentOrdreReponseHtml(x){
 }
 
 // `suite` : la première rangée dépliée (la 6e), qui reçoit le focus après « Afficher les {n} » (focusable par programme).
-function commandAgentOrdreHtml(x, suite){
+function commandAgentOrdreHtml(x, suite, multi){
   const source = x.par && x.par.source === "discord" ? "discord" : "centre";
   return `<tr${suite ? ' id="cc-agent-ordres-suite" tabindex="-1"' : ""}><td class="mbr-seen"${chezVousTitre(x.emis_le)}>${escapeHtml(fmtLocalDate(x.emis_le))} · ${escapeHtml(fmtLocalTime(x.emis_le))}</td>
-    <td class="sqn-full"><span class="mbr-name">${escapeHtml(x.par && x.par.nom ? callsign(x.par.nom) : "—")}</span></td><td class="mbr-rank">${escapeHtml(t("cc_agent_source_" + source))}</td>
+    ${multi ? commandAgentServeurCellule(x) : ""}<td class="sqn-full"><span class="mbr-name">${escapeHtml(x.par && x.par.nom ? callsign(x.par.nom) : "—")}</span></td><td class="mbr-rank">${escapeHtml(t("cc_agent_source_" + source))}</td>
     <td class="sqn-full"><div class="cc-row">${escapeHtml(commandAgentOrdreNom(x.type))}</div></td><td class="sqn-role">${commandAgentOrdreEtatHtml(x)}</td>
     <td class="sqn-full"><div class="cc-row">${commandAgentOrdreReponseHtml(x)}</div></td></tr>`;
 }
 
 // Le corps de la boîte « Ordres à l'agent » (son titre est celui de la boîte) : une aide, les boutons, la note d'état (ici
 // l'écoute), puis la liste. Sans clé `ordres`, rien (et pas de boîte).
-// rr-v1.3.0+61 : un non-administrateur qui a `agent.pilot` ne reçoit de `GET /api/command/agent` que la clé `ordres` : l'écran se réduit
-// à la boîte Ordres, et le jeton actif se lit sur `ordres.jeton_actif` (absent : actif ; un ordre sans jeton, le serveur le refuse).
+// rr-v1.3.0+61 : un non-administrateur qui a `agent.pilot` n'a pas le jeton dans `GET /api/command/agent` : l'écran se réduit
+// à la boîte Ordres, et le jeton actif se lit sur `jeton_actif` de son serveur.
+// Lot « Plusieurs serveurs DCS : l'écran » : à partir de deux serveurs, une liste « Serveur » devant les boutons (le premier,
+// puis le dernier choisi) ; l'écoute est celle du serveur choisi.
 function commandAgentReduit(){ return !(ME && ME.is_admin === true); }
-function commandAgentJetonActif(){
-  if(!COMMAND_AGENT) return false;
-  if(commandAgentReduit()) return !!COMMAND_AGENT.ordres && COMMAND_AGENT.ordres.jeton_actif !== false;
-  return !!COMMAND_AGENT.jeton;
+function commandAgentActif(s){
+  return !!s && !!(commandAgentReduit() ? s.jeton_actif : s.jeton);
+}
+function commandAgentVise(){
+  return commandAgentServeur(commandAgentOrdreServeur) || commandAgentServeurs()[0] || null;
 }
 
 function commandAgentOrdresHtml(){
   const o = COMMAND_AGENT && COMMAND_AGENT.ordres;
   if(!o) return "";
-  const j = commandAgentJetonActif();
+  const serveurs = commandAgentServeurs();
+  const multi = serveurs.length > 1;
+  const s = commandAgentVise();
+  const j = commandAgentActif(s);
   const dis = !j || commandAgentOrdreOccupe ? " disabled" : "";
-  const boutons = `<div class="cc-row">${AGENT_ORDRES.map(ty => `<button type="button" class="btn btn-sm cc-act" data-act="agent-ordre" data-type="${ty}"${dis}>${escapeHtml(commandAgentOrdreNom(ty))}</button>`).join("")}</div>`;
+  const libelle = t("cc_srv_serveur");
+  const liste_serveurs = multi
+    ? `<span class="cc-office">${escapeHtml(libelle)}</span><select class="cc-set" data-act="agent-ordre-serveur" aria-label="${escapeAttr(libelle)}"${commandAgentOrdreOccupe ? " disabled" : ""}>` +
+      serveurs.map(x => `<option value="${x.id}"${x.id === s.id ? " selected" : ""}>${escapeHtml(x.nom)}</option>`).join("") + `</select>` : "";
+  const boutons = `<div class="cc-row">${liste_serveurs}${AGENT_ORDRES.map(ty => `<button type="button" class="btn btn-sm cc-act" data-act="agent-ordre" data-type="${ty}"${dis}>${escapeHtml(commandAgentOrdreNom(ty))}</button>`).join("")}</div>`;
   let ecoute;
   if(!j){
     ecoute = `<div class="cc-note"><span>${escapeHtml(t("cc_agent_ordres_sans_jeton"))}</span></div>`;
   } else {
-    const [classe, cle, texte] = o.a_l_ecoute
+    const [classe, cle, texte] = s.a_l_ecoute
       ? ["actif", "cc_agent_ecoute_oui", t("cc_agent_ecoute_oui_texte")]
-      : o.ecoute_le
-      ? ["sommeil", "cc_agent_ecoute_non", escFill(t("cc_agent_ecoute_non_texte"), {date: fmtLocalDate(o.ecoute_le), heure: fmtLocalTime(o.ecoute_le)})]
+      : s.ecoute_le
+      ? ["sommeil", "cc_agent_ecoute_non", escFill(t("cc_agent_ecoute_non_texte"), {date: fmtLocalDate(s.ecoute_le), heure: fmtLocalTime(s.ecoute_le)})]
       : ["sommeil", "cc_agent_ecoute_non", t("cc_agent_ecoute_jamais_texte")];
-    ecoute = `<div class="cc-note"><span class="sqn-status ${classe}">${escapeHtml(t(cle))}</span><span${o.ecoute_le ? chezVousTitre(o.ecoute_le) : ""}>${escapeHtml(texte)}</span></div>`;
+    ecoute = `<div class="cc-note"><span class="sqn-status ${classe}">${escapeHtml(t(cle))}</span><span${s.ecoute_le ? chezVousTitre(s.ecoute_le) : ""}>${escapeHtml(texte)}</span></div>`;
   }
-  const refus = commandAgentOrdreErr ? `<div class="cc-note deny"><span>${escapeHtml(commandAgentOrdreErr)}</span></div>` : "";
+  const refus = commandAgentRefusHtml(commandAgentDe(s ? s.id : 0).ordreErr);
   const l = o.liste || [];
   // Au téléphone (palier compact, en CSS), les 5 derniers seuls, puis « Afficher les {n} » ; ailleurs, tout et pas de bouton.
   const plier = l.length > 5 && !commandAgentOrdresTout;
   const tout = plier ? `<div class="cc-row cc-agent-ordres-tout"><button type="button" class="btn btn-sm" data-act="agent-ordres-tout" aria-controls="cc-agent-ordres-liste" aria-expanded="false">${escapeHtml(escFill(t("cc_agent_ordres_tout"), {n: l.length}))}</button></div>` : "";
   const liste = l.length
     ? `<div class="cc-wrap${plier ? "" : " tout"}" id="cc-agent-ordres-liste"><table class="cc-table"><thead><tr>
-        <th>${escapeHtml(t("cc_agent_ordres_col_emis"))}</th><th>${escapeHtml(t("cc_agent_ordres_col_par"))}</th><th>${escapeHtml(t("cc_agent_ordres_col_source"))}</th>
+        <th>${escapeHtml(t("cc_agent_ordres_col_emis"))}</th>${multi ? `<th>${escapeHtml(libelle)}</th>` : ""}<th>${escapeHtml(t("cc_agent_ordres_col_par"))}</th><th>${escapeHtml(t("cc_agent_ordres_col_source"))}</th>
         <th>${escapeHtml(t("cc_agent_ordres_col_ordre"))}</th><th>${escapeHtml(t("cc_agent_col_etat"))}</th><th>${escapeHtml(t("cc_agent_ordres_col_reponse"))}</th></tr></thead>
-        <tbody>${l.map((x, i) => commandAgentOrdreHtml(x, commandAgentOrdresTout && i === 5)).join("")}</tbody></table></div>${tout}`
+        <tbody>${l.map((x, i) => commandAgentOrdreHtml(x, commandAgentOrdresTout && i === 5, multi)).join("")}</tbody></table></div>${tout}`
     : `<div class="cc-state" id="cc-agent-ordres-liste">${escapeHtml(t("cc_agent_ordres_vide"))}</div>`;
   return `<p class="cc-hint">${escapeHtml(t("cc_agent_ordres_hint"))}</p>${boutons}${refus}${ecoute}${liste}`;
 }
@@ -19382,28 +19561,36 @@ function commandAgentSuivre(n){
     const vue = $("#view-cc-serveur");
     if(!vue || vue.classList.contains("hidden")) return;
     if(commandAgentOrdreOccupe) return;
+    const lu = COMMAND_AGENT, generation = commandAgentGeneration;
     let d;
     try { d = await apiFetch("/api/command/agent"); } catch(e){ return; }
-    if(COMMAND_AGENT && d && d.ordres){ COMMAND_AGENT.ordres = d.ordres; renderCommandServeur(); }
+    if(COMMAND_AGENT === lu){
+      commandAgentRelu(d, generation);
+      commandAgentRedessinerSiChange();
+    }
     commandAgentSuivre(n - 1);
   }, 5000);
 }
 
 async function commandAgentOrdre(type){
-  if(commandAgentOrdreOccupe || !AGENT_ORDRES.includes(type) || !commandAgentJetonActif()) return;
+  const s = commandAgentVise();
+  if(commandAgentOrdreOccupe || !AGENT_ORDRES.includes(type) || !commandAgentActif(s)) return;
   commandAgentOrdreOccupe = true;
-  commandAgentOrdreErr = null;
+  commandAgentGeneration++;
+  commandAgentDe(s.id).ordreErr = null;
   renderCommandServeur();   // les trois boutons se dessinent occupés le temps de l'appel
   let rep;
   try {
-    rep = await apiFetch("/api/command/agent/ordres", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({type})});
+    rep = await apiFetch(commandAgentUrl("/api/command/agent/ordres", s.id), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({type})});
   } catch(err){
     commandAgentOrdreOccupe = false;
-    commandAgentOrdreErr = (err && err.message) || t("error_generic");
+    commandAgentGeneration++;
+    commandAgentDe(s.id).ordreErr = (err && err.message) || t("error_generic");
     renderCommandServeur();
     return;
   }
   commandAgentOrdreOccupe = false;
+  commandAgentGeneration++;
   if(COMMAND_AGENT && rep && rep.ordres) COMMAND_AGENT.ordres = rep.ordres;
   renderCommandServeur();
   commandAgentSuivre(36);
@@ -19427,42 +19614,130 @@ function commandAgentHtml(){
     const o = commandAgentOrdresHtml();
     return o ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", o)}</div>` : "";
   }
-  const j = COMMAND_AGENT.jeton;
-  const dis = commandAgentOccupe ? " disabled" : "";
-  const boutons = `<div class="cc-row"><button type="button" class="btn btn-sm cc-act" data-act="${j ? "agent-remplacer" : "agent-emettre"}"${dis}>${escapeHtml(t(j ? "cc_agent_remplacer" : "cc_agent_emettre"))}</button>` +
-    (j ? `<button type="button" class="btn btn-sm cc-act" data-act="agent-revoquer"${dis}>${escapeHtml(t("cc_agent_revoquer"))}</button>` : "") + `</div>`;
-  const envoi = j && j.dernier_envoi_le
-    ? escFill(t("cc_agent_envoi_le"), {date: fmtLocalDate(j.dernier_envoi_le), heure: fmtLocalTime(j.dernier_envoi_le)})
-    : t("cc_agent_envoi_aucun");
-  const etat = j
-    ? `<div class="cc-note"><span${j.dernier_envoi_le ? chezVousTitre(j.dernier_envoi_le) : ""}>${escapeHtml(escFill(t("cc_agent_actif"), {date: fmtLocalDate(j.emis_le), nom: callsign(j.emis_par.nom), envoi}))}</span></div>`
-    : `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_aucun"))}</span></div>`;
-  const refus = commandAgentErr ? `<div class="cc-note deny"><span>${escapeHtml(commandAgentErr)}</span></div>` : "";
-  const c = commandAgentConf;
-  const confirm = c ? ccConfirmHtml({
-    titre: t(c.kind === "revoquer" ? "cc_agent_conf_revoquer_titre" : "cc_agent_conf_remplacer_titre"),
-    texte: escapeHtml(t("cc_agent_conf_texte")), danger: true,
-    annuler: "agent-conf-annuler", ok: "agent-conf-ok",
-    libelle: t(c.kind === "revoquer" ? "cc_agent_conf_revoquer_ok" : "cc_agent_conf_remplacer_ok"), occupe: !!c.occupe,
-  }) : "";
-  const emis = commandAgentJeton
-    ? `<div class="cc-note">${commandAgentChampHtml("jeton", t("cc_agent_jeton"), commandAgentJeton.jeton)}${commandAgentChampHtml("adresse", t("cc_agent_adresse"), commandAgentJeton.adresse)}<span>${escapeHtml(t("cc_agent_une_fois"))}</span></div>`
-    : "";
+  const serveurs = commandAgentServeurs();
+  const multi = serveurs.length > 1;
   const r = COMMAND_AGENT.recus || [];
   const liste = r.length
     ? `<div class="cc-wrap"><table class="cc-table"><thead><tr>
-        <th>${escapeHtml(t("cc_agent_col_recu"))}</th><th>${escapeHtml(t("cc_agent_col_mission"))}</th><th>${escapeHtml(t("cc_agent_col_theatre"))}</th>
-        <th>${escapeHtml(t("cc_agent_col_date"))}</th><th>${escapeHtml(t("cc_agent_col_taille"))}</th><th>${escapeHtml(t("cc_agent_col_etat"))}</th></tr></thead>
-        <tbody>${r.map(commandAgentRecuHtml).join("")}</tbody></table></div>`
+        <th>${escapeHtml(t("cc_agent_col_recu"))}</th>${multi ? `<th>${escapeHtml(t("cc_srv_serveur"))}</th>` : ""}<th>${escapeHtml(t("cc_agent_col_mission"))}</th>
+        <th>${escapeHtml(t("cc_agent_col_taille"))}</th><th>${escapeHtml(t("cc_agent_col_etat"))}</th></tr></thead>
+        <tbody>${r.map(x => commandAgentRecuHtml(x, multi)).join("")}</tbody></table></div>`
     : `<div class="cc-state">${escapeHtml(t("cc_agent_vide"))}</div>`;
   const ordres = commandAgentOrdresHtml();
+  const jetons = multi ? commandAgentJetonsHtml(serveurs) : commandAgentJetonHtml(serveurs[0] || null);
   const maj = commandAgentMajHtml();
   // Les identifiants des boîtes s'écrivent en clair dans chaque appel de `ccFoldBox` (la table des boîtes repliables se relit ainsi).
   // Lot « L'état du serveur DCS » : les ordres d'abord, sous le panneau « Instances », puis le jeton, la version, les fichiers.
   return (ordres ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", ordres)}</div>` : "")
-    + `<div class="cc-block" id="cc-srv-jeton">${ccFoldBox("cc-srv-jeton", "cc_agent_jeton_titre", `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>${boutons}${etat}${commandAgentBgHtml()}${refus}${confirm}${emis}`)}</div>`
-    + (maj ? `<div class="cc-block" id="cc-srv-version">${ccFoldBox("cc-srv-version", "cc_agent_maj_titre", maj)}</div>` : "")
+    + `<div class="cc-block" id="cc-srv-jeton">${ccFoldBox("cc-srv-jeton", multi ? "cc_srv_jetons_titre" : "cc_agent_jeton_titre", jetons)}</div>`
+    + `<div class="cc-block" id="cc-srv-version">${ccFoldBox("cc-srv-version", "cc_agent_maj_titre", maj)}</div>`
     + `<div class="cc-block" id="cc-srv-recus">${ccFoldBox("cc-srv-recus", "cc_agent_recus", liste)}</div>`;
+}
+
+function commandAgentBoutonHtml(act, cle){
+  return `<button type="button" class="btn btn-sm cc-act" data-act="${act}"${commandAgentOccupe ? " disabled" : ""}>${escapeHtml(t(cle))}</button>`;
+}
+
+function commandAgentEnvoi(j){
+  return j.dernier_envoi_le
+    ? escFill(t("cc_agent_envoi_le"), {date: fmtLocalDate(j.dernier_envoi_le), heure: fmtLocalTime(j.dernier_envoi_le)})
+    : t("cc_agent_envoi_aucun");
+}
+
+// Le pilotage du serveur, seulement si l'agent a déjà appelé le canal des ordres.
+function commandAgentPilotage(s){
+  if(!s || !s.ecoute_le) return "";
+  return t(s.pilotage_serveur === true ? "cc_srv_pilotage_oui" : s.pilotage_serveur === false ? "cc_srv_pilotage_non" : "cc_srv_pilotage_ancien");
+}
+
+// Le jeton neuf, montré une fois.
+function commandAgentEmisHtml(id){
+  const e = commandAgentDe(id).jeton;
+  return e
+    ? `<div class="cc-note">${commandAgentChampHtml("jeton", t("cc_agent_jeton"), e.jeton)}${commandAgentChampHtml("adresse", t("cc_agent_adresse"), e.adresse)}<span>${escapeHtml(t("cc_agent_une_fois"))}</span></div>`
+    : "";
+}
+
+// La note de confirmation d'un geste sur le jeton ou sur le serveur `s`.
+function commandAgentConfHtml(s){
+  const c = commandAgentConf;
+  if(!c || c.kind === "calque" || c.serveur !== (s ? s.id : 0)) return "";
+  const commun = {danger: true, annuler: "agent-conf-annuler", ok: "agent-conf-ok", occupe: !!c.occupe};
+  if(c.kind === "retirer"){
+    // Le calque qui passe : au plus ancien serveur restant (le réglage éteint, rien n'en est dit).
+    const reste = commandAgentServeurs().find(x => x.id !== s.id);
+    const calque = s.fournit_calque && COMMAND_AGENT.battleground && reste ? " " + escFill(t("cc_srv_conf_retirer_calque"), {nom: reste.nom}) : "";
+    return ccConfirmHtml({...commun, titre: escFill(t("cc_srv_conf_retirer"), {nom: s.nom}),
+      texte: escapeHtml(t("cc_srv_conf_retirer_texte") + calque), libelle: t("cc_rights_chip_remove")});
+  }
+  const revoquer = c.kind === "revoquer";
+  return ccConfirmHtml({...commun,
+    titre: revoquer ? t("cc_agent_conf_revoquer_titre") : commandAgentPlusieurs() ? escFill(t("cc_srv_conf_remplacer"), {nom: s.nom}) : t("cc_agent_conf_remplacer_titre"),
+    texte: escapeHtml(t("cc_agent_conf_texte")), libelle: t(revoquer ? "cc_agent_conf_revoquer_ok" : "cc_agent_conf_remplacer_ok")});
+}
+
+// Le champ « Nom du serveur » (ajouter, renommer) : le refus se dit dans le champ.
+function commandAgentSaisieHtml(kind, id){
+  const x = commandAgentSaisie;
+  if(!x || x.kind !== kind || (kind === "renommer" && x.serveur !== id)) return "";
+  const err = x.err ? `<p class="champ-erreur" id="cc-agent-nom-erreur">${escapeHtml(x.err)}</p>` : "";
+  return `<label class="cc-champ-l cc-agent-nom-l" for="cc-agent-nom">${escapeHtml(t("cc_srv_nom"))}</label>` +
+    `<div class="cc-row cc-agent-saisie"><span class="cc-champ${x.err ? " invalide" : ""}">` +
+    `<input class="cc-set" type="text" id="cc-agent-nom" data-act="agent-nom" maxlength="40" size="28" autocomplete="off" value="${escapeAttr(x.valeur)}"` +
+    `${commandAgentOccupe ? " readonly" : ""}${x.err ? ' aria-invalid="true" aria-describedby="cc-agent-nom-erreur"' : ""}>${err}</span>` +
+    commandAgentBoutonHtml("agent-saisie-ok", kind === "ajouter" ? "cc_srv_ajouter_ok" : "save") +
+    commandAgentBoutonHtml("agent-saisie-annuler", "cc_rights_cancel") + `</div>`;
+}
+
+// La boîte du jeton à un seul serveur (ou aucun) : celle d'avant, plus « Ajouter un serveur » et la ligne du pilotage.
+function commandAgentJetonHtml(s){
+  const j = s && s.jeton;
+  const id = s ? s.id : 0;
+  const boutons = `<div class="cc-row">` + commandAgentBoutonHtml(j ? "agent-remplacer" : "agent-emettre", j ? "cc_agent_remplacer" : "cc_agent_emettre") +
+    (j ? commandAgentBoutonHtml("agent-revoquer", "cc_agent_revoquer") : "") +
+    (s ? commandAgentBoutonHtml("agent-ajouter", "cc_srv_ajouter") : "") + `</div>`;
+  const pilotage = commandAgentPilotage(s);
+  const etat = j
+    ? `<div class="cc-note"><span${j.dernier_envoi_le ? chezVousTitre(j.dernier_envoi_le) : ""}>${escapeHtml(escFill(t("cc_agent_actif"), {date: fmtLocalDate(j.emis_le), nom: callsign(j.emis_par.nom), envoi: commandAgentEnvoi(j)}))}${pilotage ? "<br>" + escapeHtml(pilotage) : ""}</span></div>`
+    : `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_aucun"))}</span></div>`;
+  return `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>${boutons}${commandAgentSaisieHtml("ajouter")}${commandAgentSaisieHtml("renommer", id)}` +
+    `${etat}${commandAgentBgHtml()}${commandAgentRefusHtml(commandAgentDe(id).err)}${commandAgentConfHtml(s)}${commandAgentEmisHtml(id)}`;
+}
+
+// La boîte « Serveurs et jetons » : « Ajouter un serveur », un bloc par serveur, puis les dessins de Battleground.
+function commandAgentJetonsHtml(serveurs){
+  const blocs = serveurs.map(s => {
+    const j = s.jeton;
+    const pilotage = commandAgentPilotage(s);
+    const etat = j
+      ? `<p class="cc-agent-l"${j.dernier_envoi_le ? chezVousTitre(j.dernier_envoi_le) : ""}>${escapeHtml(escFill(t("cc_srv_jeton_ligne"), {date: fmtLocalDate(j.emis_le), nom: callsign(j.emis_par.nom), envoi: commandAgentEnvoi(j)}))}</p>` +
+        (pilotage ? `<p class="cc-agent-l">${escapeHtml(pilotage)}</p>` : "")
+      : `<div class="cc-note deny"><span>${escapeHtml(t("cc_srv_serveur_sans_jeton"))}</span></div>`;
+    const boutons = `<div class="cc-row">` + commandAgentBoutonHtml("agent-renommer", "cc_srv_renommer") +
+      commandAgentBoutonHtml(j ? "agent-remplacer" : "agent-emettre", j ? "cc_agent_remplacer" : "cc_agent_emettre") +
+      commandAgentBoutonHtml("agent-retirer", "cc_srv_retirer") + `</div>`;
+    return commandAgentBlocHtml(s, `<div class="srv-grp">${escapeHtml(s.nom)}</div>${etat}${boutons}${commandAgentSaisieHtml("renommer", s.id)}` +
+      `${commandAgentRefusHtml(commandAgentDe(s.id).err)}${commandAgentConfHtml(s)}${commandAgentEmisHtml(s.id)}`);
+  }).join("");
+  return `<p class="cc-hint">${escapeHtml(t("cc_srv_jetons_hint"))}</p><div class="cc-row">${commandAgentBoutonHtml("agent-ajouter", "cc_srv_ajouter")}</div>` +
+    `${commandAgentSaisieHtml("ajouter")}${blocs}${commandAgentCalqueHtml(serveurs)}`;
+}
+
+// Les dessins de Battleground viennent d'un seul serveur, choisi ici (rien si le réglage est éteint).
+function commandAgentCalqueHtml(serveurs){
+  if(!COMMAND_AGENT.battleground) return "";
+  const c = commandAgentConf && commandAgentConf.kind === "calque" ? commandAgentConf : null;
+  const source = serveurs.find(s => s.fournit_calque);
+  const choisi = c ? c.serveur : source ? source.id : null;
+  const libelle = t("cc_srv_calque_source");
+  const refus = serveurs.map(s => commandAgentRefusHtml(commandAgentDe(s.id).calqueErr)).join("");
+  const vise = c && commandAgentServeur(c.serveur);
+  const note = vise ? ccConfirmHtml({titre: escFill(t("cc_srv_calque_conf"), {nom: vise.nom}), texte: escapeHtml(t("cc_srv_calque_conf_texte")),
+    danger: false, annuler: "agent-conf-annuler", ok: "agent-conf-ok", libelle: t("cc_srv_calque_conf_ok"), occupe: !!c.occupe}) : "";
+  return `<div class="cc-agent-srv"><div class="srv-grp">${escapeHtml(t("cc_srv_calque_titre"))}</div>` +
+    `<div class="cc-row"><span class="cc-office">${escapeHtml(libelle)}</span><select class="cc-set" data-act="agent-calque" aria-label="${escapeAttr(libelle)}"${commandAgentOccupe ? " disabled" : ""}>` +
+    serveurs.map(s => `<option value="${s.id}"${s.id === choisi ? " selected" : ""}>${escapeHtml(s.nom)}</option>`).join("") +
+    `</select></div>${commandAgentBgHtml()}<p class="cc-hint">${escapeHtml(t("cc_srv_calque_autres"))}</p>${refus}${note}</div>`;
 }
 
 // Lot « L'état du serveur DCS » (rr-v2.0.1+1) : la bande de la cartouche (une ligne par serveur), le panneau « Instances »
@@ -19608,8 +19883,9 @@ function commandSrvPlacer(){
   if(dedans && actif !== document.activeElement && actif.isConnected) actif.focus({preventScroll:true});
 }
 
-// La relecture : écran affiché et onglet visible, `GET /api/command/agent` toutes les 10 s, dont seule la clé `etat` est
-// prise. Un échec passager se tait (l'âge continue de courir) ; une 401 ou une 403 arrête.
+// La relecture : écran affiché et onglet visible, `GET /api/command/agent` toutes les 10 s, dont les clés `etat`, `serveurs`
+// et `ordres` sont prises (lot « Plusieurs serveurs DCS : l'écran » : l'écoute suit). Un échec passager se tait (l'âge
+// continue de courir) ; une 401 ou une 403 arrête.
 function commandSrvAffiche(){
   const vue = $("#view-cc-serveur");
   return !!vue && vue.getClientRects().length > 0;
@@ -19628,24 +19904,68 @@ function commandSrvRelire(delai){
   commandSrvMinuterie = setTimeout(async () => {
     commandSrvMinuterie = null;
     if(tour !== commandSrvTour || commandAgentEtat !== "ready" || !commandSrvAffiche()) return;
-    const lu = COMMAND_AGENT;
+    const lu = COMMAND_AGENT, generation = commandAgentGeneration;
     try {
       const d = await apiFetch("/api/command/agent");
       if(tour !== commandSrvTour) return;
-      if(COMMAND_AGENT === lu && d && d.etat){ lu.etat = d.etat; lu.etatLe = Date.now(); }
+      if(COMMAND_AGENT === lu) commandAgentRelu(d, generation);
     } catch(e){
       if(e && (e.status === 403 || e.message === "unauthenticated")){ commandSrvRefusee = true; return; }
     }
     if(tour !== commandSrvTour) return;
-    commandSrvDessiner();
+    commandAgentRedessinerSiChange();
     commandSrvRelire(COMMAND_SRV_PERIODE);
   }, delai);
+}
+
+// Lot « Plusieurs serveurs DCS : l'écran » : ce qu'une relecture apporte. `etat` se prend toujours ; `serveurs` et `ordres`
+// seulement si aucun geste n'a commencé ni fini depuis son départ (elle ne recouvre pas la réponse d'un geste).
+function commandAgentRelu(d, generation){
+  if(!COMMAND_AGENT || !d) return;
+  if(d.etat){ COMMAND_AGENT.etat = d.etat; COMMAND_AGENT.etatLe = Date.now(); }
+  if(generation !== commandAgentGeneration) return;
+  if(d.serveurs) COMMAND_AGENT.serveurs = d.serveurs;
+  if(d.ordres) COMMAND_AGENT.ordres = d.ordres;
+  commandAgentAccorder();
+}
+
+// La signature des boîtes : leur HTML et leurs résumés, sans les info-bulles.
+function commandAgentSignature(){
+  return (commandAgentHtml() + ["cc-srv-ordres", "cc-srv-jeton", "cc-srv-version", "cc-srv-recus"].map(ccFoldResume).join("|"))
+    .replace(/ title="[^"]*"/g, "");
+}
+
+// Après une relecture : les boîtes ne se réécrivent que si elles changent (une liste ouverte, une sélection restent).
+function commandAgentRedessinerSiChange(){
+  if(commandAgentEtat === "ready" && COMMAND_AGENT && commandAgentSignature() !== commandAgentDessine) renderCommandServeur();
+  else commandSrvDessiner();
+}
+
+// Le focus et le curseur survivent à la réécriture : l'élément se reconnaît à ses attributs `data-*` et à son serveur.
+function commandAgentCle(el){
+  const d = el.dataset;
+  const propre = [d.act, d.type, d.champ, d.agentChamp, d.fold, d.ouvreSession];
+  if(!propre.some(Boolean)) return "";
+  const s = el.closest("[data-serveur]");
+  return propre.concat(s ? s.dataset.serveur : "").join("|");
+}
+
+function commandAgentGarderFocus(rendre){
+  const vue = $("#view-cc-serveur"), actif = document.activeElement;
+  const cle = vue && actif && vue.contains(actif) ? commandAgentCle(actif) : "";
+  const curseur = cle && actif.tagName === "INPUT" ? [actif.selectionStart, actif.selectionEnd] : null;
+  rendre();
+  if(!cle || (actif.isConnected && document.activeElement === actif)) return;
+  const e = Array.from(vue.querySelectorAll(actif.tagName)).find(x => commandAgentCle(x) === cle);
+  if(!e) return;
+  e.focus({preventScroll:true});
+  if(curseur) e.setSelectionRange(curseur[0], curseur[1]);
 }
 
 function renderCommandServeur(){
   const box = $("#cc-srv-fiche");
   if(!box) return;
-  rrGarderFocus($("#view-cc-serveur"), () => renderCommandServeurDessin(box));
+  commandAgentGarderFocus(() => renderCommandServeurDessin(box));
   commandSrvDessiner();
 }
 
@@ -19664,6 +19984,7 @@ function renderCommandServeurDessin(box){
     return;
   }
   box.innerHTML = commandAgentHtml();
+  commandAgentDessine = commandAgentSignature();
   commandSrvPlacer();
   ccStampLabels($("#view-cc-serveur"));
   ccFoldApply($("#view-cc-serveur"));
@@ -19671,7 +19992,7 @@ function renderCommandServeurDessin(box){
 
 function ensureCommandServeurLoaded(){
   // Revenir à l'écran Serveur DCS efface aussi le jeton en clair.
-  commandAgentJeton = null;
+  commandAgentOublierJetons();
   commandSrvRefusee = false;
   if(commandAgentEtat === "ready" || commandAgentEtat === "loading") renderCommandServeur();
   else loadCommandAgent();
@@ -19695,16 +20016,59 @@ function wireCommandServeurEvents(){
     const choix = e.target.closest('[data-act="agent-maj-choix"]');
     if(choix){
       if(commandAgentMajOccupe) return;
-      const designee = COMMAND_AGENT && COMMAND_AGENT.maj && COMMAND_AGENT.maj.designee;
-      commandAgentChoix = choix.value === (designee ? designee.version : "") ? undefined : choix.value;
-      commandAgentMajConf = false;   // changer la liste ferme la confirmation : elle ne vaut que pour le choix qu'elle nomme
+      const id = commandAgentCible(choix);
+      const s = commandAgentServeur(id);
+      const designee = s && s.maj && s.maj.designee;
+      commandAgentDe(id).choix = choix.value === (designee ? designee.version : "") ? undefined : choix.value;
+      if(commandAgentMajConf === id) commandAgentMajConf = null;   // changer la liste ferme la confirmation : elle ne vaut que pour le choix qu'elle nomme
       renderCommandServeur();
       return;
     }
     const mode = e.target.closest('[data-act="agent-maj-mode"]');
     if(mode && !commandAgentMajOccupe){
-      commandAgentMajEcrire("/api/command/agent/mode", "PUT", {mode: mode.value});
+      const id = commandAgentCible(mode);
+      commandAgentMajEcrire(id, "/api/command/agent/mode", "PUT", {mode: mode.value});
+      return;
     }
+    const ordre = e.target.closest('[data-act="agent-ordre-serveur"]');
+    if(ordre){
+      commandAgentOrdreServeur = Number(ordre.value);
+      renderCommandServeur();
+      return;
+    }
+    const calque = e.target.closest('[data-act="agent-calque"]');
+    if(calque && !commandAgentOccupe){
+      const id = Number(calque.value);
+      const s = commandAgentServeur(id);
+      commandAgentServeurs().forEach(x => { commandAgentDe(x.id).calqueErr = null; });
+      // Revenir sur le serveur qui fournit déjà les dessins : rien à confirmer.
+      if(s && !s.fournit_calque) commandAgentConf = {kind: "calque", serveur: id, occupe: false};
+      else if(commandAgentConf && commandAgentConf.kind === "calque") commandAgentConf = null;
+      renderCommandServeur();
+    }
+  });
+  // Toucher le champ retire la marque ; Entrée valide, Échap annule. À partir de deux serveurs, Échap annule aussi la note
+  // de confirmation du bloc, et le focus revient au geste.
+  view.addEventListener("input", e=>{
+    if(e.target.id !== "cc-agent-nom" || !commandAgentSaisie) return;
+    commandAgentSaisie.valeur = e.target.value;
+    if(commandAgentSaisie.err){
+      commandAgentSaisie.err = null;
+      e.target.removeAttribute("aria-invalid");
+      e.target.removeAttribute("aria-describedby");
+      e.target.parentElement.classList.remove("invalide");
+      const p = document.getElementById("cc-agent-nom-erreur");
+      if(p) p.remove();
+    }
+    commandAgentDessine = commandAgentSignature();   // l'écran porte déjà la saisie
+  });
+  view.addEventListener("keydown", e=>{
+    const saisie = e.target.closest(".cc-agent-saisie");
+    if(saisie && e.key === "Escape"){ e.preventDefault(); commandAgentSaisieFermer(); return; }
+    if(e.target.id === "cc-agent-nom" && e.key === "Enter" && !e.isComposing){ e.preventDefault(); commandAgentSaisieValider(); return; }
+    const bloc = e.key === "Escape" && e.target.closest(".cc-agent-srv");
+    const annuler = bloc && bloc.querySelector('[data-act$="conf-annuler"]');
+    if(annuler && !annuler.disabled){ e.preventDefault(); annuler.click(); }
   });
   view.addEventListener("click", e=>{
     const b = e.target.closest("[data-act]");
@@ -19715,10 +20079,10 @@ function wireCommandServeurEvents(){
 async function loadCommandAgent(){
   commandAgentEtat = "loading";
   // Le jeton en clair, les refus et le dépli des ordres s'effacent au chargement de l'écran.
-  commandAgentJeton = null; commandAgentConf = null; commandAgentErr = null; commandAgentOccupe = false;
-  commandAgentMajErr = null; commandAgentOrdreErr = null; commandAgentOrdresTout = false;
-  commandAgentChoix = undefined;
-  commandAgentMajConf = false;
+  commandAgentPropre = new Map();
+  commandAgentConf = null; commandAgentOccupe = false; commandAgentSaisie = null;
+  commandAgentOrdresTout = false;
+  commandAgentMajConf = null;
   commandSrvRefusee = false;
   commandSrvArreter();
   renderCommandServeur();
@@ -19746,90 +20110,198 @@ async function loadCommandAgentReleases(){
   renderCommandServeur();
 }
 
-// Les gestes de la partie « Version de l'agent » : `fn` rend la réponse du serveur (`maj`). Réussite : elle remplace
-// `COMMAND_AGENT.maj`, le choix et la confirmation sont remis à zéro et le journal se relit ; échec : le refus du serveur
-// s'écrit en `.cc-note.deny`, confirmation fermée, choix remis à zéro.
-async function commandAgentMajGeste(fn){
+// La lecture entière, après un geste qui change les serveurs ou les jetons ; un échec laisse l'écran à la relecture.
+async function commandAgentRecharger(){
+  try {
+    COMMAND_AGENT = await apiFetch("/api/command/agent");
+  } catch(e){
+    return false;
+  }
+  commandAgentAccorder();
+  return true;
+}
+
+// Les gestes de la partie « Version de l'agent » du serveur `id` : `fn` rend la réponse du serveur (`maj`). Réussite : elle
+// remplace son `maj`, son choix et sa confirmation sont remis à zéro et le journal se relit ; échec : le refus s'écrit en
+// `.cc-note.deny` sous ce serveur, confirmation fermée, choix remis à zéro.
+async function commandAgentMajGeste(id, fn){
   commandAgentMajOccupe = true;
-  commandAgentMajErr = null;
+  commandAgentGeneration++;
+  commandAgentDe(id).majErr = null;
   renderCommandServeur();   // la liste, les boutons et la note de confirmation se dessinent occupés le temps de l'appel
-  let rep;
+  let rep, refus = null;
   try {
     rep = await fn();
   } catch(err){
-    commandAgentMajOccupe = false;
-    commandAgentMajConf = false;
-    commandAgentChoix = undefined;
-    commandAgentMajErr = (err && err.message) || t("error_generic");
-    renderCommandServeur();
-    return;
+    refus = (err && err.message) || t("error_generic");
   }
   commandAgentMajOccupe = false;
-  commandAgentMajConf = false;
-  commandAgentChoix = undefined;
-  commandAgentMajErr = null;
-  if(COMMAND_AGENT) COMMAND_AGENT.maj = rep;
+  commandAgentGeneration++;
+  if(commandAgentMajConf === id) commandAgentMajConf = null;
+  commandAgentDe(id).choix = undefined;
+  commandAgentDe(id).majErr = refus;
+  if(refus === null){
+    const s = commandAgentServeur(id);
+    if(s) s.maj = rep;
+    else await commandAgentRecharger();   // aucun serveur encore : désigner vient de le créer
+    loadCommandJournal(false);   // le geste s'y consigne
+  }
   renderCommandServeur();
-  loadCommandJournal(false);   // le geste s'y consigne
 }
 
-function commandAgentMajEcrire(chemin, methode, corps){
+function commandAgentMajEcrire(id, chemin, methode, corps){
   const opts = {method: methode};
   if(corps !== undefined){ opts.headers = {"Content-Type": "application/json"}; opts.body = JSON.stringify(corps); }
-  return commandAgentMajGeste(() => apiFetch(chemin, opts));
+  return commandAgentMajGeste(id, () => apiFetch(commandAgentUrl(chemin, id), opts));
+}
+
+// Un geste sur un serveur ou son jeton : occupé le temps de l'appel ; le refus du serveur s'écrit en `.cc-note.deny` sous lui
+// (`champ` : `err`, ou `calqueErr`). Rend `{rep}` à la réussite, `null` au refus.
+async function commandAgentGeste(id, champ, appel){
+  const confirme = !!(commandAgentConf && commandAgentConf.occupe);   // le geste part de sa note, déjà dessinée occupée
+  commandAgentOccupe = true;
+  commandAgentGeneration++;
+  commandAgentDe(id)[champ] = null;
+  if(!confirme) renderCommandServeur();
+  let rep;
+  try {
+    rep = await appel();
+  } catch(err){
+    commandAgentOccupe = false;
+    commandAgentGeneration++;
+    if(confirme) commandAgentConf = null;
+    commandAgentDe(id)[champ] = (err && err.message) || t("error_generic");
+    renderCommandServeur();
+    return null;
+  }
+  commandAgentOccupe = false;
+  commandAgentGeneration++;
+  if(confirme) commandAgentConf = null;
+  return {rep};
 }
 
 // Émettre (sans confirmation) ou, après la confirmation, remplacer : `POST /command/agent/jeton`. La réponse
 // porte le jeton, que le panneau montre ; l'état et le journal se relisent. Un refus s'écrit en `.cc-note.deny`.
-async function commandAgentEmettre(){
+async function commandAgentEmettre(id){
   if(commandAgentOccupe) return;
-  commandAgentOccupe = true;
-  commandAgentErr = null;
-  if(!commandAgentConf) renderCommandServeur();
-  let rep;
-  try {
-    rep = await apiFetch("/api/command/agent/jeton", {method:"POST"});
-  } catch(err){
-    commandAgentOccupe = false;
-    commandAgentConf = null;
-    commandAgentErr = (err && err.message) || t("error_generic");
-    renderCommandServeur();
-    return;
-  }
-  commandAgentOccupe = false;
-  commandAgentConf = null;
-  commandAgentJeton = {jeton: rep.jeton, adresse: location.origin + "/api/agent/rrlog"};
-  try { COMMAND_AGENT = await apiFetch("/api/command/agent"); } catch(e){ /* l'état se relira au prochain chargement */ }
+  const fait = await commandAgentGeste(id, "err", () => apiFetch(commandAgentUrl("/api/command/agent/jeton", id), {method:"POST"}));
+  if(!fait) return;
+  commandAgentDe(id).jeton = {jeton: fait.rep.jeton, adresse: location.origin + "/api/agent/rrlog"};
+  await commandAgentRecharger();   // sinon, l'état se relira au prochain chargement
   renderCommandServeur();
   loadCommandJournal(false);   // l'émission s'y consigne
 }
 
-async function commandAgentRevoquer(){
+async function commandAgentRevoquer(id){
   if(commandAgentOccupe) return;
-  commandAgentOccupe = true;
-  commandAgentErr = null;
-  try {
-    await apiFetch("/api/command/agent/jeton", {method:"DELETE"});
-  } catch(err){
-    commandAgentOccupe = false;
-    commandAgentConf = null;
-    commandAgentErr = (err && err.message) || t("error_generic");
-    renderCommandServeur();
-    return;
-  }
-  commandAgentOccupe = false;
-  commandAgentConf = null;
-  commandAgentJeton = null;
-  try { COMMAND_AGENT = await apiFetch("/api/command/agent"); } catch(e){ /* idem */ }
+  const fait = await commandAgentGeste(id, "err", () => apiFetch(commandAgentUrl("/api/command/agent/jeton", id), {method:"DELETE"}));
+  if(!fait) return;
+  commandAgentDe(id).jeton = null;
+  await commandAgentRecharger();
   renderCommandServeur();
   loadCommandJournal(false);   // la révocation s'y consigne
 }
 
+async function commandAgentRetirer(id){
+  if(commandAgentOccupe) return;
+  const fait = await commandAgentGeste(id, "err", () => apiFetch("/api/command/agent/serveurs/" + id, {method:"DELETE"}));
+  if(!fait) return;
+  if(!await commandAgentRecharger()){
+    COMMAND_AGENT.serveurs = commandAgentServeurs().filter(s => s.id !== id);
+    commandAgentAccorder();
+  }
+  renderCommandServeur();
+  loadCommandJournal(false);   // le retrait s'y consigne
+}
+
+// Le serveur qui fournit les dessins de Battleground change : son dernier calque s'efface, l'écran se relit.
+async function commandAgentCalque(id){
+  if(commandAgentOccupe) return;
+  const fait = await commandAgentGeste(id, "calqueErr", () => apiFetch(commandAgentUrl("/api/command/agent/calque", id), {method:"PUT"}));
+  if(!fait) return;
+  await commandAgentRecharger();
+  renderCommandServeur();
+  loadCommandJournal(false);
+}
+
+// Le focus sur le geste `act` ; `id` donné : celui de ce serveur.
+function commandAgentFocus(act, id){
+  const e = Array.from(document.querySelectorAll(`#view-cc-serveur [data-act="${act}"]`)).find(x => id === undefined || commandAgentCible(x) === id);
+  if(e) e.focus();
+}
+
+// Le champ « Nom du serveur » : ouvert, le focus dedans ; un seul à la fois.
+function commandAgentSaisieOuvrir(kind, id){
+  const s = kind === "renommer" ? commandAgentServeur(id) : null;
+  if(kind === "renommer" && !s) return;
+  commandAgentSaisie = {kind, serveur: s ? s.id : null, valeur: s ? s.nom : "", err: null};
+  renderCommandServeur();
+  const champ = document.getElementById("cc-agent-nom");
+  if(champ){ champ.focus(); champ.select(); }
+}
+
+function commandAgentSaisieFermer(){
+  const x = commandAgentSaisie;
+  if(!x || commandAgentOccupe) return;
+  commandAgentSaisie = null;
+  renderCommandServeur();
+  if(x.kind === "ajouter") commandAgentFocus("agent-ajouter");
+  else commandAgentFocus("agent-renommer", x.serveur);
+}
+
+// Un nom vide ou déjà pris se dit dans le champ, sans appel ; le refus du serveur, au même endroit.
+async function commandAgentSaisieValider(){
+  const x = commandAgentSaisie;
+  if(!x || commandAgentOccupe) return;
+  const nom = x.valeur.trim();
+  const renommer = x.kind === "renommer";
+  const actuel = renommer ? commandAgentServeur(x.serveur) : null;
+  if(actuel && nom === actuel.nom){ commandAgentSaisieFermer(); return; }   // inchangé : sans appel
+  const pris = commandAgentServeurs().some(s => !(renommer && s.id === x.serveur) && s.nom.toLowerCase() === nom.toLowerCase());
+  const refus = !nom ? t("cc_srv_nom_vide") : pris ? t("cc_srv_nom_pris") : null;
+  const dire = texte => {
+    x.err = texte;
+    renderCommandServeur();
+    const champ = document.getElementById("cc-agent-nom");
+    if(champ) champ.focus();
+  };
+  if(refus){ dire(refus); return; }
+  commandAgentOccupe = true;
+  commandAgentGeneration++;
+  x.err = null;
+  renderCommandServeur();
+  let rep;
+  try {
+    rep = await apiFetch("/api/command/agent/serveurs" + (renommer ? "/" + x.serveur : ""),
+      {method: renommer ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({nom})});
+  } catch(err){
+    commandAgentOccupe = false;
+    commandAgentGeneration++;
+    dire((err && err.message) || t("error_generic"));
+    return;
+  }
+  commandAgentOccupe = false;
+  commandAgentGeneration++;
+  if(commandAgentSaisie === x) commandAgentSaisie = null;
+  if(!renommer) commandAgentDe(rep.id).jeton = {jeton: rep.jeton, adresse: location.origin + "/api/agent/rrlog"};
+  if(!await commandAgentRecharger()){
+    // La relecture a manqué : le serveur se pose tel que la réponse le dit, son jeton ne se perd pas.
+    if(renommer){ const s = commandAgentServeur(rep.id); if(s) s.nom = rep.nom; }
+    else COMMAND_AGENT.serveurs = commandAgentServeurs().concat({id: rep.id, nom: rep.nom, maj: COMMAND_AGENT_MAJ_VIDE, pilotage_serveur: null,
+      a_l_ecoute: false, ecoute_le: null, fournit_calque: false,
+      jeton: {emis_le: rep.emis_le, emis_par: {nom: (ME && ME.name) || ""}, dernier_envoi_le: null}});
+  }
+  renderCommandServeur();
+  if(renommer) commandAgentFocus("agent-renommer", rep.id);
+  else commandAgentFocus("agent-ajouter");
+  loadCommandJournal(false);   // le geste s'y consigne
+}
+
 // Copie d'une valeur du panneau : presse-papiers, repli par sélection du champ (comme `copierLienSecours`).
-async function copierAgent(cle){
-  const valeur = commandAgentJeton && commandAgentJeton[cle];
-  const champ = document.querySelector(`#cc-srv-jeton input[data-agent-champ="${cle}"]`);
-  if(!valeur || !champ) return;
+async function copierAgent(bouton){
+  const champ = bouton.parentElement.querySelector(`input[data-agent-champ="${bouton.dataset.champ}"]`);
+  const valeur = champ && champ.value;
+  if(!valeur) return;
   let copie = false;
   try {
     await navigator.clipboard.writeText(valeur);
@@ -19848,50 +20320,72 @@ async function copierAgent(cle){
 function commandAgentClic(b){
   const act = b.dataset.act;
   if(act === "agent-retry"){ loadCommandAgent(); return; }
-  if(act === "agent-copy"){ copierAgent(b.dataset.champ); return; }
+  if(act === "agent-copy"){ copierAgent(b); return; }
   if(act === "agent-ordre"){ commandAgentOrdre(b.dataset.type); return; }
   if(act === "agent-ordres-tout"){ commandAgentOrdresDeplier(); return; }
   if(commandAgentOccupe) return;
-  if(act === "agent-emettre"){ commandAgentEmettre(); return; }
-  if(act === "agent-remplacer" || act === "agent-revoquer"){
-    commandAgentErr = null;
-    commandAgentConf = {kind: act === "agent-revoquer" ? "revoquer" : "remplacer", occupe: false};
+  const id = commandAgentCible(b);
+  if(act === "agent-emettre"){ commandAgentEmettre(id); return; }
+  if(act === "agent-ajouter"){ commandAgentSaisieOuvrir("ajouter"); return; }
+  if(act === "agent-renommer"){ commandAgentSaisieOuvrir("renommer", id); return; }
+  if(act === "agent-saisie-ok"){ commandAgentSaisieValider(); return; }
+  if(act === "agent-saisie-annuler"){ commandAgentSaisieFermer(); return; }
+  if(act === "agent-remplacer" || act === "agent-revoquer" || act === "agent-retirer"){
+    commandAgentDe(id).err = null;
+    commandAgentConf = {kind: act.slice("agent-".length), serveur: id, occupe: false};
     renderCommandServeur();
     return;
   }
   // Lot « Le pilotage de l'agent en clair » : « Désigner <la plus récente> » ouvre la confirmation de « Désigner » sur elle.
   if(act === "agent-maj-plus-recente"){
     if(commandAgentMajOccupe || !(commandAgentReleases && commandAgentReleases.releases.length)) return;
-    commandAgentMajErr = null;
-    commandAgentChoix = commandAgentReleases.releases[0].version;
-    commandAgentMajConf = true;
+    commandAgentDe(id).majErr = null;
+    commandAgentDe(id).choix = commandAgentReleases.releases[0].version;
+    commandAgentMajConf = id;
     renderCommandServeur();
     return;
   }
   if(act === "agent-maj-designer"){
     if(commandAgentMajOccupe) return;
-    commandAgentMajErr = null;
-    commandAgentMajConf = true;
+    commandAgentDe(id).majErr = null;
+    commandAgentMajConf = id;
     renderCommandServeur();
     return;
   }
-  if(act === "agent-maj-conf-annuler"){ commandAgentMajConf = false; commandAgentChoix = undefined; renderCommandServeur(); return; }
-  if(act === "agent-maj-conf-ok" && commandAgentMajConf){
+  if(act === "agent-maj-conf-annuler"){
+    commandAgentMajConf = null;
+    commandAgentDe(id).choix = undefined;
+    renderCommandServeur();
+    if(commandAgentPlusieurs()) commandAgentFocus("agent-maj-choix", id);
+    return;
+  }
+  if(act === "agent-maj-conf-ok" && commandAgentMajConf === id){
     // Un seul geste à la fois ; sans choix (la liste n'a pas changé), rien à désigner ni à retirer.
-    if(commandAgentMajOccupe || commandAgentChoix === undefined) return;
-    commandAgentMajEcrire("/api/command/agent/version", "PUT", {version: commandAgentChoix || null});
+    const choix = commandAgentDe(id).choix;
+    if(commandAgentMajOccupe || choix === undefined) return;
+    commandAgentMajEcrire(id, "/api/command/agent/version", "PUT", {version: choix || null});
     return;
   }
   if(act === "agent-maj-maintenant"){
     if(commandAgentMajOccupe) return;
-    commandAgentMajEcrire("/api/command/agent/maintenant", "POST");
+    commandAgentMajEcrire(id, "/api/command/agent/maintenant", "POST");
     return;
   }
-  if(act === "agent-conf-annuler"){ commandAgentConf = null; renderCommandServeur(); return; }
-  if(act === "agent-conf-ok" && commandAgentConf){
-    commandAgentConf.occupe = true;
+  const conf = commandAgentConf;
+  if(act === "agent-conf-annuler" && conf){
+    commandAgentConf = null;
+    renderCommandServeur();
+    if(conf.kind === "calque") commandAgentFocus("agent-calque");
+    else if(commandAgentPlusieurs()) commandAgentFocus("agent-" + conf.kind, conf.serveur);
+    return;
+  }
+  if(act === "agent-conf-ok" && conf){
+    conf.occupe = true;
     ccConfirmOccupe(b);
-    if(commandAgentConf.kind === "revoquer") commandAgentRevoquer(); else commandAgentEmettre();
+    if(conf.kind === "revoquer") commandAgentRevoquer(conf.serveur);
+    else if(conf.kind === "retirer") commandAgentRetirer(conf.serveur);
+    else if(conf.kind === "calque") commandAgentCalque(conf.serveur);
+    else commandAgentEmettre(conf.serveur);
   }
 }
 
@@ -20808,9 +21302,8 @@ function goCommand(screen){
   if(screen === "archives") ensureCommandArchivesLoaded();
   if(screen !== "serveur") commandSrvArreter();   // lot « L'état du serveur DCS » : la relecture s'arrête à la sortie de l'écran
   if(screen === "serveur") ensureCommandServeurLoaded();
-  else if(commandAgentJeton){
+  else if(commandAgentOublierJetons()){
     // Lot « La réception du .rrlog de l'agent » : le jeton quitte l'écran quand on quitte l'onglet (rr-v1.3.0+60 : Serveur DCS).
-    commandAgentJeton = null;
     if(commandAgentEtat === "ready") renderCommandServeur();
   }
 }

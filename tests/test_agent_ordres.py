@@ -494,7 +494,7 @@ def test_sql_purge_et_liste_du_centre():
     assert purge.startswith("DELETE FROM agent_ordre WHERE (agent_ordre.id NOT IN (SELECT agent_ordre.id FROM agent_ordre ")
     assert "ORDER BY agent_ordre.emis_le DESC, agent_ordre.id DESC" in purge       # les plus récents sont gardés
     assert purge.endswith("LIMIT %d))" % agent_ordres.GARDER)
-    asyncio.run(agent_ordres.vue_centre(base, None, T0, []))
+    asyncio.run(agent_ordres.vue_centre(base, T0, []))
     liste = _sql(base.requetes[1])
     assert "ORDER BY agent_ordre.emis_le DESC, agent_ordre.id DESC" in liste and liste.endswith("LIMIT %d" % agent_ordres.LISTE)
     assert "WHERE" not in liste
@@ -615,8 +615,9 @@ def test_centre_pose_un_ordre(banc):
     r = banc.centre.post(CENTRE + "/ordres", json={"type": "agent-version"})
     assert r.status_code == 201
     ordres = r.json()["ordres"]
-    assert set(ordres) == {"jeton_actif", "a_l_ecoute", "ecoute_le", "liste"} and ordres["a_l_ecoute"] is False and ordres["ecoute_le"] is None
-    assert ordres["jeton_actif"] is True      # rr-v1.3.0+61
+    assert set(ordres) == {"liste"}          # l'écoute et le jeton se lisent par serveur
+    [s] = banc.centre.get(CENTRE).json()["serveurs"]
+    assert s["jeton"] is not None and (s["a_l_ecoute"], s["ecoute_le"]) == (False, None)
     assert len(ordres["liste"]) == 1
     x = ordres["liste"][0]
     assert x == {"id": x["id"], "type": "agent-version", "etat": "pose", "emis_le": T0.isoformat(),
@@ -645,22 +646,24 @@ def test_centre_lit_les_ordres(banc):
     poser(banc.db, "p1", 20 * MIN)
     r = banc.centre.get(CENTRE)
     assert r.status_code == 200
-    o = r.json()["ordres"]
-    assert o["a_l_ecoute"] is False and o["ecoute_le"] is None and [x["id"] for x in o["liste"]] == ["p1"]
-    assert r.json()["jeton"] is None
+    assert [x["id"] for x in r.json()["ordres"]["liste"]] == ["p1"]
+    assert r.json()["serveurs"] == []
+
+    def ecoute():
+        return banc.centre.get(CENTRE).json()["serveurs"][0]
     # Avec un jeton actif : sans appel, puis à 60 s (à l'écoute), à 61 s (plus).
     jeton = donner_un_jeton(banc.db)
     j = banc.db.jetons[0]
-    o = banc.centre.get(CENTRE).json()["ordres"]
+    o = ecoute()
     assert o["a_l_ecoute"] is False and o["ecoute_le"] is None
     j.ordres_appel_le = T0 - timedelta(seconds=60)
-    o = banc.centre.get(CENTRE).json()["ordres"]
+    o = ecoute()
     assert o["a_l_ecoute"] is True and o["ecoute_le"] == (T0 - timedelta(seconds=60)).isoformat()
     j.ordres_appel_le = T0 - timedelta(seconds=61)
-    assert banc.centre.get(CENTRE).json()["ordres"]["a_l_ecoute"] is False
+    assert ecoute()["a_l_ecoute"] is False
     # Un appel du canal rend la pastille vraie.
     assert lire(banc, jeton).status_code == 204
-    assert banc.centre.get(CENTRE).json()["ordres"]["a_l_ecoute"] is True
+    assert ecoute()["a_l_ecoute"] is True
     # Les états affichés se calculent dans la liste, du plus récent au plus ancien, 20 au plus.
     banc.db.ordres.clear()
     poser(banc.db, "e1", 15 * MIN)                                    # posé depuis 15 min : expiré
@@ -711,22 +714,24 @@ def test_centre_pilote_pose_et_lit(banc):
     # Avec le droit : 201, ordre posé au nom du Centre, une ligne au journal.
     banc.acteur["user"] = PILOTE
     r = banc.centre.post(CENTRE + "/ordres", json={"type": "agent-version"})
-    assert r.status_code == 201 and r.json()["ordres"]["jeton_actif"] is True
+    assert r.status_code == 201 and set(r.json()["ordres"]) == {"liste"}
     assert [(o.type, o.source, o.par_id) for o in banc.db.ordres] == [("agent-version", "centre", "333")]
     assert [(j.action, j.par_id) for j in banc.db.journal] == [("agent.ordre.pose", 333)]
-    # `GET` : les clés `ordres` (avec `jeton_actif` ; sans jeton actif, `false`), `etat` (lot « L'état du serveur DCS ») et
+    # `GET` : les clés `ordres` (la liste), `etat` (lot « L'état du serveur DCS ») et
     # `serveurs` (lot « Plusieurs serveurs DCS » : sans jeton ni mise à jour).
     r = banc.centre.get(CENTRE)
     assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs"}
     assert r.json()["serveurs"] == [{"id": 1, "nom": "Serveur DCS", "jeton_actif": True, "a_l_ecoute": False, "ecoute_le": None}]
-    assert r.json()["ordres"]["jeton_actif"] is True and [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
+    assert [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
     banc.db.jetons[0].revoque_le = T0
-    assert banc.centre.get(CENTRE).json()["ordres"]["jeton_actif"] is False
+    assert banc.centre.get(CENTRE).json()["serveurs"][0]["jeton_actif"] is False
     assert banc.centre.post(CENTRE + "/ordres", json={"type": "rrlog"}).status_code == 409
-    # Un administrateur : la lecture complète, `jeton_actif` dans `ordres`.
+    # Un administrateur : la lecture complète, le jeton et la version par serveur.
     banc.acteur["user"] = ADMIN
     r = banc.centre.get(CENTRE)
-    assert {"jeton", "maj", "ordres", "etat", "recus"} <= set(r.json()) and r.json()["ordres"]["jeton_actif"] is False
+    assert set(r.json()) == {"serveurs", "ordres", "etat", "recus", "battleground"}
+    [s] = r.json()["serveurs"]
+    assert s["jeton"] is None and "maj" in s
 
 
 def test_canal_le_resultat_reveille_le_suivi(banc):

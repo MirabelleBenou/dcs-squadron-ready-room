@@ -543,7 +543,7 @@ def test_mode_par_defaut_manuel(banc):
         r = appeler(banc, jeton, **dict(ANNONCE, pilotage=pilotage))
         assert r.status_code == 200 and r.json()["mode"] == "prevenir", pilotage
     r = banc.centre.get("/api/command/agent")
-    assert r.status_code == 200 and r.json()["maj"]["mode_impose"] == "prevenir"
+    assert r.status_code == 200 and r.json()["serveurs"][0]["maj"]["mode_impose"] == "prevenir"
     assert banc.db.journal == [] and actif.mode_impose is None
 
 

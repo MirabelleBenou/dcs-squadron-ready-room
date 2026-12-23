@@ -4822,3 +4822,19 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 /* grand écran, deux feuilles */
 html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage.deux{max-width:1760px;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:var(--sp-20);align-items:start;}
 #screen-app[data-module="command"] #view-cc-serveur .stage.deux .sheet+.sheet .cc-block:first-child{margin-top:0;}
+
+/* Lot « Plusieurs serveurs DCS : l'écran » (rr-v2.0.1+7) : le théâtre et la date sous la mission ; les blocs par serveur ; le
+   champ « Nom du serveur » et son refus. */
+#screen-app[data-module="command"] #view-cc-serveur td.cc-agent-mission{font-size:var(--fs-sm);}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-mission .cc-hint{display:block;margin:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur #cc-srv-recus table{min-width:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur #cc-srv-recus td{white-space:normal;padding-left:var(--sp-4);padding-right:var(--sp-4);}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur #cc-srv-recus th{padding-left:var(--sp-4);padding-right:var(--sp-4);}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-l{margin:0 0 var(--sp-4);font-size:var(--fs-sm);color:var(--text);}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-l+.cc-row{margin-top:var(--sp-8);}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-nom-l{display:block;margin:var(--sp-12) 0 var(--sp-4);}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-saisie{align-items:flex-start;}
+#screen-app[data-module="command"] #view-cc-serveur .cc-champ.invalide .cc-set{border-color:var(--rsvp-absent-tx);}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-rang{display:flex;flex-wrap:wrap;gap:var(--sp-8) var(--sp-24);}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-srv .srv-grp{flex-wrap:wrap;overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #view-cc-serveur #cc-srv-version-corps>.cc-agent-srv:first-child .srv-grp{margin-top:0;}
