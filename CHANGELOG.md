@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Access check: why a member stays a Free Agent**
+- Command Center › Members › Access check: for a member without a squadron, a line lists what keeps their record: administrator, application access, friend role or friend squadron.
+- In English, the subtitle of the Command Center screens is no longer in French.
+
 **The operations map no longer gives away enemy units**
 - Enemy ground units and ships only appear on the map if they were targeted: by a shot, a hit, a kill, or an air-to-ground weapon that came down within 200 m. Aircraft and helicopters are still all shown.
 - Applies to past sessions too, for everyone, without recomputing them.
