@@ -39,7 +39,8 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentCalque, AgentJeton, CommandJournal, Profile
+from app.models import AgentCalque, AgentJeton, AgentServeur, CommandJournal, Profile
+from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
 CHEMIN = "/api/agent/battleground"
 LECTURE = "/api/calques/battleground"
@@ -117,6 +118,7 @@ class FausseBase:
     reçus)."""
 
     def __init__(self):
+        self.serveurs: list = []         # lot « Plusieurs serveurs DCS » : les lignes d'`agent_serveur`
         self.jetons: list = []
         self.calques: list = []          # la table `agent_calque` : une ligne au plus
         self.en_attente: list = []
@@ -176,6 +178,8 @@ class FausseBase:
         entite = instruction.column_descriptions[0]["entity"]
         self.tables.add(entite.__tablename__)
         self.lectures += 1
+        if entite is AgentServeur:
+            return _Resultat(lire_les_serveurs(instruction, self.serveurs, self.jetons))
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentCalque:
@@ -219,11 +223,13 @@ def en_tant_que(banc, user: dict) -> None:
 
 
 def donner_un_jeton(db: FausseBase, revoque: bool = False) -> str:
-    """Pose un jeton au registre et rend le clair."""
+    """Pose un jeton au registre, au serveur 1 (créé au besoin), et rend le clair."""
     clair, empreinte = agent.nouveau_jeton()
+    if not db.serveurs:
+        db.serveurs.append(serveur_dcs())
     db.jetons.append(
         AgentJeton(
-            id=db.prochain(), empreinte=empreinte, emis_le=datetime.now(timezone.utc), emis_par=ADMIN["id"],
+            id=db.prochain(), serveur_id=1, empreinte=empreinte, emis_le=datetime.now(timezone.utc), emis_par=ADMIN["id"],
             revoque_le=datetime.now(timezone.utc) if revoque else None, dernier_envoi_le=None,
         )
     )
@@ -661,7 +667,7 @@ def test_lecture_200_a_l_octet_etag_et_304(banc):
 def test_centre_cle_battleground_trois_etats(banc, monkeypatch):
     from app.command import api as command_api
 
-    async def _maj(db):
+    async def _maj(db, *serveur_et_jeton):
         return {}
 
     monkeypatch.setattr(command_api, "_agent_maj", _maj)

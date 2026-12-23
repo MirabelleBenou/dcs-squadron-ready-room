@@ -39,7 +39,9 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile, RoleCapability
+from app.models import (
+    AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile, RoleCapability,
+)
 
 CANAL = "/api/agent/ordres"
 CENTRE = "/api/command/agent"
@@ -74,6 +76,20 @@ class _Resultat:
         return self._lignes[0] if self._lignes else None
 
 
+def serveur_dcs(ident: int = 1, **plus) -> AgentServeur:
+    """Un serveur DCS au registre ; le premier fournit le calque, comme en base."""
+    champs = {"id": ident, "nom": "Serveur DCS", "cree_le": T0, "fournit_calque": ident == 1, "retire_le": None} | plus
+    return AgentServeur(**champs)
+
+
+def lire_les_serveurs(instruction, serveurs, jetons) -> list:
+    """Les deux lectures d'`agent_serveur` : l'annuaire (chaque serveur et ses jetons, retirés compris), ou les non retirés."""
+    tries = sorted(serveurs, key=lambda s: s.id)
+    if len(instruction.column_descriptions) == 2:
+        return [(s, j) for s in tries for j in [x.id for x in jetons if x.serveur_id == s.id] or [None]]
+    return [s for s in tries if s.retire_le is None]
+
+
 class FausseBase:
     """Une session SQLAlchemy asynchrone qui tient en mémoire. `add` attend le `commit` (ou le vidage qu'un `execute` fait
     avant de s'exécuter, comme l'autovidage) ; `execute` lit le jeton actif, les reçus (aucun) et la version désignée (aucune),
@@ -81,6 +97,7 @@ class FausseBase:
     purge) d'après leurs paramètres liés."""
 
     def __init__(self):
+        self.serveurs: list = []        # lot « Plusieurs serveurs DCS » : les lignes d'`agent_serveur`
         self.jetons: list = []
         self.capacites: set = set()      # rr-v1.3.0+61 : `role_capabilities`, `(role_id, capacité)`
         self.ordres: list = []
@@ -105,6 +122,9 @@ class FausseBase:
                 self.ordres.append(objet)
             elif isinstance(objet, CommandJournal):
                 self.journal.append(objet)
+            elif isinstance(objet, AgentServeur):
+                objet.id = max((s.id for s in self.serveurs), default=0) + 1
+                self.serveurs.append(objet)
             else:
                 raise AssertionError(type(objet))
         self.ajoutes = []
@@ -112,6 +132,9 @@ class FausseBase:
     async def get(self, modele, cle):
         assert modele is Profile
         return self.profils.get(cle)
+
+    async def flush(self):
+        self._vider()
 
     async def commit(self):
         self._vider()
@@ -135,21 +158,25 @@ class FausseBase:
         if instruction.table.name == "agent_jeton":
             for j in self.jetons:
                 if j.id == p["id_1"]:
-                    j.ordres_appel_le = p["ordres_appel_le"]
+                    j.ordres_appel_le, j.pilotage_serveur = p["ordres_appel_le"], p["pilotage_serveur"]
             return _Resultat([])
         assert instruction.table.name == "agent_ordre"
         if "remis_le" in p:     # la remise : les `pose` de la liste passent à `remis`
-            touches = [o for o in self.ordres if o.id in p["id_1"] and o.etat == p["etat_1"]]
+            touches = [o for o in self.ordres
+                       if o.id in p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]]
             for o in touches:
                 o.etat, o.remis_le = p["etat"], p["remis_le"]
         else:                   # le résultat : l'ordre `remis` de cet identifiant
-            touches = [o for o in self.ordres if o.id == p["id_1"] and o.etat == p["etat_1"]]
+            touches = [o for o in self.ordres
+                       if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]]
             for o in touches:
                 o.etat, o.rendu_le, o.detail, o.version = p["etat"], p["rendu_le"], p["detail"], p["version"]
         return _Resultat([o.id for o in touches])
 
     def _lire(self, instruction):
         entite = instruction.column_descriptions[0]["entity"]
+        if entite is AgentServeur:
+            return _Resultat(lire_les_serveurs(instruction, self.serveurs, self.jetons))
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite in (AgentRrlog, AgentVersionDesignee):
@@ -164,7 +191,8 @@ class FausseBase:
         assert entite is AgentOrdre
         p = instruction.compile().params
         if "etat_1" in p:       # les ordres posés, non expirés, dans l'ordre d'émission
-            posees = [o for o in self.ordres if o.etat == p["etat_1"] and o.emis_le > p["emis_le_1"]]
+            posees = [o for o in self.ordres
+                      if o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"] and o.emis_le > p["emis_le_1"]]
             return _Resultat(sorted(posees, key=lambda o: (o.emis_le, o.id))[:p["param_1"]])
         # la liste du Centre : les plus récents d'abord
         return _Resultat(sorted(self.ordres, key=lambda o: (o.emis_le, o.id), reverse=True)[:p["param_1"]])
@@ -202,10 +230,13 @@ def banc(monkeypatch):
 
 
 def donner_un_jeton(db: FausseBase, revoque: bool = False, **plus) -> str:
-    """Pose un jeton au registre et rend le clair."""
+    """Pose un jeton au registre, au serveur 1 (créé au besoin) sauf `serveur_id`, et rend le clair."""
     clair, empreinte = agent.nouveau_jeton()
+    serveur_id = plus.pop("serveur_id", 1)
+    if not any(s.id == serveur_id for s in db.serveurs):
+        db.serveurs.append(serveur_dcs(serveur_id))
     db.jetons.append(AgentJeton(
-        id=db.prochain(), empreinte=empreinte, emis_le=T0, emis_par=ADMIN["id"],
+        id=db.prochain(), serveur_id=serveur_id, empreinte=empreinte, emis_le=T0, emis_par=ADMIN["id"],
         revoque_le=T0 if revoque else None, **plus))
     return clair
 
@@ -214,7 +245,7 @@ def poser(db: FausseBase, ordre_id: str, il_y_a: timedelta = timedelta(0), etat:
           **plus) -> AgentOrdre:
     """Un ordre au registre, émis `il_y_a` avant T0."""
     o = AgentOrdre(id=ordre_id, type=type, etat=etat, emis_le=T0 - il_y_a, par_id=ADMIN["id"], par_nom="Kestrel",
-                   source="centre", **plus)
+                   source="centre", **({"serveur_id": 1} | plus))
     db.ordres.append(o)
     return o
 
@@ -327,8 +358,8 @@ def test_canal_perdant_reprend_son_attente(banc, monkeypatch):
     vraie_remise = agent_ordres.remettre
     delais: list[float] = []
 
-    async def remise_perdue(db, ids, maintenant):
-        await vraie_remise(db, ids, maintenant)     # l'autre attente a gagné, entre la lecture et ce `UPDATE`
+    async def remise_perdue(db, ids, maintenant, **serveur):
+        await vraie_remise(db, ids, maintenant, **serveur)     # l'autre attente a gagné, entre la lecture et ce `UPDATE`
         return set()                                # celui-ci n'a rien remis
 
     async def faux_attendre(secondes, depuis=None):
@@ -427,10 +458,11 @@ def _sql(instruction) -> str:
 
 def test_sql_ordres_poses():
     base = _Enregistreur()
-    asyncio.run(agent_ordres.ordres_poses(base, T0))
+    asyncio.run(agent_ordres.ordres_poses(base, T0, 7))
     sql = _sql(base.requetes[0])
     seuil = (T0 - agent_ordres.EXPIRE_APRES).isoformat(sep=" ")[:19]
     assert "FROM agent_ordre" in sql and "agent_ordre.etat = 'pose'" in sql
+    assert "agent_ordre.serveur_id = 7" in sql                                          # ceux de ce serveur seulement
     assert re.search(r"agent_ordre\.emis_le > '%s" % re.escape(seuil), sql), sql        # la borne stricte, 15 min avant
     assert "agent_ordre.emis_le >=" not in sql
     assert "ORDER BY agent_ordre.emis_le, agent_ordre.id" in sql and "DESC" not in sql
@@ -439,11 +471,12 @@ def test_sql_ordres_poses():
 
 def test_sql_remise_et_resultat():
     base = _Enregistreur()
-    asyncio.run(agent_ordres.remettre(base, ["a", "b"], T0))
-    asyncio.run(agent_ordres.rendre(base, "a", "fait", "ok", "RRA-V1.7.0", T0))
+    asyncio.run(agent_ordres.remettre(base, ["a", "b"], T0, serveur_id=7))
+    asyncio.run(agent_ordres.rendre(base, "a", "fait", "ok", "RRA-V1.7.0", T0, serveur_id=7))
     remise, rendu = (_sql(r) for r in base.requetes)
     assert remise.startswith("UPDATE agent_ordre SET etat='remis', remis_le=")
     assert "agent_ordre.id IN ('a', 'b')" in remise and "agent_ordre.etat = 'pose'" in remise
+    assert "agent_ordre.serveur_id = 7" in remise and "agent_ordre.serveur_id = 7" in rendu
     assert remise.endswith("RETURNING agent_ordre.id")
     assert rendu.startswith("UPDATE agent_ordre SET etat='fait', rendu_le=")
     assert "detail='ok'" in rendu and "version='RRA-V1.7.0'" in rendu
@@ -458,7 +491,7 @@ def test_sql_purge_et_liste_du_centre():
     assert purge.startswith("DELETE FROM agent_ordre WHERE (agent_ordre.id NOT IN (SELECT agent_ordre.id FROM agent_ordre ")
     assert "ORDER BY agent_ordre.emis_le DESC, agent_ordre.id DESC" in purge       # les plus récents sont gardés
     assert purge.endswith("LIMIT %d))" % agent_ordres.GARDER)
-    asyncio.run(agent_ordres.vue_centre(base, None, T0))
+    asyncio.run(agent_ordres.vue_centre(base, None, T0, []))
     liste = _sql(base.requetes[1])
     assert "ORDER BY agent_ordre.emis_le DESC, agent_ordre.id DESC" in liste and liste.endswith("LIMIT %d" % agent_ordres.LISTE)
     assert "WHERE" not in liste
@@ -585,7 +618,7 @@ def test_centre_pose_un_ordre(banc):
     x = ordres["liste"][0]
     assert x == {"id": x["id"], "type": "agent-version", "etat": "pose", "emis_le": T0.isoformat(),
                  "par": {"nom": "Kestrel", "source": "centre"}, "remis_le": None, "rendu_le": None,
-                 "detail": None, "version": None}
+                 "detail": None, "version": None, "serveur": {"id": 1, "nom": "Serveur DCS"}}
     assert len(x["id"]) == 36 and banc.db.ordres[0].par_id == ADMIN["id"] and banc.db.ordres[0].etat == "pose"
     assert [(j.action, j.objet, j.par_id) for j in banc.db.journal] == [("agent.ordre.pose", "agent-version", 111)]
     # Aucun blocage des doublons : le même ordre, deux fois.
@@ -649,7 +682,7 @@ ROLE_PILOTE_AGENT = "800000000000000001"
 def test_poser(banc):
     """`poser` : la forme de l'ordre, sans commit ni journal ni signal ; la file garde ses 200 plus récents."""
     avant = agent_ordres.generation()
-    o = asyncio.run(agent_ordres.poser(banc.db, "agent-maj", par_id="42", par_nom="n" * 150, source="discord"))
+    o = asyncio.run(agent_ordres.poser(banc.db, "agent-maj", serveur_id=1, par_id="42", par_nom="n" * 150, source="discord"))
     assert (o.type, o.etat, o.emis_le, o.par_id, o.par_nom, o.source) == ("agent-maj", "pose", T0, "42", "n" * 100, "discord")
     assert len(o.id) == 36 and o.remis_le is None and o.rendu_le is None
     assert banc.db.commits == 0 and banc.db.journal == [] and agent_ordres.generation() == avant
@@ -657,12 +690,13 @@ def test_poser(banc):
     banc.db.ordres.clear()
     for i in range(200):
         poser(banc.db, f"vieux{i:03d}", timedelta(hours=2) + timedelta(seconds=200 - i))
-    asyncio.run(agent_ordres.poser(banc.db, "rrlog", par_id="42", par_nom="x", source="centre"))
+    asyncio.run(agent_ordres.poser(banc.db, "rrlog", serveur_id=1, par_id="42", par_nom="x", source="centre"))
     assert len(banc.db.ordres) == 200 and "vieux000" not in {x.id for x in banc.db.ordres} and banc.db.commits == 0
 
 
 def test_centre_pilote_pose_et_lit(banc):
-    """Un non-administrateur qui a `agent.pilot` : `POST` 201, `GET` réduit aux clés `ordres` et `etat` ; sans le droit : 403."""
+    """Un non-administrateur qui a `agent.pilot` : `POST` 201, `GET` réduit aux clés `ordres`, `etat` et `serveurs` ; sans le
+    droit : 403."""
     banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
     donner_un_jeton(banc.db)
     # Sans le droit (un autre rôle) : 403 aux deux routes, rien d'écrit.
@@ -677,9 +711,11 @@ def test_centre_pilote_pose_et_lit(banc):
     assert r.status_code == 201 and r.json()["ordres"]["jeton_actif"] is True
     assert [(o.type, o.source, o.par_id) for o in banc.db.ordres] == [("agent-version", "centre", "333")]
     assert [(j.action, j.par_id) for j in banc.db.journal] == [("agent.ordre.pose", 333)]
-    # `GET` : les clés `ordres` (avec `jeton_actif` ; sans jeton actif, `false`) et `etat` (lot « L'état du serveur DCS »).
+    # `GET` : les clés `ordres` (avec `jeton_actif` ; sans jeton actif, `false`), `etat` (lot « L'état du serveur DCS ») et
+    # `serveurs` (lot « Plusieurs serveurs DCS » : sans jeton ni mise à jour).
     r = banc.centre.get(CENTRE)
-    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat"}
+    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs"}
+    assert r.json()["serveurs"] == [{"id": 1, "nom": "Serveur DCS", "jeton_actif": True, "a_l_ecoute": False, "ecoute_le": None}]
     assert r.json()["ordres"]["jeton_actif"] is True and [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
     banc.db.jetons[0].revoque_le = T0
     assert banc.centre.get(CENTRE).json()["ordres"]["jeton_actif"] is False

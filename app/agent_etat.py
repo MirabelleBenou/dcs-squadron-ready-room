@@ -195,16 +195,19 @@ def _duree(depuis: str | None, releve_le: datetime, recu_le: datetime, fin: date
     return max(0, int(ecoule.total_seconds()))
 
 
-def _serveur(ligne: AgentEtat | None, maintenant: datetime) -> dict:
+def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str | None) -> dict:
     if ligne is None:
-        return {"nom": None, "etat": "non-transmis", "age_s": None, "vu_le": None, "comptes": None, "instances": []}
+        return {
+            "id": ident, "nom": nom, "etat": "non-transmis", "age_s": None, "vu_le": None, "comptes": None, "instances": [],
+        }
     vu_le, recu_le, releve_le = _aware(ligne.vu_le), _aware(ligne.recu_le), _aware(ligne.releve_le)
     injoignable = maintenant - vu_le >= INJOIGNABLE_APRES
     fin = vu_le if injoignable else maintenant
     # L'ordre : celui des `cle`, casse ignorée ; il ne dépend jamais de l'état.
     instances = sorted(ligne.instances, key=lambda i: (i["cle"].casefold(), i["cle"]))
     return {
-        "nom": None,
+        "id": ident,
+        "nom": nom,
         "etat": "injoignable" if injoignable else "ok",
         "age_s": max(0, int((maintenant - vu_le).total_seconds())),
         "vu_le": _iso(vu_le),
@@ -223,9 +226,12 @@ def _serveur(ligne: AgentEtat | None, maintenant: datetime) -> dict:
 
 
 async def vue(db: AsyncSession, maintenant: datetime) -> dict:
-    """`{"serveurs": [...]}` : un serveur par jeton actif (un au plus aujourd'hui) ; sans jeton actif, la liste est vide."""
+    """`{"serveurs": [...]}` : un serveur par jeton actif, dans l'ordre des serveurs, avec son `id` et son `nom` ; sans jeton
+    actif, la liste est vide."""
+    from app.agent import serveurs      # local : `app.agent` importe ce module
+
     jetons = (
-        await db.execute(select(AgentJeton).where(AgentJeton.revoque_le.is_(None)).order_by(AgentJeton.id))
+        await db.execute(select(AgentJeton).where(AgentJeton.revoque_le.is_(None)).order_by(AgentJeton.serveur_id))
     ).scalars().all()
     if not jetons:
         return {"serveurs": []}
@@ -233,4 +239,7 @@ async def vue(db: AsyncSession, maintenant: datetime) -> dict:
         await db.execute(select(AgentEtat).where(AgentEtat.jeton_id.in_([j.id for j in jetons])))
     ).scalars().all()
     par_jeton = {ligne.jeton_id: ligne for ligne in lignes}
-    return {"serveurs": [_serveur(par_jeton.get(j.id), maintenant) for j in jetons]}
+    noms = {s.id: s.nom for s in await serveurs(db)}
+    return {
+        "serveurs": [_serveur(par_jeton.get(j.id), maintenant, j.serveur_id, noms.get(j.serveur_id)) for j in jetons]
+    }

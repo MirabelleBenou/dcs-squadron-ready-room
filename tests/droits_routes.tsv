@@ -103,6 +103,10 @@ PUT	/api/command/agent/version	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/agent/mode	401	403	403	403	403	403	403	403	403	E
 POST	/api/command/agent/maintenant	401	403	403	403	403	403	403	403	403	E
 POST	/api/command/agent/ordres	401	403	403	403	403	403	403	403	403	E
+POST	/api/command/agent/serveurs	401	403	403	403	403	403	403	403	403	E
+PUT	/api/command/agent/serveurs/{id}	401	403	403	403	403	403	403	403	403	E
+DELETE	/api/command/agent/serveurs/{id}	401	403	403	403	403	403	403	403	403	E
+PUT	/api/command/agent/calque	401	403	403	403	403	403	403	403	403	E
 GET	/api/command/journal	401	403	403	403	403	403	403	403	403	L
 GET	/api/command/members/{profile_id}/acces	401	403	403	403	403	403	403	403	403	L
 POST	/api/command/members/{profile_id}/lien-secours	401	403	403	403	403	403	403	403	403	E

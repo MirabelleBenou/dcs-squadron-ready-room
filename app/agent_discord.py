@@ -255,17 +255,20 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     if not (_droit(member, user) or await has_capability(db, roles, AGENT_PILOT)):
         return _ephemere(t["dcs_refus_droit"])
 
-    actifs = await agent_mod._jetons_actifs(db)
-    if not actifs:
+    # Lot « Plusieurs serveurs DCS » : la commande vise le premier serveur.
+    serveurs = await agent_mod.serveurs(db)
+    jeton_actif = await agent_mod.jeton_actif(db, serveurs[0].id) if serveurs else None
+    if jeton_actif is None:
         return _ephemere(t["dcs_sans_jeton"])
 
     # Poser l'ordre ; le journal ne s'écrit que si un profil existe (`command_journal.par_id` référence `profiles`) : sans
     # profil, la trace reste dans la ligne de l'ordre (`par_id`, `par_nom`, `source='discord'`). Aucun profil n'est créé.
-    ordre = await agent_ordres.poser(db, type_, par_id=user_id, par_nom=_nom(member, user), source="discord")
+    ordre = await agent_ordres.poser(
+        db, type_, serveur_id=serveurs[0].id, par_id=user_id, par_nom=_nom(member, user), source="discord"
+    )
     if await db.get(Profile, int(user_id)) is not None:
         journal.consigner(db, {"id": user_id}, "agent.ordre.pose", objet=type_, toujours=True)
     ordre_id = ordre.id
-    jeton_actif = actifs[0]
     await db.commit()
     agent_ordres.signaler()
 

@@ -31,8 +31,12 @@ Lot « Les ordres à l'agent » (`rr-v1.3.0+60`) : le canal d'ordres, sur le mê
 l'agent les ordres que le Centre a posés (il attend quelques secondes un ordre à venir, sans tenir de connexion à la base),
 `POST /api/agent/ordres/{id}` en reçoit le résultat. La file et ses délais sont dans `app.agent_ordres`.
 
+Lot « Plusieurs serveurs DCS » (migration 0069) : un jeton, une version désignée et une file d'ordres par serveur
+(`agent_serveur`) ; chaque route de l'agent sert le serveur de son jeton, et le calque Battleground vient du seul serveur qui
+le fournit.
+
 Ce module sert aussi les routes du Centre (`app.command.api`) : fabrication et empreinte
-du jeton.
+du jeton, les serveurs et leur jeton actif.
 """
 from __future__ import annotations
 
@@ -63,7 +67,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
 from app.defense import PLAFOND_AGENT, PLAFOND_CALQUE, PLAFOND_IMAGE
-from app.models import AgentCalque, AgentJeton, AgentRrlog, AgentVersionDesignee
+from app.models import AgentCalque, AgentJeton, AgentRrlog, AgentServeur, AgentVersionDesignee
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +104,12 @@ def nouveau_jeton() -> tuple[str, str]:
     return clair, empreinte_jeton(clair)
 
 
+# Lot « Plusieurs serveurs DCS » : le nom du serveur que la Ready Room crée d'elle-même.
+NOM_SERVEUR_DEFAUT = "Serveur DCS"
+
 # Lot « La réception du .rrlog de l'agent », addendum 2 (A5) : le verrou de transaction qui sérialise les
-# émissions de jeton -- un seul jeton actif, même si deux émissions partent ensemble.
+# émissions de jeton -- un seul jeton actif, même si deux émissions partent ensemble. Lot « Plusieurs serveurs DCS » : les
+# gestes sur les serveurs (ajouter, renommer, retirer, choisir le calque) le prennent aussi.
 VERROU_JETON = 5_240_177_103
 
 
@@ -119,10 +127,66 @@ def _refus(code: int, detail: str) -> JSONResponse:
 
 
 async def _jetons_actifs(db: AsyncSession) -> list[AgentJeton]:
-    """Les jetons non révoqués (un seul, par construction)."""
+    """Les jetons non révoqués (un par serveur au plus, par construction), dans l'ordre des serveurs."""
     return list(
-        (await db.execute(select(AgentJeton).where(AgentJeton.revoque_le.is_(None)))).scalars().all()
+        (
+            await db.execute(
+                select(AgentJeton).where(AgentJeton.revoque_le.is_(None)).order_by(AgentJeton.serveur_id)
+            )
+        ).scalars().all()
     )
+
+
+# --- Les serveurs ------------------------------------------------------------------
+# Lot « Plusieurs serveurs DCS ».
+
+
+async def serveurs(db: AsyncSession) -> list[AgentServeur]:
+    """Les serveurs non retirés, par `id` (le premier est le plus ancien)."""
+    return list(
+        (
+            await db.execute(select(AgentServeur).where(AgentServeur.retire_le.is_(None)).order_by(AgentServeur.id))
+        ).scalars().all()
+    )
+
+
+async def annuaire(db: AsyncSession) -> tuple[list[AgentServeur], dict[int, AgentServeur]]:
+    """En une requête : tous les serveurs, retirés compris, par `id`, et le serveur de chaque jeton (`{jeton_id: serveur}`).
+    Le Centre y lit le nom que portent les fichiers reçus et les ordres."""
+    lignes = (
+        await db.execute(
+            select(AgentServeur, AgentJeton.id)
+            .outerjoin(AgentJeton, AgentJeton.serveur_id == AgentServeur.id)
+            .order_by(AgentServeur.id)
+        )
+    ).all()
+    tous: dict[int, AgentServeur] = {}
+    du_jeton: dict[int, AgentServeur] = {}
+    for serveur, jeton_id in lignes:
+        tous[serveur.id] = serveur
+        if jeton_id is not None:
+            du_jeton[jeton_id] = serveur
+    return list(tous.values()), du_jeton
+
+
+async def jeton_actif(db: AsyncSession, serveur_id: int) -> AgentJeton | None:
+    """Le jeton actif d'un serveur, ou `None`."""
+    return next((j for j in await _jetons_actifs(db) if j.serveur_id == serveur_id), None)
+
+
+async def _serveur_du_jeton(db: AsyncSession, jeton_id: int) -> int | None:
+    """L'identifiant du serveur d'un jeton encore actif, ou `None`. Un entier, lu avant tout `rollback`."""
+    return next((j.serveur_id for j in await _jetons_actifs(db) if j.id == jeton_id), None)
+
+
+async def _vient_du_serveur_du_calque(db: AsyncSession, jeton_id: int) -> bool:
+    """Vrai quand le serveur de ce jeton est celui qui fournit le calque Battleground."""
+    serveur_id = await _serveur_du_jeton(db, jeton_id)
+    return any(s.id == serveur_id and s.fournit_calque for s in await serveurs(db))
+
+
+def _refus_autre_serveur() -> JSONResponse:
+    return _refus(403, "Calque fourni par un autre serveur.")
 
 
 async def _jeton_accepte(db: AsyncSession, autorisation: str | None) -> int | None:
@@ -561,7 +625,8 @@ async def _ecrire_le_calque(
 @router.post("/battleground")
 async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db)):
     """Lot « Le calque Battleground » : reçoit le calque gzip de l'agent. Dans l'ordre : le jeton, avant toute lecture
-    du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ; les en-têtes `X-RR-Sha256` et
+    du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ; le serveur du jeton, seul à fournir le
+    calque (403, corps non lu) ; les en-têtes `X-RR-Sha256` et
     `X-RR-Calque-Ignores` (422) ; le corps (413 · 422) ; le sha256 (422) ; le format (422) ; le jeton relu
     avant l'écriture (401) ; puis `201` reçu et changé, `200` inchangé, `503` si l'écriture échoue deux fois. Rien du
     contenu au journal. Lot « Les images du calque Battleground » : la réponse porte aussi `images_manquantes`, les
@@ -571,6 +636,8 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
         return _refus_jeton()
     if not settings.BATTLEGROUND_LAYER_ENABLED:
         return _refus(403, "Calque non activé.")
+    if not await _vient_du_serveur_du_calque(db, jeton_id):
+        return _refus_autre_serveur()
     await db.rollback()
 
     sha_annonce = request.headers.get("x-rr-sha256")
@@ -753,6 +820,7 @@ async def _lire_l_image(request: Request) -> bytes:
 async def recevoir_une_image(request: Request, db: AsyncSession = Depends(get_db)):
     """Lot « Les images du calque Battleground » : reçoit une image du calque, octets bruts (pas de gzip). Dans l'ordre :
     le jeton, avant toute lecture du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ;
+    le serveur du jeton, seul à fournir le calque (403, corps non lu) ;
     `X-RR-Sha256` (422) -- `Content-Type`, `Content-Encoding` et `X-RR-Agent-*` ne sont pas lus ; le dernier calque doit
     citer l'empreinte (422, corps non lu) ; déjà détenue (200 `deja_la`, corps non lu) ; le corps (413) ; le sha256 (422) ;
     le type, relu aux premiers octets (422) ; le quota du dossier (413) ; le jeton relu avant l'écriture (401) ; puis
@@ -763,6 +831,8 @@ async def recevoir_une_image(request: Request, db: AsyncSession = Depends(get_db
         return _refus_jeton()
     if not settings.BATTLEGROUND_LAYER_ENABLED:
         return _refus(403, "Calque non activé.")
+    if not await _vient_du_serveur_du_calque(db, jeton_id):
+        return _refus_autre_serveur()
     await db.rollback()
 
     sha_annonce = request.headers.get("x-rr-sha256")
@@ -929,10 +999,12 @@ def _annonce_de_la_requete(en_tetes) -> dict | None:
     }
 
 
-async def version_designee(db: AsyncSession) -> AgentVersionDesignee | None:
-    """La ligne de la version désignée (`id = 1`), ou `None` : rien n'est désigné."""
+async def version_designee(db: AsyncSession, serveur_id: int | None) -> AgentVersionDesignee | None:
+    """La ligne de la version désignée d'un serveur (`id` : le sien), ou `None` : rien n'est désigné."""
+    if serveur_id is None:
+        return None
     return (
-        await db.execute(select(AgentVersionDesignee).where(AgentVersionDesignee.id == 1))
+        await db.execute(select(AgentVersionDesignee).where(AgentVersionDesignee.id == serveur_id))
     ).scalars().first()
 
 
@@ -949,7 +1021,7 @@ async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)
     jeton = next((j for j in await _jetons_actifs(db) if j.id == jeton_id), None)
     if jeton is None:
         return _refus_jeton()
-    designee = await version_designee(db)
+    designee = await version_designee(db, jeton.serveur_id)
 
     annonce = _annonce_de_la_requete(request.headers)
     if annonce is not None:
@@ -996,17 +1068,22 @@ def _attente_demandee(brut: str | None) -> int:
 
 @router.get("/ordres")
 async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)):
-    """Remet à l'agent les ordres posés (`PAR_APPEL` au plus, dans l'ordre d'émission) : `200 {"ordres": [{id, type, emis}]}`,
+    """Remet à l'agent les ordres posés pour son serveur (`PAR_APPEL` au plus, dans l'ordre d'émission) : `200 {"ordres": [{id, type, emis}]}`,
     ou `204` sans corps quand rien n'est venu pendant l'attente (`min(attente, ATTENTE_PLAFOND)` secondes ; l'agent
     rappelle ; jamais de `200` sans ordre : l'attente qui perd la course d'une remise reprend son attente). L'attente
     rend la connexion de la base au pool (`rollback`) et se réveille dès qu'un ordre est posé. Un
-    appelant parti pendant l'attente ne reçoit rien et rien n'est remis : les ordres restent `pose`."""
+    appelant parti pendant l'attente ne reçoit rien et rien n'est remis : les ordres restent `pose`. L'en-tête
+    `X-RR-Agent-Pilotage-Serveur` (`1` vrai, `0` faux, absent ou autre : nul) se garde à chaque appel, jamais exigé."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
         return _refus_jeton()
+    serveur_id = await _serveur_du_jeton(db, jeton_id)
+    if serveur_id is None:
+        return _refus_jeton()
     delai = min(_attente_demandee(request.query_params.get("attente")), agent_ordres.ATTENTE_PLAFOND)
     debut = agent_ordres._maintenant()
-    await agent_ordres.noter_l_appel(db, jeton_id, debut)
+    pilotage = {"1": True, "0": False}.get(request.headers.get("x-rr-agent-pilotage-serveur"))
+    await agent_ordres.noter_l_appel(db, jeton_id, debut, pilotage)
     # Lot « L'état du serveur DCS » : « rien n'a changé » -- l'âge du dernier état reçu, dans la même transaction.
     await agent_etat.noter_l_en_tete(db, jeton_id, request.headers.get("x-rr-agent-etat"), debut)
     await db.commit()
@@ -1015,7 +1092,7 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
         # Lu avant de chercher : un ordre posé entre la recherche et l'attente réveille quand même.
         depuis = agent_ordres.generation()
         maintenant = agent_ordres._maintenant()
-        ordres = await agent_ordres.ordres_poses(db, maintenant)
+        ordres = await agent_ordres.ordres_poses(db, maintenant, serveur_id)
         if ordres:
             if await request.is_disconnected():
                 await db.rollback()
@@ -1025,7 +1102,7 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
             if not any(j.id == jeton_id for j in await _jetons_actifs(db)):
                 await db.rollback()
                 return _refus_jeton()
-            remis = await agent_ordres.remettre(db, [o.id for o in ordres], maintenant)
+            remis = await agent_ordres.remettre(db, [o.id for o in ordres], maintenant, serveur_id=serveur_id)
             if remis:
                 await db.commit()
                 return JSONResponse({
@@ -1048,10 +1125,14 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
 async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
     """Le résultat d'un ordre remis : corps `{"statut": "fait" | "refuse" | "echec", "detail", "version"}`. `422` pour un
     statut inconnu ou un corps illisible ; `detail` (chaîne ou nul) est nettoyé (sans `NUL`, rien d'inencodable) puis tronqué à 200 caractères, `version` (chaîne, nulle
-    ou absente) à 32, jamais refusés pour leur longueur ; `404` quand l'ordre est inconnu, jamais remis ou déjà rendu.
+    ou absente) à 32, jamais refusés pour leur longueur ; `404` quand l'ordre est inconnu, d'un autre serveur, jamais remis
+    ou déjà rendu.
     Un résultat arrivé après 10 min s'accepte. Rien au journal du Centre."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
+        return _refus_jeton()
+    serveur_id = await _serveur_du_jeton(db, jeton_id)
+    if serveur_id is None:
         return _refus_jeton()
     # Motif « A3 » : la transaction de lecture se clôt ; la connexion ne reste pas prise pendant la lecture du corps.
     await db.rollback()
@@ -1072,7 +1153,7 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
         db, ordre_id, statut,
         _nettoye(detail)[:agent_ordres.DETAIL_MAX] if detail is not None else None,
         _nettoye(version)[:agent_ordres.VERSION_MAX] if version is not None else None,
-        agent_ordres._maintenant(),
+        agent_ordres._maintenant(), serveur_id=serveur_id,
     )
     if not rendu:
         await db.rollback()

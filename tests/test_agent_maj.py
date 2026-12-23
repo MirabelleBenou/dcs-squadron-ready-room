@@ -34,7 +34,8 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile
+from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
 CHEMIN = "/api/agent/version"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -76,6 +77,8 @@ class FausseBase:
     profils, `execute` lit les `select` du jeton actif et de la version désignée (et, sans reçu, celui des reçus)."""
 
     def __init__(self):
+        self.serveurs: list = []     # lot « Plusieurs serveurs DCS » : les lignes d'`agent_serveur`
+        self.lectures_serveurs = 0   # parmi les lectures, celles d'`agent_serveur`
         self.jetons: list = []
         self.designee: list = []
         self.journal: list = []
@@ -120,6 +123,9 @@ class FausseBase:
     async def execute(self, instruction, parametres=None):
         self.lectures += 1
         entite = instruction.column_descriptions[0]["entity"]
+        if entite is AgentServeur:
+            self.lectures_serveurs += 1
+            return _Resultat(lire_les_serveurs(instruction, self.serveurs, self.jetons))
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentRrlog:
@@ -161,10 +167,12 @@ def banc(monkeypatch):
 
 
 def donner_un_jeton(db: FausseBase, revoque: bool = False, **plus) -> str:
-    """Pose un jeton au registre et rend le clair."""
+    """Pose un jeton au registre, au serveur 1 (créé au besoin), et rend le clair."""
     clair, empreinte = agent.nouveau_jeton()
+    if not db.serveurs:
+        db.serveurs.append(serveur_dcs())
     db.jetons.append(AgentJeton(
-        id=db.prochain(), empreinte=empreinte, emis_le=datetime.now(timezone.utc), emis_par=ADMIN["id"],
+        id=db.prochain(), serveur_id=1, empreinte=empreinte, emis_le=datetime.now(timezone.utc), emis_par=ADMIN["id"],
         revoque_le=datetime.now(timezone.utc) if revoque else None, **plus))
     return clair
 
@@ -468,8 +476,9 @@ def test_designer_refus(banc, monkeypatch):
     poser_releases(monkeypatch, {}, 500)
     r = banc.centre.put("/api/command/agent/version", json={"version": "RRA-V1.3.1"})
     assert r.status_code == 502 and r.json() == {"detail": "La liste des releases n'a pas pu être lue sur GitHub."}
-    # Les refus 422 et 502 sont partis sans avoir lu la base : l'appel à GitHub vient avant toute lecture.
-    assert banc.db.lectures == 0
+    # Les refus 422 et 502 sont partis sans avoir lu autre chose que le serveur visé (lot « Plusieurs serveurs DCS » : il se
+    # valide avant l'appel à GitHub) : ni jeton, ni version désignée.
+    assert banc.db.lectures == banc.db.lectures_serveurs == 5
     # Rien n'a bougé, rien n'est consigné.
     assert [d.version for d in banc.db.designee] == ["RRA-V1.3.0"] and banc.db.journal == [] and banc.db.commits == 0
     # Un membre, même du Centre, n'écrit pas : 403 avant toute lecture.

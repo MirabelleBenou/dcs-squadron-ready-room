@@ -1613,6 +1613,11 @@ const I18N = {
     cc_jr_a_agent_mode_impose:"Mode du serveur DCS changé",
     cc_jr_a_agent_maj_demandee:"Mise à jour du serveur DCS demandée",
     cc_jr_a_agent_ordre_pose:"Ordre posé à l'agent",
+    // Lot « Plusieurs serveurs DCS » : les gestes sur les serveurs.
+    cc_jr_a_agent_serveur_ajoute:"Serveur DCS ajouté",
+    cc_jr_a_agent_serveur_renomme:"Serveur DCS renommé",
+    cc_jr_a_agent_serveur_retire:"Serveur DCS retiré",
+    cc_jr_a_agent_calque_source:"Source des dessins de Battleground",
     // Lot « L'accès invité » (v1.0070) : le bandeau, le mur, le bloc de l'écran Droits et le journal.
     invite_bandeau:"Accès invité · démonstration en lecture seule — jusqu'au {date}",
     demo_bandeau:"Démonstration — données fictives, lecture seule",
@@ -3294,6 +3299,10 @@ const I18N = {
     cc_jr_a_agent_mode_impose:"DCS server mode changed",
     cc_jr_a_agent_maj_demandee:"DCS server update requested",
     cc_jr_a_agent_ordre_pose:"Order posted to the agent",
+    cc_jr_a_agent_serveur_ajoute:"DCS server added",
+    cc_jr_a_agent_serveur_renomme:"DCS server renamed",
+    cc_jr_a_agent_serveur_retire:"DCS server removed",
+    cc_jr_a_agent_calque_source:"Battleground drawings source",
     // Lot « L'accès invité » (v1.0070): the strip, the wall, the Rights-screen block and the journal.
     invite_bandeau:"Guest access · read-only demonstration — until {date}",
     demo_bandeau:"Demonstration — fictional data, read-only",

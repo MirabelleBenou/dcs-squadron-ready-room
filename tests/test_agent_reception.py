@@ -44,7 +44,8 @@ from app.config import settings
 from app.db import get_db
 from app.defense import plafond_du_corps
 from app.main import app
-from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile
+from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
 CHEMIN = "/api/agent/rrlog"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -91,6 +92,7 @@ class FausseBase:
     d'unicité, à la demande), `rollback`, `get`, et les `select` / `update` des routes."""
 
     def __init__(self):
+        self.serveurs: list = []     # lot « Plusieurs serveurs DCS » : les lignes d'`agent_serveur`
         self.jetons: list = []
         self.recus: list = []
         self.journal: list = []
@@ -131,6 +133,10 @@ class FausseBase:
         if self.conflit == "flush":
             self.conflit = False
             self._perdre_la_course()
+        for objet in [o for o in self.en_attente if isinstance(o, AgentServeur)]:
+            self.en_attente.remove(objet)
+            objet.id = max((s.id for s in self.serveurs), default=0) + 1
+            self.serveurs.append(objet)
 
     async def commit(self):
         if self.conflit:
@@ -169,7 +175,7 @@ class FausseBase:
             self.tables.add(instruction.table.name)
             if "revoque_le" in params:
                 for j in self.jetons:
-                    if j.revoque_le is None:
+                    if j.serveur_id == params["serveur_id_1"] and j.revoque_le is None:
                         j.revoque_le = params["revoque_le"]
             elif "dernier_envoi_le" in params:
                 for j in self.jetons:
@@ -178,6 +184,8 @@ class FausseBase:
             return _Resultat([])
         entite = instruction.column_descriptions[0]["entity"]
         self.tables.add(entite.__tablename__)
+        if entite is AgentServeur:
+            return _Resultat(lire_les_serveurs(instruction, self.serveurs, self.jetons))
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentVersionDesignee:      # `GET /agent` lit la version désignée : ici, aucune
@@ -229,11 +237,13 @@ def en_tant_que(banc, user: dict) -> None:
 
 
 def donner_un_jeton(db: FausseBase, revoque: bool = False) -> str:
-    """Pose un jeton au registre et rend le clair."""
+    """Pose un jeton au registre, au serveur 1 (créé au besoin), et rend le clair."""
     clair, empreinte = agent.nouveau_jeton()
+    if not db.serveurs:
+        db.serveurs.append(serveur_dcs())
     db.jetons.append(
         AgentJeton(
-            id=db._prochain(), empreinte=empreinte, emis_le=datetime.now(timezone.utc), emis_par=ADMIN["id"],
+            id=db._prochain(), serveur_id=1, empreinte=empreinte, emis_le=datetime.now(timezone.utc), emis_par=ADMIN["id"],
             revoque_le=datetime.now(timezone.utc) if revoque else None, dernier_envoi_le=None,
         )
     )
@@ -639,7 +649,8 @@ def test_centre_admin_seul(banc):
         "maj": {"serveur": None, "designee": None, "mode_impose": None, "maintenant": None},
         "ordres": {"jeton_actif": False, "a_l_ecoute": False, "ecoute_le": None, "liste": []},     # lot « Les ordres à l'agent » (+ `jeton_actif`, rr-v1.3.0+61)
         "battleground": None,      # lot « Le calque Battleground » : `null`, le réglage est éteint
-        "etat": {"serveurs": []}}  # lot « L'état du serveur DCS » : sans jeton actif, aucun serveur
+        "etat": {"serveurs": []},  # lot « L'état du serveur DCS » : sans jeton actif, aucun serveur
+        "serveurs": []}            # lot « Plusieurs serveurs DCS » : aucun serveur avant le premier jeton
     jeton = donner_un_jeton(banc.db)
     base = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
     for i in range(25):
@@ -648,13 +659,14 @@ def test_centre_admin_seul(banc):
             recu_le=base + timedelta(hours=i), jeton_id=1, mission=f"M{i}", theatre="SYRIA", date_mission="1985-06-14",
             etat="en_attente"))
     etat = c.get("/api/command/agent").json()
-    assert set(etat) == {"jeton", "recus", "maj", "battleground", "ordres", "etat"}
+    assert set(etat) == {"jeton", "recus", "maj", "battleground", "ordres", "etat", "serveurs"}
     assert set(etat["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
     assert etat["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and etat["jeton"]["dernier_envoi_le"] is None
     assert jeton not in json.dumps(etat)
     # Les 20 plus récents, le plus récent d'abord, dans la forme de R10.
     assert [x["fichier"] for x in etat["recus"]] == [f"rr_{i}.rrlog" for i in range(24, 4, -1)]
-    assert set(etat["recus"][0]) == {"recu_le", "fichier", "mission", "theatre", "date_mission", "taille", "etat", "session_id", "raison"}
+    assert set(etat["recus"][0]) == {"recu_le", "fichier", "mission", "theatre", "date_mission", "taille", "etat", "session_id", "raison", "serveur"}
+    assert etat["recus"][0]["serveur"] == {"id": 1, "nom": "Serveur DCS"}
     assert etat["recus"][0]["taille"] == 2048 * 25 and etat["recus"][0]["etat"] == "en_attente"
     assert etat["recus"][0]["recu_le"] == (base + timedelta(hours=24)).isoformat()
     # Le dernier envoi, une fois posé, se lit.

@@ -71,7 +71,7 @@ class Base(FausseBase):
             return _Resultat([])
         if instruction.is_update and "revoque_le" in p:      # le Centre remplace ou révoque le jeton
             for j in self.jetons:
-                if j.revoque_le is None:
+                if j.serveur_id == p["serveur_id_1"] and j.revoque_le is None:
                     j.revoque_le = p["revoque_le"]
             return _Resultat([])
         if instruction.is_select and instruction._for_update_arg is not None:      # le jeton relu, verrouillé
@@ -290,7 +290,7 @@ def test_en_tete_du_canal(banc):
 def test_vue_comptes_durees_et_ordre(banc):
     assert vue(banc) == {"serveurs": []}                     # sans jeton actif
     jeton = donner_un_jeton(banc.db)
-    assert vue(banc) == {"serveurs": [{"nom": None, "etat": "non-transmis", "age_s": None, "vu_le": None,
+    assert vue(banc) == {"serveurs": [{"id": 1, "nom": "Serveur DCS", "etat": "non-transmis", "age_s": None, "vu_le": None,
                                        "comptes": None, "instances": []}]}
     # L'horloge de l'agent avance d'une heure : aucune durée ne change. Six instances, les comptes de la maquette.
     agent_t = T0 + timedelta(hours=1)
@@ -308,7 +308,7 @@ def test_vue_comptes_durees_et_ordre(banc):
     assert envoyer(banc, jeton, corps(liste, releve_le=agent_t)).status_code == 200
     banc.horloge["t"] = T0 + 12 * SEC
     [s] = vue(banc)["serveurs"]
-    assert (s["nom"], s["etat"], s["age_s"], s["vu_le"]) == (None, "ok", 12, T0.isoformat())
+    assert (s["nom"], s["etat"], s["age_s"], s["vu_le"]) == ("Serveur DCS", "ok", 12, T0.isoformat())
     assert s["comptes"] == {"instances": 6, "demarrees": 5, "missions": 4, "pauses": 1, "joueurs": 13}
     assert [x["nom"] for x in s["instances"]] == ["Campagne Caucase", "server2", "server3", "server4", "server5", "server6"]
     assert [x["duree_s"] for x in s["instances"]] == [
@@ -366,11 +366,11 @@ def test_le_centre_rend_la_cle_etat(banc):
     assert envoyer(banc, donner_un_jeton(banc.db), corps()).status_code == 200
     r = banc.centre.get(CENTRE)
     assert r.status_code == 200 and r.json()["etat"]["serveurs"][0]["instances"][0]["nom"] == "Campagne Caucase"
-    # La vue réduite (`agent.pilot`) : les ordres et l'état.
+    # La vue réduite (`agent.pilot`) : les ordres, l'état et les serveurs.
     banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
     banc.acteur["user"] = {"id": "333", "name": "Hunter", "roles": [ROLE_PILOTE_AGENT]}
     r = banc.centre.get(CENTRE)
-    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat"}
+    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs"}
     assert r.json()["etat"]["serveurs"][0]["comptes"]["joueurs"] == 7
     # Sans le droit : 403, comme avant.
     banc.acteur["user"] = {"id": "444", "name": "Odin", "roles": ["800000000000000009"]}

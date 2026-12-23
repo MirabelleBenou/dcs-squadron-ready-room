@@ -2,6 +2,9 @@
 DCS porte hors des routes : les délais, l'état affiché d'un ordre, le réveil en mémoire des attentes, les requêtes de la file
 et la vue que lit le Centre.
 
+Lot « Plusieurs serveurs DCS » : un ordre est destiné à un serveur (`serveur_id`) ; seul le jeton de ce serveur le reçoit et
+le rend. Le réveil reste commun : une attente réveillée pour rien reprend la sienne.
+
 Un ordre se pose au Centre (`POST /api/command/agent/ordres`), l'agent le récupère (`GET /api/agent/ordres`, qui attend
 quelques secondes un ordre à venir) puis en rend le résultat (`POST /api/agent/ordres/{id}`). `etat` s'écrit `pose`, `remis`,
 puis `fait`, `refuse` ou `echec` ; « expiré » et « sans réponse » ne s'écrivent jamais : `etat_affiche` les calcule à la
@@ -166,12 +169,14 @@ async def attendre_rendu(secondes: float, depuis: int | None = None) -> bool:
 # --- La file ------------------------------------------------------------------------------------------------------------
 
 
-async def poser(db: AsyncSession, type: str, *, par_id: str, par_nom: str, source: str) -> AgentOrdre:
-    """Lot « /dcs et « Piloter l'agent » » : pose un ordre `pose` (id `uuid4`, heure de `_maintenant`, `par_nom` tronqué à 100
+async def poser(
+    db: AsyncSession, type: str, *, serveur_id: int, par_id: str, par_nom: str, source: str
+) -> AgentOrdre:
+    """Lot « /dcs et « Piloter l'agent » » : pose pour ce serveur un ordre `pose` (id `uuid4`, heure de `_maintenant`, `par_nom` tronqué à 100
     caractères) puis purge la file au-delà de ses `GARDER` plus récents. Ni commit, ni journal, ni signal : l'appelant
     les fait (Centre : `post_agent_ordre` ; Discord : `agent_discord.traiter`)."""
     ordre = AgentOrdre(
-        id=str(uuid.uuid4()), type=type, etat="pose", emis_le=_maintenant(),
+        id=str(uuid.uuid4()), serveur_id=serveur_id, type=type, etat="pose", emis_le=_maintenant(),
         par_id=par_id, par_nom=par_nom[:100], source=source,
     )
     db.add(ordre)
@@ -179,13 +184,16 @@ async def poser(db: AsyncSession, type: str, *, par_id: str, par_nom: str, sourc
     return ordre
 
 
-async def ordres_poses(db: AsyncSession, maintenant: datetime) -> list[AgentOrdre]:
-    """Les ordres `pose` non expirés, dans l'ordre d'émission, `PAR_APPEL` au plus."""
+async def ordres_poses(db: AsyncSession, maintenant: datetime, serveur_id: int) -> list[AgentOrdre]:
+    """Les ordres `pose` non expirés de ce serveur, dans l'ordre d'émission, `PAR_APPEL` au plus."""
     return list(
         (
             await db.execute(
                 select(AgentOrdre)
-                .where(AgentOrdre.etat == "pose", AgentOrdre.emis_le > maintenant - EXPIRE_APRES)
+                .where(
+                    AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose",
+                    AgentOrdre.emis_le > maintenant - EXPIRE_APRES,
+                )
                 .order_by(AgentOrdre.emis_le, AgentOrdre.id)
                 .limit(PAR_APPEL)
             )
@@ -193,13 +201,13 @@ async def ordres_poses(db: AsyncSession, maintenant: datetime) -> list[AgentOrdr
     )
 
 
-async def remettre(db: AsyncSession, ids: list[str], maintenant: datetime) -> set[str]:
-    """Passe à `remis` ceux des ordres `ids` encore `pose` ; rend les identifiants effectivement passés."""
+async def remettre(db: AsyncSession, ids: list[str], maintenant: datetime, *, serveur_id: int) -> set[str]:
+    """Passe à `remis` ceux des ordres `ids` de ce serveur encore `pose` ; rend les identifiants effectivement passés."""
     return set(
         (
             await db.execute(
                 update(AgentOrdre)
-                .where(AgentOrdre.id.in_(ids), AgentOrdre.etat == "pose")
+                .where(AgentOrdre.id.in_(ids), AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose")
                 .values(etat="remis", remis_le=maintenant)
                 .returning(AgentOrdre.id)
                 .execution_options(synchronize_session=False)
@@ -209,14 +217,15 @@ async def remettre(db: AsyncSession, ids: list[str], maintenant: datetime) -> se
 
 
 async def rendre(
-    db: AsyncSession, ordre_id: str, statut: str, detail: str | None, version: str | None, maintenant: datetime
+    db: AsyncSession, ordre_id: str, statut: str, detail: str | None, version: str | None, maintenant: datetime, *,
+    serveur_id: int,
 ) -> bool:
     """Écrit le résultat de l'agent sur un ordre `remis` (un résultat tardif, après « sans réponse », s'accepte) ; faux
-    quand l'ordre n'existe pas ou n'est pas `remis` (jamais remis, ou déjà rendu)."""
+    quand l'ordre n'existe pas, est d'un autre serveur ou n'est pas `remis` (jamais remis, ou déjà rendu)."""
     lignes = (
         await db.execute(
             update(AgentOrdre)
-            .where(AgentOrdre.id == ordre_id, AgentOrdre.etat == "remis")
+            .where(AgentOrdre.id == ordre_id, AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "remis")
             .values(etat=statut, rendu_le=maintenant, detail=detail, version=version)
             .returning(AgentOrdre.id)
             .execution_options(synchronize_session=False)
@@ -225,12 +234,25 @@ async def rendre(
     return bool(lignes)
 
 
-async def noter_l_appel(db: AsyncSession, jeton_id: int, maintenant: datetime) -> None:
-    """Le jeton a appelé le canal à `maintenant` (la pastille « à l'écoute »)."""
+async def noter_l_appel(
+    db: AsyncSession, jeton_id: int, maintenant: datetime, pilotage_serveur: bool | None
+) -> None:
+    """Le jeton a appelé le canal à `maintenant` (la pastille « à l'écoute ») ; ce que cet appel dit du pilotage du serveur
+    (nul : rien) remplace ce que disait le précédent."""
     await db.execute(
         update(AgentJeton)
         .where(AgentJeton.id == jeton_id)
-        .values(ordres_appel_le=maintenant)
+        .values(ordres_appel_le=maintenant, pilotage_serveur=pilotage_serveur)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def refuser_du_serveur(db: AsyncSession, serveur_id: int, detail: str, maintenant: datetime) -> None:
+    """Un serveur retiré : ses ordres encore `pose` passent à `refuse`, avec `detail`. Sans commit ni signal."""
+    await db.execute(
+        update(AgentOrdre)
+        .where(AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose")
+        .values(etat="refuse", rendu_le=maintenant, detail=detail)
         .execution_options(synchronize_session=False)
     )
 
@@ -246,20 +268,26 @@ async def purger(db: AsyncSession) -> None:
 # --- Ce que lit le Centre ---------------------------------------------------------------------------------------------------
 
 
-async def vue_centre(db: AsyncSession, jeton: AgentJeton | None, maintenant: datetime) -> dict:
-    """La clé `ordres` de `GET /api/command/agent` et la réponse de la pose d'un ordre : `a_l_ecoute` (le jeton actif a
-    appelé le canal dans les `ECOUTE` dernières secondes), `ecoute_le` (son dernier appel, `None` s'il n'y en a jamais eu)
-    et `liste` (les `LISTE` ordres les plus récents, du plus récent au plus ancien, chacun à son état affiché). Sans jeton
-    actif : jamais à l'écoute, mais la liste reste. `jeton_actif` (rr-v1.3.0+61) : un jeton est actif -- c'est ce que lit
-    l'écran d'un non-administrateur, qui ne reçoit pas la clé `jeton`."""
+def ecoute(jeton: AgentJeton | None, maintenant: datetime) -> dict:
+    """`a_l_ecoute` (le jeton a appelé le canal dans les `ECOUTE` dernières secondes) et `ecoute_le` (son dernier appel,
+    `None` s'il n'y en a jamais eu, ou sans jeton)."""
     appel = jeton.ordres_appel_le if jeton is not None else None
+    return {"a_l_ecoute": appel is not None and maintenant - _aware(appel) <= ECOUTE, "ecoute_le": _iso(appel)}
+
+
+async def vue_centre(db: AsyncSession, jeton: AgentJeton | None, maintenant: datetime, serveurs: list) -> dict:
+    """La clé `ordres` de `GET /api/command/agent` et la réponse de la pose d'un ordre : l'écoute du jeton donné (voir
+    `ecoute`) et `liste` (les `LISTE` ordres les plus récents, tous serveurs, du plus récent au plus ancien, chacun à son état
+    affiché et avec le nom de son serveur, lu dans `serveurs` -- retirés compris). Sans jeton actif : jamais à l'écoute, mais
+    la liste reste. `jeton_actif` (rr-v1.3.0+61) : un jeton est actif -- c'est ce que lit l'écran d'un non-administrateur,
+    qui ne reçoit pas la clé `jeton`."""
+    noms = {s.id: {"id": s.id, "nom": s.nom} for s in serveurs}
     liste = (
         await db.execute(select(AgentOrdre).order_by(AgentOrdre.emis_le.desc(), AgentOrdre.id.desc()).limit(LISTE))
     ).scalars().all()
     return {
         "jeton_actif": jeton is not None,
-        "a_l_ecoute": appel is not None and maintenant - _aware(appel) <= ECOUTE,
-        "ecoute_le": _iso(appel),
+        **ecoute(jeton, maintenant),
         "liste": [
             {
                 "id": o.id,
@@ -271,6 +299,7 @@ async def vue_centre(db: AsyncSession, jeton: AgentJeton | None, maintenant: dat
                 "rendu_le": _iso(o.rendu_le),
                 "detail": o.detail,
                 "version": o.version,
+                "serveur": noms.get(o.serveur_id),
             }
             for o in liste
         ],

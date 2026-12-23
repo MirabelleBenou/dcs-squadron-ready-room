@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select, text, update
@@ -83,6 +83,7 @@ from app.models import (
     AgentCalque,
     AgentJeton,
     AgentRrlog,
+    AgentServeur,
     AgentVersionDesignee,
     CommandJournal,
     Event,
@@ -3512,12 +3513,94 @@ async def get_archives_sauvegarde(
 # ---------------------------------------------------------------------------
 # Lot « La réception du .rrlog de l'agent » (v1.0089) -- le bloc « Serveur DCS »
 # de l'écran Archives : le jeton de l'agent et les derniers fichiers reçus.
-# Trois routes, administrateur seul (403 avant toute lecture en base). Le jeton
+# Routes réservées à l'administrateur (403 avant toute lecture en base). Le jeton
 # en clair n'est rendu qu'à la réponse de l'émission ; le journal ne le porte
 # jamais, ni son empreinte.
+# Lot « Plusieurs serveurs DCS » : chaque serveur a son jeton ; les routes d'écriture visent un serveur (`?serveur=`,
+# facultatif quand il n'y en a qu'un).
 # ---------------------------------------------------------------------------
 
 AGENT_RECUS_PAGE = 20
+NOM_SERVEUR_MAX = 40
+
+
+async def _serveur_vise(db: AsyncSession, serveur: int | None) -> AgentServeur | None:
+    """Lot « Plusieurs serveurs DCS » : le serveur qu'une écriture vise. `serveur` donné : celui-là, 404 s'il manque ou est
+    retiré. Absent : le seul serveur non retiré, `None` s'il n'y en a aucun, 422 s'il y en a plusieurs."""
+    vivants = await agent_mod.serveurs(db)
+    if serveur is not None:
+        trouve = next((s for s in vivants if s.id == serveur), None)
+        if trouve is None:
+            raise HTTPException(status_code=404, detail="Serveur inconnu.")
+        return trouve
+    if len(vivants) > 1:
+        raise HTTPException(status_code=422, detail="Serveur à préciser.")
+    return vivants[0] if vivants else None
+
+
+async def _objet_du_geste(db: AsyncSession, serveur: AgentServeur | None, objet: str | None = None) -> str | None:
+    """L'objet du journal pour le geste d'un serveur : à partir de deux serveurs, il finit par ` · <nom>` (ou est le nom) ;
+    à un seul, il ne change pas."""
+    if serveur is None or len(await agent_mod.serveurs(db)) < 2:
+        return objet
+    return serveur.nom if objet is None else f"{objet} · {serveur.nom}"
+
+
+async def _creer_serveur(
+    db: AsyncSession, nom: str, user: dict, maintenant: datetime, fournit_calque: bool
+) -> AgentServeur:
+    """Ajoute un serveur et lui donne son identifiant (`flush`). Sans commit ; sous `verrouiller_emission`."""
+    serveur = AgentServeur(nom=nom, cree_le=maintenant, cree_par=str(user["id"]), fournit_calque=fournit_calque)
+    db.add(serveur)
+    await db.flush()
+    return serveur
+
+
+def _poser_le_jeton(
+    db: AsyncSession, serveur_id: int, user: dict, maintenant: datetime, mode_impose: str | None = None
+) -> str:
+    """Ajoute un jeton actif à ce serveur et rend le clair. Sans commit."""
+    clair, empreinte = agent_mod.nouveau_jeton()
+    db.add(AgentJeton(
+        serveur_id=serveur_id, empreinte=empreinte, emis_le=maintenant, emis_par=str(user["id"]), mode_impose=mode_impose,
+    ))
+    return clair
+
+
+async def _revoquer_du_serveur(db: AsyncSession, serveur_id: int, maintenant: datetime) -> None:
+    """Révoque le jeton actif de ce serveur seul, et efface son état. Sans commit."""
+    await db.execute(
+        update(AgentJeton)
+        .where(AgentJeton.serveur_id == serveur_id, AgentJeton.revoque_le.is_(None))
+        .values(revoque_le=maintenant)
+    )
+    await agent_etat.effacer(db)   # lot « L'état du serveur DCS » : l'état des jetons révoqués
+
+
+def _fiche_serveur(serveur: AgentServeur | None) -> dict | None:
+    return {"id": serveur.id, "nom": serveur.nom} if serveur is not None else None
+
+
+async def _agent_jeton(db: AsyncSession, actif: AgentJeton | None) -> dict | None:
+    """La clé `jeton` de `GET /agent` : `null` sans jeton actif ; sinon qui l'a émis, quand, et son dernier envoi."""
+    if actif is None:
+        return None
+    nom = actif.emis_par
+    try:
+        profil = await db.get(Profile, int(actif.emis_par))
+    except ValueError:
+        profil = None
+    if profil is not None:
+        nom = profil.global_name or profil.username
+    return {
+        "emis_le": actif.emis_le.astimezone(timezone.utc).isoformat(),
+        "emis_par": {"id": actif.emis_par, "nom": nom},
+        "dernier_envoi_le": (
+            actif.dernier_envoi_le.astimezone(timezone.utc).isoformat()
+            if actif.dernier_envoi_le is not None
+            else None
+        ),
+    }
 
 
 @router.get("/agent")
@@ -3531,35 +3614,43 @@ async def get_agent(
     Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) : un non-administrateur qui a le droit « Piloter l'agent »
     (`agent.pilot`) reçoit la seule clé `ordres` (l'écran se réduit au bloc Ordres) ; sans ce droit, 403.
 
-    Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) : la clé `etat` (`agent_etat.vue`), pour l'un comme pour l'autre."""
-    if not is_admin(user):
-        if not await peut_piloter_agent(db, user):
-            raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
-        actifs = await agent_mod._jetons_actifs(db)
+    Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) : la clé `etat` (`agent_etat.vue`), pour l'un comme pour l'autre.
+
+    Lot « Plusieurs serveurs DCS » : la clé `serveurs`, un élément par serveur non retiré (l'administrateur : son jeton,
+    sa version, son écoute, le calque ; `agent.pilot` : ni `jeton` ni `maj`). `jeton`, `maj` et l'écoute de `ordres`
+    disent le premier serveur ; chaque reçu et chaque ordre porte son `serveur`, retiré compris."""
+    admin = is_admin(user)
+    if not admin and not await peut_piloter_agent(db, user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+    tous, du_jeton = await agent_mod.annuaire(db)
+    vivants = [s for s in tous if s.retire_le is None]
+    actifs = {j.serveur_id: j for j in await agent_mod._jetons_actifs(db)}
+    premier = actifs.get(vivants[0].id) if vivants else None
+    maintenant = agent_ordres._maintenant()
+    if not admin:
         return {
-            "ordres": await agent_ordres.vue_centre(db, actifs[0] if actifs else None, agent_ordres._maintenant()),
+            "ordres": await agent_ordres.vue_centre(db, premier, maintenant, tous),
             "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
+            "serveurs": [
+                {
+                    "id": s.id, "nom": s.nom, "jeton_actif": s.id in actifs,
+                    **agent_ordres.ecoute(actifs.get(s.id), maintenant),
+                }
+                for s in vivants
+            ],
         }
-    actifs = await agent_mod._jetons_actifs(db)
-    jeton = None
-    if actifs:
-        actif = actifs[0]
-        nom = actif.emis_par
-        try:
-            profil = await db.get(Profile, int(actif.emis_par))
-        except ValueError:
-            profil = None
-        if profil is not None:
-            nom = profil.global_name or profil.username
-        jeton = {
-            "emis_le": actif.emis_le.astimezone(timezone.utc).isoformat(),
-            "emis_par": {"id": actif.emis_par, "nom": nom},
-            "dernier_envoi_le": (
-                actif.dernier_envoi_le.astimezone(timezone.utc).isoformat()
-                if actif.dernier_envoi_le is not None
-                else None
-            ),
-        }
+    serveurs = []
+    for s in vivants:
+        actif = actifs.get(s.id)
+        serveurs.append({
+            "id": s.id,
+            "nom": s.nom,
+            "jeton": await _agent_jeton(db, actif),
+            "maj": await _agent_maj(db, s.id, actif),
+            "pilotage_serveur": actif.pilotage_serveur if actif is not None else None,
+            **agent_ordres.ecoute(actif, maintenant),
+            "fournit_calque": s.fournit_calque,
+        })
     recus = (
         await db.execute(
             select(AgentRrlog).order_by(AgentRrlog.recu_le.desc(), AgentRrlog.id.desc()).limit(AGENT_RECUS_PAGE)
@@ -3574,15 +3665,15 @@ async def get_agent(
             (await db.execute(select(DebriefSession.id).where(DebriefSession.id.in_(ids_sessions)))).scalars().all()
         )
     return {
-        "jeton": jeton,
+        "jeton": serveurs[0]["jeton"] if serveurs else None,
         # Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : ce que le serveur annonce, la
         # version désignée, le mode imposé et la demande « maintenant ».
-        "maj": await _agent_maj(db),
+        "maj": serveurs[0]["maj"] if serveurs else await _agent_maj(db, None, None),
         # Lot « Le calque Battleground » : `null` quand le réglage est éteint ; sinon ce que dit la ligne unique du
         # dernier calque reçu (`recu_le` à `null` sans ligne).
         "battleground": await _agent_battleground(db),
         # Lot « Les ordres à l'agent » (rr-v1.3.0+60) : la pastille d'écoute et les 20 derniers ordres.
-        "ordres": await agent_ordres.vue_centre(db, actifs[0] if actifs else None, agent_ordres._maintenant()),
+        "ordres": await agent_ordres.vue_centre(db, premier, maintenant, tous),
         # Lot « L'état du serveur DCS » : le dernier état reçu des instances.
         "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
         "recus": [
@@ -3596,9 +3687,11 @@ async def get_agent(
                 "etat": r.etat,
                 "session_id": str(r.session_id) if r.session_id in existantes else None,
                 "raison": r.raison,
+                "serveur": _fiche_serveur(du_jeton.get(r.jeton_id)),
             }
             for r in recus
         ],
+        "serveurs": serveurs,
     }
 
 
@@ -3619,23 +3712,26 @@ async def _agent_battleground(db: AsyncSession) -> dict | None:
 
 @router.post("/agent/jeton", status_code=201)
 async def post_agent_jeton(
+    serveur: Optional[int] = Query(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Émet le jeton de l'agent et révoque l'actif, dans la même transaction. La seule
-    réponse qui porte le jeton en clair. Administrateur seul."""
+    """Émet le jeton de l'agent d'un serveur et révoque l'actif de ce serveur, dans la même transaction ; le neuf reprend
+    son `mode_impose`, rien d'autre. Sans aucun serveur, « Serveur DCS » est créé. La seule réponse qui porte le jeton en
+    clair (avec `POST /agent/serveurs`). Administrateur seul."""
     _admin_seul(user)
     maintenant = datetime.now(timezone.utc)
-    clair, empreinte = agent_mod.nouveau_jeton()
     # Addendum 2 (A5) : un seul jeton actif, même en concurrence -- le verrou de transaction se prend avant
-    # de révoquer l'actif et d'insérer le neuf.
+    # de lire le serveur, de révoquer l'actif et d'insérer le neuf.
     await agent_mod.verrouiller_emission(db)
-    await db.execute(
-        update(AgentJeton).where(AgentJeton.revoque_le.is_(None)).values(revoque_le=maintenant)
-    )
-    await agent_etat.effacer(db)   # lot « L'état du serveur DCS » : l'état du jeton remplacé
-    db.add(AgentJeton(empreinte=empreinte, emis_le=maintenant, emis_par=str(user["id"])))
-    journal.consigner(db, user, "agent.jeton.emis", toujours=True)
+    cible = await _serveur_vise(db, serveur)
+    if cible is None:
+        cible = await _creer_serveur(db, agent_mod.NOM_SERVEUR_DEFAUT, user, maintenant, fournit_calque=True)
+    ancien = await agent_mod.jeton_actif(db, cible.id)
+    mode = ancien.mode_impose if ancien is not None else None
+    await _revoquer_du_serveur(db, cible.id, maintenant)
+    clair = _poser_le_jeton(db, cible.id, user, maintenant, mode)
+    journal.consigner(db, user, "agent.jeton.emis", objet=await _objet_du_geste(db, cible), toujours=True)
     await db.commit()
     return {"jeton": clair, "emis_le": maintenant.isoformat()}
 
@@ -3649,19 +3745,21 @@ class OrdreAgentPayload(BaseModel):
 @router.post("/agent/ordres", status_code=201)
 async def post_agent_ordre(
     payload: OrdreAgentPayload,
+    serveur: Optional[int] = Query(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lot « Les ordres à l'agent » (rr-v1.3.0+60) -- pose un ordre à l'agent (`rrlog`, `agent-maj` ou `agent-version`) :
-    422 pour un autre type, 409 sans jeton actif. Aucun blocage des doublons. L'ordre se consigne au journal, la file
+    """Lot « Les ordres à l'agent » (rr-v1.3.0+60) -- pose un ordre à l'agent d'un serveur (`rrlog`, `agent-maj` ou
+    `agent-version`) : 422 pour un autre type, 409 sans jeton actif. Aucun blocage des doublons. L'ordre se consigne au journal, la file
     se purge au-delà de ses 200 plus récents, puis, la transaction close, les attentes de l'agent se réveillent. Rend la clé
     `ordres` à jour. Administrateur, ou un rôle qui a le droit « Piloter l'agent » (`rr-v1.3.0+61`) ; 403 sinon."""
     if not await peut_piloter_agent(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     if payload.type not in agent_ordres.TYPES:
         raise HTTPException(status_code=422, detail="Ordre inconnu.")
-    actifs = await agent_mod._jetons_actifs(db)
-    if not actifs:
+    cible = await _serveur_vise(db, serveur)
+    jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
+    if jeton is None:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
     nom = str(user["id"])
     try:
@@ -3670,29 +3768,31 @@ async def post_agent_ordre(
         profil = None
     if profil is not None:
         nom = profil.global_name or profil.username
-    await agent_ordres.poser(db, payload.type, par_id=str(user["id"]), par_nom=nom, source="centre")
-    journal.consigner(db, user, "agent.ordre.pose", objet=payload.type, toujours=True)
+    await agent_ordres.poser(
+        db, payload.type, serveur_id=cible.id, par_id=str(user["id"]), par_nom=nom, source="centre"
+    )
+    journal.consigner(
+        db, user, "agent.ordre.pose", objet=await _objet_du_geste(db, cible, payload.type), toujours=True
+    )
     await db.commit()
     agent_ordres.signaler()
-    return {"ordres": await agent_ordres.vue_centre(db, actifs[0], agent_ordres._maintenant())}
+    tous, _ = await agent_mod.annuaire(db)
+    return {"ordres": await agent_ordres.vue_centre(db, jeton, agent_ordres._maintenant(), tous)}
 
 
 @router.delete("/agent/jeton", status_code=204)
 async def delete_agent_jeton(
+    serveur: Optional[int] = Query(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Révoque le jeton actif de l'agent ; 409 s'il n'y en a pas. Administrateur seul."""
+    """Révoque le jeton actif de l'agent d'un serveur, qui reste ; 409 s'il n'y en a pas. Administrateur seul."""
     _admin_seul(user)
-    if not await agent_mod._jetons_actifs(db):
+    cible = await _serveur_vise(db, serveur)
+    if cible is None or await agent_mod.jeton_actif(db, cible.id) is None:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
-    await db.execute(
-        update(AgentJeton)
-        .where(AgentJeton.revoque_le.is_(None))
-        .values(revoque_le=datetime.now(timezone.utc))
-    )
-    await agent_etat.effacer(db)   # lot « L'état du serveur DCS » : l'état du jeton révoqué
-    journal.consigner(db, user, "agent.jeton.revoque", toujours=True)
+    await _revoquer_du_serveur(db, cible.id, datetime.now(timezone.utc))
+    journal.consigner(db, user, "agent.jeton.revoque", objet=await _objet_du_geste(db, cible), toujours=True)
     await db.commit()
     return Response(status_code=204)
 
@@ -3700,7 +3800,7 @@ async def delete_agent_jeton(
 # ---------------------------------------------------------------------------
 # Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12) -- la partie « Version de
 # l'agent » du bloc « Serveur DCS » : ce que l'agent annonce à `GET /api/agent/version`, la version que la Ready Room
-# désigne (une pour toute la Ready Room, parmi les releases officielles lues sur GitHub), le mode qu'elle impose au
+# désigne (une par serveur, lot « Plusieurs serveurs DCS », parmi les releases officielles lues sur GitHub), le mode qu'elle impose au
 # serveur et la demande « Mettre à jour maintenant ». Quatre routes, administrateur seul (403 avant toute lecture) ;
 # chacune consigne son geste au journal, avant le `commit`. L'annonce, le mode et la demande vivent sur le jeton.
 # ---------------------------------------------------------------------------
@@ -3710,13 +3810,11 @@ def _iso_utc(dt: Optional[datetime]) -> Optional[str]:
     return dt.astimezone(timezone.utc).isoformat() if dt is not None else None
 
 
-async def _agent_maj(db: AsyncSession) -> dict:
-    """L'objet `maj` de `GET /agent` et la réponse des trois routes d'écriture : `serveur` (l'annonce du jeton actif,
-    `null` sans jeton actif ou sans annonce), `designee` (la ligne désignée, `null` sans ligne), `mode_impose` (`prevenir`
-    quand aucun mode n'a été choisi ; `null` sans jeton actif) et `maintenant` (`null` sans jeton actif)."""
-    actifs = await agent_mod._jetons_actifs(db)
-    jeton = actifs[0] if actifs else None
-    ligne = await agent_mod.version_designee(db)
+async def _agent_maj(db: AsyncSession, serveur_id: int | None, jeton: AgentJeton | None) -> dict:
+    """L'objet `maj` d'un serveur (`GET /agent` et la réponse des trois routes d'écriture) : `serveur` (l'annonce de son
+    jeton actif, `null` sans jeton actif ou sans annonce), `designee` (sa ligne désignée, `null` sans ligne), `mode_impose`
+    (`prevenir` quand aucun mode n'a été choisi ; `null` sans jeton actif) et `maintenant` (`null` sans jeton actif)."""
+    ligne = await agent_mod.version_designee(db, serveur_id)
     designee = None
     if ligne is not None:
         nom = ligne.designee_par
@@ -3761,10 +3859,11 @@ async def get_agent_releases(user: dict = Depends(get_current_user)):
 @router.put("/agent/version")
 async def put_agent_version(
     payload: Any = Body(None),
+    serveur: Optional[int] = Query(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Désigne la version de l'agent, ou la retire (`null`). Administrateur seul : le 403 vient avant toute lecture
+    """Désigne la version de l'agent d'un serveur, ou la retire (`null`). Administrateur seul : le 403 vient avant toute lecture
     du corps, qui se lit ensuite -- `{"version": <texte ou null>}`, la clé requise (422 sinon). La version doit être
     une release officielle (422 sinon ; 502 si GitHub ne répond pas) et son sha256 est celui de la liste, jamais celui
     du corps. Une version désignée neuve, ou retirée, annule la demande « maintenant » du jeton actif. Rend `maj`."""
@@ -3774,34 +3873,44 @@ async def put_agent_version(
     ):
         raise HTTPException(status_code=422, detail="Corps attendu : {\"version\": texte ou null}.")
     version = payload["version"]
+    # Le serveur se valide avant l'appel à GitHub ; la connexion est rendue (`rollback`) avant de l'attendre.
+    cible = await _serveur_vise(db, serveur)
     release = None
     if version is not None:
-        # L'appel à GitHub part avant toute lecture en base : la connexion n'est pas tenue pendant l'attente, et les
-        # refus 502 et 422 n'ont rien lu.
+        serveur_id = cible.id if cible is not None else None
+        await db.rollback()
         liste = await agent_mod.lister_releases()
         if not liste["disponible"]:
             raise HTTPException(status_code=502, detail="La liste des releases n'a pas pu être lue sur GitHub.")
         release = next((r for r in liste["releases"] if r["version"] == version), None)
         if release is None:
             raise HTTPException(status_code=422, detail="Cette version n'est pas une release officielle de l'agent.")
-    actifs = await agent_mod._jetons_actifs(db)
-    jeton = actifs[0] if actifs else None
+        # Relu après l'attente : un serveur retiré entre-temps ne reçoit rien (404).
+        cible = await _serveur_vise(db, serveur_id)
+        if cible is None:
+            # Aucun serveur encore (aucun jeton jamais émis) : la désignation a besoin du sien.
+            await agent_mod.verrouiller_emission(db)
+            cible = await _serveur_vise(db, None) or await _creer_serveur(
+                db, agent_mod.NOM_SERVEUR_DEFAUT, user, datetime.now(timezone.utc), fournit_calque=True
+            )
+    serveur_id = cible.id if cible is not None else None
+    jeton = await agent_mod.jeton_actif(db, serveur_id) if cible is not None else None
     if version is None:
-        ligne = await agent_mod.version_designee(db)
+        ligne = await agent_mod.version_designee(db, serveur_id)
         if ligne is not None:
             await db.delete(ligne)
         if jeton is not None:
             jeton.maintenant_le = None
-        journal.consigner(db, user, "agent.version.retiree", toujours=True)
+        journal.consigner(db, user, "agent.version.retiree", objet=await _objet_du_geste(db, cible), toujours=True)
         await db.commit()
-        return await _agent_maj(db)
+        return await _agent_maj(db, serveur_id, jeton)
 
-    ligne = await agent_mod.version_designee(db)
+    ligne = await agent_mod.version_designee(db, serveur_id)
     # « Maintenant » retombe quand la ligne manque, quand la version change ou quand son sha256 change.
     change = ligne is None or ligne.version != release["version"] or ligne.sha256 != release["sha256"]
     if ligne is None:
         db.add(AgentVersionDesignee(
-            id=1, version=release["version"], sha256=release["sha256"],
+            id=serveur_id, version=release["version"], sha256=release["sha256"],
             designee_le=datetime.now(timezone.utc), designee_par=str(user["id"]),
         ))
     else:
@@ -3811,14 +3920,17 @@ async def put_agent_version(
         ligne.designee_par = str(user["id"])
     if change and jeton is not None:
         jeton.maintenant_le = None
-    journal.consigner(db, user, "agent.version.designee", objet=release["version"], toujours=True)
+    journal.consigner(
+        db, user, "agent.version.designee", objet=await _objet_du_geste(db, cible, release["version"]), toujours=True
+    )
     await db.commit()
-    return await _agent_maj(db)
+    return await _agent_maj(db, serveur_id, jeton)
 
 
 @router.put("/agent/mode")
 async def put_agent_mode(
     payload: Any = Body(None),
+    serveur: Optional[int] = Query(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -3827,20 +3939,22 @@ async def put_agent_mode(
     corps ou une valeur autre (`null` compris). La case « laisser la Ready Room piloter » ne se contrôle pas ici : sans elle, l'agent
     ignore le mode. Rend `maj`."""
     _admin_seul(user)
-    actifs = await agent_mod._jetons_actifs(db)
-    if not actifs:
+    cible = await _serveur_vise(db, serveur)
+    jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
+    if jeton is None:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
     if not isinstance(payload, dict) or payload.get("mode", "?") not in ("prevenir", "automatique"):
         raise HTTPException(status_code=422, detail="Corps attendu : {\"mode\": \"prevenir\" ou \"automatique\"}.")
     mode = payload["mode"]
-    actifs[0].mode_impose = mode
-    journal.consigner(db, user, "agent.mode.impose", objet=mode, toujours=True)
+    jeton.mode_impose = mode
+    journal.consigner(db, user, "agent.mode.impose", objet=await _objet_du_geste(db, cible, mode), toujours=True)
     await db.commit()
-    return await _agent_maj(db)
+    return await _agent_maj(db, cible.id, jeton)
 
 
 @router.post("/agent/maintenant")
 async def post_agent_maintenant(
+    serveur: Optional[int] = Query(None),
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -3848,20 +3962,169 @@ async def post_agent_maintenant(
     Administrateur seul. 409 sans jeton actif, sans version désignée, ou quand le serveur n'a pas autorisé le
     pilotage. Une demande déjà posée reste inchangée, mais se consigne. Rend `maj`."""
     _admin_seul(user)
-    actifs = await agent_mod._jetons_actifs(db)
-    if not actifs:
+    cible = await _serveur_vise(db, serveur)
+    jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
+    if jeton is None:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
-    ligne = await agent_mod.version_designee(db)
+    ligne = await agent_mod.version_designee(db, cible.id)
     if ligne is None:
         raise HTTPException(status_code=409, detail="Aucune version désignée.")
-    jeton = actifs[0]
     if jeton.annonce_pilotage is not True:
         raise HTTPException(status_code=409, detail="Le serveur n'a pas autorisé le pilotage par la Ready Room.")
     if jeton.maintenant_le is None:
         jeton.maintenant_le = datetime.now(timezone.utc)
-    journal.consigner(db, user, "agent.maj.demandee", objet=ligne.version, toujours=True)
+    journal.consigner(
+        db, user, "agent.maj.demandee", objet=await _objet_du_geste(db, cible, ligne.version), toujours=True
+    )
     await db.commit()
-    return await _agent_maj(db)
+    return await _agent_maj(db, cible.id, jeton)
+
+
+# ---------------------------------------------------------------------------
+# Lot « Plusieurs serveurs DCS » : ajouter, renommer et retirer un serveur, choisir celui qui fournit le calque
+# Battleground. Administrateur seul (403 avant toute lecture, du corps comme de la base) ; chaque geste prend le verrou
+# des émissions et se consigne au journal, avant le `commit`.
+# ---------------------------------------------------------------------------
+
+_DETAIL_NOM = f"Nom du serveur : 1 à {NOM_SERVEUR_MAX} caractères."
+_DETAIL_NOM_PRIS = "Un serveur porte déjà ce nom."
+
+
+async def _nom_du_corps(request: Request) -> str:
+    """Le `nom` du corps `{"nom"}`, espaces de bord retirées : 1 à 40 caractères, ni `NUL`, ni saut de ligne, ni
+    demi-substitut (422). Lu à la main, après le contrôle d'administrateur."""
+    try:
+        corps = await request.json()
+    except (ValueError, RecursionError):
+        corps = None
+    nom = corps.get("nom") if isinstance(corps, dict) else None
+    nom = nom.strip() if isinstance(nom, str) else ""
+    if not 1 <= len(nom) <= NOM_SERVEUR_MAX or nom.splitlines() != [nom] or agent_mod._nettoye(nom) != nom:
+        raise HTTPException(status_code=422, detail=_DETAIL_NOM)
+    return nom
+
+
+def _exiger_nom_libre(nom: str, serveurs: list[AgentServeur]) -> None:
+    """409 si un de ces serveurs porte ce nom, sans casse. L'index `uq_agent_serveur_nom` tient le reste."""
+    if any(s.nom.lower() == nom.lower() for s in serveurs):
+        raise HTTPException(status_code=409, detail=_DETAIL_NOM_PRIS)
+
+
+def _serveur_du_chemin(brut: str, vivants: list[AgentServeur]) -> AgentServeur:
+    """Le serveur non retiré que dit le chemin (404 sinon). Le paramètre est lu en texte : le 403 d'un non-administrateur
+    passe avant tout contrôle de sa forme."""
+    trouve = None
+    if re.fullmatch(r"[0-9]{1,18}", brut):
+        trouve = next((s for s in vivants if s.id == int(brut)), None)
+    if trouve is None:
+        raise HTTPException(status_code=404, detail="Serveur inconnu.")
+    return trouve
+
+
+@router.post("/agent/serveurs", status_code=201)
+async def post_agent_serveur(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Crée un serveur et émet son jeton, en une transaction ; corps `{"nom"}`. Le premier serveur fournit le calque
+    Battleground. Rend `{id, nom, jeton, emis_le}`."""
+    _admin_seul(user)
+    nom = await _nom_du_corps(request)
+    maintenant = datetime.now(timezone.utc)
+    await agent_mod.verrouiller_emission(db)
+    vivants = await agent_mod.serveurs(db)
+    _exiger_nom_libre(nom, vivants)
+    try:
+        serveur = await _creer_serveur(db, nom, user, maintenant, fournit_calque=not vivants)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=_DETAIL_NOM_PRIS) from exc
+    clair = _poser_le_jeton(db, serveur.id, user, maintenant)
+    journal.consigner(db, user, "agent.serveur.ajoute", objet=nom, toujours=True)
+    await db.commit()
+    return {"id": serveur.id, "nom": nom, "jeton": clair, "emis_le": maintenant.isoformat()}
+
+
+@router.put("/agent/serveurs/{id}")
+async def put_agent_serveur(
+    id: str,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Renomme un serveur ; corps `{"nom"}`. 404 inconnu ou retiré. Rend `{id, nom}`."""
+    _admin_seul(user)
+    nom = await _nom_du_corps(request)
+    await agent_mod.verrouiller_emission(db)
+    vivants = await agent_mod.serveurs(db)
+    serveur = _serveur_du_chemin(id, vivants)
+    _exiger_nom_libre(nom, [s for s in vivants if s.id != serveur.id])
+    ancien, serveur.nom = serveur.nom, nom
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=_DETAIL_NOM_PRIS) from exc
+    journal.consigner(db, user, "agent.serveur.renomme", objet=f"{ancien} → {nom}", toujours=True)
+    await db.commit()
+    return {"id": serveur.id, "nom": nom}
+
+
+@router.delete("/agent/serveurs/{id}", status_code=204)
+async def delete_agent_serveur(
+    id: str,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Retire un serveur (404 inconnu ou déjà retiré) : jeton révoqué, état effacé, ordres encore posés refusés
+    (« Serveur retiré. »), désignation effacée ; s'il fournissait le calque Battleground, le plus ancien serveur restant le
+    fournit. Ses fichiers reçus et ses ordres gardent son nom, qui redevient libre."""
+    _admin_seul(user)
+    await agent_mod.verrouiller_emission(db)
+    serveur = _serveur_du_chemin(id, await agent_mod.serveurs(db))
+    maintenant = datetime.now(timezone.utc)
+    fournissait = serveur.fournit_calque
+    serveur.retire_le = maintenant
+    serveur.fournit_calque = False
+    await db.flush()       # la place du calque se libère avant qu'un autre la prenne (index unique)
+    await _revoquer_du_serveur(db, serveur.id, maintenant)
+    await agent_ordres.refuser_du_serveur(db, serveur.id, "Serveur retiré.", agent_ordres._maintenant())
+    ligne = await agent_mod.version_designee(db, serveur.id)
+    if ligne is not None:
+        await db.delete(ligne)
+    if fournissait:
+        restants = await agent_mod.serveurs(db)
+        if restants:
+            restants[0].fournit_calque = True
+    journal.consigner(db, user, "agent.serveur.retire", objet=serveur.nom, toujours=True)
+    await db.commit()
+    agent_ordres.signaler_rendu()   # le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
+    return Response(status_code=204)
+
+
+@router.put("/agent/calque")
+async def put_agent_calque(
+    serveur: Optional[int] = Query(None),
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ce serveur fournit le calque Battleground, à la place de celui qui le fournissait. Rend `{id, nom}`."""
+    _admin_seul(user)
+    await agent_mod.verrouiller_emission(db)
+    cible = await _serveur_vise(db, serveur)
+    if cible is None:
+        raise HTTPException(status_code=404, detail="Serveur inconnu.")
+    # D'abord l'ancien, puis le neuf (au `commit`) : un seul serveur le fournit à tout instant (index unique).
+    await db.execute(
+        update(AgentServeur)
+        .where(AgentServeur.fournit_calque.is_(True), AgentServeur.id != cible.id)
+        .values(fournit_calque=False)
+    )
+    cible.fournit_calque = True
+    journal.consigner(db, user, "agent.calque.source", objet=cible.nom, toujours=True)
+    await db.commit()
+    return {"id": cible.id, "nom": cible.nom}
 
 
 # ---------------------------------------------------------------------------
