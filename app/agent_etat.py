@@ -1,0 +1,236 @@
+"""Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) -- tout ce que l'état des instances du serveur DCS porte hors des routes :
+la validation du corps que l'agent envoie (`POST /api/agent/etat`), son écriture (une ligne par jeton, jamais
+d'historique), l'en-tête qui dit « rien n'a changé », les comptes, les durées et la vue que lisent le Centre
+(`GET /api/command/agent`, clé `etat`) et Discord (`/rr-agent statut`).
+
+Seules les clés du contrat se gardent (`cle`, `nom`, `etat`, `depuis`, `mission`, `joueurs`) : toute autre est ignorée,
+jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
+`agent_ordres._maintenant`, que les routes passent.
+"""
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent_ordres import _aware, _iso
+from app.models import AgentEtat, AgentJeton
+
+FORMAT = 1
+INSTANCES_MAX = 32
+CLE_MAX = 64
+TEXTE_MAX = 100             # `nom` et `mission`, tronqués au-delà
+VERSION_MAX = 32
+JOUEURS_MAX = 9999
+INJOIGNABLE_APRES = timedelta(minutes=10)
+
+ETATS = ("en-cours", "en-pause", "mission-arretee", "dcs-arrete", "inconnu")
+_AVEC_MISSION = ("en-cours", "en-pause")        # hors de ces deux états, `mission` et `joueurs` sont nuls
+
+_FORME_ETAT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+
+
+class CorpsRefuse(ValueError):
+    """Le corps que l'agent envoie ne suit pas le contrat : `422`, le message en `detail`."""
+
+
+# --- La validation --------------------------------------------------------------------------------------------------------
+
+
+def _heure(valeur) -> datetime:
+    """Une date ISO 8601 avec fuseau, rendue en UTC ; `CorpsRefuse` sinon."""
+    if not isinstance(valeur, str):
+        raise CorpsRefuse("Date illisible.")
+    try:
+        heure = datetime.fromisoformat(valeur)
+        en_utc = heure.astimezone(timezone.utc) if heure.utcoffset() is not None else None
+    except (ValueError, OverflowError) as exc:
+        raise CorpsRefuse("Date illisible.") from exc
+    if en_utc is None:
+        raise CorpsRefuse("Date sans fuseau.")
+    return en_utc
+
+
+def _texte(valeur) -> str | None:
+    """`nom` ou `mission` : nettoyé, tronqué à `TEXTE_MAX` (jamais refusé pour sa longueur), nul s'il est vide."""
+    from app.agent import _nettoye      # local : `app.agent` importe ce module
+
+    if valeur is None:
+        return None
+    if not isinstance(valeur, str):
+        raise CorpsRefuse("Nom ou mission illisible.")
+    propre = _nettoye(valeur)[:TEXTE_MAX]
+    return propre if propre.strip() else None
+
+
+def _instance(brute, vues: set) -> dict:
+    from app.agent import _nettoye      # local : `app.agent` importe ce module
+
+    if not isinstance(brute, dict):
+        raise CorpsRefuse("Instance illisible.")
+    cle = brute.get("cle")
+    # `_nettoye(cle) != cle` : un `NUL` ou un demi-substitut, que la base ne range pas.
+    if (
+        not isinstance(cle, str) or not 1 <= len(cle) <= CLE_MAX or "/" in cle or "\\" in cle
+        or _nettoye(cle) != cle or cle in vues
+    ):
+        raise CorpsRefuse("Clé d'instance refusée.")
+    vues.add(cle)
+    etat = brute.get("etat")
+    if not isinstance(etat, str) or etat not in ETATS:
+        raise CorpsRefuse("État inconnu.")
+    nom, mission = _texte(brute.get("nom")), _texte(brute.get("mission"))
+    depuis = brute.get("depuis")
+    if depuis is not None:
+        depuis = _iso(_heure(depuis))
+    joueurs = brute.get("joueurs")
+    if joueurs is not None and (type(joueurs) is not int or not 0 <= joueurs <= JOUEURS_MAX):
+        raise CorpsRefuse("Nombre de joueurs refusé.")
+    if etat not in _AVEC_MISSION:
+        mission, joueurs = None, None
+    return {"cle": cle, "nom": nom, "etat": etat, "depuis": depuis, "mission": mission, "joueurs": joueurs}
+
+
+def valider(corps) -> dict:
+    """Le corps du contrat, normalisé : `{"releve_le", "version", "instances"}` ; `CorpsRefuse` sinon."""
+    from app.agent import _nettoye      # local : `app.agent` importe ce module
+
+    if not isinstance(corps, dict):
+        raise CorpsRefuse("Corps illisible.")
+    if type(corps.get("format")) is not int or corps["format"] != FORMAT:
+        raise CorpsRefuse("Format inconnu.")
+    releve_le = _heure(corps.get("releve_le"))
+    instances = corps.get("instances")
+    if not isinstance(instances, list) or len(instances) > INSTANCES_MAX:
+        raise CorpsRefuse("Liste des instances refusée.")
+    vues: set = set()
+    version = corps.get("version")
+    return {
+        "releve_le": releve_le,
+        "version": (_nettoye(version)[:VERSION_MAX] or None) if isinstance(version, str) else None,
+        "instances": [_instance(i, vues) for i in instances],
+    }
+
+
+# --- L'écriture -------------------------------------------------------------------------------------------------------------
+
+
+async def ecrire(db: AsyncSession, jeton_id: int, donnees: dict, maintenant: datetime) -> str | None:
+    """Remplace la ligne d'état du jeton et rend son identifiant neuf ; `None`, rien d'écrit, si le jeton n'est plus actif.
+    Le jeton se relit verrouillé (`FOR SHARE`) jusqu'à la fin de la transaction : une révocation concurrente attend, puis
+    efface la ligne ; aucun état ne reste pour un jeton révoqué. Sans commit : l'appelant le fait."""
+    actif = (
+        await db.execute(
+            select(AgentJeton.id)
+            .where(AgentJeton.id == jeton_id, AgentJeton.revoque_le.is_(None))
+            .with_for_update(read=True)
+        )
+    ).scalars().first()
+    if actif is None:
+        return None
+    etat_id = str(uuid.uuid4())
+    valeurs = {
+        "etat_id": etat_id,
+        "recu_le": maintenant,
+        "vu_le": maintenant,
+        "releve_le": donnees["releve_le"],
+        "version": donnees["version"],
+        "instances": donnees["instances"],
+    }
+    await db.execute(
+        pg_insert(AgentEtat)
+        .values(jeton_id=jeton_id, **valeurs)
+        .on_conflict_do_update(index_elements=[AgentEtat.jeton_id], set_=valeurs)
+    )
+    return etat_id
+
+
+async def noter_l_en_tete(db: AsyncSession, jeton_id: int, en_tete: str | None, maintenant: datetime) -> None:
+    """L'en-tête `X-RR-Agent-Etat` du canal des ordres : l'état relu est le même. Il rafraîchit `vu_le`, et lui seul, quand
+    l'identifiant est celui de la ligne de CE jeton ; absent, mal formé ou inconnu, rien. Sans commit."""
+    if not en_tete or not _FORME_ETAT_ID.fullmatch(en_tete):
+        return
+    await db.execute(
+        update(AgentEtat)
+        .where(AgentEtat.jeton_id == jeton_id, AgentEtat.etat_id == en_tete)
+        .values(vu_le=maintenant)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def effacer(db: AsyncSession) -> None:
+    """Un jeton remplacé ou révoqué : la ligne d'état des jetons révoqués s'efface, dans la transaction de l'appelant, après
+    la révocation."""
+    revoques = select(AgentJeton.id).where(AgentJeton.revoque_le.is_not(None))
+    await db.execute(
+        delete(AgentEtat).where(AgentEtat.jeton_id.in_(revoques)).execution_options(synchronize_session=False)
+    )
+
+
+# --- La vue ----------------------------------------------------------------------------------------------------------------
+
+
+def comptes(instances: list[dict]) -> dict:
+    """Les comptes qui s'enchaînent : les instances ; les démarrées (toutes sauf « DCS arrêté » : « inconnu » compte, DCS
+    tourne) ; les missions (en cours ou en pause) ; les pauses ; les joueurs."""
+    return {
+        "instances": len(instances),
+        "demarrees": sum(1 for i in instances if i["etat"] != "dcs-arrete"),
+        "missions": sum(1 for i in instances if i["etat"] in _AVEC_MISSION),
+        "pauses": sum(1 for i in instances if i["etat"] == "en-pause"),
+        "joueurs": sum(i.get("joueurs") or 0 for i in instances),
+    }
+
+
+def _duree(depuis: str | None, releve_le: datetime, recu_le: datetime, fin: datetime) -> int | None:
+    """La durée, en secondes, sans jamais mêler les deux horloges : ce que l'agent avait compté à son relevé
+    (`releve_le - depuis`), plus le temps écoulé à l'heure de la Ready Room depuis la réception (`fin - recu_le`)."""
+    if depuis is None:
+        return None
+    ecoule = (releve_le - datetime.fromisoformat(depuis)) + (fin - recu_le)
+    return max(0, int(ecoule.total_seconds()))
+
+
+def _serveur(ligne: AgentEtat | None, maintenant: datetime) -> dict:
+    if ligne is None:
+        return {"nom": None, "etat": "non-transmis", "age_s": None, "vu_le": None, "comptes": None, "instances": []}
+    vu_le, recu_le, releve_le = _aware(ligne.vu_le), _aware(ligne.recu_le), _aware(ligne.releve_le)
+    injoignable = maintenant - vu_le >= INJOIGNABLE_APRES
+    fin = vu_le if injoignable else maintenant
+    # L'ordre : celui des `cle`, casse ignorée ; il ne dépend jamais de l'état.
+    instances = sorted(ligne.instances, key=lambda i: (i["cle"].casefold(), i["cle"]))
+    return {
+        "nom": None,
+        "etat": "injoignable" if injoignable else "ok",
+        "age_s": max(0, int((maintenant - vu_le).total_seconds())),
+        "vu_le": _iso(vu_le),
+        "comptes": comptes(instances),
+        "instances": [
+            {
+                "nom": i.get("nom") or i["cle"],
+                "etat": i["etat"],
+                "mission": i.get("mission"),
+                "joueurs": i.get("joueurs"),
+                "duree_s": _duree(i.get("depuis"), releve_le, recu_le, fin),
+            }
+            for i in instances
+        ],
+    }
+
+
+async def vue(db: AsyncSession, maintenant: datetime) -> dict:
+    """`{"serveurs": [...]}` : un serveur par jeton actif (un au plus aujourd'hui) ; sans jeton actif, la liste est vide."""
+    jetons = (
+        await db.execute(select(AgentJeton).where(AgentJeton.revoque_le.is_(None)).order_by(AgentJeton.id))
+    ).scalars().all()
+    if not jetons:
+        return {"serveurs": []}
+    lignes = (
+        await db.execute(select(AgentEtat).where(AgentEtat.jeton_id.in_([j.id for j in jetons])))
+    ).scalars().all()
+    par_jeton = {ligne.jeton_id: ligne for ligne in lignes}
+    return {"serveurs": [_serveur(par_jeton.get(j.id), maintenant) for j in jetons]}

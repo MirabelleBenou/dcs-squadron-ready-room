@@ -34,7 +34,7 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
 
 CHEMIN = "/api/agent/version"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -126,6 +126,8 @@ class FausseBase:
             return _Resultat([])         # les reçus du Centre : aucun (`GET /api/command/agent`)
         if entite is AgentOrdre:
             return _Resultat([])         # les ordres du Centre : aucun
+        if entite is AgentEtat:
+            return _Resultat([])         # lot « L'état du serveur DCS » : aucun état reçu
         assert entite is AgentVersionDesignee
         return _Resultat(list(self.designee))
 

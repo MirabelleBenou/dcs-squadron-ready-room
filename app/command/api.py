@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
-from app import agent_ordres
+from app import agent_etat, agent_ordres
 from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
@@ -3529,12 +3529,17 @@ async def get_agent(
     d'abord). Administrateur seul.
 
     Lot « /dcs et « Piloter l'agent » » (`rr-v1.3.0+61`) : un non-administrateur qui a le droit « Piloter l'agent »
-    (`agent.pilot`) reçoit la seule clé `ordres` (l'écran se réduit au bloc Ordres) ; sans ce droit, 403."""
+    (`agent.pilot`) reçoit la seule clé `ordres` (l'écran se réduit au bloc Ordres) ; sans ce droit, 403.
+
+    Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) : la clé `etat` (`agent_etat.vue`), pour l'un comme pour l'autre."""
     if not is_admin(user):
         if not await peut_piloter_agent(db, user):
             raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
         actifs = await agent_mod._jetons_actifs(db)
-        return {"ordres": await agent_ordres.vue_centre(db, actifs[0] if actifs else None, agent_ordres._maintenant())}
+        return {
+            "ordres": await agent_ordres.vue_centre(db, actifs[0] if actifs else None, agent_ordres._maintenant()),
+            "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
+        }
     actifs = await agent_mod._jetons_actifs(db)
     jeton = None
     if actifs:
@@ -3578,6 +3583,8 @@ async def get_agent(
         "battleground": await _agent_battleground(db),
         # Lot « Les ordres à l'agent » (rr-v1.3.0+60) : la pastille d'écoute et les 20 derniers ordres.
         "ordres": await agent_ordres.vue_centre(db, actifs[0] if actifs else None, agent_ordres._maintenant()),
+        # Lot « L'état du serveur DCS » : le dernier état reçu des instances.
+        "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
         "recus": [
             {
                 "recu_le": r.recu_le.astimezone(timezone.utc).isoformat(),
@@ -3626,6 +3633,7 @@ async def post_agent_jeton(
     await db.execute(
         update(AgentJeton).where(AgentJeton.revoque_le.is_(None)).values(revoque_le=maintenant)
     )
+    await agent_etat.effacer(db)   # lot « L'état du serveur DCS » : l'état du jeton remplacé
     db.add(AgentJeton(empreinte=empreinte, emis_le=maintenant, emis_par=str(user["id"])))
     journal.consigner(db, user, "agent.jeton.emis", toujours=True)
     await db.commit()
@@ -3683,6 +3691,7 @@ async def delete_agent_jeton(
         .where(AgentJeton.revoque_le.is_(None))
         .values(revoque_le=datetime.now(timezone.utc))
     )
+    await agent_etat.effacer(db)   # lot « L'état du serveur DCS » : l'état du jeton révoqué
     journal.consigner(db, user, "agent.jeton.revoque", toujours=True)
     await db.commit()
     return Response(status_code=204)

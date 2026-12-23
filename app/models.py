@@ -630,6 +630,26 @@ class AgentOrdre(Base):
     version: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
+class AgentEtat(Base):
+    """Lot « L'état du serveur DCS » (rr-v2.0.1+1, migration 0068) -- le dernier état des instances que l'agent du serveur
+    DCS a envoyé à `POST /api/agent/etat` : une ligne par jeton, le dernier état, jamais d'historique. `etat_id` : rendu à
+    l'agent, qu'il renvoie en en-tête du canal des ordres pour dire que rien n'a changé. `recu_le` : l'envoi du corps ;
+    `vu_le` : le dernier signe (envoi ou en-tête) ; `releve_le` : l'heure de l'agent. `instances` : la liste normalisée
+    (`cle`, `nom`, `etat`, `depuis`, `mission`, `joueurs`), aucun nom de joueur."""
+
+    __tablename__ = "agent_etat"
+
+    jeton_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("agent_jeton.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    etat_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    recu_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    vu_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    releve_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    instances: Mapped[list] = mapped_column(JSONB, nullable=False)
+
+
 class AgentCalque(Base):
     """Lot « Le calque Battleground » (rr-v1.3.0+20, migration 0064) -- le dernier calque de dessins de Battleground
     que l'agent du serveur DCS a envoyé à `POST /api/agent/battleground` : une ligne au plus (`id = 1`, garanti par

@@ -39,7 +39,7 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile, RoleCapability
+from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile, RoleCapability
 
 CANAL = "/api/agent/ordres"
 CENTRE = "/api/command/agent"
@@ -84,6 +84,7 @@ class FausseBase:
         self.jetons: list = []
         self.capacites: set = set()      # rr-v1.3.0+61 : `role_capabilities`, `(role_id, capacité)`
         self.ordres: list = []
+        self.etats: list = []            # lot « L'état du serveur DCS » : les lignes d'`agent_etat`
         self.journal: list = []
         self.profils = {int(ADMIN["id"]): SimpleNamespace(global_name="Kestrel", username="kestrel")}
         self.ajoutes: list = []
@@ -153,8 +154,12 @@ class FausseBase:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite in (AgentRrlog, AgentVersionDesignee):
             return _Resultat([])
+        if entite is AgentEtat:          # lot « L'état du serveur DCS » : `GET /agent` et `/rr-agent statut`
+            return _Resultat(self.etats)
         if entite is RoleCapability:     # rr-v1.3.0+61 : `has_capability(db, roles, capacité)`
             p = instruction.compile().params
+            if "role_id_1" not in p:     # la porte de l'application (`_app_access_role_ids`) : tous les rôles d'une capacité
+                return _Resultat([r for r, c in sorted(self.capacites) if c == p["capability_1"]])
             return _Resultat([(r,) for r, c in sorted(self.capacites) if c == p["capability_1"] and r in p["role_id_1"]])
         assert entite is AgentOrdre
         p = instruction.compile().params
@@ -657,7 +662,7 @@ def test_poser(banc):
 
 
 def test_centre_pilote_pose_et_lit(banc):
-    """Un non-administrateur qui a `agent.pilot` : `POST` 201, `GET` réduit à la clé `ordres` ; sans le droit : 403."""
+    """Un non-administrateur qui a `agent.pilot` : `POST` 201, `GET` réduit aux clés `ordres` et `etat` ; sans le droit : 403."""
     banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
     donner_un_jeton(banc.db)
     # Sans le droit (un autre rôle) : 403 aux deux routes, rien d'écrit.
@@ -672,9 +677,9 @@ def test_centre_pilote_pose_et_lit(banc):
     assert r.status_code == 201 and r.json()["ordres"]["jeton_actif"] is True
     assert [(o.type, o.source, o.par_id) for o in banc.db.ordres] == [("agent-version", "centre", "333")]
     assert [(j.action, j.par_id) for j in banc.db.journal] == [("agent.ordre.pose", 333)]
-    # `GET` : la seule clé `ordres`, avec `jeton_actif` ; sans jeton actif, `false`.
+    # `GET` : les clés `ordres` (avec `jeton_actif` ; sans jeton actif, `false`) et `etat` (lot « L'état du serveur DCS »).
     r = banc.centre.get(CENTRE)
-    assert r.status_code == 200 and set(r.json()) == {"ordres"}
+    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat"}
     assert r.json()["ordres"]["jeton_actif"] is True and [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
     banc.db.jetons[0].revoque_le = T0
     assert banc.centre.get(CENTRE).json()["ordres"]["jeton_actif"] is False
@@ -682,7 +687,7 @@ def test_centre_pilote_pose_et_lit(banc):
     # Un administrateur : la lecture complète, `jeton_actif` dans `ordres`.
     banc.acteur["user"] = ADMIN
     r = banc.centre.get(CENTRE)
-    assert {"jeton", "maj", "ordres", "recus"} <= set(r.json()) and r.json()["ordres"]["jeton_actif"] is False
+    assert {"jeton", "maj", "ordres", "etat", "recus"} <= set(r.json()) and r.json()["ordres"]["jeton_actif"] is False
 
 
 def test_canal_le_resultat_reveille_le_suivi(banc):

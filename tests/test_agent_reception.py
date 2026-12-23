@@ -44,7 +44,7 @@ from app.config import settings
 from app.db import get_db
 from app.defense import plafond_du_corps
 from app.main import app
-from app.models import AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
+from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentVersionDesignee, CommandJournal, Profile
 
 CHEMIN = "/api/agent/rrlog"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -161,6 +161,9 @@ class FausseBase:
         if isinstance(instruction, TextClause):     # le verrou de transaction des émissions (A5)
             self.verrous.append((str(instruction), parametres))
             return _Resultat([])
+        if getattr(instruction, "is_delete", False):    # lot « L'état du serveur DCS » : l'état des jetons révoqués
+            self.tables.add(instruction.table.name)
+            return _Resultat([])
         params = instruction.compile().params
         if getattr(instruction, "is_update", False):
             self.tables.add(instruction.table.name)
@@ -180,6 +183,8 @@ class FausseBase:
         if entite is AgentVersionDesignee:      # `GET /agent` lit la version désignée : ici, aucune
             return _Resultat([])
         if entite is AgentOrdre:                # lot « Les ordres à l'agent » : `GET /agent` lit les ordres : ici, aucun
+            return _Resultat([])
+        if entite is AgentEtat:                 # lot « L'état du serveur DCS » : `GET /agent` lit l'état : ici, aucun
             return _Resultat([])
         assert entite is AgentRrlog
         empreintes = [v for v in params.values() if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)]
@@ -633,7 +638,8 @@ def test_centre_admin_seul(banc):
         "jeton": None, "recus": [],
         "maj": {"serveur": None, "designee": None, "mode_impose": None, "maintenant": None},
         "ordres": {"jeton_actif": False, "a_l_ecoute": False, "ecoute_le": None, "liste": []},     # lot « Les ordres à l'agent » (+ `jeton_actif`, rr-v1.3.0+61)
-        "battleground": None}      # lot « Le calque Battleground » : `null`, le réglage est éteint
+        "battleground": None,      # lot « Le calque Battleground » : `null`, le réglage est éteint
+        "etat": {"serveurs": []}}  # lot « L'état du serveur DCS » : sans jeton actif, aucun serveur
     jeton = donner_un_jeton(banc.db)
     base = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
     for i in range(25):
@@ -642,7 +648,7 @@ def test_centre_admin_seul(banc):
             recu_le=base + timedelta(hours=i), jeton_id=1, mission=f"M{i}", theatre="SYRIA", date_mission="1985-06-14",
             etat="en_attente"))
     etat = c.get("/api/command/agent").json()
-    assert set(etat) == {"jeton", "recus", "maj", "battleground", "ordres"}
+    assert set(etat) == {"jeton", "recus", "maj", "battleground", "ordres", "etat"}
     assert set(etat["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
     assert etat["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and etat["jeton"]["dernier_envoi_le"] is None
     assert jeton not in json.dumps(etat)

@@ -5,6 +5,8 @@ serveur DCS les mêmes ordres que les trois boutons de l'onglet Serveur DCS du C
 
 Une interaction `/rr-agent` arrive à `POST /discord/interactions` (signature déjà vérifiée) ; `traiter` la prend et ne lève jamais.
 La réponse est immédiate et éphémère (visible du seul demandeur) ; le suivi la modifie ensuite, au résultat de l'agent.
+(Lot « L'état du serveur DCS », `rr-v2.0.1+1` : une quatrième sous-commande, `statut`, la première déclarée, répond par le
+dernier état reçu des instances ; elle ne pose aucun ordre, n'a aucun suivi et est ouverte à qui a accès à l'application.)
 
 Le jeton d'interaction ne vit qu'en mémoire : il passe de `traiter` à `suivre`, jamais en base, jamais au journal ni dans un
 log (le chemin du webhook est masqué par `discord_rsvp._masquer` dans les logs de `_bot_request`).
@@ -12,12 +14,14 @@ log (le chemin du webhook est masqué par `discord_rsvp._masquer` dans les logs 
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent as agent_mod
-from app import agent_ordres, langue, taches
+from app import agent_etat, agent_ordres, langue, taches
+from app.auth import _app_access_role_ids
 from app.capabilities import AGENT_PILOT, has_capability
 from app.command import journal
 from app.config import settings
@@ -41,6 +45,13 @@ _CODES_MAJ = ("a-jour", "disponible", "installee", "manuelle", "echec")
 # change pas). L'ordre de la table est celui des sous-commandes déclarées.
 NOM_COMMANDE = "rr-agent"
 SOUS_COMMANDES = {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
+# Lot « L'état du serveur DCS » : `statut` ne pose aucun ordre, elle n'est pas dans la table.
+SOUS_STATUT = "statut"
+# La longueur d'un message Discord, au plus ; les caractères du Markdown de Discord, échappés dans un nom.
+MESSAGE_MAX = 2000
+_MARKDOWN = re.compile(r"([\\*_~|>`])")
+# L'état d'une instance, celui d'un serveur : le texte de `dcs_statut_*`.
+_ETATS_INSTANCE = {etat: "dcs_statut_" + etat.replace("-", "_") for etat in agent_etat.ETATS}
 
 
 def _cle_ordre(type_: str) -> str:
@@ -48,8 +59,8 @@ def _cle_ordre(type_: str) -> str:
 
 
 def commande_dcs() -> dict:
-    """La définition de la commande, telle que Discord la reçoit : `/rr-agent` et ses trois sous-commandes, décrites en anglais
-    (par défaut) et en français (localisation)."""
+    """La définition de la commande, telle que Discord la reçoit : `/rr-agent` et ses quatre sous-commandes (`statut`
+    d'abord), décrites en anglais (par défaut) et en français (localisation)."""
     en, fr = langue.TEXTES["en"], langue.TEXTES["fr"]
     return {
         "name": NOM_COMMANDE,
@@ -60,10 +71,11 @@ def commande_dcs() -> dict:
             {
                 "type": 1,
                 "name": sous,
-                "description": en[_cle_ordre(type_)],
-                "description_localizations": {"fr": fr[_cle_ordre(type_)]},
+                "description": en[cle],
+                "description_localizations": {"fr": fr[cle]},
             }
-            for sous, type_ in SOUS_COMMANDES.items()
+            for sous, cle in [(SOUS_STATUT, "dcs_statut_desc")]
+            + [(sous, _cle_ordre(type_)) for sous, type_ in SOUS_COMMANDES.items()]
         ],
     }
 
@@ -117,6 +129,106 @@ def _nom(member: dict, user: dict) -> str:
     return member.get("nick") or user.get("global_name") or user.get("username") or str(user.get("id"))
 
 
+# --- `/rr-agent statut` -------------------------------------------------------------------------------------------------
+# Lot « L'état du serveur DCS » : la vue d'`agent_etat`, en texte.
+
+
+def _echappe(texte: str) -> str:
+    """Un nom d'instance ou de mission dans le message : sur une ligne, le Markdown de Discord échappé. Aucune mention ne
+    part : la réponse porte `allowed_mentions` vide."""
+    return _MARKDOWN.sub(r"\\\1", " ".join(texte.splitlines()).strip())
+
+
+def _duree(t: dict, secondes: int) -> str:
+    """Sous 60 min `{m} min` ; sous 24 h `{h} h {mm}` ; au-delà `{j} j` (en anglais `d`). Arrondi en bas."""
+    minutes = secondes // 60
+    if minutes < 60:
+        return _remplir(t["dcs_statut_minutes"], m=str(minutes))
+    if minutes < 24 * 60:
+        return _remplir(t["dcs_statut_heures"], h=str(minutes // 60), mm=f"{minutes % 60:02d}")
+    return _remplir(t["dcs_statut_jours"], j=str(minutes // (24 * 60)))
+
+
+def _joueurs(t: dict, langue_: str, n: int) -> str:
+    """Le singulier : 0 et 1 en français, 1 seul en anglais."""
+    singulier = n <= 1 if langue_ == "fr" else n == 1
+    return _remplir(t["dcs_statut_joueur" if singulier else "dcs_statut_joueurs"], n=str(n))
+
+
+def _compte(valeur: int, total: int) -> str:
+    """`x / y` ; un « / y » nul ne s'écrit pas."""
+    return f"{valeur} / {total}" if total else str(valeur)
+
+
+def _lignes_serveur(t: dict, langue_: str, serveur: dict) -> list[tuple[str, bool]]:
+    """Les lignes d'un serveur, chacune avec « est une ligne d'instance » : l'état, les comptes, puis les instances."""
+    if serveur["etat"] == "non-transmis":
+        return [(t["dcs_statut_non_transmis"], False)]
+    if serveur["etat"] == "injoignable":
+        # `<t:…:f>` : Discord l'affiche dans le fuseau de chacun. Sans la ligne des comptes.
+        unix = int(datetime.fromisoformat(serveur["vu_le"]).timestamp())
+        lignes = [(_remplir(t["dcs_statut_injoignable"], heure=f"<t:{unix}:f>"), False)]
+    else:
+        age, c = serveur["age_s"], serveur["comptes"]
+        releve = _remplir(t["dcs_statut_releve_s"], n=str(age)) if age < 60 else _remplir(t["dcs_statut_releve_min"], n=str(age // 60))
+        lignes = [
+            (_remplir(t["dcs_statut_ok"], releve=releve), False),
+            (_remplir(
+                t["dcs_statut_comptes"], demarrees=_compte(c["demarrees"], c["instances"]),
+                missions=_compte(c["missions"], c["demarrees"]), pauses=_compte(c["pauses"], c["missions"]),
+                joueurs=str(c["joueurs"]),
+            ), False),
+        ]
+    if not serveur["instances"]:
+        lignes.append((t["dcs_statut_aucune"], False))
+    for i in serveur["instances"]:
+        morceaux = [t[_ETATS_INSTANCE[i["etat"]]]]
+        if i["mission"]:
+            morceaux.append(_echappe(i["mission"]))
+        if i["duree_s"] is not None:
+            morceaux.append(_duree(t, i["duree_s"]))
+        if i["joueurs"] is not None:
+            morceaux.append(_joueurs(t, langue_, i["joueurs"]))
+        lignes.append((_remplir(t["dcs_statut_instance"], nom=_echappe(i["nom"]), details=" · ".join(morceaux)), True))
+    return lignes
+
+
+def _texte_statut(t: dict, langue_: str, vue: dict) -> str:
+    """Le message, `MESSAGE_MAX` caractères au plus : les instances en trop se remplacent par une dernière ligne
+    `dcs_statut_reste`, jamais une ligne coupée."""
+    if not vue["serveurs"]:
+        return t["dcs_statut_sans_jeton"]
+    lignes = [ligne for serveur in vue["serveurs"] for ligne in _lignes_serveur(t, langue_, serveur)]
+    message = "\n".join(texte for texte, _ in lignes)
+    if len(message) <= MESSAGE_MAX:
+        return message
+    while lignes:
+        lignes.pop()
+        # Les instances retirées : celles du tout, moins celles qui restent.
+        enlevees = sum(len(s["instances"]) for s in vue["serveurs"]) - sum(1 for _, instance in lignes if instance)
+        message = "\n".join([texte for texte, _ in lignes] + [_remplir(t["dcs_statut_reste"], n=str(enlevees))])
+        if len(message) <= MESSAGE_MAX:
+            break
+    return message
+
+
+async def _statut(db: AsyncSession, member: dict, user: dict, langue_: str) -> dict:
+    """La réponse à `/rr-agent statut` : ouverte à un administrateur, à un rôle qui ouvre l'application et à qui peut déjà
+    piloter l'agent. Immédiate, éphémère, sans mention ni suivi ; aucun ordre posé."""
+    t = langue.textes(langue_)
+    roles = [str(r) for r in member.get("roles", [])]
+    if not (
+        _droit(member, user)
+        or set(roles) & await _app_access_role_ids(db)
+        or await has_capability(db, roles, AGENT_PILOT)
+    ):
+        return _ephemere(t["dcs_statut_refus"])
+    vue = await agent_etat.vue(db, agent_ordres._maintenant())
+    reponse = _ephemere(_texte_statut(t, langue_, vue))
+    reponse["data"]["allowed_mentions"] = {"parse": []}
+    return reponse
+
+
 async def _traiter(db: AsyncSession, body: dict) -> dict:
     data = body.get("data") or {}
     langue_ = langue.langue_discord(body.get("locale"))
@@ -126,11 +238,13 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     options = data.get("options") or []
     sous = options[0].get("name") if options and isinstance(options[0], dict) else None
     type_ = SOUS_COMMANDES.get(sous) if isinstance(sous, str) else None
-    if not member or type_ is None:
+    if not member or (type_ is None and sous != SOUS_STATUT):
         # Message privé (la commande ne vaut que dans le serveur) ou sous-commande inconnue.
         return _ephemere(t["dcs_refus_droit"])
 
     user = member.get("user") or {}
+    if sous == SOUS_STATUT:   # avant le droit de piloter : aucun ordre, une autre porte
+        return await _statut(db, member, user, langue_)
     user_id = str(user["id"])
     roles = [str(r) for r in member.get("roles", [])]
     if not (_droit(member, user) or await has_capability(db, roles, AGENT_PILOT)):

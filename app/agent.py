@@ -23,6 +23,10 @@ des images de Battleground (`images`) ; l'App répond au calque par celles qui l
 reçoit une à une (`POST /api/agent/battleground/images`), les range sur le disque (`_battleground/`, hors des
 sauvegardes), ne garde que celles du dernier calque (24 h de grâce) et les sert avec lui (`app.api`).
 
+Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) : `POST /api/agent/etat`, sur le même jeton, reçoit l'état des instances (64 Kio
+au plus) ; le canal des ordres lit l'en-tête `X-RR-Agent-Etat` (rien n'a changé). La validation et la vue sont dans
+`app.agent_etat`.
+
 Lot « Les ordres à l'agent » (`rr-v1.3.0+60`) : le canal d'ordres, sur le même jeton -- `GET /api/agent/ordres` remet à
 l'agent les ordres que le Centre a posés (il attend quelques secondes un ordre à venir, sans tenir de connexion à la base),
 `POST /api/agent/ordres/{id}` en reçoit le résultat. La file et ses délais sont dans `app.agent_ordres`.
@@ -54,7 +58,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_ordres, taches
+from app import agent_etat, agent_ordres, taches
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
@@ -972,7 +976,8 @@ async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)
 
 # --- Les ordres à l'agent ---------------------------------------------------------------
 # Lot « Les ordres à l'agent » (`rr-v1.3.0+60`) : le canal que l'agent appelle pour recevoir les ordres du Centre, puis pour en
-# rendre le résultat. Le jeton d'abord (401), comme partout ; les en-têtes `X-RR-Agent-*` ne sont ni exigés ni enregistrés.
+# rendre le résultat. Le jeton d'abord (401), comme partout ; les en-têtes `X-RR-Agent-*` ne sont ni exigés ni enregistrés
+# (lot « L'état du serveur DCS » : `X-RR-Agent-Etat` se lit, sans être exigé, pour l'âge du dernier état).
 
 
 def _nettoye(texte: str) -> str:
@@ -1002,6 +1007,8 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
     delai = min(_attente_demandee(request.query_params.get("attente")), agent_ordres.ATTENTE_PLAFOND)
     debut = agent_ordres._maintenant()
     await agent_ordres.noter_l_appel(db, jeton_id, debut)
+    # Lot « L'état du serveur DCS » : « rien n'a changé » -- l'âge du dernier état reçu, dans la même transaction.
+    await agent_etat.noter_l_en_tete(db, jeton_id, request.headers.get("x-rr-agent-etat"), debut)
     await db.commit()
     dernier = False
     while True:
@@ -1073,6 +1080,37 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
     await db.commit()
     agent_ordres.signaler_rendu()   # rr-v1.3.0+61 : le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
     return JSONResponse({"ok": True})
+
+
+# --- L'état du serveur DCS --------------------------------------------------------------
+# Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) : l'état des instances, que l'agent envoie au passage de sa tâche, et
+# pendant le canal d'ordres quand il a changé.
+
+
+@router.post("/etat")
+async def recevoir_l_etat(request: Request, db: AsyncSession = Depends(get_db)):
+    """Corps du contrat `{"format": 1, "version", "releve_le", "instances": [...]}` (64 Kio au plus : 413) ; remplace l'état
+    du jeton et rend `200 {"id"}`. `401` d'abord (jeton, aussi quand il est révoqué pendant la lecture du corps), `422` pour
+    un corps hors du contrat. Rien au journal du Centre."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    # Motif « A3 » : la transaction de lecture se clôt ; la connexion ne reste pas prise pendant la lecture du corps.
+    await db.rollback()
+    try:
+        corps = await request.json()
+    except (ValueError, RecursionError):
+        corps = None
+    try:
+        donnees = agent_etat.valider(corps)
+    except agent_etat.CorpsRefuse as exc:
+        return _refus(422, str(exc))
+    etat_id = await agent_etat.ecrire(db, jeton_id, donnees, agent_ordres._maintenant())
+    if etat_id is None:
+        await db.rollback()
+        return _refus_jeton()
+    await db.commit()
+    return JSONResponse({"id": etat_id})
 
 
 # --- La lecture par le Débrief ----------------------------------------------------------

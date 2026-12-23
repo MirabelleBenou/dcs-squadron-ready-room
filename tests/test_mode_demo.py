@@ -101,7 +101,7 @@ def test_demo_mur_route_par_route(monkeypatch):
         assert reponse.json() == MUR_DEMO, (methode, chemin)
         eprouvees += 1
     # Toutes : les chemins machine, `/auth/logout` et `/auth/lien` compris (le mur invité, lui, en laisse 67).
-    assert eprouvees == 79      # +2 : les routes d'ordres de l'agent (`POST /api/agent/ordres/{id}`, `POST /api/command/agent/ordres`) ; +1 : `PUT /api/command/rights/agent-pilot` ; +3 : `POST`, `PUT` et `DELETE /api/agenda` (lot « Mon agenda »)
+    assert eprouvees == 80      # +1 : `POST /api/agent/etat` (lot « L'état du serveur DCS ») ; +2 : les routes d'ordres de l'agent (`POST /api/agent/ordres/{id}`, `POST /api/command/agent/ordres`) ; +1 : `PUT /api/command/rights/agent-pilot` ; +3 : `POST`, `PUT` et `DELETE /api/agenda` (lot « Mon agenda »)
 
 
 def test_demo_mur_avec_cookie_membre(monkeypatch):

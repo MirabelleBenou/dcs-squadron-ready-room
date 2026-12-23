@@ -9,7 +9,9 @@ ordres des boutons du Centre (`app/agent_discord.py`), et le masque du jeton d'i
 5. `test_pose_reussie` -- l'ordre, la réponse, `agent-version`, l'anglais ; `test_journal_seulement_avec_un_profil` ;
 6. `test_suivi_*` -- le résultat, le refus, « sans réponse », « non récupéré », le PATCH qui échoue, le jeton absent des logs ;
 7. `test_exception_imprevue` -- l'éphémère `dcs_erreur`, rollback ;
-8. `test_masque_*` -- le vrai `_bot_request` : le jeton d'interaction n'est dans aucun log ni dans la clé de limite.
+8. `test_masque_*` -- le vrai `_bot_request` : le jeton d'interaction n'est dans aucun log ni dans la clé de limite ;
+9. `test_statut_*` (lot « L'état du serveur DCS ») -- `/rr-agent statut` : la porte de l'application, aucun ordre posé ;
+   injoignable, non transmis, sans jeton ; les noms échappés, sans mention ; 2 000 caractères au plus.
 
 Hors ligne : la base est la `FausseBase` de `test_agent_ordres` (étendue), Discord se simule par `httpx.MockTransport`.
 """
@@ -28,6 +30,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import agent_discord, agent_ordres, connexion_secours, discord_rsvp, langue
+from app.auth import invalidate_app_access_cache
 from app.config import settings
 from app.db import get_db
 from app.main import app
@@ -71,7 +74,9 @@ def banc(monkeypatch):
         suivis.append(args)
 
     monkeypatch.setattr(agent_discord, "suivre", faux_suivi)
-    return SimpleNamespace(db=db, horloge=horloge, suivis=suivis)
+    invalidate_app_access_cache()      # la porte de l'application garde les rôles en mémoire
+    yield SimpleNamespace(db=db, horloge=horloge, suivis=suivis)
+    invalidate_app_access_cache()
 
 
 def corps(sous="rrlog", *, user_id=MEMBRE_ID, roles=(), permissions="0", nick=None, global_name="Hunter", username="hunter42",
@@ -112,13 +117,14 @@ def logs_app(caplog) -> str:
 def test_commande_dcs_et_enregistrement(monkeypatch):
     c = agent_discord.commande_dcs()
     assert (c["name"], c["type"]) == ("rr-agent", 1)
-    assert c["description"] == "Orders to the DCS server agent" and c["description_localizations"] == {"fr": "Ordres à l'agent du serveur DCS"}
-    assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "rrlog"), (1, "maj"), (1, "version")]
+    assert c["description"] == "DCS server: status, agent orders" and c["description_localizations"] == {"fr": "Serveur DCS : état, ordres à l'agent"}
+    assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "statut"), (1, "rrlog"), (1, "maj"), (1, "version")]
     assert agent_discord.SOUS_COMMANDES == {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
     assert set(agent_discord.SOUS_COMMANDES.values()) == set(agent_ordres.TYPES)      # le contrat avec l'agent ne change pas
-    assert [o["description"] for o in c["options"]] == ["Send .rrlog files", "Check for updates", "Read the agent version"]
+    assert [o["description"] for o in c["options"]] == [
+        "DCS server status", "Send .rrlog files", "Check for updates", "Read the agent version"]
     assert [o["description_localizations"]["fr"] for o in c["options"]] == [
-        "Envoyer les .rrlog", "Vérifier les mises à jour", "Lire la version de l'agent"]
+        "État du serveur DCS", "Envoyer les .rrlog", "Vérifier les mises à jour", "Lire la version de l'agent"]
     assert all(set(o) == {"type", "name", "description", "description_localizations"} for o in c["options"])
     assert set(c) == {"name", "type", "description", "description_localizations", "options"}   # ni permissions, ni autre option
 
@@ -633,3 +639,96 @@ def test_reveil_des_resultats():
         assert agent_ordres._attentes_rendu == set() and agent_ordres._attentes == set()
 
     asyncio.run(scenario())
+
+
+# --- 9 · `statut` ------------------------------------------------------------------------------------------------------------
+
+ROLE_APPLI = "800000000000000003"
+
+
+def donner_un_etat(banc, instances, vu_il_y_a=timedelta(seconds=12)):
+    """Un jeton et sa ligne d'état, reçue `vu_il_y_a` avant T0."""
+    donner_un_jeton(banc.db)
+    vu = T0 - vu_il_y_a
+    banc.db.etats = [SimpleNamespace(jeton_id=banc.db.jetons[-1].id, vu_le=vu, recu_le=vu, releve_le=vu,
+                                     instances=instances)]
+
+
+def une(cle, etat="en-cours", nom=None, mission=None, joueurs=None, minutes=None, avant=timedelta(seconds=12)):
+    depuis = None if minutes is None else (T0 - avant - minutes * MIN).isoformat()
+    return {"cle": cle, "nom": nom, "etat": etat, "depuis": depuis, "mission": mission, "joueurs": joueurs}
+
+
+def statut(db, **plus):
+    plus.setdefault("roles", [ROLE_APPLI])
+    rep = traiter(db, corps("statut", **plus))
+    return texte(rep), rep
+
+
+def test_statut_le_membre_de_l_application(banc):
+    banc.db.capacites |= {(ROLE_APPLI, "app.access")}
+    donner_un_etat(banc, [
+        une("b", "dcs-arrete", nom="Essais de missions", minutes=3 * 24 * 60),
+        une("a", nom="Campagne Caucase", mission="Foothold Caucasus", joueurs=7, minutes=134),
+    ])
+    contenu, rep = statut(banc.db)
+    assert contenu.split("\n") == [
+        "État serveur : OK · relevé il y a 12 s",
+        "Instances démarrées : 1 / 2 · Missions démarrées : 1 / 1 · Missions en pause : 0 / 1 · Joueurs : 7",
+        "- **Campagne Caucase** : En cours · Foothold Caucasus · 2 h 14 · 7 joueurs",
+        "- **Essais de missions** : DCS arrêté · 3 j",
+    ]
+    assert rep["data"]["allowed_mentions"] == {"parse": []}
+    # Aucun ordre, aucun suivi, rien au journal, aucune écriture.
+    assert banc.db.ordres == [] and banc.suivis == [] and banc.db.journal == [] and banc.db.commits == 0
+    contenu, _ = statut(banc.db, locale="en-US")
+    assert contenu.split("\n")[0] == "Server status: OK · read 12 s ago"
+    assert contenu.split("\n")[2] == "- **Campagne Caucase**: Running · Foothold Caucasus · 2 h 14 · 7 players"
+    assert contenu.endswith("DCS stopped · 3 d")
+    # Sans accès (ni à l'application, ni au pilotage) : refus ; en message privé : le refus d'aujourd'hui.
+    assert statut(banc.db, roles=[ROLE_AUTRE])[0] == FR["dcs_statut_refus"]
+    assert statut(banc.db, roles=[ROLE_AUTRE], locale="en-GB")[0] == EN["dcs_statut_refus"]
+    assert statut(banc.db, member=False, user_id=ADMIN["id"])[0] == FR["dcs_refus_droit"]
+    # Ce membre sur `rrlog` : le refus d'avant.
+    assert texte(traiter(banc.db, corps("rrlog", roles=[ROLE_APPLI]))) == FR["dcs_refus_droit"]
+    # Qui pilote l'agent lit aussi : l'administrateur, le bit 8, le rôle `agent.pilot`.
+    for plus in ({"user_id": ADMIN["id"], "roles": []}, {"permissions": "8", "roles": []}, {"roles": [ROLE_PILOTE_AGENT]}):
+        assert statut(banc.db, **plus)[0].startswith("État serveur : OK"), plus
+    assert banc.db.ordres == []
+
+
+def test_statut_injoignable_non_transmis_sans_jeton(banc):
+    banc.db.capacites |= {(ROLE_APPLI, "app.access")}
+    assert statut(banc.db)[0] == FR["dcs_statut_sans_jeton"]
+    donner_un_jeton(banc.db)
+    assert statut(banc.db)[0] == FR["dcs_statut_non_transmis"]
+    assert statut(banc.db, locale="en-US")[0] == EN["dcs_statut_non_transmis"]
+    banc.db.jetons.clear()
+    donner_un_etat(banc, [une("a", nom="Principal", joueurs=1, avant=10 * MIN)], vu_il_y_a=10 * MIN)
+    unix = int((T0 - 10 * MIN).timestamp())
+    assert statut(banc.db)[0].split("\n") == [
+        f"État serveur : injoignable · dernier état reçu <t:{unix}:f>",
+        "- **Principal** : En cours · 1 joueur",
+    ]
+    # Aucune instance : le texte, après les comptes ; un « / y » nul ne s'écrit pas.
+    banc.db.jetons.clear()
+    donner_un_etat(banc, [])
+    assert statut(banc.db)[0].split("\n")[1:] == [
+        "Instances démarrées : 0 · Missions démarrées : 0 · Missions en pause : 0 · Joueurs : 0", FR["dcs_statut_aucune"]]
+
+
+def test_statut_noms_echappes_et_message_borne(banc):
+    banc.db.capacites |= {(ROLE_APPLI, "app.access")}
+    donner_un_etat(banc, [une("a", nom="*a*_b_@everyone", mission="x|y~z>`w\\\nligne")])
+    contenu, rep = statut(banc.db)
+    assert contenu.split("\n")[2] == "- **\\*a\\*\\_b\\_@everyone** : En cours · x\\|y\\~z\\>\\`w\\\\ ligne"
+    assert rep["data"]["allowed_mentions"] == {"parse": []}
+    banc.db.jetons.clear()
+    donner_un_etat(banc, [une(f"s{i:02d}", nom="n" * 100, mission="m" * 100, joueurs=2) for i in range(32)])
+    contenu, _ = statut(banc.db)
+    lignes = contenu.split("\n")
+    assert len(contenu) <= 2000
+    gardees = len(lignes) - 3
+    assert gardees >= 1 and lignes[-1] == FR["dcs_statut_reste"].replace("{n}", str(32 - gardees))
+    assert all(ligne.endswith("2 joueurs") for ligne in lignes[2:-1])          # jamais une ligne coupée
+    assert len(contenu) + len(lignes[2]) + 1 > 2000                            # aucune ligne de trop n'est retirée
