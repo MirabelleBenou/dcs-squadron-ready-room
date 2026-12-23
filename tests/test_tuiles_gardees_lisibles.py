@@ -74,6 +74,8 @@ def miroir(tmp_path, monkeypatch):
     tuiles_dcs.ABSENTES.clear()
     tuiles_dcs.ESSAIS.clear()
     monkeypatch.setattr(tuiles_dcs, "_AVERTI", False)
+    monkeypatch.setattr(tuiles_dcs, "_ECHECS_OLYMPUS", 0)
+    monkeypatch.setattr(tuiles_dcs, "_RECUL_OLYMPUS_JUSQUA", 0.0)
     faux = _Olympus(AssertionError("appel à Olympus imprévu"))
     monkeypatch.setattr(
         tuiles_dcs, "_CLIENT", httpx.AsyncClient(transport=httpx.MockTransport(faux))
@@ -125,10 +127,16 @@ def test_tuile_remplacee_a_la_revalidation_est_en_0644(monkeypatch):
     os.utime(fichier, (date, date))
     neuve = _PNG + b"nouvelle"
     olympus = _brancher_olympus(monkeypatch, httpx.Response(200, content=neuve))
-    r = _client().get(_URL)
+    client = _client()
+    # L'ancienne est rendue tout de suite ; la revalidation passe derrière.
+    r = client.get(_URL)
     assert r.status_code == 200
-    assert r.headers["x-tuile"] == "olympus"
+    assert r.content == _PNG + b"ancienne"
+    assert r.headers["x-tuile"] == "cache"
     assert len(olympus.appels) == 1
     assert fichier.read_bytes() == neuve
     assert stat.S_IMODE(fichier.stat().st_mode) == 0o644
     assert [p.name for p in fichier.parent.iterdir()] == ["94.png"]
+    r = client.get(_URL)
+    assert r.content == neuve and r.headers["x-tuile"] == "cache"
+    assert len(olympus.appels) == 1

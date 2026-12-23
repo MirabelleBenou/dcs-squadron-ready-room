@@ -9,8 +9,8 @@ Pour chaque tuile, dans l'ordre :
 0. Lot « rr-tuiles-adresse-publique » : quand `TILES_SHARED` n'est pas vide, le
    service de tuiles partagé d'abord -- la tuile partagée gardée
    (`TILES_CACHE_DIR/partagees/<clé>/<z>/<x>/<y>.png`, `X-Tuile:
-   cache-partagee`, revalidée après 30 jours auprès du service), puis le
-   service lui-même (`X-Tuile: partagee`, la tuile est gardée). `404` : retenue
+   cache-partagee`, revalidée après 30 jours auprès du service, derrière la
+   réponse), puis le service lui-même (`X-Tuile: partagee`, la tuile est gardée). `404` : retenue
    absente 24 heures ; `429` : recul du service pendant `Retry-After` secondes
    (1 à 600, 60 sans valeur lisible) ; toute autre réponse ou erreur : recul de
    60 secondes. Le service partagé ne fait jamais répondre `502` : son échec
@@ -25,9 +25,19 @@ Pour chaque tuile, dans l'ordre :
 Lot « Le miroir des tuiles DCS se tient à jour » (`v1.0060`) : une tuile
 gardée depuis plus de 30 jours (la date du fichier) est redemandée à Olympus
 avec cette date (`If-Modified-Since`) ; `304` : elle reste, sa date est remise
-au jour ; `200` : la nouvelle la remplace ; tout le reste : l'ancienne est
-servie et la question ne se repose pas avant 24 heures. Les archives extraites
+au jour ; `200` : la nouvelle la remplace ; tout le reste : l'ancienne reste
+et la question ne se repose pas avant 24 heures. Les archives extraites
 (`TILES_DIR`) ne sont jamais revalidées.
+
+Lot « rr-tuiles-olympus-recul » : un serveur de tuiles en panne ne se fait plus
+attendre. Après 3 échecs de suite d'Olympus, il n'est plus demandé pendant 300
+secondes : une tuile qu'on n'a pas est répondue `502` aussitôt. Passé ce délai,
+une seule demande part (l'éclaireuse) : sa réussite rouvre tout, son échec
+laisse le recul. Chaque source a son client HTTP ; une demande qui ne trouve
+pas de connexion libre en 3 secondes est « occupée » : ni échec ni recul. Une
+tuile gardée de plus de 30 jours, partagée ou d'Olympus, est servie tout de
+suite et revalidée derrière la réponse : la neuve se voit à la demande
+suivante.
 
 Lot « Les tuiles gardées lisibles » (`v1.0065`) : une tuile gardée est écrite
 avec les droits 0644, pour que le serveur public des tuiles de la VM (nginx,
@@ -56,6 +66,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Response
+from starlette.background import BackgroundTask
 
 from app.config import settings
 
@@ -79,6 +90,8 @@ _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_MAX_OCTETS = 2_000_000
 _DELAI_CONNEXION_S = 3.0
 _DELAI_TOTAL_S = 8.0
+# Lot « rr-tuiles-olympus-recul » : l'attente au plus d'une connexion libre.
+_DELAI_FILE_S = 3.0
 _USER_AGENT = "SquadronReadyRoom/1.0 (miroir de tuiles DCS)"
 
 _LIBRE_MIN_OCTETS = 10 * 1024**3  # rien n'est gardé s'il reste moins de 10 Gio
@@ -125,9 +138,19 @@ _RECUL_DEFAUT_S = 60
 _RECUL_MAX_S = 600
 _SOUS_DOSSIER_PARTAGEES = "partagees"
 
-# Le client d'Olympus, créé une fois (au premier besoin). Les tests y posent
-# un client à transport simulé.
+# Lot « rr-tuiles-olympus-recul » : le recul d'Olympus. Les échecs de suite, et
+# l'instant (`_horloge()`) avant lequel Olympus n'est plus demandé : en mémoire
+# du processus, perdus au redémarrage.
+_ECHECS_OLYMPUS = 0
+_RECUL_OLYMPUS_JUSQUA = 0.0
+_ECHECS_MAX_OLYMPUS = 3
+_RECUL_OLYMPUS_S = 300
+
+# Un client par source, créé une fois (au premier besoin) : celui d'Olympus et
+# celui du service partagé, pour qu'une source qui traîne ne prenne pas les
+# connexions de l'autre. Les tests y posent un client à transport simulé.
 _CLIENT: httpx.AsyncClient | None = None
+_CLIENT_PARTAGE: httpx.AsyncClient | None = None
 
 # L'avertissement unique : posé à la première garde impossible.
 _AVERTI = False
@@ -162,30 +185,48 @@ def _lire(chemin: Path) -> bytes | None:
         return None
 
 
+def _nouveau_client() -> httpx.AsyncClient:
+    """Les réglages communs aux deux clients."""
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(
+            _DELAI_TOTAL_S, connect=_DELAI_CONNEXION_S, pool=_DELAI_FILE_S
+        ),
+        follow_redirects=False,
+    )
+
+
 def _client() -> httpx.AsyncClient:
+    """Le client d'Olympus."""
     global _CLIENT
     if _CLIENT is None:
-        _CLIENT = httpx.AsyncClient(
-            timeout=httpx.Timeout(_DELAI_TOTAL_S, connect=_DELAI_CONNEXION_S),
-            follow_redirects=False,
-        )
+        _CLIENT = _nouveau_client()
     return _CLIENT
 
 
+def _client_partage() -> httpx.AsyncClient:
+    """Le client du service partagé."""
+    global _CLIENT_PARTAGE
+    if _CLIENT_PARTAGE is None:
+        _CLIENT_PARTAGE = _nouveau_client()
+    return _CLIENT_PARTAGE
+
+
 def _horloge() -> float:
-    """L'instant monotone des tables et du recul du service partagé ; les tests
-    remplacent cette fonction pour avancer le temps."""
+    """L'instant monotone des tables du service partagé et des deux reculs ; les
+    tests remplacent cette fonction pour avancer le temps."""
     return time.monotonic()
 
 
 async def _telecharger(
-    url: str, depuis: float | None = None
+    client: httpx.AsyncClient, url: str, depuis: float | None = None
 ) -> tuple[str, bytes | None, str | None]:
-    """Demande l'URL d'une tuile, pour Olympus comme pour le service partagé.
-    `("ok", octets, None)`, `("absente", None, None)` pour un `404`,
-    `("limite", None, <Retry-After>)` pour un `429`, `("erreur", None, None)` pour
-    tout le reste (délai, réseau, redirection, autre statut, corps trop gros ou
-    qui n'est pas un PNG). Ni cookie ni en-tête du membre : seule l'URL part.
+    """Demande l'URL d'une tuile avec `client`, pour Olympus comme pour le service
+    partagé. `("ok", octets, None)`, `("absente", None, None)` pour un `404`,
+    `("limite", None, <Retry-After>)` pour un `429`, `("occupee", None, None)`
+    quand aucune connexion du client ne s'est libérée (`httpx.PoolTimeout` : rien
+    n'est parti), `("erreur", None, None)` pour tout le reste (délai, réseau,
+    redirection, autre statut, corps trop gros ou qui n'est pas un PNG). Ni
+    cookie ni en-tête du membre : seule l'URL part.
     Avec `depuis` (la date du fichier gardé), la demande est conditionnelle
     (`If-Modified-Since`) et un `304` se lit `("inchangee", None, None)`. Sans
     `depuis`, un `304` reste une erreur."""
@@ -194,7 +235,7 @@ async def _telecharger(
         entetes["If-Modified-Since"] = formatdate(depuis, usegmt=True)
 
     async def _aller() -> tuple[str, bytes | None, str | None]:
-        async with _client().stream("GET", url, headers=entetes) as reponse:
+        async with client.stream("GET", url, headers=entetes) as reponse:
             if depuis is not None and reponse.status_code == 304:
                 return "inchangee", None, None
             if reponse.status_code == 404:
@@ -214,8 +255,14 @@ async def _telecharger(
 
     try:
         return await asyncio.wait_for(_aller(), timeout=_DELAI_TOTAL_S)
-    except Exception:  # noqa: BLE001 -- tout incident se lit « erreur »
+    except httpx.PoolTimeout:
+        return "occupee", None, None
+    except Exception:  # noqa: BLE001 -- tout autre incident se lit « erreur »
         return "erreur", None, None
+
+
+def _olympus_en_recul() -> bool:
+    return _horloge() < _RECUL_OLYMPUS_JUSQUA
 
 
 async def _demander(
@@ -223,16 +270,36 @@ async def _demander(
 ) -> tuple[str, bytes | None]:
     """Demande la tuile à Olympus. `("ok", octets)`, `("absente", None)` pour
     un `404`, `("erreur", None)` pour tout le reste (délai, réseau, redirection,
-    autre statut, `429` compris, corps trop gros ou qui n'est pas un PNG). Ni
-    cookie ni en-tête du membre : seule l'URL part.
+    autre statut, `429` compris, corps trop gros ou qui n'est pas un PNG),
+    `("occupee", None)` quand aucune connexion n'était libre. Ni cookie ni
+    en-tête du membre : seule l'URL part.
 
     Lot « Le miroir des tuiles DCS se tient à jour » : avec `depuis` (la date
     du fichier gardé), la demande est conditionnelle (`If-Modified-Since`) et un
-    `304` se lit `("inchangee", None)`. Sans `depuis`, un `304` reste une erreur."""
+    `304` se lit `("inchangee", None)`. Sans `depuis`, un `304` reste une erreur.
+
+    Lot « rr-tuiles-olympus-recul » : toute demande à Olympus passe par ici. En
+    recul, rien ne part : `("recul", None)`. Après 3 échecs de suite, chaque
+    échec repousse le recul de 300 secondes ; une réponse (`ok`, `absente`,
+    `inchangee`) le lève. Le recul passé, la première demande part seule : elle
+    le repousse avant de partir."""
+    global _ECHECS_OLYMPUS, _RECUL_OLYMPUS_JUSQUA
+    # La demande est permise ou non avant tout `await`.
+    if _olympus_en_recul():
+        return "recul", None
+    if _ECHECS_OLYMPUS >= _ECHECS_MAX_OLYMPUS:
+        _RECUL_OLYMPUS_JUSQUA = _horloge() + _RECUL_OLYMPUS_S  # l'éclaireuse
     url = f"{settings.TILES_UPSTREAM.rstrip('/')}/{cle}/{z}/{x}/{y}.png"
-    etat, octets, _ = await _telecharger(url, depuis)
+    etat, octets, _ = await _telecharger(_client(), url, depuis)
     if etat == "limite":
         etat = "erreur"  # le `429` d'Olympus reste un `502` (rien ne change envers lui)
+    if etat == "erreur":
+        _ECHECS_OLYMPUS += 1
+        if _ECHECS_OLYMPUS >= _ECHECS_MAX_OLYMPUS:
+            _RECUL_OLYMPUS_JUSQUA = _horloge() + _RECUL_OLYMPUS_S
+    elif etat != "occupee":
+        _ECHECS_OLYMPUS = 0
+        _RECUL_OLYMPUS_JUSQUA = 0.0
     return etat, octets
 
 
@@ -354,11 +421,12 @@ def _garder(cle: str, z: int, x: int, y: int, octets: bytes, sous: str | None = 
                 pass
 
 
-def _servie(octets: bytes, origine: str) -> Response:
+def _servie(octets: bytes, origine: str, tache: BackgroundTask | None = None) -> Response:
     return Response(
         content=octets,
         media_type="image/png",
         headers={"Cache-Control": _CACHE_SERVIE, "X-Tuile": origine},
+        background=tache,
     )
 
 
@@ -372,28 +440,41 @@ def _absente() -> Response:
 async def _servir_gardee(
     cle: str, z: int, x: int, y: int, chemin: Path, octets: bytes
 ) -> Response:
-    """Une tuile gardée, lue. Plus jeune que 30 jours, ou déjà redemandée dans
-    les 24 dernières heures : servie telle quelle. Sinon, demande conditionnelle
-    à Olympus : `304` (date remise au jour), `200` PNG (la nouvelle remplace
-    l'ancienne), tout le reste (l'ancienne est servie, rien ne change sur le
-    disque, un essai récent est noté). Jamais une erreur serveur."""
+    """Une tuile gardée, lue : servie tout de suite, telle quelle. Plus vieille
+    que 30 jours, sans essai dans les 24 dernières heures et Olympus hors recul,
+    elle est revalidée derrière la réponse (`_revalider`) ; l'essai est noté
+    avant de répondre, pour qu'une seule demande parte. Jamais une erreur
+    serveur."""
     date = await asyncio.to_thread(_date_fichier, chemin)
-    if date is None or time.time() - date < _REVALIDATION_S or _essai_recent(cle, z, x, y):
+    if (
+        date is None
+        or time.time() - date < _REVALIDATION_S
+        or _essai_recent(cle, z, x, y)
+        or _olympus_en_recul()
+    ):
         return _servie(octets, "cache")
-
-    etat, neuf = await _demander(cle, z, x, y, depuis=date)
-    if etat == "inchangee":
-        if await asyncio.to_thread(_rajeunir, chemin):
-            _effacer_essai(cle, z, x, y)
-        else:
-            _noter_essai(cle, z, x, y)  # date non remise : pas de demande à chaque tuile
-        return _servie(octets, "cache")
-    if etat == "ok" and neuf is not None:
-        await asyncio.to_thread(_garder, cle, z, x, y, neuf)
-        _effacer_essai(cle, z, x, y)
-        return _servie(neuf, "olympus")
     _noter_essai(cle, z, x, y)
-    return _servie(octets, "cache")
+    return _servie(octets, "cache", BackgroundTask(_revalider, cle, z, x, y, chemin, date))
+
+
+async def _revalider(cle: str, z: int, x: int, y: int, chemin: Path, date: float) -> None:
+    """La demande conditionnelle à Olympus, après la réponse : `304` (date remise
+    au jour), `200` PNG (la nouvelle remplace l'ancienne, servie à la demande
+    suivante). L'essai s'efface alors, et aussi quand rien n'a été demandé
+    (`recul`, `occupee`) ; il reste sinon (erreur, absente, date non remise,
+    tuile non gardée). Ne lève jamais."""
+    try:
+        etat, neuf = await _demander(cle, z, x, y, depuis=date)
+        if etat in ("recul", "occupee"):
+            _effacer_essai(cle, z, x, y)
+        elif etat == "inchangee":
+            if await asyncio.to_thread(_rajeunir, chemin):
+                _effacer_essai(cle, z, x, y)
+        elif etat == "ok" and neuf is not None:
+            if await asyncio.to_thread(_garder, cle, z, x, y, neuf):
+                _effacer_essai(cle, z, x, y)
+    except Exception:  # noqa: BLE001 -- la réponse est partie ; l'essai noté reste
+        pass
 
 
 # --- Lot « rr-tuiles-adresse-publique » : le service de tuiles partagé ----------
@@ -481,7 +562,7 @@ async def _demander_partagee(
     """Demande la tuile au service partagé : mêmes états que `_telecharger`, le
     `429` compris (`("limite", None, <Retry-After>)`)."""
     url = f"{settings.TILES_SHARED.strip().rstrip('/')}/{cle}/{z}/{x}/{y}.png"
-    return await _telecharger(url, depuis)
+    return await _telecharger(_client_partage(), url, depuis)
 
 
 def _garder_partagee(cle: str, z: int, x: int, y: int, octets: bytes) -> bool:
@@ -491,11 +572,10 @@ def _garder_partagee(cle: str, z: int, x: int, y: int, octets: bytes) -> bool:
 async def _servir_partagee_gardee(
     cle: str, z: int, x: int, y: int, chemin: Path, octets: bytes
 ) -> Response:
-    """Une tuile partagée gardée, lue. Plus jeune que 30 jours, déjà redemandée
-    dans les 24 dernières heures ou service en recul : servie telle quelle.
-    Sinon, demande conditionnelle au service partagé : `304` (date remise au
-    jour), `200` PNG (la nouvelle remplace l'ancienne), tout le reste (l'ancienne
-    est servie, rien ne change sur le disque, un essai récent est noté)."""
+    """Une tuile partagée gardée, lue : servie tout de suite, telle quelle. Plus
+    vieille que 30 jours, sans essai dans les 24 dernières heures et service hors
+    recul, elle est revalidée derrière la réponse (`_revalider_partagee`) ;
+    l'essai est noté avant de répondre, pour qu'une seule demande parte."""
     clef = (cle, z, x, y)
     date = await asyncio.to_thread(_date_fichier, chemin)
     if (
@@ -505,26 +585,42 @@ async def _servir_partagee_gardee(
         or _table_presente(ESSAIS_PARTAGEES, clef)
     ):
         return _servie(octets, "cache-partagee")
-
-    etat, neuf, _ = await _demander_partagee(cle, z, x, y, depuis=date)
-    if etat == "inchangee":
-        if await asyncio.to_thread(_rajeunir, chemin):
-            ESSAIS_PARTAGEES.pop(clef, None)
-        else:
-            _table_noter(ESSAIS_PARTAGEES, clef)
-        return _servie(octets, "cache-partagee")
-    if etat == "ok" and neuf is not None:
-        await asyncio.to_thread(_garder_partagee, cle, z, x, y, neuf)
-        ESSAIS_PARTAGEES.pop(clef, None)
-        return _servie(neuf, "partagee")
     _table_noter(ESSAIS_PARTAGEES, clef)
-    return _servie(octets, "cache-partagee")
+    tache = BackgroundTask(_revalider_partagee, cle, z, x, y, chemin, date)
+    return _servie(octets, "cache-partagee", tache)
+
+
+async def _revalider_partagee(
+    cle: str, z: int, x: int, y: int, chemin: Path, date: float
+) -> None:
+    """La demande conditionnelle au service partagé, après la réponse : `304`
+    (date remise au jour), `200` PNG (la nouvelle remplace l'ancienne, servie à
+    la demande suivante). L'essai s'efface alors, et aussi quand rien n'a été
+    demandé (service entré en recul entre-temps, `occupee`) ; il reste sinon. Ne
+    lève jamais."""
+    clef = (cle, z, x, y)
+    try:
+        if _en_recul():
+            ESSAIS_PARTAGEES.pop(clef, None)
+            return
+        etat, neuf, _ = await _demander_partagee(cle, z, x, y, depuis=date)
+        if etat == "occupee":
+            ESSAIS_PARTAGEES.pop(clef, None)
+        elif etat == "inchangee":
+            if await asyncio.to_thread(_rajeunir, chemin):
+                ESSAIS_PARTAGEES.pop(clef, None)
+        elif etat == "ok" and neuf is not None:
+            if await asyncio.to_thread(_garder_partagee, cle, z, x, y, neuf):
+                ESSAIS_PARTAGEES.pop(clef, None)
+    except Exception:  # noqa: BLE001 -- la réponse est partie ; l'essai noté reste
+        pass
 
 
 async def _servir_partagee(cle: str, z: int, x: int, y: int) -> Response | None:
     """La tuile du service partagé : gardée d'abord, puis demandée. `None` quand
-    la suite de l'ordre doit répondre (absente, recul, échec) : le service partagé
-    ne fait jamais répondre `502`."""
+    la suite de l'ordre doit répondre (absente, recul, échec, client occupé) : le
+    service partagé ne fait jamais répondre `502`. Un client occupé
+    (`occupee`) n'est pas un échec du service : aucun recul."""
     clef = (cle, z, x, y)
     gardee = _chemin(os.path.join(settings.TILES_CACHE_DIR, _SOUS_DOSSIER_PARTAGEES), cle, z, x, y)
     octets = await asyncio.to_thread(_lire, gardee)
@@ -542,7 +638,7 @@ async def _servir_partagee(cle: str, z: int, x: int, y: int) -> Response | None:
         _table_noter(ABSENTES_PARTAGEES, clef)
     elif etat == "limite":
         _reculer(_duree_recul(attente))
-    else:
+    elif etat != "occupee":
         _reculer(_RECUL_DEFAUT_S)
     return None
 
@@ -550,7 +646,8 @@ async def _servir_partagee(cle: str, z: int, x: int, y: int) -> Response | None:
 async def servir(cle: str, z: str, x: str, y: str) -> Response:
     """La tuile demandée, une fois la session vérifiée par la route. Dans
     l'ordre : validation, le service partagé (s'il est réglé : tuile gardée, puis
-    service), disque, tuiles gardées, retenue absente, Olympus."""
+    service), disque, tuiles gardées, retenue absente, Olympus. Olympus en recul
+    ou client occupé : `502` sans attendre, rien n'est retenu."""
     valide = valider(cle, z, x, y)
     if valide is None:
         return Response(status_code=404, headers={"Cache-Control": _NO_STORE})

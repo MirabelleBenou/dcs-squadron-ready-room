@@ -73,6 +73,8 @@ def olympus(tmp_path, monkeypatch):
     tuiles_dcs.ABSENTES.clear()
     tuiles_dcs.ESSAIS.clear()
     monkeypatch.setattr(tuiles_dcs, "_AVERTI", False)
+    monkeypatch.setattr(tuiles_dcs, "_ECHECS_OLYMPUS", 0)
+    monkeypatch.setattr(tuiles_dcs, "_RECUL_OLYMPUS_JUSQUA", 0.0)
     faux = _Olympus(AssertionError("appel à Olympus imprévu"))
     monkeypatch.setattr(
         tuiles_dcs, "_CLIENT", httpx.AsyncClient(transport=httpx.MockTransport(faux))
@@ -142,15 +144,21 @@ def test_200_la_nouvelle_tuile_remplace_l_ancienne(monkeypatch):
     fichier, _ = _poser(settings.TILES_CACHE_DIR, _PNG + b"ancienne", 31)
     neuve = _PNG + b"neuve"
     olympus = _brancher_olympus(monkeypatch, httpx.Response(200, content=neuve))
-    r = _client().get(_URL)
+    client = _client()
+    # L'ancienne est rendue tout de suite ; la revalidation passe derrière.
+    r = client.get(_URL)
     assert r.status_code == 200
-    assert r.content == neuve
-    assert r.headers["x-tuile"] == "olympus"
+    assert r.content == _PNG + b"ancienne"
+    assert r.headers["x-tuile"] == "cache"
     assert len(olympus.appels) == 1
     assert "if-modified-since" in olympus.appels[0].headers
     # Le fichier porte les nouveaux octets, seul dans son dossier (aucun temporaire).
     assert fichier.read_bytes() == neuve
     assert list(fichier.parent.iterdir()) == [fichier]
+    # La suivante est la neuve, sans demande de plus.
+    r = client.get(_URL)
+    assert r.content == neuve and r.headers["x-tuile"] == "cache"
+    assert len(olympus.appels) == 1
 
 
 def test_olympus_defaillant_l_ancienne_est_servie(monkeypatch):

@@ -106,13 +106,16 @@ def monde(tmp_path, monkeypatch):
     for table in (tuiles_dcs.ABSENTES, tuiles_dcs.ESSAIS, tuiles_dcs.ABSENTES_PARTAGEES, tuiles_dcs.ESSAIS_PARTAGEES):
         table.clear()
     monkeypatch.setattr(tuiles_dcs, "_AVERTI", False)
+    monkeypatch.setattr(tuiles_dcs, "_ECHECS_OLYMPUS", 0)
+    monkeypatch.setattr(tuiles_dcs, "_RECUL_OLYMPUS_JUSQUA", 0.0)
     monkeypatch.setattr(tuiles_dcs, "_RECUL_JUSQUA", 0.0)
     monkeypatch.setattr(tuiles_dcs, "_octets_libres", lambda _d: _DIX_GIO)
     m = _Monde()
     monkeypatch.setattr(tuiles_dcs, "_horloge", lambda: m.instant)
-    monkeypatch.setattr(
-        tuiles_dcs, "_CLIENT", httpx.AsyncClient(transport=httpx.MockTransport(m.aiguiller))
-    )
+    for nom in ("_CLIENT", "_CLIENT_PARTAGE"):
+        monkeypatch.setattr(
+            tuiles_dcs, nom, httpx.AsyncClient(transport=httpx.MockTransport(m.aiguiller))
+        )
     yield m
     app.dependency_overrides.clear()
     for table in (tuiles_dcs.ABSENTES, tuiles_dcs.ESSAIS, tuiles_dcs.ABSENTES_PARTAGEES, tuiles_dcs.ESSAIS_PARTAGEES):
@@ -290,11 +293,14 @@ def test_partagee_revalidation(monde):
     # 2. `200` PNG : la nouvelle remplace l'ancienne.
     fichier, date = _poser(str(Path(settings.TILES_CACHE_DIR) / "partagees"), ancienne, 31)
     monde.partage.reponse = httpx.Response(200, content=_png("neuve"))
-    r = client.get(_URL)
-    assert r.headers["x-tuile"] == "partagee" and r.content == _png("neuve")
+    r = client.get(_URL)  # l'ancienne d'abord, la revalidation passe derrière
+    assert r.headers["x-tuile"] == "cache-partagee" and r.content == ancienne
     assert fichier.read_bytes() == _png("neuve")
     assert len(monde.partage.appels) == 2
     assert monde.partage.appels[1].headers["if-modified-since"] == formatdate(date, usegmt=True)
+    r = client.get(_URL)
+    assert r.headers["x-tuile"] == "cache-partagee" and r.content == _png("neuve")
+    assert len(monde.partage.appels) == 2
     # 3. Une erreur : l'ancienne est servie, rien ne change, l'essai est noté 24 h.
     fichier, date = _poser(str(Path(settings.TILES_CACHE_DIR) / "partagees"), ancienne, 31)
     monde.partage.reponse = httpx.Response(500)

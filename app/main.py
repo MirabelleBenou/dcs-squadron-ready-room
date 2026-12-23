@@ -52,11 +52,12 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agenda, agent, api, appel, auth, connexion_secours, crests, defense, discord_digest, discord_rsvp, langue, reglages, sauvegardes_auto, taches, tuiles_dcs, wing_config
 from app.auth import get_current_user_optional
 from app.config import settings
-from app.db import AsyncSessionLocal
+from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
 from app.debrief import referentiel as debrief_referentiel
 from app.models import Squadron, Wing
@@ -700,7 +701,9 @@ async def wing_config_suite(
 # (`settings.TILES_DIR`), puis les tuiles gardées (`settings.TILES_CACHE_DIR`),
 # puis Olympus, dont la tuile est gardée. Toute la logique (validation, lecture,
 # appel d'Olympus, garde) vit dans `app/tuiles_dcs.py` ; la route ne fait que
-# l'enchaîner. C'est une image chargée par le front : sans session, `401` (pas
+# l'enchaîner. Lot « rr-tuiles-olympus-recul » : la session de base du contrôle
+# est fermée avant `servir` -- une tuile qui attend une source, ou sa
+# revalidation derrière la réponse, ne retient aucune connexion de l'App. C'est une image chargée par le front : sans session, `401` (pas
 # de redirection), sans rien lire ni rien demander. `z`, `x` et `y` restent des
 # chaînes : le module les valide avant toute conversion.
 @app.get("/outils/tuiles/dcs/{cle}/{z}/{x}/{y}.png")
@@ -710,9 +713,11 @@ async def tuiles_dcs_miroir(
     x: str,
     y: str,
     user: dict | None = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db),
 ):
     if user is None:
         return Response(status_code=401)
+    await db.close()  # la même session que le contrôle (FastAPI la partage)
     return await tuiles_dcs.servir(cle, z, x, y)
 
 

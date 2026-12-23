@@ -72,6 +72,8 @@ def olympus(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "TILES_SHARED", "")
     tuiles_dcs.ABSENTES.clear()
     monkeypatch.setattr(tuiles_dcs, "_AVERTI", False)
+    monkeypatch.setattr(tuiles_dcs, "_ECHECS_OLYMPUS", 0)
+    monkeypatch.setattr(tuiles_dcs, "_RECUL_OLYMPUS_JUSQUA", 0.0)
     faux = _Olympus(AssertionError("appel à Olympus imprévu"))
     monkeypatch.setattr(
         tuiles_dcs, "_CLIENT", httpx.AsyncClient(transport=httpx.MockTransport(faux))
@@ -211,6 +213,7 @@ def test_olympus_defaillant_502(monkeypatch):
     client = _client()
     for nom, reponse in cas.items():
         olympus = _brancher_olympus(monkeypatch, reponse)
+        monkeypatch.setattr(tuiles_dcs, "_ECHECS_OLYMPUS", 0)  # sous le seuil du recul
         for essai in (1, 2):
             r = client.get(_URL)
             assert r.status_code == 502, nom
