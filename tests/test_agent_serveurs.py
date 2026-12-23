@@ -32,7 +32,7 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     from starlette.testclient import TestClient
 
-from app import agent, agent_discord, agent_ordres
+from app import agent, agent_discord, agent_ordres, connexion_secours
 from app.auth import get_current_user
 from app.capabilities import require_command_access
 from app.config import settings
@@ -733,3 +733,57 @@ def test_journal_a_deux_serveurs(banc):
     assert banc.centre.put(CENTRE + "/calque?serveur=2").status_code == 200
     assert banc.centre.delete(CENTRE + "/serveurs/2").status_code == 204
     assert journal(banc) == [("agent.calque.source", "Bravo"), ("agent.serveur.retire", "Bravo")]
+
+
+# --- `/rr-agent` suit le nombre de serveurs (lot « Plusieurs serveurs DCS : Discord ») -------------------------------------
+
+
+@pytest.fixture
+def redeclarations(banc, monkeypatch):
+    """Bot et clé publique renseignés ; la redéclaration est notée, pas jouée."""
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "faux-jeton-bot")
+    monkeypatch.setattr(settings, "DISCORD_PUBLIC_KEY", "00" * 32)
+    vues = []
+
+    async def fausse():
+        vues.append(banc.db.commits)
+
+    lancees = []
+
+    def lancer(coroutine):      # la tâche de fond, jouée jusqu'au bout sur place : elle n'attend rien
+        lancees.append(coroutine.__name__)
+        with pytest.raises(StopIteration):
+            coroutine.send(None)
+
+    monkeypatch.setattr(connexion_secours, "redeclarer_commande_agent", fausse)
+    monkeypatch.setattr(connexion_secours.taches, "lancer", lancer)
+    return SimpleNamespace(lancees=lancees, vues=vues)
+
+
+def test_redeclaration_au_passage_de_un_a_deux(banc, redeclarations):
+    ajouter(banc, "Alpha")                                   # 0 → 1 : rien
+    assert redeclarations.lancees == []
+    ajouter(banc, "Bravo")                                   # 1 → 2
+    assert redeclarations.lancees == ["fausse"]
+    ajouter(banc, "Charlie")                                 # 2 → 3 : rien
+    assert banc.centre.put(CENTRE + "/serveurs/1", json={"nom": "Delta"}).status_code == 200      # renommage : rien
+    assert banc.centre.delete(CENTRE + "/serveurs/3").status_code == 204                          # 3 → 2 : rien
+    assert redeclarations.lancees == ["fausse"]
+    commits = banc.db.commits
+    assert banc.centre.delete(CENTRE + "/serveurs/2").status_code == 204                          # 2 → 1
+    assert redeclarations.lancees == ["fausse", "fausse"]
+    assert redeclarations.vues[-1] == commits + 1            # après le commit du retrait
+    assert banc.centre.delete(CENTRE + "/serveurs/1").status_code == 204                          # 1 → 0 : rien
+    assert len(redeclarations.lancees) == 2
+
+
+@pytest.mark.parametrize("reglage, valeur", [("DISCORD_BOT_TOKEN", ""), ("DISCORD_PUBLIC_KEY", ""), ("MODE_DEMO", True)])
+def test_pas_de_redeclaration_sans_bot_ni_en_demo(monkeypatch, reglage, valeur):
+    monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "faux-jeton-bot")
+    monkeypatch.setattr(settings, "DISCORD_PUBLIC_KEY", "00" * 32)
+    monkeypatch.setattr(settings, "MODE_DEMO", False)
+    monkeypatch.setattr(settings, reglage, valeur)
+    lancees = []
+    monkeypatch.setattr(connexion_secours.taches, "lancer", lancees.append)
+    connexion_secours.lancer_redeclaration_agent()
+    assert lancees == []

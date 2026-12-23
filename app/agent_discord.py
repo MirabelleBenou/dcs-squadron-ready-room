@@ -7,6 +7,8 @@ Une interaction `/rr-agent` arrive à `POST /discord/interactions` (signature d�
 La réponse est immédiate et éphémère (visible du seul demandeur) ; le suivi la modifie ensuite, au résultat de l'agent.
 (Lot « L'état du serveur DCS », `rr-v2.0.1+1` : une quatrième sous-commande, `statut`, la première déclarée, répond par le
 dernier état reçu des instances ; elle ne pose aucun ordre, n'a aucun suivi et est ouverte à qui a accès à l'application.)
+(Lot « Plusieurs serveurs DCS : Discord » : à partir de deux serveurs, les ordres portent l'option `serveur`, complétée à la
+frappe (interaction de type 4, `completer`), le serveur se nomme dans les réponses, et `statut` en fait un bloc chacun.)
 
 Le jeton d'interaction ne vit qu'en mémoire : il passe de `traiter` à `suivre`, jamais en base, jamais au journal ni dans un
 log (le chemin du webhook est masqué par `discord_rsvp._masquer` dans les logs de `_bot_request`).
@@ -26,7 +28,7 @@ from app.capabilities import AGENT_PILOT, has_capability
 from app.command import journal
 from app.config import settings
 from app.db import AsyncSessionLocal
-from app.models import AgentOrdre, Profile
+from app.models import AgentOrdre, AgentServeur, Profile
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,9 @@ NOM_COMMANDE = "rr-agent"
 SOUS_COMMANDES = {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
 # Lot « L'état du serveur DCS » : `statut` ne pose aucun ordre, elle n'est pas dans la table.
 SOUS_STATUT = "statut"
+# Lot « Plusieurs serveurs DCS : Discord » : le nom de l'option des ordres ; la limite de choix que Discord accepte.
+OPTION_SERVEUR = "serveur"
+CHOIX_MAX = 25
 # La longueur d'un message Discord, au plus ; les caractères du Markdown de Discord, échappés dans un nom.
 MESSAGE_MAX = 2000
 _MARKDOWN = re.compile(r"([\\*_~|>`\[\]])")
@@ -58,25 +63,36 @@ def _cle_ordre(type_: str) -> str:
     return "dcs_" + type_.replace("-", "_")
 
 
-def commande_dcs() -> dict:
+def commande_dcs(plusieurs: bool = False) -> dict:
     """La définition de la commande, telle que Discord la reçoit : `/rr-agent` et ses quatre sous-commandes (`statut`
-    d'abord), décrites en anglais (par défaut) et en français (localisation)."""
+    d'abord), décrites en anglais (par défaut) et en français (localisation).
+    Lot « Plusieurs serveurs DCS : Discord » : `plusieurs` (deux serveurs au moins) ajoute à chaque ordre, jamais à
+    `statut`, l'option obligatoire `serveur`, complétée à la frappe."""
     en, fr = langue.TEXTES["en"], langue.TEXTES["fr"]
+    sous_commandes = []
+    for sous, cle in [(SOUS_STATUT, "dcs_statut_desc")] + [(sous, _cle_ordre(type_)) for sous, type_ in SOUS_COMMANDES.items()]:
+        definition = {
+            "type": 1,
+            "name": sous,
+            "description": en[cle],
+            "description_localizations": {"fr": fr[cle]},
+        }
+        if plusieurs and sous != SOUS_STATUT:
+            definition["options"] = [{
+                "type": 3,
+                "name": OPTION_SERVEUR,
+                "description": en["dcs_serveur_desc"],
+                "description_localizations": {"fr": fr["dcs_serveur_desc"]},
+                "required": True,
+                "autocomplete": True,
+            }]
+        sous_commandes.append(definition)
     return {
         "name": NOM_COMMANDE,
         "type": 1,
         "description": en["dcs_desc"],
         "description_localizations": {"fr": fr["dcs_desc"]},
-        "options": [
-            {
-                "type": 1,
-                "name": sous,
-                "description": en[cle],
-                "description_localizations": {"fr": fr[cle]},
-            }
-            for sous, cle in [(SOUS_STATUT, "dcs_statut_desc")]
-            + [(sous, _cle_ordre(type_)) for sous, type_ in SOUS_COMMANDES.items()]
-        ],
+        "options": sous_commandes,
     }
 
 
@@ -212,6 +228,46 @@ def _texte_statut(t: dict, langue_: str, vue: dict) -> str:
     return message
 
 
+# Lot « Plusieurs serveurs DCS : Discord » : un bloc par serveur, sous son nom.
+
+
+def _texte_statut_plusieurs(t: dict, langue_: str, serveurs: list[AgentServeur], vue: dict) -> str:
+    """Le message à partir de deux serveurs : un bloc par serveur, ceux sans jeton actif compris, séparés d'une ligne vide.
+    `MESSAGE_MAX` caractères au plus, sans couper une ligne : la dernière instance part du bloc qui en montre le plus (à
+    égalité, le dernier), et ce bloc dit combien il en tait ; puis, sans instance à retirer, les derniers blocs partent."""
+    par_id = {serveur["id"]: serveur for serveur in vue["serveurs"]}
+    blocs = []
+    for serveur in serveurs:
+        lignes = (
+            _lignes_serveur(t, langue_, par_id[serveur.id]) if serveur.id in par_id
+            else [(t["dcs_statut_sans_jeton"], False)]
+        )
+        blocs.append({"lignes": [(f"**{_echappe(serveur.nom)}**", False)] + lignes, "enlevees": 0})
+
+    def texte_du_bloc(bloc: dict) -> str:
+        lignes = [texte for texte, _ in bloc["lignes"]]
+        if bloc["enlevees"]:
+            lignes.append(_remplir(t["dcs_statut_reste"], n=str(bloc["enlevees"])))
+        return "\n".join(lignes)
+
+    def montrees(bloc: dict) -> int:
+        return sum(1 for _, instance in bloc["lignes"] if instance)
+
+    message = "\n\n".join(map(texte_du_bloc, blocs))
+    while len(message) > MESSAGE_MAX and any(map(montrees, blocs)):
+        bloc = max(reversed(blocs), key=montrees)      # `max` garde le premier rencontré : ici, le dernier bloc
+        rang = next(r for r in range(len(bloc["lignes"]) - 1, -1, -1) if bloc["lignes"][r][1])
+        del bloc["lignes"][rang]
+        bloc["enlevees"] += 1
+        message = "\n\n".join(map(texte_du_bloc, blocs))
+    gardes = len(blocs)
+    while len(message) > MESSAGE_MAX and gardes:
+        gardes -= 1
+        reste = _remplir(t["dcs_statut_reste"], n=str(len(blocs) - gardes))
+        message = "\n\n".join([texte_du_bloc(bloc) for bloc in blocs[:gardes]] + [reste])
+    return message
+
+
 async def _statut(db: AsyncSession, member: dict, user: dict, langue_: str) -> dict:
     """La réponse à `/rr-agent statut` : ouverte à un administrateur, à un rôle qui ouvre l'application et à qui peut déjà
     piloter l'agent. Immédiate, éphémère, sans mention ni suivi ; aucun ordre posé."""
@@ -224,7 +280,11 @@ async def _statut(db: AsyncSession, member: dict, user: dict, langue_: str) -> d
     ):
         return _ephemere(t["dcs_statut_refus"])
     vue = await agent_etat.vue(db, agent_ordres._maintenant())
-    reponse = _ephemere(_texte_statut(t, langue_, vue))
+    serveurs = await agent_mod.serveurs(db)
+    contenu = (
+        _texte_statut_plusieurs(t, langue_, serveurs, vue) if len(serveurs) >= 2 else _texte_statut(t, langue_, vue)
+    )
+    reponse = _ephemere(contenu)
     reponse["data"]["allowed_mentions"] = {"parse": []}
     return reponse
 
@@ -234,6 +294,68 @@ def _sous_commande(body: dict):
     data = body.get("data")
     options = data.get("options") if isinstance(data, dict) else None
     return options[0].get("name") if isinstance(options, list) and options and isinstance(options[0], dict) else None
+
+
+# --- L'option `serveur` -------------------------------------------------------------------------------------------------
+# Lot « Plusieurs serveurs DCS : Discord ».
+
+
+def _option_serveur(body: dict) -> str:
+    """Le texte de l'option `serveur` reçue avec la sous-commande, sans espaces de bord ; `""` si elle est absente."""
+    data = body.get("data")
+    options = data.get("options") if isinstance(data, dict) else None
+    sous = options[0] if isinstance(options, list) and options and isinstance(options[0], dict) else {}
+    recues = sous.get("options")
+    for option in recues if isinstance(recues, list) else []:
+        if isinstance(option, dict) and option.get("name") == OPTION_SERVEUR:
+            valeur = option.get("value")
+            return "" if valeur is None else str(valeur).strip()
+    return ""
+
+
+def _serveur_nomme(serveurs: list[AgentServeur], nom: str) -> AgentServeur | None:
+    """Le serveur de ce nom, sans casse ; le nom exact d'abord. `None` s'il n'y en a pas, ou si la casse ne départage pas."""
+    trouves = [s for s in serveurs if s.nom.casefold() == nom.casefold()]
+    exact = next((s for s in trouves if s.nom == nom), None)
+    return exact or (trouves[0] if len(trouves) == 1 else None)
+
+
+def _choix(noms: list[str]) -> dict:
+    """La réponse à la frappe d'une option (type 8)."""
+    return {"type": 8, "data": {"choices": [{"name": nom, "value": nom} for nom in noms]}}
+
+
+async def _completer(db: AsyncSession, body: dict) -> list[str]:
+    member = body.get("member")
+    if not member:
+        return []
+    user = member.get("user") or {}
+    roles = [str(r) for r in member.get("roles", [])]
+    if not (_droit(member, user) or await has_capability(db, roles, AGENT_PILOT)):
+        return []
+    tape = _option_serveur(body).casefold()
+    return [s.nom for s in await agent_mod.serveurs(db) if tape in s.nom.casefold()][:CHOIX_MAX]
+
+
+async def completer(db: AsyncSession, body: dict) -> dict:
+    """La frappe de l'option `serveur` (type 4) : les noms des serveurs, à qui peut poser un ordre. Lecture seule, sans
+    verrou ni commit. Ne lève jamais : une exception se journalise (sans le jeton d'interaction), annule la transaction
+    et rend une liste vide."""
+    try:
+        return _choix(await _completer(db, body))
+    except Exception:
+        logger.exception("Commande /rr-agent : complétion impossible")
+        try:
+            await db.rollback()
+        except Exception:
+            logger.exception("Commande /rr-agent : annulation de la transaction impossible")
+        return _choix([])
+
+
+def _libelle(t: dict, type_: str, nom: str | None) -> str:
+    """`{ordre}` : le texte de l'ordre ; à partir de deux serveurs (`nom`), suivi du nom du serveur."""
+    ordre = t[_cle_ordre(type_)]
+    return ordre if nom is None else f"{ordre} · {_echappe(nom)}"
 
 
 async def _traiter(db: AsyncSession, body: dict) -> dict:
@@ -255,21 +377,36 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     if not (_droit(member, user) or await has_capability(db, roles, AGENT_PILOT)):
         return _ephemere(t["dcs_refus_droit"])
 
-    # Lot « Plusieurs serveurs DCS » : la commande vise le premier serveur, lu sous le verrou des gestes sur les serveurs
-    # (aucun ordre ne naît sur un serveur qu'on retire).
+    # Lot « Plusieurs serveurs DCS » : le serveur visé se lit sous le verrou des gestes sur les serveurs (aucun ordre ne
+    # naît sur un serveur qu'on retire). Lot « Plusieurs serveurs DCS : Discord » : un nom reçu désigne ce serveur ou rien,
+    # même quand il n'en reste qu'un ; sans nom, à partir de deux, rien ne se pose.
     await agent_mod.verrouiller_emission(db)
     serveurs = await agent_mod.serveurs(db)
-    jeton_actif = await agent_mod.jeton_actif(db, serveurs[0].id) if serveurs else None
+    if not serveurs:
+        return _ephemere(t["dcs_sans_jeton"])
+    voulu = _option_serveur(body)
+    if voulu:
+        cible = _serveur_nomme(serveurs, voulu)
+        if cible is None:
+            return _ephemere(t["dcs_serveur_inconnu"])
+    elif len(serveurs) > 1:
+        return _ephemere(t["dcs_serveur_a_preciser"])
+    else:
+        cible = serveurs[0]
+    jeton_actif = await agent_mod.jeton_actif(db, cible.id)
     if jeton_actif is None:
         return _ephemere(t["dcs_sans_jeton"])
+    # Le nom est celui de la pose : le suivi le garde, même si le serveur est renommé ou retiré ensuite.
+    nom = cible.nom if len(serveurs) > 1 else None
 
     # Poser l'ordre ; le journal ne s'écrit que si un profil existe (`command_journal.par_id` référence `profiles`) : sans
     # profil, la trace reste dans la ligne de l'ordre (`par_id`, `par_nom`, `source='discord'`). Aucun profil n'est créé.
     ordre = await agent_ordres.poser(
-        db, type_, serveur_id=serveurs[0].id, par_id=user_id, par_nom=_nom(member, user), source="discord"
+        db, type_, serveur_id=cible.id, par_id=user_id, par_nom=_nom(member, user), source="discord"
     )
     if await db.get(Profile, int(user_id)) is not None:
-        journal.consigner(db, {"id": user_id}, "agent.ordre.pose", objet=type_, toujours=True)
+        objet = await agent_mod.objet_du_geste(db, cible, type_)
+        journal.consigner(db, {"id": user_id}, "agent.ordre.pose", objet=objet, toujours=True)
     ordre_id = ordre.id
     await db.commit()
     agent_ordres.signaler()
@@ -277,14 +414,17 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     # Le suivi se lance avant de répondre ; le jeton d'interaction ne va nulle part ailleurs qu'à cette tâche.
     jeton_interaction = body.get("token")
     if isinstance(jeton_interaction, str) and jeton_interaction:
-        taches.lancer(suivre(ordre_id, type_, jeton_interaction, langue_))
+        taches.lancer(suivre(ordre_id, type_, jeton_interaction, langue_, nom))
 
-    contenu = _remplir(t["dcs_pose"], ordre=t[_cle_ordre(type_)])
+    contenu = _remplir(t["dcs_pose"], ordre=_libelle(t, type_, nom))
     if type_ == "agent-version" and jeton_actif.annonce_version and jeton_actif.annonce_le is not None:
         # `<t:…:f>` : Discord l'affiche dans le fuseau de chacun, aucune conversion ici.
         unix = int(_aware(jeton_actif.annonce_le).timestamp())
         contenu += "\n" + _remplir(t["dcs_version_annoncee"], version=jeton_actif.annonce_version, heure=f"<t:{unix}:f>")
-    return _ephemere(contenu)
+    reponse = _ephemere(contenu)
+    if nom is not None:     # un nom de serveur dans le message : aucune mention ne part
+        reponse["data"]["allowed_mentions"] = {"parse": []}
+    return reponse
 
 
 def _aware(dt: datetime) -> datetime:
@@ -320,9 +460,9 @@ async def _lire_ordre(ordre_id: str):
         return (ordre.etat, ordre.remis_le, ordre.rendu_le, ordre.detail, ordre.version)
 
 
-def _verdict(t: dict, type_: str, ligne, ecoule: timedelta, maintenant: datetime) -> str | None:
+def _verdict(t: dict, type_: str, ligne, ecoule: timedelta, maintenant: datetime, nom: str | None) -> str | None:
     """Le texte final de la réponse, ou `None` tant que l'ordre est en cours."""
-    ordre = t[_cle_ordre(type_)]
+    ordre = _libelle(t, type_, nom)
     etat, remis_le, _rendu_le, detail, version = ligne
     if etat == "fait":
         return _remplir(t["dcs_fait"], ordre=ordre, resultat=_resultat(t, type_, detail, version))
@@ -336,15 +476,18 @@ def _verdict(t: dict, type_: str, ligne, ecoule: timedelta, maintenant: datetime
     return None
 
 
-async def _modifier_la_reponse(jeton: str, contenu: str) -> None:
+async def _modifier_la_reponse(jeton: str, contenu: str, sans_mention: bool) -> None:
     """Modifie la réponse éphémère (`PATCH …/messages/@original`). Un échec se journalise (une ligne, sans le jeton), sans
     nouvel essai, sans lever. L'import de `_bot_request` est local : `discord_rsvp` importe ce module."""
     from app.discord_rsvp import _bot_request
 
+    corps = {"content": contenu}
+    if sans_mention:
+        corps["allowed_mentions"] = {"parse": []}
     try:
         reponse = await _bot_request(
             "PATCH", f"/webhooks/{settings.DISCORD_CLIENT_ID}/{jeton}/messages/@original",
-            json_body={"content": contenu},
+            json_body=corps,
         )
         if reponse is None:
             logger.warning("Commande /rr-agent : pas de réponse de Discord à la modification du message.")
@@ -354,7 +497,7 @@ async def _modifier_la_reponse(jeton: str, contenu: str) -> None:
         logger.warning("Commande /rr-agent : modification du message impossible (%s).", type(exc).__name__)
 
 
-async def suivre(ordre_id: str, type_: str, jeton: str, langue_: str) -> None:
+async def suivre(ordre_id: str, type_: str, jeton: str, langue_: str, nom: str | None = None) -> None:
     """Le suivi d'un ordre posé : jusqu'à `SUIVI_MAX` après la pose, attend un résultat (`attendre_rendu`, par tranches de
     `SUIVI_ATTENTE` secondes), relit l'ordre dans une session neuve, et à la fin modifie la réponse. Ne lève jamais ; la
     tâche s'arrête une fois la réponse modifiée. Un redémarrage de l'App perd le suivi (le message reste « posé »)."""
@@ -368,9 +511,9 @@ async def suivre(ordre_id: str, type_: str, jeton: str, langue_: str) -> None:
                 return
             maintenant = agent_ordres._maintenant()
             ecoule = maintenant - debut
-            texte = _verdict(t, type_, ligne, ecoule, maintenant)
+            texte = _verdict(t, type_, ligne, ecoule, maintenant, nom)
             if texte is not None:
-                await _modifier_la_reponse(jeton, texte)
+                await _modifier_la_reponse(jeton, texte, nom is not None)
                 return
             await agent_ordres.attendre_rendu(min(SUIVI_ATTENTE, (SUIVI_MAX - ecoule).total_seconds()), depuis)
     except Exception as exc:

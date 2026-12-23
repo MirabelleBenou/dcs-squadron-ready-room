@@ -29,13 +29,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import agent_discord, agent_etat, agent_ordres, connexion_secours, discord_rsvp, langue
+from app import agent, agent_discord, agent_etat, agent_ordres, connexion_secours, discord_rsvp, langue
 from app.auth import invalidate_app_access_cache
 from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.models import AgentOrdre, Profile
-from test_agent_ordres import ADMIN, T0, FausseBase, TestClient, donner_un_jeton
+from test_agent_ordres import ADMIN, T0, FausseBase, TestClient, donner_un_jeton, serveur_dcs
 
 SUIVRE = agent_discord.suivre      # le vrai suivi : la fixture `banc` le remplace par un double qui note ses arguments
 JETON_INTERACTION = "aW50ZXJhY3Rpb24tc2VjcmV0LXRva2Vu.Zm9v-bar_baz"
@@ -111,6 +111,10 @@ def logs_app(caplog) -> str:
     return "\n".join(r.getMessage() for r in caplog.records if r.name == "app" or r.name.startswith("app."))
 
 
+async def _un_seul_serveur():
+    return False
+
+
 # --- 1 · la commande et son enregistrement ------------------------------------------------------------------------------------
 
 
@@ -138,6 +142,7 @@ def test_commande_dcs_et_enregistrement(monkeypatch):
         return SimpleNamespace(status_code=204 if methode == "DELETE" else 200, text="")
 
     monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
+    monkeypatch.setattr(connexion_secours, "_plusieurs_serveurs", _un_seul_serveur)
     monkeypatch.setattr(settings, "DISCORD_CLIENT_ID", CLIENT_ID)
     monkeypatch.setattr(settings, "DISCORD_GUILD_ID", "800000000000000200")
     asyncio.run(connexion_secours.enregistrer_commande())
@@ -161,6 +166,7 @@ def _enregistrer(monkeypatch, liste, *, get=200, delete=204, caplog=None):
         return SimpleNamespace(status_code=delete if methode == "DELETE" else 200, text="")
 
     monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
+    monkeypatch.setattr(connexion_secours, "_plusieurs_serveurs", _un_seul_serveur)
     monkeypatch.setattr(settings, "DISCORD_CLIENT_ID", CLIENT_ID)
     monkeypatch.setattr(settings, "DISCORD_GUILD_ID", "800000000000000200")
     asyncio.run(connexion_secours.enregistrer_commande())
@@ -202,6 +208,7 @@ def test_enregistrement_un_echec_ne_bloque_pas_l_autre(monkeypatch):
         return None
 
     monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
+    monkeypatch.setattr(connexion_secours, "_plusieurs_serveurs", _un_seul_serveur)
     asyncio.run(connexion_secours.enregistrer_commande())    # ne lève pas
     assert appels == ["POST readyroom", "POST rr-agent", "GET"]
 
@@ -303,7 +310,7 @@ def test_pose_reussie(banc):
     traiter(banc.db, corps(permissions="8", nick=None, global_name=None, username="hunter42"))
     assert [x.par_nom for x in banc.db.ordres] == ["Hunter [KHR]", "Hunter", "hunter42"]
     # Le suivi est lancé avec l'identifiant de l'ordre, son type, le jeton d'interaction et la langue.
-    assert banc.suivis[0] == (o.id, "agent-maj", JETON_INTERACTION, "fr")
+    assert banc.suivis[0] == (o.id, "agent-maj", JETON_INTERACTION, "fr", None)
 
 
 def test_pose_version_et_anglais(banc):
@@ -312,7 +319,7 @@ def test_pose_version_et_anglais(banc):
     rep = traiter(banc.db, corps("version", permissions="8", locale="en-US"))
     assert texte(rep) == ("Read the agent version: order posted, waiting for the agent.\n"
                           f"Last version announced: RRA-V1.7.0, <t:{unix}:f>.")
-    assert banc.suivis[0][1:] == ("agent-version", JETON_INTERACTION, "en")
+    assert banc.suivis[0][1:] == ("agent-version", JETON_INTERACTION, "en", None)
     # Sans annonce : une seule ligne ; les deux autres ordres n'ajoutent jamais la ligne de version.
     banc.db.jetons.clear()
     donner_un_jeton(banc.db)
@@ -755,3 +762,297 @@ def test_statut_erreur_imprevue(banc, monkeypatch, caplog):
     assert banc.db.rollbacks == 2 and banc.db.ordres == [] and banc.suivis == []
     assert JETON_INTERACTION not in logs_app(caplog)
 
+
+# --- 10 · plusieurs serveurs (lot « Plusieurs serveurs DCS : Discord ») -----------------------------------------------------
+
+SANS_MENTION = {"parse": []}
+
+
+def serveur(db, nom, ident=None, *, jeton=True, retire=False, **plus):
+    """Un serveur au registre, avec son jeton actif sauf `jeton=False`."""
+    ident = ident or len(db.serveurs) + 1
+    db.serveurs.append(serveur_dcs(ident, nom=nom, retire_le=T0 if retire else None))
+    if jeton:
+        donner_un_jeton(db, serveur_id=ident, **plus)
+
+
+def ordre(sous="rrlog", nom=None, **k):
+    """Une interaction d'ordre d'un administrateur, avec l'option `serveur` quand `nom` est donné."""
+    b = corps(sous, permissions="8", **k)
+    if nom is not None:
+        b["data"]["options"][0]["options"] = [{"type": 3, "name": "serveur", "value": nom}]
+    return b
+
+
+def frappe(tape="", sous="rrlog", **k):
+    """La frappe de l'option `serveur` (type 4)."""
+    b = corps(sous, **k)
+    b["type"] = 4
+    b["data"]["options"][0]["options"] = [{"type": 3, "name": "serveur", "value": tape, "focused": True}]
+    return b
+
+
+def completer(db, body):
+    rep = asyncio.run(agent_discord.completer(db, body))
+    assert rep["type"] == 8 and set(rep["data"]) == {"choices"}
+    assert all(c["name"] == c["value"] for c in rep["data"]["choices"])
+    return [c["value"] for c in rep["data"]["choices"]]
+
+
+def test_la_commande_a_un_et_a_deux_serveurs():
+    un, deux_ = agent_discord.commande_dcs(), agent_discord.commande_dcs(True)
+    assert un == agent_discord.commande_dcs(False) and not any("options" in o for o in un["options"])
+    option = {"type": 3, "name": "serveur", "description": "Target DCS server",
+              "description_localizations": {"fr": "Serveur DCS visé"}, "required": True, "autocomplete": True}
+    assert [o.get("options") for o in deux_["options"]] == [None, [option], [option], [option]]
+    assert deux_["options"][0] == un["options"][0]            # `statut` n'a jamais d'option
+    assert [{k: v for k, v in o.items() if k != "options"} for o in deux_["options"]] == un["options"]
+    assert {k: v for k, v in deux_.items() if k != "options"} == {k: v for k, v in un.items() if k != "options"}
+
+
+def _declarations(monkeypatch, db):
+    """Un Discord factice et la base `db` derrière `AsyncSessionLocal` ; rend les appels `(méthode, corps)`."""
+    appels = []
+
+    async def faux(methode, chemin, *, json_body=None):
+        assert Session.ouvertes == 0             # la session est fermée avant l'appel à Discord
+        appels.append((methode, json_body))
+        return SimpleNamespace(status_code=200, text="", json=lambda: [])
+
+    Session.ouvertes = 0
+    monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
+    monkeypatch.setattr(connexion_secours, "AsyncSessionLocal", lambda: Session(db))
+    return appels
+
+
+@pytest.mark.parametrize("noms, plusieurs", [([], False), (["Alpha"], False), (["Alpha", "Bravo"], True)])
+def test_la_declaration_suit_le_nombre_de_serveurs(banc, monkeypatch, noms, plusieurs):
+    for nom in noms:
+        serveur(banc.db, nom)
+    serveur(banc.db, "Retiré", ident=9, jeton=False, retire=True)     # un serveur retiré ne compte pas
+    appels = _declarations(monkeypatch, banc.db)
+    asyncio.run(connexion_secours.enregistrer_commande())
+    assert [m for m, _ in appels] == ["POST", "POST", "GET"]
+    assert appels[1][1] == agent_discord.commande_dcs(plusieurs)
+    appels.clear()
+    asyncio.run(connexion_secours.redeclarer_commande_agent())        # `/rr-agent` seule, sans toucher à `dcs`
+    assert appels == [("POST", agent_discord.commande_dcs(plusieurs))]
+
+
+def test_la_declaration_base_illisible(banc, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    appels = _declarations(monkeypatch, banc.db)
+
+    def casse():
+        raise RuntimeError("base injoignable")
+
+    monkeypatch.setattr(connexion_secours, "AsyncSessionLocal", casse)
+    asyncio.run(connexion_secours.enregistrer_commande())
+    assert [(m, b and b["name"]) for m, b in appels] == [("POST", "readyroom"), ("GET", None)]
+    assert logs_app(caplog).count("nombre de serveurs illisible") == 1
+    appels.clear()
+    asyncio.run(connexion_secours.redeclarer_commande_agent())        # ne lève pas, ne déclare rien
+    assert appels == []
+
+
+def test_la_frappe_droit_et_filtre(banc):
+    for nom in ("Essai Alpha", "Essai B", "Straße"):
+        serveur(banc.db, nom)
+    serveur(banc.db, "Essai retiré", jeton=False, retire=True)
+    admin = {"permissions": "8"}
+    assert completer(banc.db, frappe("", **admin)) == ["Essai Alpha", "Essai B", "Straße"]
+    assert completer(banc.db, frappe("  ESSAI ", **admin)) == ["Essai Alpha", "Essai B"]
+    assert completer(banc.db, frappe("STRASSE", **admin)) == ["Straße"]
+    assert completer(banc.db, frappe("zulu", **admin)) == []
+    assert completer(banc.db, frappe(roles=[ROLE_PILOTE_AGENT])) == ["Essai Alpha", "Essai B", "Straße"]
+    assert completer(banc.db, frappe(user_id=ADMIN["id"])) == ["Essai Alpha", "Essai B", "Straße"]
+    assert completer(banc.db, frappe(roles=[ROLE_AUTRE])) == []
+    assert completer(banc.db, frappe(member=False, user_id=ADMIN["id"])) == []
+    assert banc.db.commits == 0 and banc.db.ordres == []
+
+
+def test_la_frappe_vingt_cinq_au_plus(banc):
+    for n in range(1, 27):
+        serveur(banc.db, f"Essai {n:02d}", jeton=False)
+    assert completer(banc.db, frappe(permissions="8")) == [f"Essai {n:02d}" for n in range(1, 26)]
+
+
+def test_la_frappe_ne_leve_jamais(banc, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+
+    async def casse(*a, **k):
+        raise RuntimeError("base cassée")
+
+    monkeypatch.setattr(agent, "serveurs", casse)
+    assert completer(banc.db, frappe(permissions="8")) == []
+    assert banc.db.rollbacks == 1 and "complétion impossible" in logs_app(caplog)
+    assert JETON_INTERACTION not in logs_app(caplog)
+
+
+def test_la_frappe_au_routage(monkeypatch):
+    monkeypatch.setattr(settings, "DISCORD_PUBLIC_KEY", "00" * 32)
+    monkeypatch.setattr(discord_rsvp, "verify_signature", lambda *a: True)
+
+    async def faux(db, body):
+        return {"type": 8, "data": {"choices": [{"name": "Essai B", "value": "Essai B"}]}}
+
+    monkeypatch.setattr(agent_discord, "completer", faux)
+
+    async def _db():
+        return None
+
+    app.dependency_overrides[get_db] = _db
+    try:
+        client = TestClient(app, follow_redirects=False)
+        entetes = {"X-Signature-Ed25519": "00", "X-Signature-Timestamp": "1"}
+        r1 = client.post("/discord/interactions", json=frappe(), headers=entetes)
+        r2 = client.post("/discord/interactions", json=frappe(nom="readyroom"), headers=entetes)
+    finally:
+        app.dependency_overrides.clear()
+    assert r1.json()["data"]["choices"] == [{"name": "Essai B", "value": "Essai B"}]
+    assert r2.json() == {"type": 8, "data": {"choices": []}}
+
+
+@pytest.mark.parametrize("noms, recu, cle", [
+    ([], None, "dcs_sans_jeton"), ([], "Alpha", "dcs_sans_jeton"),
+    (["Alpha"], "Zulu", "dcs_serveur_inconnu"),
+    (["Alpha", "Bravo"], None, "dcs_serveur_a_preciser"), (["Alpha", "Bravo"], "   ", "dcs_serveur_a_preciser"),
+    (["Alpha", "Bravo"], "Zulu", "dcs_serveur_inconnu"), (["Alpha", "Bravo"], "Alph", "dcs_serveur_inconnu"),
+])
+def test_ordre_refuse_selon_l_option(banc, noms, recu, cle):
+    for nom in noms:
+        serveur(banc.db, nom)
+    assert traiter(banc.db, ordre(nom=recu)) == {"type": 4, "data": {"flags": 64, "content": FR[cle]}}
+    assert texte(traiter(banc.db, ordre(nom=recu, locale="en-US"))) == EN[cle]
+    assert banc.db.ordres == [] and banc.suivis == [] and banc.db.commits == 0
+
+
+@pytest.mark.parametrize("recu", [None, "", "Alpha", "  aLPHA "])
+def test_ordre_a_un_serveur_inchange(banc, recu):
+    serveur(banc.db, "Alpha")
+    banc.db.profils[int(MEMBRE_ID)] = SimpleNamespace()
+    rep = traiter(banc.db, ordre(nom=recu))
+    assert rep == {"type": 4, "data": {"flags": 64, "content": "Envoyer les .rrlog : ordre posé, en attente de l'agent."}}
+    [o] = banc.db.ordres
+    assert o.serveur_id == 1 and [j.objet for j in banc.db.journal] == ["rrlog"]
+    assert banc.suivis == [(o.id, "rrlog", JETON_INTERACTION, "fr", None)]
+
+
+def test_le_nom_d_un_serveur_retire_ne_va_pas_au_restant(banc):
+    serveur(banc.db, "Alpha")
+    serveur(banc.db, "Essai B", jeton=False, retire=True)
+    assert texte(traiter(banc.db, ordre(nom="Essai B"))) == FR["dcs_serveur_inconnu"]
+    assert banc.db.ordres == []
+
+
+def test_ordre_au_bon_serveur(banc):
+    serveur(banc.db, "Alpha", annonce_version="RRA-V1.0.0", annonce_le=T0 - MIN)
+    serveur(banc.db, "Essai B", annonce_version="RRA-V2.0.0", annonce_le=T0)
+    serveur(banc.db, "Sans jeton", jeton=False)
+    banc.db.profils[int(MEMBRE_ID)] = SimpleNamespace()
+    rep = traiter(banc.db, ordre("version", " essai b "))
+    assert rep == {"type": 4, "data": {
+        "flags": 64, "allowed_mentions": SANS_MENTION,
+        "content": "Lire la version de l'agent · Essai B : ordre posé, en attente de l'agent.\n"
+                   f"Dernière version annoncée : RRA-V2.0.0, <t:{int(T0.timestamp())}:f>.",
+    }}
+    [o] = banc.db.ordres
+    assert o.serveur_id == 2 and banc.db.commits == 1
+    assert [j.objet for j in banc.db.journal] == ["agent-version · Essai B"]
+    assert banc.suivis == [(o.id, "agent-version", JETON_INTERACTION, "fr", "Essai B")]
+    assert texte(traiter(banc.db, ordre(nom="Alpha", locale="en-US"))) == (
+        "Send .rrlog files · Alpha: order posted, waiting for the agent.")
+    assert banc.db.ordres[1].serveur_id == 1
+    # Le serveur visé n'a pas de jeton actif : rien, même quand les autres en ont.
+    assert texte(traiter(banc.db, ordre(nom="Sans jeton"))) == FR["dcs_sans_jeton"]
+    assert len(banc.db.ordres) == 2
+
+
+def test_le_nom_est_echappe(banc):
+    serveur(banc.db, "Essai_*B*")
+    serveur(banc.db, "Alpha")
+    assert texte(traiter(banc.db, ordre(nom="essai_*b*"))).startswith("Envoyer les .rrlog · Essai\\_\\*B\\* : ")
+
+
+@pytest.mark.parametrize("langue_, statut, detail, attendu", [
+    ("fr", "fait", "3 fichiers", "Envoyer les .rrlog · Essai B : fait. 3 fichiers"),
+    ("en", "echec", "disk full", "Send .rrlog files · Essai B: failed. disk full"),
+    ("fr", "refuse", "Serveur retiré.", "Envoyer les .rrlog · Essai B : refusé. Serveur retiré."),
+])
+def test_suivi_nomme_le_serveur(suivi, langue_, statut, detail, attendu):
+    o = ordre_en_base(suivi.banc, "rrlog", etat=statut, detail=detail)
+    asyncio.run(SUIVRE(o.id, o.type, JETON_INTERACTION, langue_, "Essai B"))
+    assert [c[2] for c in suivi.appels] == [{"content": attendu, "allowed_mentions": SANS_MENTION}]
+
+
+@pytest.mark.parametrize("etat_, plus, attendu", [
+    ("remis", {"remis_le": T0}, "Envoyer les .rrlog · Essai B : sans réponse. Récupéré, aucun résultat sous 10 min."),
+    ("remis", {"remis_le": T0 + 8 * MIN}, "Envoyer les .rrlog · Essai B : récupéré, aucun résultat au bout de 14 min."),
+    ("pose", {}, "Envoyer les .rrlog · Essai B : non récupéré sous 14 min. L'agent n'a pas appelé."),
+])
+def test_suivi_sans_resultat_nomme_le_serveur(suivi, etat_, plus, attendu):
+    o = ordre_en_base(suivi.banc, "rrlog", etat=etat_, **plus)
+    asyncio.run(SUIVRE(o.id, o.type, JETON_INTERACTION, "fr", "Essai B"))
+    assert [c[2]["content"] for c in suivi.appels] == [attendu]
+
+
+def statut_complet(db, **k):
+    rep = traiter(db, corps("statut", permissions="8", **k))
+    assert rep["data"]["allowed_mentions"] == SANS_MENTION
+    return texte(rep)
+
+
+def etat_de(db, serveur_id, instances):
+    jeton = next(j for j in db.jetons if j.serveur_id == serveur_id)
+    db.etats.append(SimpleNamespace(
+        jeton_id=jeton.id, vu_le=T0, recu_le=T0, releve_le=T0, etat_id=f"e{serveur_id}",
+        instances=[{"cle": f"i{n:03d}", "nom": f"Instance {serveur_id}-{n:03d}", "etat": "dcs-arrete", "mission": None,
+                    "depuis": None, "joueurs": None} for n in range(instances)]))
+
+
+def test_statut_a_deux_serveurs(banc):
+    serveur(banc.db, "Essai_A")
+    serveur(banc.db, "Essai B", jeton=False)
+    serveur(banc.db, "Retiré", jeton=False, retire=True)
+    etat_de(banc.db, 1, 1)
+    blocs = statut_complet(banc.db).split("\n\n")
+    assert len(blocs) == 2
+    assert blocs[0].split("\n")[0] == "**Essai\\_A**" and blocs[0].split("\n")[-1] == "- **Instance 1-000** : DCS arrêté"
+    assert blocs[1] == "**Essai B**\n" + FR["dcs_statut_sans_jeton"]
+    assert statut_complet(banc.db, locale="en-US").endswith("**Essai B**\n" + EN["dcs_statut_sans_jeton"])
+    # Aucun jeton nulle part : chaque serveur garde son bloc.
+    for j in banc.db.jetons:
+        j.revoque_le = T0
+    assert statut_complet(banc.db) == "\n\n".join(
+        f"**{nom}**\n{FR['dcs_statut_sans_jeton']}" for nom in ("Essai\\_A", "Essai B"))
+
+
+def test_statut_borne_sans_perdre_un_serveur(banc):
+    for nom in ("Alpha", "Bravo", "Charlie"):
+        serveur(banc.db, nom)
+    etat_de(banc.db, 1, 60)
+    etat_de(banc.db, 2, 3)
+    etat_de(banc.db, 3, 60)
+    message = statut_complet(banc.db)
+    assert len(message) <= agent_discord.MESSAGE_MAX
+    blocs = message.split("\n\n")
+    assert [b.split("\n")[0] for b in blocs] == ["**Alpha**", "**Bravo**", "**Charlie**"]
+    montrees = [b.count("- **Instance") for b in blocs]
+    assert montrees[1] == 3 and "de plus" not in blocs[1]             # le serveur qui en montre peu les garde
+    assert montrees[0] - montrees[2] in (0, 1)                        # à égalité, le dernier perd d'abord
+    for bloc, total in ((blocs[0], 60), (blocs[2], 60)):
+        lignes = bloc.split("\n")
+        assert lignes[-1] == f"… et {total - bloc.count('- **Instance')} de plus"       # son propre compte
+        assert all(x.endswith(" : DCS arrêté") for x in lignes if x.startswith("- "))    # aucune ligne coupée
+
+
+def test_statut_trop_de_serveurs(banc):
+    """Plus d'instance à retirer et le message dépasse encore : les derniers blocs partent, leur nombre est dit."""
+    for n in range(1, 61):
+        serveur(banc.db, f"Essai {n:02d}", jeton=False)
+    message = statut_complet(banc.db)
+    assert len(message) <= agent_discord.MESSAGE_MAX
+    *blocs, reste = message.split("\n\n")
+    assert reste == f"… et {60 - len(blocs)} de plus" and blocs
+    assert all(b == f"**Essai {n:02d}**\n{FR['dcs_statut_sans_jeton']}" for n, b in enumerate(blocs, 1))
+    assert len(message) + len(blocs[0]) + 2 > agent_discord.MESSAGE_MAX          # pas un bloc retiré de trop

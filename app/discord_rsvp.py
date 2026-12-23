@@ -1219,6 +1219,13 @@ async def discord_interactions(request: Request, db: AsyncSession = Depends(get_
             return await agent_discord.traiter(db, body)
         return await connexion_secours.traiter_commande(db, body)
 
+    # Lot « Plusieurs serveurs DCS : Discord » : la frappe d'une option (APPLICATION_COMMAND_AUTOCOMPLETE) ; seule
+    # `/rr-agent` en a, les autres commandes reçoivent une liste vide.
+    if body.get("type") == 4:
+        if (body.get("data") or {}).get("name") == "rr-agent":
+            return await agent_discord.completer(db, body)
+        return {"type": 8, "data": {"choices": []}}
+
     # Tout autre type non géré à ce stade : réponse éphémère propre,
     # jamais de "interaction failed".
     return _ephemeral("Type d'interaction non pris en charge.")

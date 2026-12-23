@@ -29,10 +29,12 @@ from sqlalchemy import delete, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import agent as agent_mod
+from app import taches
 from app.auth import _app_access_role_ids, _ouvrir_session, has_app_access
 from app.command import journal
 from app.config import settings
-from app.db import get_db
+from app.db import AsyncSessionLocal, get_db
 from app import langue
 from app.defense import est_json, origine_autorisee
 from app.models import LoginLink, Profile
@@ -223,11 +225,36 @@ async def enregistrer_commande() -> None:
 
     Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : la commande des ordres à l'agent s'enregistre à la suite de
     `/readyroom`. Lot « `/dcs` devient `/rr-agent` » (rr-v1.3.0+62) : elle s'appelle `/rr-agent`, et l'ancienne `/dcs` de notre
-    application est retirée du serveur (`_retirer_commande_dcs`)."""
+    application est retirée du serveur (`_retirer_commande_dcs`).
+
+    Lot « Plusieurs serveurs DCS : Discord » : la définition de `/rr-agent` suit le nombre de serveurs ; illisible, elle
+    n'est pas redéclarée (Discord garde la dernière)."""
     from app.agent_discord import commande_dcs
+
+    commandes = [("readyroom", commande_readyroom())]
+    plusieurs = await _plusieurs_serveurs()
+    if plusieurs is not None:
+        commandes.append(("rr-agent", commande_dcs(plusieurs)))
+    await _declarer(commandes)
+    await _retirer_commande_dcs()
+
+
+async def _plusieurs_serveurs() -> bool | None:
+    """Lot « Plusieurs serveurs DCS : Discord » : vrai à partir de deux serveurs non retirés ; la session se ferme avant tout
+    appel à Discord. `None` quand la lecture est impossible (une ligne au journal)."""
+    try:
+        async with AsyncSessionLocal() as db:
+            return len(await agent_mod.serveurs(db)) >= 2
+    except Exception as exc:
+        logger.warning("Commande /rr-agent : nombre de serveurs illisible, commande non redéclarée (%s).", type(exc).__name__)
+        return None
+
+
+async def _declarer(commandes: list[tuple[str, dict]]) -> None:
+    """Un `POST` par commande, un journal chacune ; ne propage jamais d'exception."""
     from app.discord_rsvp import _bot_request
 
-    for nom, commande in (("readyroom", commande_readyroom()), ("rr-agent", commande_dcs())):
+    for nom, commande in commandes:
         try:
             reponse = await _bot_request(
                 "POST",
@@ -245,7 +272,26 @@ async def enregistrer_commande() -> None:
                 )
         except Exception:
             logger.exception("Commande /%s : erreur à l'enregistrement", nom)
-    await _retirer_commande_dcs()
+
+
+async def redeclarer_commande_agent() -> None:
+    """Lot « Plusieurs serveurs DCS : Discord » : `/rr-agent` seule, redéclarée au passage de un à deux serveurs et de deux
+    à un. Ne propage jamais d'exception."""
+    from app.agent_discord import commande_dcs
+
+    try:
+        plusieurs = await _plusieurs_serveurs()
+        if plusieurs is not None:
+            await _declarer([("rr-agent", commande_dcs(plusieurs))])
+    except Exception:
+        logger.exception("Commande /rr-agent : erreur à la redéclaration")
+
+
+def lancer_redeclaration_agent() -> None:
+    """La redéclaration en tâche de fond, jamais attendue : sous les conditions du démarrage (bot et clé publique
+    renseignés, hors mode démo)."""
+    if settings.bot_token_present and settings.DISCORD_PUBLIC_KEY and not settings.MODE_DEMO:
+        taches.lancer(redeclarer_commande_agent())
 
 
 async def _retirer_commande_dcs() -> None:

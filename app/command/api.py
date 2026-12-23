@@ -3538,14 +3538,6 @@ async def _serveur_vise(db: AsyncSession, serveur: int | None) -> AgentServeur |
     return vivants[0] if vivants else None
 
 
-async def _objet_du_geste(db: AsyncSession, serveur: AgentServeur | None, objet: str | None = None) -> str | None:
-    """L'objet du journal pour le geste d'un serveur : à partir de deux serveurs, il finit par ` · <nom>` (ou est le nom) ;
-    à un seul, il ne change pas."""
-    if serveur is None or len(await agent_mod.serveurs(db)) < 2:
-        return objet
-    return serveur.nom if objet is None else f"{objet} · {serveur.nom}"
-
-
 async def _creer_serveur(
     db: AsyncSession, nom: str, user: dict, maintenant: datetime, fournit_calque: bool
 ) -> AgentServeur:
@@ -3731,7 +3723,7 @@ async def post_agent_jeton(
     mode = ancien.mode_impose if ancien is not None else None
     await _revoquer_du_serveur(db, cible.id, maintenant)
     clair = _poser_le_jeton(db, cible.id, user, maintenant, mode)
-    journal.consigner(db, user, "agent.jeton.emis", objet=await _objet_du_geste(db, cible), toujours=True)
+    journal.consigner(db, user, "agent.jeton.emis", objet=await agent_mod.objet_du_geste(db, cible), toujours=True)
     await db.commit()
     return {"jeton": clair, "emis_le": maintenant.isoformat()}
 
@@ -3775,7 +3767,7 @@ async def post_agent_ordre(
         db, payload.type, serveur_id=cible.id, par_id=str(user["id"]), par_nom=nom, source="centre"
     )
     journal.consigner(
-        db, user, "agent.ordre.pose", objet=await _objet_du_geste(db, cible, payload.type), toujours=True
+        db, user, "agent.ordre.pose", objet=await agent_mod.objet_du_geste(db, cible, payload.type), toujours=True
     )
     await db.commit()
     agent_ordres.signaler()
@@ -3795,7 +3787,7 @@ async def delete_agent_jeton(
     if cible is None or await agent_mod.jeton_actif(db, cible.id) is None:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
     await _revoquer_du_serveur(db, cible.id, datetime.now(timezone.utc))
-    journal.consigner(db, user, "agent.jeton.revoque", objet=await _objet_du_geste(db, cible), toujours=True)
+    journal.consigner(db, user, "agent.jeton.revoque", objet=await agent_mod.objet_du_geste(db, cible), toujours=True)
     await db.commit()
     return Response(status_code=204)
 
@@ -3906,7 +3898,7 @@ async def put_agent_version(
             await db.delete(ligne)
         if jeton is not None:
             jeton.maintenant_le = None
-        journal.consigner(db, user, "agent.version.retiree", objet=await _objet_du_geste(db, cible), toujours=True)
+        journal.consigner(db, user, "agent.version.retiree", objet=await agent_mod.objet_du_geste(db, cible), toujours=True)
         await db.commit()
         return await _agent_maj(db, serveur_id, jeton)
 
@@ -3926,7 +3918,7 @@ async def put_agent_version(
     if change and jeton is not None:
         jeton.maintenant_le = None
     journal.consigner(
-        db, user, "agent.version.designee", objet=await _objet_du_geste(db, cible, release["version"]), toujours=True
+        db, user, "agent.version.designee", objet=await agent_mod.objet_du_geste(db, cible, release["version"]), toujours=True
     )
     await db.commit()
     return await _agent_maj(db, serveur_id, jeton)
@@ -3952,7 +3944,7 @@ async def put_agent_mode(
         raise HTTPException(status_code=422, detail="Corps attendu : {\"mode\": \"prevenir\" ou \"automatique\"}.")
     mode = payload["mode"]
     jeton.mode_impose = mode
-    journal.consigner(db, user, "agent.mode.impose", objet=await _objet_du_geste(db, cible, mode), toujours=True)
+    journal.consigner(db, user, "agent.mode.impose", objet=await agent_mod.objet_du_geste(db, cible, mode), toujours=True)
     await db.commit()
     return await _agent_maj(db, cible.id, jeton)
 
@@ -3979,7 +3971,7 @@ async def post_agent_maintenant(
     if jeton.maintenant_le is None:
         jeton.maintenant_le = datetime.now(timezone.utc)
     journal.consigner(
-        db, user, "agent.maj.demandee", objet=await _objet_du_geste(db, cible, ligne.version), toujours=True
+        db, user, "agent.maj.demandee", objet=await agent_mod.objet_du_geste(db, cible, ligne.version), toujours=True
     )
     await db.commit()
     return await _agent_maj(db, cible.id, jeton)
@@ -4048,6 +4040,8 @@ async def post_agent_serveur(
     clair = _poser_le_jeton(db, serveur.id, user, maintenant)
     journal.consigner(db, user, "agent.serveur.ajoute", objet=nom, toujours=True)
     await db.commit()
+    if len(vivants) == 1:       # lot « Plusieurs serveurs DCS : Discord » : de un à deux, `/rr-agent` prend son option
+        connexion_secours.lancer_redeclaration_agent()
     return {"id": serveur.id, "nom": nom, "jeton": clair, "emis_le": maintenant.isoformat()}
 
 
@@ -4087,7 +4081,8 @@ async def delete_agent_serveur(
     plus ancien serveur restant le fournit. Ses fichiers reçus et ses ordres gardent son nom, qui redevient libre."""
     _admin_seul(user)
     await agent_mod.verrouiller_emission(db)
-    serveur = _serveur_du_chemin(id, await agent_mod.serveurs(db))
+    vivants = await agent_mod.serveurs(db)
+    serveur = _serveur_du_chemin(id, vivants)
     maintenant = datetime.now(timezone.utc)
     fournissait = serveur.fournit_calque
     serveur.retire_le = maintenant
@@ -4106,6 +4101,8 @@ async def delete_agent_serveur(
     journal.consigner(db, user, "agent.serveur.retire", objet=serveur.nom, toujours=True)
     await db.commit()
     agent_ordres.signaler_rendu()   # le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
+    if len(vivants) == 2:       # lot « Plusieurs serveurs DCS : Discord » : de deux à un, `/rr-agent` perd son option
+        connexion_secours.lancer_redeclaration_agent()
     return Response(status_code=204)
 
 

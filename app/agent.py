@@ -151,6 +151,14 @@ async def serveurs(db: AsyncSession) -> list[AgentServeur]:
     )
 
 
+async def objet_du_geste(db: AsyncSession, serveur: AgentServeur | None, objet: str | None = None) -> str | None:
+    """L'objet du journal pour le geste d'un serveur : à partir de deux serveurs, il finit par ` · <nom>` (ou est le nom) ;
+    à un seul, il ne change pas."""
+    if serveur is None or len(await serveurs(db)) < 2:
+        return objet
+    return serveur.nom if objet is None else f"{objet} · {serveur.nom}"
+
+
 async def annuaire(db: AsyncSession) -> tuple[list[AgentServeur], dict[int, AgentServeur]]:
     """En une requête : tous les serveurs, retirés compris, par `id`, et le serveur de chaque jeton (`{jeton_id: serveur}`).
     Le Centre y lit le nom que portent les fichiers reçus et les ordres."""
