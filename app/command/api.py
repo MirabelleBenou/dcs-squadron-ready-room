@@ -3960,6 +3960,8 @@ async def get_member_acces(
         "profil": {"id": str(profil.id), "nom": profil.global_name or profil.username},
         "roles": roles,
         "droits": acces.diagnostic(profil.id, roles, profil.archived_at is not None, etat),
+        # Lot « rr-diag-garde-free-agent » : ce qui garde la fiche d'un Free Agent (`None` sinon).
+        "free_agent": await acces.lire_gardes(db, profil, roles),
     }
 
 

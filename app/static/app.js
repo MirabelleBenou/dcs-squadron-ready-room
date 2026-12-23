@@ -1382,6 +1382,11 @@ const I18N = {
     cc_diag_choose:"Choisir un membre…",
     cc_diag_roles:"Rôles Discord relevés au dernier appel ou à la dernière connexion : {roles}",
     cc_diag_roles_none:"aucun",
+    cc_diag_fa:"Sans escadrille, reste Free Agent par : {raisons}",
+    cc_diag_fa_acces:"rôle « {role} » (accès à l'application)",
+    cc_diag_fa_ami:"rôle « {role} » (rôle ami)",
+    cc_diag_fa_amie:"rôle « {role} » (escadrille amie)",
+    cc_diag_fa_aucun:"Sans escadrille, et aucun rôle ne garde cette fiche : le prochain appel l'archive.",
     cc_diag_col_droit:"Droit",
     cc_diag_col_accorde:"Accordé",
     cc_diag_col_par:"Par",
@@ -3059,6 +3064,11 @@ const I18N = {
     cc_diag_choose:"Choose a member…",
     cc_diag_roles:"Discord roles read at the last roll call or login: {roles}",
     cc_diag_roles_none:"none",
+    cc_diag_fa:"No squadron, stays a Free Agent through: {raisons}",
+    cc_diag_fa_acces:"role “{role}” (application access)",
+    cc_diag_fa_ami:"role “{role}” (friend role)",
+    cc_diag_fa_amie:"role “{role}” (friend squadron)",
+    cc_diag_fa_aucun:"No squadron, and no role keeps this record: the next roll call archives it.",
     cc_diag_col_droit:"Right",
     cc_diag_col_accorde:"Granted",
     cc_diag_col_par:"Through",
@@ -16633,7 +16643,15 @@ function commandAccesHtml(){
   } else if(commandAccesPid && COMMAND_ACCES){
     const d = COMMAND_ACCES;
     const roles = d.roles.length ? d.roles.map(r => escapeHtml(ccRoleName(r))).join(" · ") : escapeHtml(t("cc_diag_roles_none"));
-    corps = `<div class="cc-note">${escFill(escapeHtml(t("cc_diag_roles")), {roles})}</div>
+    // Lot « rr-diag-garde-free-agent » : sans escadrille, ce qui garde la fiche (`free_agent` nul sinon).
+    let libre = "";
+    if(d.free_agent){
+      const raisons = d.free_agent.map(g => g.type === "admin"
+        ? escapeHtml(t("cc_diag_s_admin"))
+        : escFill(escapeHtml(t("cc_diag_fa_" + g.type)), {role: escapeHtml(ccRoleName(g.role_id))})).join(" · ");
+      libre = `<div class="cc-note">${raisons ? escFill(escapeHtml(t("cc_diag_fa")), {raisons}) : escapeHtml(t("cc_diag_fa_aucun"))}</div>`;
+    }
+    corps = `<div class="cc-note">${escFill(escapeHtml(t("cc_diag_roles")), {roles})}</div>${libre}
       <div class="cc-wrap"><table class="cc-table"><thead><tr>
         <th>${escapeHtml(t("cc_diag_col_droit"))}</th><th>${escapeHtml(t("cc_diag_col_accorde"))}</th><th>${escapeHtml(t("cc_diag_col_par"))}</th>
       </tr></thead><tbody>${d.droits.map(x => `<tr>

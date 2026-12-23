@@ -14,8 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import _app_access_role_ids
+from app.capabilities import _amis_role_ids, _roles_amies
 from app.config import settings
-from app.models import AccountCapability, RoleCapability, Squadron, SquadronMembership
+from app.models import AccountCapability, Profile, RoleCapability, Squadron, SquadronMembership
 
 # Les dix droits de l'écran Droits, dans l'ordre où l'écran les dit (rr-v1.3.0+61 : « Piloter l'agent », après l'Escadre).
 DROITS = (
@@ -145,3 +146,50 @@ async def lire_etat(db: AsyncSession, pid: int) -> dict:
         "comptes_par_droit": comptes_par_droit,
         "adjoint_de": adjoint_de,
     }
+
+
+# Lot « rr-diag-garde-free-agent » : ce qui garde la fiche d'un membre sans escadrille.
+def gardes(pid: int, roles, admins, porte, amis, amies) -> list[dict]:
+    """TOUT ce qui garde la fiche du profil `pid` à l'appel : `{"type": "admin"}`,
+    puis, pour chaque rôle de `sorted(roles)`, une seule entrée `{"type", "role_id"}`
+    par le premier cas vrai -- `acces` (`porte`), `ami` (`amis`), `amie` (`amies`).
+    Pure ; liste vide = rien ne la garde (même verdict que `appel.peut_entrer`)."""
+    out: list[dict] = []
+    if str(pid) in {str(a) for a in admins}:
+        out.append({"type": "admin"})
+    for r in sorted(str(r) for r in roles):
+        if r in porte:
+            out.append({"type": "acces", "role_id": r})
+        elif r in amis:
+            out.append({"type": "ami", "role_id": r})
+        elif r in amies:
+            out.append({"type": "amie", "role_id": r})
+    return out
+
+
+async def lire_gardes(db: AsyncSession, profil: Profile, roles: list[str]) -> Optional[list[dict]]:
+    """Les `gardes` du profil, s'il est Free Agent : `None` s'il est archivé ou a au
+    moins une appartenance ouverte, quelle que soit l'escadrille. Les rôles qui
+    gardent sont relevés par les trois lectures de l'appel."""
+    if profil.archived_at is not None:
+        return None
+    ouverte = (
+        await db.execute(
+            select(SquadronMembership.profile_id)
+            .where(
+                SquadronMembership.profile_id == profil.id,
+                SquadronMembership.ended_at.is_(None),
+            )
+            .limit(1)
+        )
+    ).first()
+    if ouverte is not None:
+        return None
+    return gardes(
+        profil.id,
+        roles,
+        settings.admin_ids_set,
+        await _app_access_role_ids(db),
+        await _amis_role_ids(db),
+        await _roles_amies(db),
+    )
