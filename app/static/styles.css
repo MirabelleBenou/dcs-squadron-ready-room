@@ -4837,4 +4837,5 @@ html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur #cc
 #screen-app[data-module="command"] #view-cc-serveur .cc-champ.invalide .cc-set{border-color:var(--rsvp-absent-tx);}
 #screen-app[data-module="command"] #view-cc-serveur .cc-agent-rang{display:flex;flex-wrap:wrap;gap:var(--sp-8) var(--sp-24);}
 #screen-app[data-module="command"] #view-cc-serveur .cc-agent-srv .srv-grp{flex-wrap:wrap;overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #view-cc-serveur .cc-agent-srv .srv-grp .age{flex:1 1 16em;}
 #screen-app[data-module="command"] #view-cc-serveur #cc-srv-version-corps>.cc-agent-srv:first-child .srv-grp{margin-top:0;}
