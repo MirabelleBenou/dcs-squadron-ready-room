@@ -98,7 +98,7 @@ deleted on the Discord side is created again ([§3.7](03-discord-application.md#
 
 **Cause**: the token in `readyroom_envoi.json` is not the active token; it was replaced or revoked.
 
-**Show it**: **Archives › DCS server**: "Active token, issued …", or "No token".
+**Show it**: **Command Center › DCS server**: "Active token, issued …", or "No token".
 
 **Remedy**: **Replace the token** (or **Issue a token**), and copy it into `readyroom_envoi.json`
 ([§10.3](10-dcs-agent.md#agent-token)). Pending files go out on the next pass.

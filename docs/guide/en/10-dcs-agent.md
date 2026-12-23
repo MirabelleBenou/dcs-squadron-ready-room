@@ -65,7 +65,7 @@ Order of magnitude: about 2 MB per hour for a wing evening.
 
 In the Ready Room, as an administrator:
 
-1. **Command Center › Archives**, block **DCS server**.
+1. **Command Center › DCS server**.
 2. **Issue a token**.
 3. The Ready Room shows the **Token** and the **Address**, **only once**: copy both.
 
@@ -75,7 +75,7 @@ The **Address** is always `https://<address>/api/agent/rrlog`.
 
 !!! warning "Warning"
     The token will never be shown again. If lost, it can be replaced (**Replace the token**): the old one stops working
-    at once. Only one token is active at a time.
+    at once. One token per DCS server. For a second DCS server: **Add a server**, then its token in its agent.
 
 ## 10.4 · Install the sender { #install-sender }
 
@@ -114,7 +114,7 @@ marker; a file that has not gone out never is.
 After a mission has been played, and a few minutes:
 
 1. On the PC, open `readyroom_envoi.log`, next to the script: one line per event, dated in UTC.
-2. In the Ready Room, **Archives › DCS server**: the token says "last upload received …", and the mission appears
+2. In the Ready Room, **Command Center › DCS server**: the token says "last upload received …", and the mission appears
    under **Latest files received**, in the state **Awaiting reading**.
 
 To run a pass without waiting for the task:
@@ -152,7 +152,7 @@ second, the time spent in the agent; if you notice a slowdown, switch to `"evene
 Settings › Scripts (Startup/Shutdown) › Shutdown**, tab **PowerShell Scripts**, **Add**: the full path of
 `readyroom_envoi.ps1`, with the parameter `-Mode extinction`. Without it, the next start-up sends what is left.
 
-**Battleground drawings** (optional, agent `RRA-V1.4.0` and later): if DCS Battleground runs on the DCS server's machine, the sender passes your wing's coalition drawings to the Ready Room, and members find them in Mission Plan's Route Planner. Two switches, both off by default: in the sender's assistant, the **Battleground drawings** frame (the box, Battleground's folder, the coalition); in the Ready Room, **Configuration › Suites (Mission Plan) › Battleground drawings**. **Archives › DCS server** shows when the last layer arrived. With agent `RRA-V1.5.0` and later, the pictures attached to the drawings come along too: the Ready Room keeps those of the latest layer (256 MiB at most) and serves them with it.
+**Battleground drawings** (optional, agent `RRA-V1.4.0` and later): if DCS Battleground runs on the DCS server's machine, the sender passes your wing's coalition drawings to the Ready Room, and members find them in Mission Plan's Route Planner. Two switches, both off by default: in the sender's assistant, the **Battleground drawings** frame (the box, Battleground's folder, the coalition); in the Ready Room, **Configuration › Suites (Mission Plan) › Battleground drawings**. **Command Center › DCS server** shows when the last layer arrived. With agent `RRA-V1.5.0` and later, the pictures attached to the drawings come along too: the Ready Room keeps those of the latest layer (256 MiB at most) and serves them with it.
 
 **Stop the sender**: in a PowerShell as administrator, from the `envoi\` folder:
 
@@ -164,12 +164,12 @@ The task is removed; no file is deleted. Also remove the shutdown script from `g
 wish, the `envoi\` folder.
 
 **Uninstall the hook**: delete `readyroom_agent.lua` from `Scripts\Hooks\`, restart DCS; you can then delete
-`Logs\ReadyRoom\`. **In the Ready Room**, **Archives › DCS server › Revoke**: the token stops working.
+`Logs\ReadyRoom\`. **In the Ready Room**, **Command Center › DCS server › Revoke**: the token stops working.
 
 ## 10.7 · Where you are { #where-you-are }
 
 - [ ] `dcs.log` shows the line `[READYROOM] enregistrement dans …` when a mission starts.
-- [ ] A token is active in **Archives › DCS server**.
+- [ ] A token is active in **Command Center › DCS server**.
 - [ ] The task **ReadyRoom - envoi** is registered, and its log shows `envoye 201` after a mission.
 - [ ] The mission appears under **Latest files received**.
 

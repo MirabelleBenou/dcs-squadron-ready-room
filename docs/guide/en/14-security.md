@@ -26,7 +26,7 @@ what goes to other services.
 | bot token | **Configuration** | Discord portal, **Bot** page, **Reset Token**, then **Configuration › Bot token** | the new one works at once; the old one is worthless |
 | *Client Secret* | `.env` | Discord portal, **OAuth2** page, **Reset Secret**, then `.env` and `docker compose up -d --force-recreate app` | the Discord sign-in resumes with the new one |
 | manual update token | **Configuration** | **Configuration**, group **Discord — digest** | your scripts must carry the new one |
-| agent token | **Archives › DCS server** | **Replace the token** ([§10.3](10-dcs-agent.md#agent-token)) | the old one stops at once; copy the new one into `readyroom_envoi.json` |
+| agent token | **Command Center › DCS server** | **Replace the token** ([§10.3](10-dcs-agent.md#agent-token)) | the old one stops at once; copy the new one into `readyroom_envoi.json` |
 
 !!! warning "Warning"
     A leaked secret is changed **right away**, in the order of this table. A `.env` published by mistake (a

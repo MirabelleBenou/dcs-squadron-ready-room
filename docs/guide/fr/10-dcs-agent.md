@@ -64,7 +64,7 @@ dernières secondes au plus. Ordre de grandeur : environ 2 Mo par heure pour une
 
 Dans la Ready Room, en administrateur :
 
-1. **Centre de Commandement › Archives**, bloc **Serveur DCS**.
+1. **Centre de Commandement › Serveur DCS**.
 2. **Émettre un jeton**.
 3. La Ready Room affiche le **Jeton** et l'**Adresse**, **une seule fois** : copiez les deux.
 
@@ -74,7 +74,7 @@ L'**Adresse** est toujours `https://<adresse>/api/agent/rrlog`.
 
 !!! warning "Attention"
     Le jeton ne sera plus jamais affiché. Perdu, il se remplace (**Remplacer le jeton**) : l'ancien cesse aussitôt de
-    fonctionner. Un seul jeton est actif à la fois.
+    fonctionner. Un jeton par serveur DCS. Pour un second serveur DCS : **Ajouter un serveur**, puis son jeton dans son agent.
 
 ## 10.4 · Installer l'envoi { #install-sender }
 
@@ -113,7 +113,7 @@ est supprimé **30 jours** après son marqueur ; un fichier qui n'est pas parti 
 Après une mission jouée, et quelques minutes :
 
 1. Sur le PC, ouvrez `readyroom_envoi.log`, à côté du script : une ligne par fait, datée en UTC.
-2. Dans la Ready Room, **Archives › Serveur DCS** : le jeton dit « dernier envoi reçu le … », et la mission paraît sous
+2. Dans la Ready Room, **Centre de Commandement › Serveur DCS** : le jeton dit « dernier envoi reçu le … », et la mission paraît sous
    **Derniers fichiers reçus**, à l'état **En attente de lecture**.
 
 Pour lancer une passe sans attendre la tâche :
@@ -153,7 +153,7 @@ ordinateur › Paramètres Windows › Scripts (démarrage/arrêt) › Arrêt**,
 chemin complet de `readyroom_envoi.ps1`, avec le paramètre `-Mode extinction`. Sans lui, le démarrage suivant envoie ce
 qui reste.
 
-**Les dessins de Battleground** (facultatif, agent `RRA-V1.4.0` et suivants) : si DCS Battleground tourne sur la machine du serveur DCS, l'envoi transmet à la Ready Room les dessins de la coalition de votre escadre, que les membres retrouvent dans le Route Planner de Mission Plan. Deux interrupteurs, éteints par défaut : dans l'assistant de l'envoi, le cadre **Dessins de Battleground** (la case, le dossier de Battleground, la coalition) ; dans la Ready Room, **Configuration › Les suites (Mission Plan) › Dessins de Battleground**. **Archives › Serveur DCS** dit quand le dernier calque est arrivé. Avec l'agent `RRA-V1.5.0` et suivants, les images jointes aux dessins suivent aussi : la Ready Room garde celles du dernier calque (256 Mio au plus) et les sert avec lui.
+**Les dessins de Battleground** (facultatif, agent `RRA-V1.4.0` et suivants) : si DCS Battleground tourne sur la machine du serveur DCS, l'envoi transmet à la Ready Room les dessins de la coalition de votre escadre, que les membres retrouvent dans le Route Planner de Mission Plan. Deux interrupteurs, éteints par défaut : dans l'assistant de l'envoi, le cadre **Dessins de Battleground** (la case, le dossier de Battleground, la coalition) ; dans la Ready Room, **Configuration › Les suites (Mission Plan) › Dessins de Battleground**. **Centre de Commandement › Serveur DCS** dit quand le dernier calque est arrivé. Avec l'agent `RRA-V1.5.0` et suivants, les images jointes aux dessins suivent aussi : la Ready Room garde celles du dernier calque (256 Mio au plus) et les sert avec lui.
 
 **Arrêter l'envoi** : dans un PowerShell en administrateur, depuis le dossier de `envoi\` :
 
@@ -165,13 +165,13 @@ La tâche est retirée ; aucun fichier n'est supprimé. Retirez aussi le script 
 puis, si vous le voulez, le dossier `envoi\`.
 
 **Désinstaller le hook** : supprimez `readyroom_agent.lua` de `Scripts\Hooks\`, redémarrez DCS ; vous pouvez ensuite
-supprimer `Logs\ReadyRoom\`. **Dans la Ready Room**, **Archives › Serveur DCS › Révoquer** : le jeton cesse de
+supprimer `Logs\ReadyRoom\`. **Dans la Ready Room**, **Centre de Commandement › Serveur DCS › Révoquer** : le jeton cesse de
 fonctionner.
 
 ## 10.7 · Où vous en êtes { #where-you-are }
 
 - [ ] `dcs.log` porte la ligne `[READYROOM] enregistrement dans …` au lancement d'une mission.
-- [ ] Un jeton est actif dans **Archives › Serveur DCS**.
+- [ ] Un jeton est actif dans **Centre de Commandement › Serveur DCS**.
 - [ ] La tâche **ReadyRoom - envoi** est enregistrée, et son journal porte `envoye 201` après une mission.
 - [ ] La mission paraît sous **Derniers fichiers reçus**.
 

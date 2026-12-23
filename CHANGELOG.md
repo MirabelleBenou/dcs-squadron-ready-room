@@ -14,6 +14,14 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Several DCS servers: the screen**
+- Command Center, DCS Server tab: "Add a server" gives each DCS server its name, its token, its designated agent version and its orders. Rename it, replace its token or remove it from the same place.
+- The Battleground drawings come from the server you choose. The last files received and the orders name their server.
+- With a single server, the screen stays as it was. The theatre and date of a received file now sit under the mission.
+
+**Agent 1.9.0**
+- The messages no longer mention the two boxes the agent dropped. The screen says whether the agent allows server control.
+
 **Several DCS servers: the Discord command**
 - With two DCS servers or more, `/rr-agent` asks which server an order is for and suggests their names as you type. Its replies and the log name the server.
 - `/rr-agent statut` shows every server under its name. With a single server, nothing changes.

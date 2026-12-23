@@ -27,7 +27,7 @@ ce qui part vers d'autres services.
 | jeton du bot | **Configuration** | portail Discord, page **Bot**, **Reset Token**, puis **Configuration › Jeton du bot** | le nouveau sert aussitôt ; l'ancien ne vaut plus rien |
 | *Client Secret* | `.env` | portail Discord, page **OAuth2**, **Reset Secret**, puis `.env` et `docker compose up -d --force-recreate app` | la connexion Discord reprend avec le nouveau |
 | jeton des mises à jour manuelles | **Configuration** | **Configuration**, groupe **Discord — le digest** | vos scripts doivent porter le nouveau |
-| jeton de l'agent | **Archives › Serveur DCS** | **Remplacer le jeton** ([§10.3](10-dcs-agent.md#agent-token)) | l'ancien cesse aussitôt ; reportez le nouveau dans `readyroom_envoi.json` |
+| jeton de l'agent | **Centre de Commandement › Serveur DCS** | **Remplacer le jeton** ([§10.3](10-dcs-agent.md#agent-token)) | l'ancien cesse aussitôt ; reportez le nouveau dans `readyroom_envoi.json` |
 
 !!! warning "Attention"
     Un secret qui a fui se change **tout de suite**, dans l'ordre de ce tableau. Un `.env` publié par erreur (un dépôt,

@@ -101,7 +101,7 @@ supprimé côté Discord se recrée ([§3.7](03-discord-application.md#webhook))
 
 **Cause** : le jeton de `readyroom_envoi.json` n'est pas le jeton actif ; il a été remplacé ou révoqué.
 
-**Montrer** : **Archives › Serveur DCS** : « Jeton actif, émis le … », ou « Aucun jeton ».
+**Montrer** : **Centre de Commandement › Serveur DCS** : « Jeton actif, émis le … », ou « Aucun jeton ».
 
 **Remède** : **Remplacer le jeton** (ou **Émettre un jeton**), et reportez-le dans `readyroom_envoi.json`
 ([§10.3](10-dcs-agent.md#agent-token)). Les fichiers en attente partent à la passe suivante.

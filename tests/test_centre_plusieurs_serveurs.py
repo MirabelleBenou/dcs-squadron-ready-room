@@ -28,6 +28,7 @@ expect = playwright.expect
 STATIQUE = Path(__file__).resolve().parent.parent / "app" / "static"
 ORIGINE = "http://rr.test"
 LARGEURS = pytest.mark.parametrize("largeur", [390, 1280])
+HORS_LIGNE = ["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"]   # le navigateur n'appelle rien de lui-même
 EQUIPEMENT = {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None, "tag": "Ready Room", "emblem_sha": None}
 
 
@@ -35,12 +36,12 @@ EQUIPEMENT = {"designation": "Ready Room", "full_name": None, "period": None, "s
 def navigateur():
     with playwright.sync_playwright() as p:
         try:
-            nav = p.chromium.launch()
+            nav = p.chromium.launch(args=HORS_LIGNE)
         except playwright.Error:
             repli = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "/nulle-part") / "chromium"
             if not repli.exists():
                 pytest.skip("pas de Chromium pour Playwright")
-            nav = p.chromium.launch(executable_path=str(repli))
+            nav = p.chromium.launch(executable_path=str(repli), args=HORS_LIGNE)
         yield nav
         nav.close()
 
