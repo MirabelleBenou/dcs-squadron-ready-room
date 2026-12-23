@@ -383,6 +383,19 @@ def test_version_mode_et_maintenant_par_serveur(banc):
     assert lu["maj"] == lu["serveurs"][0]["maj"] and lu["jeton"] == lu["serveurs"][0]["jeton"]
 
 
+def test_designer_sans_aucun_serveur_cree_serveur_dcs(banc):
+    """La désignation a besoin d'un serveur : avant tout jeton, désigner crée « Serveur DCS », sans jeton."""
+    r = banc.centre.put(CENTRE + "/version", json={"version": VERSIONS[0]})
+    assert r.status_code == 200 and r.json()["designee"]["version"] == VERSIONS[0] and r.json()["mode_impose"] is None
+    [s] = banc.db[AgentServeur]
+    assert (s.nom, s.fournit_calque) == ("Serveur DCS", True) and banc.db[AgentJeton] == []
+    lu = etat(banc)
+    assert lu["jeton"] is None and lu["maj"]["designee"]["version"] == VERSIONS[0]
+    # Le premier jeton est pour ce serveur, et la désignation reste.
+    assert banc.centre.post(CENTRE + "/jeton").status_code == 201
+    assert [x.id for x in banc.db[AgentServeur]] == [1] and etat(banc)["maj"]["designee"]["version"] == VERSIONS[0]
+
+
 # --- Le paramètre `serveur` ------------------------------------------------------------
 
 
