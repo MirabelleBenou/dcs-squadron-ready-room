@@ -7,6 +7,7 @@ fournisseur du calque) sont celles de PostgreSQL et ne se rejouent pas ici.
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 import hashlib
 import json
@@ -31,7 +32,7 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     from starlette.testclient import TestClient
 
-from app import agent, agent_ordres
+from app import agent, agent_discord, agent_ordres
 from app.auth import get_current_user
 from app.capabilities import require_command_access
 from app.config import settings
@@ -41,6 +42,8 @@ from app.models import (
     AgentCalque, AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal,
     Profile, RoleCapability,
 )
+from test_agent_battleground import calque, corps_json
+from test_agent_discord import corps as interaction
 
 CENTRE = "/api/command/agent"
 ADMIN = {"id": "111", "name": "Kestrel", "roles": []}
@@ -106,6 +109,8 @@ class FausseBase:
         self.capacites: set = {(ROLE_PILOTE_AGENT, "agent.pilot")}
         self.profils = {int(ADMIN["id"]): SimpleNamespace(global_name="Kestrel", username="kestrel")}
         self.commits = 0
+        self.gestes: list = []           # dans l'ordre : "verrou", "lit:<table>", "rollback", "commit"
+        self.sur_rollback = None         # un geste joué une fois, au prochain `rollback` (un changement « entre-temps »)
         self._id = 0
 
     def __getitem__(self, modele) -> list:
@@ -137,15 +142,24 @@ class FausseBase:
     async def commit(self):
         self._vider()
         self.commits += 1
+        self.gestes.append("commit")
 
     async def rollback(self):
         self.ajoutes = []
+        self.gestes.append("rollback")
+        geste, self.sur_rollback = self.sur_rollback, None
+        if geste:
+            geste()
 
     async def execute(self, instruction, parametres=None):
-        if isinstance(instruction, TextClause):     # le verrou des émissions de jeton
+        if isinstance(instruction, TextClause):     # le verrou des émissions de jeton et des gestes sur les serveurs
+            assert "pg_advisory_xact_lock" in str(instruction) and parametres == {"cle": agent.VERROU_JETON}
+            self.gestes.append("verrou")
             return _Resultat([])
         self._vider()
         if isinstance(instruction, Select):
+            entite = instruction.column_descriptions[0]["entity"]
+            self.gestes.append("lit:" + entite.__tablename__)
             return self._lire(instruction)
         modele = next(m for m in (*self.TABLES,) if m.__tablename__ == instruction.table.name)
         lignes = self.lignes[modele]
@@ -158,7 +172,9 @@ class FausseBase:
             if modele is AgentEtat:                 # l'état des jetons révoqués
                 revoques = {j.id for j in self.lignes[AgentJeton] if j.revoque_le is not None}
                 lignes[:] = [e for e in lignes if e.jeton_id not in revoques]
-            return _Resultat([])                    # la purge des ordres : aucun test n'atteint sa borne
+            elif modele is not AgentOrdre:          # la purge des ordres : aucun test n'atteint sa borne
+                lignes[:] = [ligne for ligne in lignes if not _vrai(instruction.whereclause, ligne)]
+            return _Resultat([])
         p = instruction.compile(dialect=postgresql.dialect()).params
         touches = [ligne for ligne in lignes if _vrai(instruction.whereclause, ligne)]
         for ligne in touches:
@@ -522,40 +538,150 @@ def test_retirer_un_serveur(banc):
 # --- Le calque Battleground -----------------------------------------------------------
 
 
-def envoyer_le_calque(banc, jeton: str):
-    octets = json.dumps({"format": "rr-battleground-layer", "version": 1, "serveur": "Essai", "theatre": "SYRIA",
-                         "objets": []}).encode("utf-8")
+IMAGE = b"\x89PNG\r\n\x1a\n" + b"essai"
+REFUS_SOURCE = {"detail": "Calque fourni par un autre serveur."}
+
+
+def calque_citant_l_image(n: int = 3) -> dict:
+    doc = calque(n)
+    doc["layers"][0]["items"][0]["images"] = [{"sha256": hashlib.sha256(IMAGE).hexdigest(), "type": "image/png"}]
+    return doc
+
+
+def envoyer_le_calque(banc, jeton: str, doc: dict | None = None):
+    octets = corps_json(doc or calque_citant_l_image())
     return banc.client.post("/api/agent/battleground", content=gzip.compress(octets), headers=bearer(
         jeton, **{"Content-Encoding": "gzip", "Content-Type": "application/json",
                   "X-RR-Sha256": hashlib.sha256(octets).hexdigest()}))
 
 
 def envoyer_une_image(banc, jeton: str):
-    return banc.client.post("/api/agent/battleground/images", content=b"image", headers=bearer(
-        jeton, **{"X-RR-Sha256": hashlib.sha256(b"image").hexdigest()}))
+    return banc.client.post("/api/agent/battleground/images", content=IMAGE, headers=bearer(
+        jeton, **{"X-RR-Sha256": hashlib.sha256(IMAGE).hexdigest()}))
+
+
+def fichiers(banc) -> list[str]:
+    return [chemin.name for chemin in banc.dossier.rglob("*") if chemin.is_file()]
 
 
 def test_calque_d_un_autre_serveur_refuse(banc):
     a, b = deux(banc)
-    refus = {"detail": "Calque fourni par un autre serveur."}
-    for envoi in (envoyer_le_calque, envoyer_une_image):
-        r = envoi(banc, b.jeton)
-        assert r.status_code == 403 and r.json() == refus, envoi.__name__
-    assert banc.db[AgentCalque] == [] and not any(banc.dossier.rglob("*"))
-    # La source change : c'est l'autre qui est refusé.
+    r = envoyer_le_calque(banc, b.jeton)
+    assert r.status_code == 403 and r.json() == REFUS_SOURCE and banc.db[AgentCalque] == []
+    assert envoyer_le_calque(banc, a.jeton).status_code == 201
+    r = envoyer_le_calque(banc, b.jeton, calque(6))
+    assert r.status_code == 403 and r.json() == REFUS_SOURCE
+    [ligne] = banc.db[AgentCalque]
+    assert (ligne.jeton_id, ligne.objets) == (actifs(banc)[1].id, 3)
+    # Les images aussi, même citées par le calque en place.
+    r = envoyer_une_image(banc, b.jeton)
+    assert r.status_code == 403 and r.json() == REFUS_SOURCE and fichiers(banc) == []
+    assert envoyer_une_image(banc, a.jeton).status_code == 201 and len(fichiers(banc)) == 1
+
+
+def test_la_source_change_et_le_dernier_calque_s_efface(banc):
+    a, b = deux(banc)
+    assert envoyer_le_calque(banc, a.jeton).status_code == 201
+    # Redésigner le serveur qui le fournit déjà n'efface rien.
+    assert banc.centre.put(CENTRE + "/calque?serveur=1").status_code == 200
+    assert len(banc.db[AgentCalque]) == 1
     r = banc.centre.put(CENTRE + "/calque?serveur=2")
     assert r.status_code == 200 and r.json() == {"id": 2, "nom": "Bravo"}
-    assert [s.fournit_calque for s in banc.db[AgentServeur]] == [False, True]
-    assert [s["fournit_calque"] for s in etat(banc)["serveurs"]] == [False, True]
-    for envoi in (envoyer_le_calque, envoyer_une_image):
-        assert envoi(banc, a.jeton).json() == refus, envoi.__name__
-        assert envoi(banc, b.jeton).json() != refus, envoi.__name__
+    assert banc.db[AgentCalque] == [] and [s.fournit_calque for s in banc.db[AgentServeur]] == [False, True]
+    lu = etat(banc)
+    assert [s["fournit_calque"] for s in lu["serveurs"]] == [False, True] and lu["battleground"] == {"recu_le": None}
+    assert envoyer_le_calque(banc, a.jeton).json() == REFUS_SOURCE
+    assert envoyer_le_calque(banc, b.jeton).status_code == 201
+    # Retirer un serveur qui ne le fournit pas le garde ; retirer celui qui le fournit l'efface.
+    ajouter(banc, "Charlie")
+    assert banc.centre.delete(CENTRE + "/serveurs/1").status_code == 204
+    assert len(banc.db[AgentCalque]) == 1
+    assert banc.centre.delete(CENTRE + "/serveurs/2").status_code == 204
+    assert banc.db[AgentCalque] == []
+    assert [s["fournit_calque"] for s in etat(banc)["serveurs"]] == [True]
+
+
+@pytest.mark.parametrize("envoi", ["calque", "image"])
+def test_source_changee_entre_le_controle_et_l_ecriture(banc, envoi):
+    a, _ = deux(banc)
+    if envoi == "image":
+        assert envoyer_le_calque(banc, a.jeton).status_code == 201
+
+    def changer_la_source():
+        alpha, bravo = banc.db[AgentServeur]
+        alpha.fournit_calque, bravo.fournit_calque = False, True
+
+    banc.db.sur_rollback = changer_la_source       # après le premier contrôle, avant l'écriture
+    r = (envoyer_le_calque if envoi == "calque" else envoyer_une_image)(banc, a.jeton)
+    assert r.status_code == 403 and r.json() == REFUS_SOURCE
+    assert fichiers(banc) == [] and len(banc.db[AgentCalque]) == (1 if envoi == "image" else 0)
 
 
 def test_calque_eteint_le_reglage_se_dit_d_abord(banc, monkeypatch):
     a, b = deux(banc)
     monkeypatch.setattr(settings, "BATTLEGROUND_LAYER_ENABLED", False)
     assert envoyer_le_calque(banc, b.jeton).json() == {"detail": "Calque non activé."}
+
+
+# --- Le verrou des gestes sur les serveurs --------------------------------------------
+
+
+def avant_toute_lecture_du_serveur(gestes: list[str]) -> bool:
+    lectures = [i for i, g in enumerate(gestes) if g in ("lit:agent_serveur", "lit:agent_jeton")]
+    return "verrou" in gestes and bool(lectures) and gestes.index("verrou") < min(lectures)
+
+
+def test_les_deux_poses_prennent_le_verrou_avant_de_lire_le_serveur(banc):
+    ajouter(banc, "Alpha")
+    banc.db.gestes.clear()
+    assert banc.centre.post(CENTRE + "/ordres", json={"type": "rrlog"}).status_code == 201
+    assert avant_toute_lecture_du_serveur(banc.db.gestes), banc.db.gestes
+    corps = interaction(user_id=ADMIN["id"], permissions="8")
+    del corps["token"]              # sans jeton d'interaction, aucun suivi ne se lance
+    banc.db.gestes.clear()
+    asyncio.run(agent_discord.traiter(banc.db, corps))
+    assert avant_toute_lecture_du_serveur(banc.db.gestes), banc.db.gestes
+    assert [(o.source, o.serveur_id) for o in banc.db[AgentOrdre]] == [("centre", 1), ("discord", 1)]
+
+
+def test_retirer_la_designation_prend_le_verrou_avant_de_lire_le_serveur(banc):
+    ajouter(banc, "Alpha")
+    banc.db.gestes.clear()
+    assert banc.centre.put(CENTRE + "/version", json={"version": None}).status_code == 200
+    assert avant_toute_lecture_du_serveur(banc.db.gestes), banc.db.gestes
+
+
+def github(banc, monkeypatch, pendant):
+    """Remplace la lecture des releases : `pendant()` se joue pendant l'appel."""
+    async def releases():
+        pendant()
+        return {"disponible": True, "releases": [{"version": VERSIONS[0], "publiee_le": None, "sha256": SHA}]}
+
+    monkeypatch.setattr(agent, "lister_releases", releases)
+
+
+def test_designer_rien_n_est_tenu_pendant_l_appel_a_github(banc, monkeypatch):
+    ajouter(banc, "Alpha")
+    avant: list = []
+    github(banc, monkeypatch, lambda: avant.extend(banc.db.gestes))
+    banc.db.gestes.clear()
+    assert banc.centre.put(CENTRE + "/version", json={"version": VERSIONS[0]}).status_code == 200
+    assert avant[-1] == "rollback" and "verrou" not in avant           # la transaction close, sans verrou
+    apres = banc.db.gestes[len(avant):]
+    assert apres[0] == "verrou" and "lit:agent_serveur" in apres      # puis le verrou, et le serveur relu
+
+
+def test_designer_un_serveur_retire_pendant_l_appel_a_github_404(banc, monkeypatch):
+    deux(banc)
+
+    def retirer():
+        banc.db[AgentServeur][0].retire_le = T0
+
+    github(banc, monkeypatch, retirer)
+    commits, lignes = banc.db.commits, len(journal(banc))
+    r = banc.centre.put(CENTRE + "/version?serveur=1", json={"version": VERSIONS[0]})
+    assert r.status_code == 404 and r.json() == {"detail": "Serveur inconnu."}
+    assert banc.db[AgentVersionDesignee] == [] and (banc.db.commits, len(journal(banc))) == (commits, lignes)
 
 
 # --- Ce que lit un rôle qui pilote, et le journal --------------------------------------

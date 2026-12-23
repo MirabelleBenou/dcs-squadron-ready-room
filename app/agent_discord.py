@@ -255,7 +255,9 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     if not (_droit(member, user) or await has_capability(db, roles, AGENT_PILOT)):
         return _ephemere(t["dcs_refus_droit"])
 
-    # Lot « Plusieurs serveurs DCS » : la commande vise le premier serveur.
+    # Lot « Plusieurs serveurs DCS » : la commande vise le premier serveur, lu sous le verrou des gestes sur les serveurs
+    # (aucun ordre ne naît sur un serveur qu'on retire).
+    await agent_mod.verrouiller_emission(db)
     serveurs = await agent_mod.serveurs(db)
     jeton_actif = await agent_mod.jeton_actif(db, serveurs[0].id) if serveurs else None
     if jeton_actif is None:

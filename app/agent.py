@@ -109,7 +109,8 @@ NOM_SERVEUR_DEFAUT = "Serveur DCS"
 
 # Lot « La réception du .rrlog de l'agent », addendum 2 (A5) : le verrou de transaction qui sérialise les
 # émissions de jeton -- un seul jeton actif, même si deux émissions partent ensemble. Lot « Plusieurs serveurs DCS » : les
-# gestes sur les serveurs (ajouter, renommer, retirer, choisir le calque) le prennent aussi.
+# gestes sur les serveurs (ajouter, renommer, retirer, choisir le calque), la pose d'un ordre et la désignation d'une
+# version le prennent aussi.
 VERROU_JETON = 5_240_177_103
 
 
@@ -628,8 +629,8 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
     du corps (401) ; le réglage `BATTLEGROUND_LAYER_ENABLED` (403, corps non lu) ; le serveur du jeton, seul à fournir le
     calque (403, corps non lu) ; les en-têtes `X-RR-Sha256` et
     `X-RR-Calque-Ignores` (422) ; le corps (413 · 422) ; le sha256 (422) ; le format (422) ; le jeton relu
-    avant l'écriture (401) ; puis `201` reçu et changé, `200` inchangé, `503` si l'écriture échoue deux fois. Rien du
-    contenu au journal. Lot « Les images du calque Battleground » : la réponse porte aussi `images_manquantes`, les
+    avant l'écriture (401), et avec lui la source du calque (403) ; puis `201` reçu et changé, `200` inchangé, `503` si
+    l'écriture échoue deux fois. Rien du contenu au journal. Lot « Les images du calque Battleground » : la réponse porte aussi `images_manquantes`, les
     images citées par le calque que l'App ne détient pas (liste vide permise)."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
@@ -667,6 +668,10 @@ async def recevoir_le_calque(request: Request, db: AsyncSession = Depends(get_db
     if jeton_id not in [j.id for j in await _jetons_actifs(db)]:
         await db.rollback()
         return _refus_jeton()
+    # Lot « Plusieurs serveurs DCS » : la source du calque est relue avec lui.
+    if not await _vient_du_serveur_du_calque(db, jeton_id):
+        await db.rollback()
+        return _refus_autre_serveur()
     contenu = octets.decode("utf-8")
     code = await _ecrire_le_calque(db, jeton_id, sha, contenu, serveur, objets, ignores)
     if code == 503:
@@ -823,8 +828,8 @@ async def recevoir_une_image(request: Request, db: AsyncSession = Depends(get_db
     le serveur du jeton, seul à fournir le calque (403, corps non lu) ;
     `X-RR-Sha256` (422) -- `Content-Type`, `Content-Encoding` et `X-RR-Agent-*` ne sont pas lus ; le dernier calque doit
     citer l'empreinte (422, corps non lu) ; déjà détenue (200 `deja_la`, corps non lu) ; le corps (413) ; le sha256 (422) ;
-    le type, relu aux premiers octets (422) ; le quota du dossier (413) ; le jeton relu avant l'écriture (401) ; puis
-    l'écriture, sans jamais écraser : 201 `gardee`, 200 `deja_la` si un envoi simultané l'a rangée, 503 si le disque
+    le type, relu aux premiers octets (422) ; le quota du dossier (413) ; le jeton relu avant l'écriture (401),
+    et avec lui la source du calque (403) ; puis l'écriture, sans jamais écraser : 201 `gardee`, 200 `deja_la` si un envoi simultané l'a rangée, 503 si le disque
     échoue. Rien au journal ; `dernier_envoi_le` ne bouge pas."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
@@ -867,6 +872,10 @@ async def recevoir_une_image(request: Request, db: AsyncSession = Depends(get_db
     if jeton_id not in [j.id for j in await _jetons_actifs(db)]:
         await db.rollback()
         return _refus_jeton()
+    # Lot « Plusieurs serveurs DCS » : la source du calque est relue avec lui.
+    if not await _vient_du_serveur_du_calque(db, jeton_id):
+        await db.rollback()
+        return _refus_autre_serveur()
     await db.rollback()
 
     temporaire = dossier / (".tmp-" + uuid.uuid4().hex)

@@ -28,6 +28,8 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     from starlette.testclient import TestClient
 
+from sqlalchemy.sql.elements import TextClause
+
 from app import agent
 from app.auth import get_current_user
 from app.capabilities import require_command_access
@@ -121,6 +123,8 @@ class FausseBase:
         self.ajoutes, self.retires = [], []
 
     async def execute(self, instruction, parametres=None):
+        if isinstance(instruction, TextClause):     # le verrou des gestes sur les serveurs : rien n'est lu
+            return _Resultat([])
         self.lectures += 1
         entite = instruction.column_descriptions[0]["entity"]
         if entite is AgentServeur:

@@ -3757,6 +3757,9 @@ async def post_agent_ordre(
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     if payload.type not in agent_ordres.TYPES:
         raise HTTPException(status_code=422, detail="Ordre inconnu.")
+    # Lot « Plusieurs serveurs DCS » : sous le verrou des gestes sur les serveurs, aucun ordre ne naît sur un serveur
+    # qu'on retire.
+    await agent_mod.verrouiller_emission(db)
     cible = await _serveur_vise(db, serveur)
     jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
     if jeton is None:
@@ -3873,10 +3876,11 @@ async def put_agent_version(
     ):
         raise HTTPException(status_code=422, detail="Corps attendu : {\"version\": texte ou null}.")
     version = payload["version"]
-    # Le serveur se valide avant l'appel à GitHub ; la connexion est rendue (`rollback`) avant de l'attendre.
-    cible = await _serveur_vise(db, serveur)
+    serveur_id = serveur
     release = None
     if version is not None:
+        # Le serveur se valide avant l'appel à GitHub ; la connexion est rendue (`rollback`) avant de l'attendre.
+        cible = await _serveur_vise(db, serveur)
         serveur_id = cible.id if cible is not None else None
         await db.rollback()
         liste = await agent_mod.lister_releases()
@@ -3885,14 +3889,15 @@ async def put_agent_version(
         release = next((r for r in liste["releases"] if r["version"] == version), None)
         if release is None:
             raise HTTPException(status_code=422, detail="Cette version n'est pas une release officielle de l'agent.")
-        # Relu après l'attente : un serveur retiré entre-temps ne reçoit rien (404).
-        cible = await _serveur_vise(db, serveur_id)
-        if cible is None:
-            # Aucun serveur encore (aucun jeton jamais émis) : la désignation a besoin du sien.
-            await agent_mod.verrouiller_emission(db)
-            cible = await _serveur_vise(db, None) or await _creer_serveur(
-                db, agent_mod.NOM_SERVEUR_DEFAUT, user, datetime.now(timezone.utc), fournit_calque=True
-            )
+    # Le verrou des gestes sur les serveurs, jamais pris pendant l'appel à GitHub ; le serveur se (re)lit sous lui : retiré
+    # entre-temps, il ne reçoit rien (404).
+    await agent_mod.verrouiller_emission(db)
+    cible = await _serveur_vise(db, serveur_id)
+    if cible is None and version is not None:
+        # Aucun serveur encore (aucun jeton jamais émis) : la désignation a besoin du sien.
+        cible = await _creer_serveur(
+            db, agent_mod.NOM_SERVEUR_DEFAUT, user, datetime.now(timezone.utc), fournit_calque=True
+        )
     serveur_id = cible.id if cible is not None else None
     jeton = await agent_mod.jeton_actif(db, serveur_id) if cible is not None else None
     if version is None:
@@ -4078,8 +4083,8 @@ async def delete_agent_serveur(
     db: AsyncSession = Depends(get_db),
 ):
     """Retire un serveur (404 inconnu ou déjà retiré) : jeton révoqué, état effacé, ordres encore posés refusés
-    (« Serveur retiré. »), désignation effacée ; s'il fournissait le calque Battleground, le plus ancien serveur restant le
-    fournit. Ses fichiers reçus et ses ordres gardent son nom, qui redevient libre."""
+    (« Serveur retiré. »), désignation effacée ; s'il fournissait le calque Battleground, son dernier calque s'efface et le
+    plus ancien serveur restant le fournit. Ses fichiers reçus et ses ordres gardent son nom, qui redevient libre."""
     _admin_seul(user)
     await agent_mod.verrouiller_emission(db)
     serveur = _serveur_du_chemin(id, await agent_mod.serveurs(db))
@@ -4094,6 +4099,7 @@ async def delete_agent_serveur(
     if ligne is not None:
         await db.delete(ligne)
     if fournissait:
+        await db.execute(delete(AgentCalque))      # ses dessins ne se servent pas sous un autre serveur
         restants = await agent_mod.serveurs(db)
         if restants:
             restants[0].fournit_calque = True
@@ -4109,12 +4115,15 @@ async def put_agent_calque(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Ce serveur fournit le calque Battleground, à la place de celui qui le fournissait. Rend `{id, nom}`."""
+    """Ce serveur fournit le calque Battleground, à la place de celui qui le fournissait. La source change : le dernier
+    calque s'efface, le neuf arrive à l'envoi suivant de l'agent ; redésigner la source n'efface rien. Rend `{id, nom}`."""
     _admin_seul(user)
     await agent_mod.verrouiller_emission(db)
     cible = await _serveur_vise(db, serveur)
     if cible is None:
         raise HTTPException(status_code=404, detail="Serveur inconnu.")
+    if not cible.fournit_calque:
+        await db.execute(delete(AgentCalque))
     # D'abord l'ancien, puis le neuf (au `commit`) : un seul serveur le fournit à tout instant (index unique).
     await db.execute(
         update(AgentServeur)

@@ -24,6 +24,7 @@ import itsdangerous
 import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.sql.dml import Delete, Update
+from sqlalchemy.sql.elements import TextClause
 from sqlalchemy.sql.selectable import Select
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -145,6 +146,8 @@ class FausseBase:
         self.rollbacks += 1
 
     async def execute(self, instruction, parametres=None):
+        if isinstance(instruction, TextClause):     # le verrou des gestes sur les serveurs
+            return _Resultat([])
         self._vider()
         if isinstance(instruction, Select):
             return self._lire(instruction)
