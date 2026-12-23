@@ -14,6 +14,13 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The DCS server's status, at a glance**
+- DCS server tab: a band sums up the server (status, instances running, missions running, missions paused, players), and a card per instance gives its mission, its status, since when and the number of players. Player names are never sent.
+- The tab refreshes itself. On large screens, the agent's token, version and files move to a second sheet.
+- New Discord command /rr-agent statut: the same status, for every member with access to the Ready Room. The reply is visible to the requester only.
+- Requires agent RRA-V1.8.0 or later, with "Send the server state to the Ready Room" ticked.
+- Pilot Manual: figure A-2 and section A-9 brought up to date.
+
 ## RR-V2.0.1 — 2026-12-20
 
 **The operations map: an impact stays where the weapon came down**
