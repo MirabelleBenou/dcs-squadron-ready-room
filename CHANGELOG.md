@@ -14,6 +14,14 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Several DCS servers: the groundwork**
+- The Ready Room can now keep one token, one designated agent version and one order queue per DCS server. Nothing changes on screen yet: adding a server comes in the next versions.
+- An order reaches only the server it is meant for.
+
+**The bundled HTTPS proxy no longer logs the secret "My calendar" address**
+- Option A of the guide: when the application is down or updating, Caddy used to write the full address in its errors. It now writes `/agenda/***`.
+- After updating, run `docker compose up -d` once.
+
 **The DCS map no longer waits for a tile server that is down**
 - Route Planner: when the DCS Olympus server stops answering, a missing map tile is reported at once instead of after 8 seconds. The Ready Room tries again every 5 minutes.
 - While that server is slow or down, the rest of the Ready Room keeps its normal speed.

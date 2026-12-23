@@ -75,6 +75,7 @@ curl -fL -o data/suites/dcs_mission_map.html https://github.com/MirabelleBenou/d
 |---|---|
 | `docker-compose.yml` | the two containers, `app` and `db`, and their volumes |
 | `compose.caddy.yml` | the HTTPS proxy of option A (chapter 6) |
+| `Caddyfile` | the configuration of that proxy (chapter 6) |
 | `.env.example` | the template of the configuration file |
 | `init-env.sh` | writes your `.env` by asking questions (chapter 5) |
 | `Dockerfile`, `entrypoint.sh`, `app/`, `alembic/`, `requirements.txt` | the application itself, built at first start |

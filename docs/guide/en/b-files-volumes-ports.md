@@ -37,6 +37,7 @@ The host folders that the `app` container sees:
 | `/data/suites` | `SUITES_HOST_DIR` (default `./data/suites`) | read-only | Mission Plan, Mission Tools and Mission Map |
 | `/data/tiles` | `TILES_HOST_DIR` (default `./data/tiles`) | read-only | optional: DCS map tiles you already have, served first |
 | `/data/tiles-cache` | `TILES_CACHE_HOST_DIR` (default `./data/tiles-cache`) | read and write | the tiles kept by the Ready Room |
+| `/etc/caddy/Caddyfile` | `./Caddyfile` | read-only | option A, in the `caddy` container: the proxy's configuration |
 
 ## B.4 · Ports { #ports }
 

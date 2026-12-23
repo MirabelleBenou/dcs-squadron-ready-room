@@ -1,0 +1,16 @@
+# The HTTPS proxy of option A (docs/guide, chapter 6). BASE_URL comes from .env.
+{
+	log default {
+		format filter {
+			wrap json
+			fields {
+				# The "My calendar" address holds a secret: errors never write it.
+				request>uri regexp /agenda/[^/?]+ /agenda/***
+			}
+		}
+	}
+}
+
+{$BASE_URL} {
+	reverse_proxy app:8000
+}
