@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Several DCS servers: the Discord command**
+- With two DCS servers or more, `/rr-agent` asks which server an order is for and suggests their names as you type. Its replies and the log name the server.
+- `/rr-agent statut` shows every server under its name. With a single server, nothing changes.
+
 **Several DCS servers: the groundwork**
 - The Ready Room can now keep one token, one designated agent version and one order queue per DCS server. Nothing changes on screen yet: adding a server comes in the next versions.
 - An order reaches only the server it is meant for.
