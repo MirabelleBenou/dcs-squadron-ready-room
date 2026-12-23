@@ -535,17 +535,44 @@ class CommandJournal(Base):
     )
 
 
+class AgentServeur(Base):
+    """Lot « Plusieurs serveurs DCS » (migration 0069) -- un serveur DCS de l'escadre : son agent, son jeton, la version
+    que la Ready Room lui désigne et sa file d'ordres. Un serveur ne s'efface jamais : `retire_le` le retire, ses fichiers
+    reçus et ses ordres gardent son nom. `nom` est unique, sans casse, parmi les serveurs non retirés (l'index tient la
+    course). Un seul serveur fournit le calque Battleground (`fournit_calque`, index unique)."""
+
+    __tablename__ = "agent_serveur"
+    __table_args__ = (
+        Index("uq_agent_serveur_nom", text("lower(nom)"), unique=True, postgresql_where=text("retire_le IS NULL")),
+        Index("uq_agent_serveur_calque", "fournit_calque", unique=True, postgresql_where=text("fournit_calque")),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    nom: Mapped[str] = mapped_column(String(40), nullable=False)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    cree_par: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retire_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    fournit_calque: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
+
+
 class AgentJeton(Base):
     """Lot « La réception du .rrlog de l'agent » (v1.0089, migration 0043) -- le jeton
     de l'agent du serveur DCS. 32 octets aléatoires, préfixés (voir `app.agent`) ; SEULE
     l'empreinte (sha256 hexadécimal, unique) est gardée, le jeton en clair ne
-    vit que dans la réponse de l'émission. Un seul jeton actif
-    (`revoque_le` nul) : émettre révoque l'actif dans la même transaction.
-    `emis_par` est l'identifiant du compte (texte, sans clé étrangère)."""
+    vit que dans la réponse de l'émission. Lot « Plusieurs serveurs DCS » (migration 0069) : un seul jeton actif
+    (`revoque_le` nul) PAR SERVEUR (`serveur_id`, index unique) : émettre révoque l'actif de ce serveur dans la même
+    transaction. `emis_par` est l'identifiant du compte (texte, sans clé étrangère)."""
 
     __tablename__ = "agent_jeton"
+    __table_args__ = (
+        Index("uq_agent_jeton_actif", "serveur_id", unique=True, postgresql_where=text("revoque_le IS NULL")),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    serveur_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("agent_serveur.id"), nullable=False)
+    # Lot « Plusieurs serveurs DCS » : ce que dit l'en-tête `X-RR-Agent-Pilotage-Serveur` du canal des ordres ; nul : l'agent
+    # ne le dit pas (antérieur à la 1.9.0).
+    pilotage_serveur: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     empreinte: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     emis_le: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -560,7 +587,8 @@ class AgentJeton(Base):
     # Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12, migration 0063) --
     # l'annonce de l'agent à son dernier appel (`GET /api/agent/version`) : sa version, son mode, la case
     # « laisser la Ready Room piloter », l'état de sa mise à jour, le détail d'un échec ou d'une mise à jour manuelle
-    # (200 caractères au plus), et l'heure de l'appel. Toutes nulles : un jeton neuf repart à vide.
+    # (200 caractères au plus), et l'heure de l'appel. Toutes nulles : un jeton neuf repart à vide (il ne reprend que le
+    # `mode_impose` du jeton qu'il remplace).
     annonce_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     annonce_mode: Mapped[str | None] = mapped_column(Text, nullable=True)
     annonce_pilotage: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -578,19 +606,16 @@ class AgentJeton(Base):
 
 class AgentVersionDesignee(Base):
     """Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12, migration 0063) --
-    la version de l'agent que la Ready Room désigne, une pour toute la Ready Room : une ligne au plus (`id = 1`,
-    garanti par la contrainte `ck_agent_version_designee_unique`). `sha256` est celui que GitHub porte pour l'asset
+    la version de l'agent que la Ready Room désigne. Lot « Plusieurs serveurs DCS » (migration 0069) : une par serveur,
+    `id` est l'identifiant du serveur (clé étrangère `agent_serveur.id`). `sha256` est celui que GitHub porte pour l'asset
     de cette release (jamais celui que le navigateur envoie) ; `designee_par` est l'identifiant du compte (texte,
     sans clé étrangère). Sans ligne, rien n'est désigné : l'agent ne fait rien.
 
     `designee_le` prend l'heure de PostgreSQL à l'écriture."""
 
     __tablename__ = "agent_version_designee"
-    __table_args__ = (
-        CheckConstraint("id = 1", name="ck_agent_version_designee_unique"),
-    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    id: Mapped[int] = mapped_column(Integer, ForeignKey("agent_serveur.id"), primary_key=True, autoincrement=False)
     version: Mapped[str] = mapped_column(Text, nullable=False)
     sha256: Mapped[str] = mapped_column(Text, nullable=False)
     designee_le: Mapped[datetime] = mapped_column(
@@ -607,7 +632,8 @@ class AgentOrdre(Base):
     résultat de l'agent). « Expiré » (posé depuis 15 min, jamais récupéré) et « sans réponse » (récupéré depuis 10 min, sans
     résultat) ne s'écrivent pas : ils se calculent à la lecture (`app.agent_ordres.etat_affiche`). `par_id` (nul admis) et
     `par_nom` : qui a posé l'ordre, `source` : d'où (`centre` ou `discord`). `detail` (200 caractères au plus) et `version` :
-    ce que l'agent rend. Aucune clé étrangère : un compte retiré ne retire pas son ordre. Les 200 plus récents se gardent."""
+    ce que l'agent rend. Aucune clé étrangère vers un compte : un compte retiré ne retire pas son ordre. Les 200 plus récents
+    se gardent. Lot « Plusieurs serveurs DCS » : `serveur_id`, le serveur à qui l'ordre est destiné, seul à le recevoir."""
 
     __tablename__ = "agent_ordre"
     __table_args__ = (
@@ -618,6 +644,7 @@ class AgentOrdre(Base):
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    serveur_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("agent_serveur.id"), nullable=False)
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     etat: Mapped[str] = mapped_column(String(16), nullable=False)
     emis_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
