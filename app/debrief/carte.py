@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import math
+from bisect import bisect_left
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -155,6 +156,85 @@ def camp(valeur) -> str:
     if v in ("1", "red"):
         return "red"
     return "neutral"
+
+
+def camp_ami(vols) -> str | None:
+    """Le camp ami d'une session : le camp le plus nombreux de ses vols nommés ; `None` à égalité ou sans vol
+    nommé. Pure."""
+    pour_camp = Counter(
+        camp(f.coalition) for f in vols
+        if f.identity_state == "nomme" and camp(f.coalition) in ("blue", "red")
+    )
+    ordre = pour_camp.most_common()
+    if ordre and not (len(ordre) > 1 and ordre[0][1] == ordre[1][1]):
+        return ordre[0][0]
+    return None
+
+
+# --- L'IA adverse que personne n'a visée ------------------------------------------------------
+# Lot « La carte ne montre que l'IA adverse visée » : une unité au sol ou un navire du camp adverse ne sort des pistes
+# que si quelqu'un l'a visé.
+_CATEGORIES_JAMAIS_MASQUEES = frozenset({"avion", "helico", "arme"})
+_RAYON_VISEE_M = 200.0      # une arme tombée à cette distance ou moins a visé l'unité
+
+
+def _position(morceaux, t: float) -> tuple[float, float] | None:
+    """`(x, y)` d'un objet des pistes à l'heure `t` : interpolé entre les deux points voisins du morceau qui couvre
+    `t` ; hors de tout morceau, le premier ou dernier point d'un morceau le plus proche de `t` ; sans point, `None`."""
+    extremes = []
+    for m in morceaux:
+        ts, xs, ys = m["t"], m["x"], m["y"]
+        if not ts:
+            continue
+        if ts[0] <= t <= ts[-1]:
+            i = bisect_left(ts, t)
+            if ts[i] == t:
+                return xs[i], ys[i]
+            part = (t - ts[i - 1]) / (ts[i] - ts[i - 1])
+            return xs[i - 1] + part * (xs[i] - xs[i - 1]), ys[i - 1] + part * (ys[i] - ys[i - 1])
+        extremes += [(abs(t - ts[0]), xs[0], ys[0]), (abs(t - ts[-1]), xs[-1], ys[-1])]
+    if not extremes:
+        return None
+    _, x, y = min(extremes, key=lambda e: e[0])
+    return x, y
+
+
+def _impact_proche(morceaux, impacts) -> bool:
+    """Vrai si l'un des `impacts` est tombé à `_RAYON_VISEE_M` ou moins de l'objet, à l'heure de l'impact."""
+    xs = [x for m in morceaux for x in m["x"]]
+    ys = [y for m in morceaux for y in m["y"]]
+    if not xs:
+        return False
+    # Le rectangle des points de l'objet, élargi du rayon : un impact dehors ne peut pas être proche.
+    x_min, x_max = min(xs) - _RAYON_VISEE_M, max(xs) + _RAYON_VISEE_M
+    y_min, y_max = min(ys) - _RAYON_VISEE_M, max(ys) + _RAYON_VISEE_M
+    for i in impacts:
+        if x_min <= i["x"] <= x_max and y_min <= i["y"] <= y_max:
+            if math.dist(_position(morceaux, i["t"]), (i["x"], i["y"])) <= _RAYON_VISEE_M:
+                return True
+    return False
+
+
+def unites_masquees(objets, impacts, cibles, ami: str | None, humains) -> set[str]:
+    """Les `id` des objets des pistes à ne pas montrer. `objets` et `impacts` : ceux du fichier des pistes ; `cibles` :
+    les ids visés par un évènement ; `ami` : le camp ami, ou `None` (les deux camps sont alors concernés) ;
+    `humains` : les ids qui ont un vol. Masqué : ni aéronef ni arme, ni humain, d'un camp rouge ou bleu qui n'est
+    pas l'ami, et que personne n'a visé -- ni évènement, ni coup d'un impact, ni arme d'un autre camp tombée à
+    200 m ou moins (un tireur absent des objets est d'un autre camp). Pure."""
+    camps = {o["id"]: camp(o["coalition"]) for o in objets}
+    touchees = {k["objet"] for i in impacts for k in i.get("coups") or ()}
+    masquees: set[str] = set()
+    for o in objets:
+        oid, son_camp = o["id"], camps[o["id"]]
+        if (o["categorie"] in _CATEGORIES_JAMAIS_MASQUEES or oid in humains
+                or son_camp not in ("blue", "red") or son_camp == ami):
+            continue
+        if oid in cibles or oid in touchees:
+            continue
+        if _impact_proche(o["morceaux"], (i for i in impacts if camps.get(i["tireur_id"]) != son_camp)):
+            continue
+        masquees.add(oid)
+    return masquees
 
 
 # --- La carte --------------------------------------------------------------------------------
@@ -302,13 +382,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
         return str(f.id)
 
     # --- Le camp ami : le camp le plus nombreux des vols nommés de la session.
-    pour_camp = Counter(
-        camp(f.coalition) for f in vols
-        if f.identity_state == "nomme" and camp(f.coalition) in ("blue", "red")
-    )
-    ordre = pour_camp.most_common()
-    if ordre and not (len(ordre) > 1 and ordre[0][1] == ordre[1][1]):
-        rep["camp_ami"] = ordre[0][0]
+    rep["camp_ami"] = camp_ami(vols)
 
     # --- Les épaves : une par ligne du cimetière.
     # Lot « Les épaves suivent le curseur de temps » : l'heure d'une épave est celle du plus ancien évènement `dead` ou

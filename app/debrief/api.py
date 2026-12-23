@@ -1480,10 +1480,12 @@ async def get_session_carte(
 # théâtre sans projection : `objets` vide (la carte des destructions reste à `/carte`).
 # La lecture, la projection, le JSON et la compression se font hors de la boucle ; la réponse
 # est le JSON compressé gzip -- seule cette route compresse. Mêmes droits que `/carte`.
+# Lot « La carte ne montre que l'IA adverse visée » : une unité au sol ou un navire du camp adverse que
+# personne n'a visé est absent de la réponse, pour tous (`carte.unites_masquees`).
 
 
 def _pistes_compressees(session_id: str, theatre: str | None, chemin: Path | None,
-                        vol_par_objet: dict[str, str]) -> bytes:
+                        vol_par_objet: dict[str, str], cibles: set[str], ami: str | None) -> bytes:
     objets: list[dict] = []
     lues = None
     if chemin is not None and theatre is not None and chemin.exists():
@@ -1493,7 +1495,10 @@ def _pistes_compressees(session_id: str, theatre: str | None, chemin: Path | Non
         except (OSError, EOFError, ValueError, zlib.error) as exc:
             logger.warning("Débrief : pistes illisibles pour la session %s : %r", session_id[:8], exc)
     if lues is not None:
+        masquees = carte.unites_masquees(lues.objets, lues.impacts, cibles, ami, vol_par_objet)
         for o in lues.objets:
+            if o["id"] in masquees:
+                continue
             morceaux = []
             for m in o["morceaux"]:
                 lon: list[float] = []
@@ -1526,20 +1531,31 @@ async def get_session_pistes(
     theatre = carte.theatre_connu((session.jeu or {}).get("theatre"))
     chemin = None
     vol_par_objet: dict[str, str] = {}
+    cibles: set[str] = set()
+    ami = None
     if session.pistes is not None and theatre is not None:
         chemin = engine._chemin_pistes(session.id)
         vols = (
             await db.execute(
-                select(DebriefFlight.id, DebriefFlight.object_id, DebriefFlight.t_start)
+                select(DebriefFlight.id, DebriefFlight.object_id, DebriefFlight.t_start,
+                       DebriefFlight.coalition, DebriefFlight.identity_state)
                 .where(DebriefFlight.session_id == session_id)
             )
         ).all()
+        ami = carte.camp_ami(vols)
         # Plusieurs vols du même objet (jamais attendu) : le premier par `t_start`, puis `id`.
-        for fid, oid, _t in sorted(vols, key=lambda v: (v[2] is None, v[2] or 0.0, str(v[0]))):
+        for fid, oid, *_ in sorted(vols, key=lambda v: (v[2] is None, v[2] or 0.0, str(v[0]))):
             if oid:
                 vol_par_objet.setdefault(oid, str(fid))
+        vises = (
+            await db.execute(
+                select(DebriefEvent.target_object_id)
+                .where(DebriefEvent.session_id == session_id, DebriefEvent.type.in_(("shot", "hit", "kill")))
+            )
+        ).scalars().all()
+        cibles = {oid for oid in vises if oid}
     contenu = await asyncio.to_thread(
-        _pistes_compressees, str(session.id), theatre, chemin, vol_par_objet
+        _pistes_compressees, str(session.id), theatre, chemin, vol_par_objet, cibles, ami
     )
     return Response(
         content=contenu, media_type="application/json", headers={"Content-Encoding": "gzip"}

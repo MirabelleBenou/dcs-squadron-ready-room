@@ -49,7 +49,7 @@ import hashlib
 import shutil
 import sys
 import uuid
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -186,7 +186,8 @@ class FausseBase:
             rangs = rangs[: _valeur(stmt._limit_clause)]
         if descr[0]["expr"] is modele:
             return _Resultat([(o,) for o in rangs], True)
-        return _Resultat([tuple(getattr(o, d["name"]) for d in descr) for o in rangs], False)
+        ligne = namedtuple("Ligne", [d["name"] for d in descr], rename=True)  # comme une `Row` : rang et attribut
+        return _Resultat([ligne(*(getattr(o, d["name"]) for d in descr)) for o in rangs], False)
 
 
 class Fabrique:
