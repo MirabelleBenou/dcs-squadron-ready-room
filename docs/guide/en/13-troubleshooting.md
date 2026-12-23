@@ -114,7 +114,7 @@ outbound network closed).
 
 **Remedy**: restore the outbound network, or put the tiles you already have into `TILES_HOST_DIR`
 ([§8.7](08-first-settings.md#optional-settings)). A tile that does not exist at Olympus does not answer `502`: it
-simply stays empty.
+simply stays empty. After an outage, the Ready Room asks the tile server again within 5 minutes.
 
 ## 13.8 · Times are off { #wrong-times }
 

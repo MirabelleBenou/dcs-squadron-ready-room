@@ -117,7 +117,7 @@ réseau sortant fermé).
 
 **Remède** : rétablissez le réseau sortant, ou déposez dans `TILES_HOST_DIR` les tuiles que vous avez déjà
 ([§8.7](08-first-settings.md#optional-settings)). Une tuile qui n'existe pas chez Olympus ne répond pas `502` : elle
-reste simplement vide.
+reste simplement vide. Après une panne, la Ready Room redemande au serveur de tuiles dans les 5 minutes.
 
 ## 13.8 · Les heures sont décalées { #wrong-times }
 

@@ -6,7 +6,8 @@ hors ligne -- ni base, ni réseau ; noms et identifiants inventés.
 3. `test_gardes_administrateur` -- seul sans rôle ; en tête avec un rôle d'accès.
 4. `test_gardes_rien_ne_garde` -- liste vide.
 5. `test_gardes_equivalent_a_la_porte` -- même verdict que `appel.peut_entrer`.
-6. `test_lire_gardes` -- archivé ou en escadrille : `None` ; sinon la liste.
+6. `test_lire_gardes` -- archivé, en escadrille ou rattaché à une escadrille par ses rôles : `None` ;
+   sinon la liste.
 """
 from __future__ import annotations
 
@@ -96,6 +97,12 @@ def test_lire_gardes(monkeypatch):
     monkeypatch.setattr(acces, "_app_access_role_ids", lecture(PORTE))
     monkeypatch.setattr(acces, "_amis_role_ids", lecture(AMIS))
     monkeypatch.setattr(acces, "_roles_amies", lecture(AMIES))
+    rattachees: list[int] = []
+
+    async def resoudre(db, roles):
+        return rattachees
+
+    monkeypatch.setattr(acces, "_resolve_squadron_ids", resoudre)
 
     archive = SimpleNamespace(id=MEMBRE, archived_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
     libre = SimpleNamespace(id=MEMBRE, archived_at=None)
@@ -107,3 +114,6 @@ def test_lire_gardes(monkeypatch):
     assert "squadron_membership.ended_at IS NULL" in en_escadrille.requetes[0]
     assert asyncio.run(acces.lire_gardes(_Base(None), libre, [AMI])) == [{"type": "ami", "role_id": AMI}]
     assert asyncio.run(acces.lire_gardes(_Base(None), libre, [])) == []
+    # Ses rôles la rattachent à une escadrille : l'appel y rangera la fiche.
+    rattachees.append(1)
+    assert asyncio.run(acces.lire_gardes(_Base(None), libre, [ACCES])) is None

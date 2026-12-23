@@ -14,8 +14,14 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The DCS map no longer waits for a tile server that is down**
+- Route Planner: when the DCS Olympus server stops answering, a missing map tile is reported at once instead of after 8 seconds. The Ready Room tries again every 5 minutes.
+- While that server is slow or down, the rest of the Ready Room keeps its normal speed.
+- Tiles already kept on the server always show immediately; their update is checked afterwards.
+- Operations map: a new edition of the satellite tiles shows as soon as it is online, instead of up to a day later.
+
 **Access check: why a member stays a Free Agent**
-- Command Center › Members › Access check: for a member without a squadron, a line lists what keeps their record: administrator, application access, friend role or friend squadron.
+- Command Center › Members › Access check: for a member without a squadron, a line lists what keeps their record: administrator, application access, friend role or friendly squadron.
 - In English, the subtitle of the Command Center screens is no longer in French.
 
 **The operations map no longer gives away enemy units**

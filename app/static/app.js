@@ -3067,7 +3067,7 @@ const I18N = {
     cc_diag_fa:"No squadron, stays a Free Agent through: {raisons}",
     cc_diag_fa_acces:"role “{role}” (application access)",
     cc_diag_fa_ami:"role “{role}” (friend role)",
-    cc_diag_fa_amie:"role “{role}” (friend squadron)",
+    cc_diag_fa_amie:"role “{role}” (friendly squadron)",
     cc_diag_fa_aucun:"No squadron, and no role keeps this record: the next roll call archives it.",
     cc_diag_col_droit:"Right",
     cc_diag_col_accorde:"Granted",
@@ -12223,6 +12223,8 @@ function carteRacineTuiles(){
 }
 // Le satellite F10 du théâtre : `<racine>/sat-<théâtre>/tuiles.json`, lu une fois par théâtre. Absent (404), JSON invalide ou de forme
 // inattendue : `null` (le fond d'aujourd'hui), et ce `null` se garde ; une erreur réseau ou serveur ne se garde pas (relue à l'ouverture suivante).
+// Lot « rr-carte-sat-edition » : `tuiles.json` est toujours revalidé auprès du serveur (`no-cache`, un `304` s'il n'a pas changé) et son
+// `edition` entre dans l'adresse des tuiles : une édition neuve se voit sans attendre que le cache du navigateur expire.
 function carteSatValide(info){
   const paire = (p)=> Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
   return !!info && typeof info === "object" && typeof info.theatre === "string" && !!info.theatre && typeof info.ext === "string" && !!info.ext
@@ -12234,7 +12236,7 @@ async function carteSatLire(theatre){
   if(CARTE_SAT.has(theatre)) return CARTE_SAT.get(theatre);
   let info = null;
   try {
-    const r = await fetch(`${carteRacineTuiles()}/sat-${theatre}/tuiles.json`);
+    const r = await fetch(`${carteRacineTuiles()}/sat-${theatre}/tuiles.json`, {cache:"no-cache"});
     if(r.status === 404){ CARTE_SAT.set(theatre, null); return null; }
     if(!r.ok) return null;                                   // une erreur du serveur : pas de satellite cette fois, sans le garder
     try { info = await r.json(); } catch(e){ info = null; }  // un JSON invalide : gardé
@@ -13343,7 +13345,8 @@ function carteSources(){
   const sat = carteSat();
   if(sat) sat.passages.forEach(p=>{
     const [[sud, ouest], [nord, est]] = p.bounds;
-    sources["sat_" + p.nom] = {type:"raster", tiles:[`${carteRacineTuiles()}/sat-${sat.theatre}/{z}/{x}/{y}.${sat.ext}`],
+    const edition = typeof sat.edition === "string" && sat.edition ? `?e=${encodeURIComponent(sat.edition)}` : "";
+    sources["sat_" + p.nom] = {type:"raster", tiles:[`${carteRacineTuiles()}/sat-${sat.theatre}/{z}/{x}/{y}.${sat.ext}${edition}`],
       tileSize:p.nom === "aerodromes" ? 64 : 128, minzoom:p.minNativeZoom, maxzoom:p.maxNativeZoom, bounds:[ouest, sud, est, nord],
       attribution:t("carte_credit_sat")};
   });

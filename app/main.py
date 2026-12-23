@@ -703,9 +703,10 @@ async def wing_config_suite(
 # appel d'Olympus, garde) vit dans `app/tuiles_dcs.py` ; la route ne fait que
 # l'enchaîner. Lot « rr-tuiles-olympus-recul » : la session de base du contrôle
 # est fermée avant `servir` -- une tuile qui attend une source, ou sa
-# revalidation derrière la réponse, ne retient aucune connexion de l'App. C'est une image chargée par le front : sans session, `401` (pas
-# de redirection), sans rien lire ni rien demander. `z`, `x` et `y` restent des
-# chaînes : le module les valide avant toute conversion.
+# revalidation derrière la réponse, ne retient aucune connexion de l'App. C'est
+# une image chargée par le front : sans session, `401` (pas de redirection), sans
+# rien lire ni rien demander. `z`, `x` et `y` restent des chaînes : le module les
+# valide avant toute conversion.
 @app.get("/outils/tuiles/dcs/{cle}/{z}/{x}/{y}.png")
 async def tuiles_dcs_miroir(
     cle: str,

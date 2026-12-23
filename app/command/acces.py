@@ -17,6 +17,7 @@ from app.auth import _app_access_role_ids
 from app.capabilities import _amis_role_ids, _roles_amies
 from app.config import settings
 from app.models import AccountCapability, Profile, RoleCapability, Squadron, SquadronMembership
+from app.squadron import _resolve_squadron_ids
 
 # Les dix droits de l'écran Droits, dans l'ordre où l'écran les dit (rr-v1.3.0+61 : « Piloter l'agent », après l'Escadre).
 DROITS = (
@@ -169,8 +170,10 @@ def gardes(pid: int, roles, admins, porte, amis, amies) -> list[dict]:
 
 async def lire_gardes(db: AsyncSession, profil: Profile, roles: list[str]) -> Optional[list[dict]]:
     """Les `gardes` du profil, s'il est Free Agent : `None` s'il est archivé ou a au
-    moins une appartenance ouverte, quelle que soit l'escadrille. Les rôles qui
-    gardent sont relevés par les trois lectures de l'appel."""
+    moins une appartenance ouverte, quelle que soit l'escadrille. Lot
+    « rr-diag-free-agent-retouche » : `None` aussi quand ses rôles le rattachent à
+    une escadrille -- l'appel y rangera la fiche. Les rôles qui gardent sont
+    relevés par les trois lectures de l'appel."""
     if profil.archived_at is not None:
         return None
     ouverte = (
@@ -184,6 +187,8 @@ async def lire_gardes(db: AsyncSession, profil: Profile, roles: list[str]) -> Op
         )
     ).first()
     if ouverte is not None:
+        return None
+    if await _resolve_squadron_ids(db, set(roles)):
         return None
     return gardes(
         profil.id,

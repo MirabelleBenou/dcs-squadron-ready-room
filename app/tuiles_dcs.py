@@ -10,7 +10,8 @@ Pour chaque tuile, dans l'ordre :
    service de tuiles partagé d'abord -- la tuile partagée gardée
    (`TILES_CACHE_DIR/partagees/<clé>/<z>/<x>/<y>.png`, `X-Tuile:
    cache-partagee`, revalidée après 30 jours auprès du service, derrière la
-   réponse), puis le service lui-même (`X-Tuile: partagee`, la tuile est gardée). `404` : retenue
+   réponse), puis le service lui-même (`X-Tuile: partagee`, la tuile est
+   gardée). `404` : retenue
    absente 24 heures ; `429` : recul du service pendant `Retry-After` secondes
    (1 à 600, 60 sans valeur lisible) ; toute autre réponse ou erreur : recul de
    60 secondes. Le service partagé ne fait jamais répondre `502` : son échec
