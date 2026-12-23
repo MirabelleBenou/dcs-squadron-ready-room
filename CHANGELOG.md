@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**The operations map no longer gives away enemy units**
+- Enemy ground units and ships only appear on the map if they were targeted: by a shot, a hit, a kill, or an air-to-ground weapon that came down within 200 m. Aircraft and helicopters are still all shown.
+- Applies to past sessions too, for everyone, without recomputing them.
+
 **The DCS server's status, at a glance**
 - DCS server tab: a band sums up the server (status, instances running, missions running, missions paused, players), and a card per instance gives its mission, its status, since when and the number of players. Player names are never sent.
 - The tab refreshes itself. On large screens, the agent's token, version and files move to a second sheet.
