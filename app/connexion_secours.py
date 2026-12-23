@@ -19,10 +19,12 @@ comme le clic RSVP le fait déjà.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
+from weakref import WeakKeyDictionary
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, update
@@ -229,13 +231,8 @@ async def enregistrer_commande() -> None:
 
     Lot « Plusieurs serveurs DCS : Discord » : la définition de `/rr-agent` suit le nombre de serveurs ; illisible, elle
     n'est pas redéclarée (Discord garde la dernière)."""
-    from app.agent_discord import commande_dcs
-
-    commandes = [("readyroom", commande_readyroom())]
-    plusieurs = await _plusieurs_serveurs()
-    if plusieurs is not None:
-        commandes.append(("rr-agent", commande_dcs(plusieurs)))
-    await _declarer(commandes)
+    await _declarer([("readyroom", commande_readyroom())])
+    await redeclarer_commande_agent()      # le nombre de serveurs se lit après `/readyroom`, qui peut attendre Discord
     await _retirer_commande_dcs()
 
 
@@ -274,17 +271,27 @@ async def _declarer(commandes: list[tuple[str, dict]]) -> None:
             logger.exception("Commande /%s : erreur à l'enregistrement", nom)
 
 
+# Un verrou par boucle d'évènements (l'App n'en a qu'une) : un `asyncio.Lock` qui a fait attendre reste lié à sa boucle.
+_VERROUS_AGENT: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def _verrou_agent() -> asyncio.Lock:
+    return _VERROUS_AGENT.setdefault(asyncio.get_running_loop(), asyncio.Lock())
+
+
 async def redeclarer_commande_agent() -> None:
-    """Lot « Plusieurs serveurs DCS : Discord » : `/rr-agent` seule, redéclarée au passage de un à deux serveurs et de deux
-    à un. Ne propage jamais d'exception."""
+    """Lot « Plusieurs serveurs DCS : Discord » : le seul chemin qui déclare `/rr-agent` -- au démarrage, après un réglage,
+    au passage de un à deux serveurs et de deux à un. Sous le verrou, le nombre de serveurs se lit puis la commande part :
+    la dernière déclaration reçue par Discord n'est jamais périmée. Ne propage jamais d'exception."""
     from app.agent_discord import commande_dcs
 
     try:
-        plusieurs = await _plusieurs_serveurs()
-        if plusieurs is not None:
-            await _declarer([("rr-agent", commande_dcs(plusieurs))])
+        async with _verrou_agent():
+            plusieurs = await _plusieurs_serveurs()
+            if plusieurs is not None:
+                await _declarer([("rr-agent", commande_dcs(plusieurs))])
     except Exception:
-        logger.exception("Commande /rr-agent : erreur à la redéclaration")
+        logger.exception("Commande /rr-agent : erreur à la déclaration")
 
 
 def lancer_redeclaration_agent() -> None:

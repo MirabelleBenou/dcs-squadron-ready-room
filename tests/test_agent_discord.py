@@ -1056,3 +1056,58 @@ def test_statut_trop_de_serveurs(banc):
     assert reste == f"… et {60 - len(blocs)} de plus" and blocs
     assert all(b == f"**Essai {n:02d}**\n{FR['dcs_statut_sans_jeton']}" for n, b in enumerate(blocs, 1))
     assert len(message) + len(blocs[0]) + 2 > agent_discord.MESSAGE_MAX          # pas un bloc retiré de trop
+
+
+# --- 11 · la déclaration de `/rr-agent` n'est jamais périmée (lot « Plusieurs serveurs DCS : Discord ») --------------------
+
+
+def test_un_serveur_ajoute_pendant_le_post_de_readyroom(banc, monkeypatch):
+    serveur(banc.db, "Alpha")
+    _declarations(monkeypatch, banc.db)
+    recues = []
+
+    async def faux(methode, chemin, *, json_body=None):
+        if json_body and json_body["name"] == "readyroom":
+            serveur(banc.db, "Bravo")
+        elif json_body:
+            recues.append(json_body)
+        return SimpleNamespace(status_code=200, text="", json=lambda: [])
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
+    asyncio.run(connexion_secours.enregistrer_commande())
+    assert recues == [agent_discord.commande_dcs(True)]
+
+
+def test_deux_redeclarations_ensemble(banc, monkeypatch):
+    """La première est retenue pendant son `POST` tandis qu'un serveur s'ajoute : la dernière déclaration reçue suit le
+    nombre final. Joué dans deux boucles de suite : le verrou, qui a fait attendre dans la première, sert dans la seconde."""
+    serveur(banc.db, "Alpha")
+    _declarations(monkeypatch, banc.db)
+
+    async def scenario():
+        del banc.db.serveurs[1:]
+        recues, parties = [], []
+        en_cours, liberer = asyncio.Event(), asyncio.Event()
+
+        async def faux(methode, chemin, *, json_body=None):
+            parties.append(json_body)
+            if len(parties) == 1:
+                en_cours.set()
+                await liberer.wait()
+            recues.append(json_body)      # ce que Discord garde : la dernière arrivée
+            return SimpleNamespace(status_code=200, text="")
+
+        monkeypatch.setattr(discord_rsvp, "_bot_request", faux)
+        premiere = asyncio.create_task(connexion_secours.redeclarer_commande_agent())
+        await en_cours.wait()
+        serveur(banc.db, "Bravo")
+        seconde = asyncio.create_task(connexion_secours.redeclarer_commande_agent())
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert len(parties) == 1          # la seconde attend le verrou
+        liberer.set()
+        await asyncio.gather(premiere, seconde)
+        return recues
+
+    for _ in range(2):
+        assert asyncio.run(scenario()) == [agent_discord.commande_dcs(False), agent_discord.commande_dcs(True)]
