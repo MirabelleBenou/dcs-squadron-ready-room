@@ -19449,7 +19449,8 @@ const COMMAND_SRV_INSTANCE = {
   "inconnu": ["sommeil creux", "cc_srv_inconnu"],
 };
 let commandSrvBandeDessinee = "";     // le HTML écrit : rien ne se redessine s'il est le même
-let commandSrvPanneauDessine = "";
+let commandSrvPanneauDessine = "";   // le même, sans le texte des âges
+const COMMAND_SRV_AGES = /<span class="age"[^>]*>[^<]*<\/span>/g;
 let commandSrvLayoutDessine = "";     // le palier du dernier placement des boîtes
 let commandSrvMinuterie = null;       // la seule minuterie de relecture
 let commandSrvTour = 0;               // l'arrêt d'une relecture : ce qui est en route ne se relance plus
@@ -19537,10 +19538,26 @@ function commandSrvDessiner(){
     commandSrvBandeDessinee = bande;
   }
   const html = etat ? commandSrvPanneauHtml(etat.serveurs) : "";
-  if(html !== commandSrvPanneauDessine){
+  const corps = html.replace(COMMAND_SRV_AGES, "");
+  if(corps !== commandSrvPanneauDessine){
     panneau.innerHTML = html;
-    commandSrvPanneauDessine = html;
+    commandSrvPanneauDessine = corps;
+  } else {
+    commandSrvDaterEnPlace(panneau, html);
   }
+}
+
+// Seul l'âge a changé : son texte et son info-bulle se mettent à jour en place, une sélection dans une fiche reste.
+function commandSrvDaterEnPlace(panneau, html){
+  const neuf = document.createElement("template");
+  neuf.innerHTML = html;
+  const ages = panneau.querySelectorAll(".age");
+  neuf.content.querySelectorAll(".age").forEach((source, i) => {
+    const age = ages[i], titre = source.getAttribute("title");
+    if(age.textContent !== source.textContent) age.textContent = source.textContent;
+    if(titre === null) age.removeAttribute("title");
+    else if(age.getAttribute("title") !== titre) age.setAttribute("title", titre);
+  });
 }
 
 // Au grand écran et pour un administrateur, le jeton, la version et les fichiers reçus passent sur la seconde feuille. Les

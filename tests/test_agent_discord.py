@@ -29,7 +29,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import agent_discord, agent_ordres, connexion_secours, discord_rsvp, langue
+from app import agent_discord, agent_etat, agent_ordres, connexion_secours, discord_rsvp, langue
 from app.auth import invalidate_app_access_cache
 from app.config import settings
 from app.db import get_db
@@ -732,3 +732,26 @@ def test_statut_noms_echappes_et_message_borne(banc):
     assert gardees >= 1 and lignes[-1] == FR["dcs_statut_reste"].replace("{n}", str(32 - gardees))
     assert all(ligne.endswith("2 joueurs") for ligne in lignes[2:-1])          # jamais une ligne coupée
     assert len(contenu) + len(lignes[2]) + 1 > 2000                            # aucune ligne de trop n'est retirée
+
+
+def test_statut_lien_masque_echappe_et_texte_du_reste(banc):
+    banc.db.capacites |= {(ROLE_APPLI, "app.access")}
+    donner_un_etat(banc, [une("a", nom="Principal", mission="[Rejoindre](https://exemple.invalid)")])
+    contenu, _ = statut(banc.db)
+    assert contenu.split("\n")[2] == "- **Principal** : En cours · \\[Rejoindre\\](https://exemple.invalid)"
+    assert (FR["dcs_statut_reste"], EN["dcs_statut_reste"]) == ("… et {n} de plus", "… and {n} more")
+
+
+def test_statut_erreur_imprevue(banc, monkeypatch, caplog):
+    banc.db.capacites |= {(ROLE_APPLI, "app.access")}
+    donner_un_jeton(banc.db)
+
+    async def casse(*a, **k):
+        raise RuntimeError("base cassée")
+
+    monkeypatch.setattr(agent_etat, "vue", casse)
+    assert statut(banc.db)[0] == FR["dcs_statut_erreur"] == "État indisponible. Réessaie dans un instant."
+    assert statut(banc.db, locale="en-US")[0] == "Status unavailable. Try again in a moment."
+    assert banc.db.rollbacks == 2 and banc.db.ordres == [] and banc.suivis == []
+    assert JETON_INTERACTION not in logs_app(caplog)
+

@@ -49,7 +49,7 @@ SOUS_COMMANDES = {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-versio
 SOUS_STATUT = "statut"
 # La longueur d'un message Discord, au plus ; les caractères du Markdown de Discord, échappés dans un nom.
 MESSAGE_MAX = 2000
-_MARKDOWN = re.compile(r"([\\*_~|>`])")
+_MARKDOWN = re.compile(r"([\\*_~|>`\[\]])")
 # L'état d'une instance, celui d'un serveur : le texte de `dcs_statut_*`.
 _ETATS_INSTANCE = {etat: "dcs_statut_" + etat.replace("-", "_") for etat in agent_etat.ETATS}
 
@@ -229,14 +229,19 @@ async def _statut(db: AsyncSession, member: dict, user: dict, langue_: str) -> d
     return reponse
 
 
+def _sous_commande(body: dict):
+    """Le nom de la sous-commande reçue ; `None` s'il n'y en a pas."""
+    data = body.get("data")
+    options = data.get("options") if isinstance(data, dict) else None
+    return options[0].get("name") if isinstance(options, list) and options and isinstance(options[0], dict) else None
+
+
 async def _traiter(db: AsyncSession, body: dict) -> dict:
-    data = body.get("data") or {}
     langue_ = langue.langue_discord(body.get("locale"))
     t = langue.textes(langue_)
 
     member = body.get("member")
-    options = data.get("options") or []
-    sous = options[0].get("name") if options and isinstance(options[0], dict) else None
+    sous = _sous_commande(body)
     type_ = SOUS_COMMANDES.get(sous) if isinstance(sous, str) else None
     if not member or (type_ is None and sous != SOUS_STATUT):
         # Message privé (la commande ne vaut que dans le serveur) ou sous-commande inconnue.
@@ -283,7 +288,8 @@ def _aware(dt: datetime) -> datetime:
 
 async def traiter(db: AsyncSession, body: dict) -> dict:
     """Traite une interaction `/rr-agent` (type 2) pour `discord_interactions` : ne lève jamais -- toute exception imprévue se
-    journalise (sans le jeton d'interaction), annule la transaction et rend l'éphémère `dcs_erreur`."""
+    journalise (sans le jeton d'interaction), annule la transaction et rend l'éphémère `dcs_erreur` -- `dcs_statut_erreur`
+    pour `statut`, qui ne pose aucun ordre."""
     try:
         return await _traiter(db, body)
     except Exception:
@@ -292,7 +298,8 @@ async def traiter(db: AsyncSession, body: dict) -> dict:
             await db.rollback()
         except Exception:
             logger.exception("Commande /rr-agent : annulation de la transaction impossible")
-        return _ephemere(langue.textes(langue.langue_discord(body.get("locale")))["dcs_erreur"])
+        cle = "dcs_statut_erreur" if _sous_commande(body) == SOUS_STATUT else "dcs_erreur"
+        return _ephemere(langue.textes(langue.langue_discord(body.get("locale")))[cle])
 
 
 # --- Le suivi ------------------------------------------------------------------------------------------------------------

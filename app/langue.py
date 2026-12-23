@@ -87,7 +87,8 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_statut_non_transmis": "Aucun état reçu. Requis : agent RRA-V1.8.0 ou plus, case « Transmettre l'état du serveur à la Ready Room » cochée.",
         "dcs_statut_sans_jeton": "Aucun jeton actif : aucun état reçu.",
         "dcs_statut_aucune": "Aucune instance avec l'agent.",
-        "dcs_statut_reste": "… et {n} autres",
+        "dcs_statut_reste": "… et {n} de plus",
+        "dcs_statut_erreur": "État indisponible. Réessaie dans un instant.",
     },
     "en": {
         "selecteur": "Language",
@@ -163,6 +164,7 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_statut_sans_jeton": "No active token: no status received.",
         "dcs_statut_aucune": "No instance with the agent.",
         "dcs_statut_reste": "… and {n} more",
+        "dcs_statut_erreur": "Status unavailable. Try again in a moment.",
     },
 }
 

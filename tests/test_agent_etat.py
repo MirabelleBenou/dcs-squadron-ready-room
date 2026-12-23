@@ -330,6 +330,21 @@ def test_vue_comptes_durees_et_ordre(banc):
     assert set(agent_etat.ETATS) == {"en-cours", "en-pause", "mission-arretee", "dcs-arrete", "inconnu"}
 
 
+def test_vue_quand_le_dernier_signe_suit_l_envoi(banc):
+    # Le corps à T0, puis l'en-tête seul à T0 + 9 min : `vu_le` avance, `recu_le` reste.
+    jeton = donner_un_jeton(banc.db)
+    etat_id = envoyer(banc, jeton, corps()).json()["id"]
+    banc.horloge["t"] = T0 + 9 * MIN
+    entetes = {"Authorization": f"Bearer {jeton}", "X-RR-Agent-Etat": etat_id}
+    assert banc.client.get(CANAL + "?attente=0", headers=entetes).status_code == 204
+    banc.horloge["t"] = T0 + 12 * MIN
+    [s] = vue(banc)["serveurs"]
+    assert (s["etat"], s["age_s"], s["instances"][0]["duree_s"]) == ("ok", 180, (134 + 12) * 60)
+    banc.horloge["t"] = T0 + 19 * MIN
+    [s] = vue(banc)["serveurs"]
+    assert (s["etat"], s["age_s"], s["instances"][0]["duree_s"]) == ("injoignable", 600, (134 + 9) * 60)
+
+
 # --- 6 · le jeton remplacé ou révoqué --------------------------------------------------------------
 
 

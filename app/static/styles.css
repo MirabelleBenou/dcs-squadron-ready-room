@@ -4770,7 +4770,7 @@ html[data-layout="compact"] .mag-url{min-height:44px;font-size:var(--fs-base);}
   .mag-modal .btn{min-height:44px;}
 }
 
-/* rr-etat-serveur-dcs — maquette retenue (R1758) : à reprendre au caractère près en fin de styles.css. */
+/* L'état du serveur DCS (rr-v2.0.1+1) : la bande, les fiches « Instances », la seconde feuille « Agent ». */
 #screen-app[data-module="command"] #view-cc-serveur .sqn-status.pause{color:var(--accent-tx,var(--accent));}
 #screen-app[data-module="command"] #view-cc-serveur .sqn-status.arret{color:var(--ink-stamp-tx,var(--sev-down-tx));}
 #screen-app[data-module="command"] #view-cc-serveur .sqn-status.sommeil{color:var(--text-mute);}
