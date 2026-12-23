@@ -66,10 +66,10 @@ Dans le menu du Centre, **Archives**, **Configuration** et **Référentiels** s'
 | **Sauvegarde automatique** | **Automatic backup** | Archives |
 | **Manuelle**, **Automatique**, **Migration** | **Manual**, **Automatic**, **Migration** | Archives, colonne d'origine |
 | **Membres archivés** | **Archived members** | Archives |
-| **Serveur DCS** | **DCS server** | Archives |
-| **Émettre un jeton**, **Remplacer le jeton** | **Issue a token**, **Replace the token** | Archives |
-| **Derniers fichiers reçus** | **Latest files received** | Archives |
-| **En attente de lecture** | **Awaiting reading** | Archives |
+| **Serveur DCS** | **DCS server** | Serveur DCS |
+| **Émettre un jeton**, **Remplacer le jeton** | **Issue a token**, **Replace the token** | Serveur DCS |
+| **Derniers fichiers reçus** | **Latest files received** | Serveur DCS |
+| **En attente de lecture** | **Awaiting reading** | Serveur DCS |
 | **Administrateurs** | **Administrators** | Configuration |
 | **Paramètres du serveur** | **Server settings** | Configuration |
 | **Dossiers du serveur** | **Server folders** | Configuration |

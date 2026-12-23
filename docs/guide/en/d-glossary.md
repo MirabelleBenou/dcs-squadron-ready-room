@@ -66,10 +66,10 @@ In the Command Center menu, **Archives**, **Configuration** and **Reference list
 | **Automatic backup** | **Sauvegarde automatique** | Archives |
 | **Manual**, **Automatic**, **Migration** | **Manuelle**, **Automatique**, **Migration** | Archives, origin column |
 | **Archived members** | **Membres archivés** | Archives |
-| **DCS server** | **Serveur DCS** | Archives |
-| **Issue a token**, **Replace the token** | **Émettre un jeton**, **Remplacer le jeton** | Archives |
-| **Latest files received** | **Derniers fichiers reçus** | Archives |
-| **Awaiting reading** | **En attente de lecture** | Archives |
+| **DCS server** | **Serveur DCS** | DCS server |
+| **Issue a token**, **Replace the token** | **Émettre un jeton**, **Remplacer le jeton** | DCS server |
+| **Latest files received** | **Derniers fichiers reçus** | DCS server |
+| **Awaiting reading** | **En attente de lecture** | DCS server |
 | **Administrators** | **Administrateurs** | Configuration |
 | **Server settings** | **Paramètres du serveur** | Configuration |
 | **Server folders** | **Dossiers du serveur** | Configuration |

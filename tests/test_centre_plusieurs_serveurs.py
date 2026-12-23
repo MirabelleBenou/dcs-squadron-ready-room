@@ -49,7 +49,8 @@ def navigateur():
 @pytest.fixture
 def ecran(banc, navigateur):
     """`ecran(largeur, pilote=False)` ouvre l'onglet Serveur DCS. `.appels` : les appels à `/api/command/agent` ;
-    `.refus` : des réponses à rendre à la place de la route, par `"MÉTHODE chemin"`, une seule fois."""
+    `.refus` : des réponses à rendre à la place de la route, par `"MÉTHODE chemin"`, une seule fois ; `.jetons` : les
+    jetons en clair que les routes ont rendus, dans l'ordre."""
     contextes, erreurs = [], []
 
     def ouvrir(largeur, *, pilote=False):
@@ -60,7 +61,7 @@ def ecran(banc, navigateur):
         if pilote:
             banc.acteur["user"] = PILOTE
             banc.centre.headers["cookie"] = cookie_de_session(PILOTE)
-        vu = SimpleNamespace(appels=[], refus={})
+        vu = SimpleNamespace(appels=[], refus={}, jetons=[])
 
         def repondre(route):
             requete = route.request
@@ -86,6 +87,8 @@ def ecran(banc, navigateur):
                     return rendre({"detail": refus}, 409)
                 r = banc.centre.request(requete.method, adresse, content=requete.post_data_buffer,
                                         headers={"content-type": "application/json"} if requete.post_data_buffer else {})
+                if requete.method == "POST" and r.is_success and "jeton" in r.json():
+                    vu.jetons.append(r.json()["jeton"])
                 return route.fulfill(status=r.status_code, content_type="application/json", body=r.content)
             fixes = {"/api/me": moi, "/api/version": {"version": "essai"}, "/api/seen": {"previous": None},
                      "/api/referentiels/libelles": {"types": {}, "armes": {}}, "/api/events": [],
@@ -138,6 +141,14 @@ def ecritures(vu):
     return [a for a in vu.appels if not a.startswith("GET ")]
 
 
+def montre_le_jeton_rendu(vu, zone):
+    """Le premier champ de `zone` porte le dernier jeton qu'une route a rendu."""
+    champ = zone.locator("input").first
+    expect(champ).to_be_visible()                                         # la route a répondu avant qu'on la lise
+    assert len(vu.jetons[-1]) > 20
+    expect(champ).to_have_value(vu.jetons[-1])
+
+
 def sans_debordement(page):
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
     dehors = page.evaluate("""() => [...document.querySelectorAll('#cc-srv-jeton *, #cc-srv-version *')].filter(e => {
@@ -167,7 +178,7 @@ def test_ajouter_un_deuxieme_puis_un_troisieme_serveur(banc, ecran, largeur):
     expect(boite).to_contain_text("Serveurs et jetons")
     second = bloc(page, "cc-srv-jeton", 2)
     expect(second.locator(".srv-grp")).to_have_text("<b>Bravo")          # échappé, jamais une balise
-    expect(second.locator("input").first).to_have_value(jeton_montre(second))
+    montre_le_jeton_rendu(vu, second)
     expect(bloc(page, "cc-srv-jeton", 1).locator("input")).to_have_count(0)
     assert ecritures(vu) == [f"POST {CENTRE}/serveurs"]
 
@@ -183,13 +194,6 @@ def test_ajouter_un_deuxieme_puis_un_troisieme_serveur(banc, ecran, largeur):
     expect(page.locator("#cc-srv-version .cc-agent-srv")).to_have_count(3)
     page.keyboard.press("Tab")
     sans_debordement(page)
-
-
-def jeton_montre(zone):
-    """Le jeton montré dans `zone` : jamais vide."""
-    valeur = zone.locator("input").first.input_value()
-    assert len(valeur) > 20
-    return valeur
 
 
 @LARGEURS
@@ -220,7 +224,8 @@ def test_renommer_remplacer_retirer_avec_le_calque_qui_passe(banc, ecran, largeu
     expect(geste(premier, "agent-remplacer")).to_be_focused()
     geste(premier, "agent-remplacer").click()
     geste(premier, "agent-conf-ok").click()
-    jeton_montre(premier)
+    montre_le_jeton_rendu(vu, premier)
+    expect(geste(premier, "agent-remplacer")).to_be_focused()
 
     geste(premier, "agent-retirer").click()
     expect(premier.locator(".rr-confirm.danger")).to_contain_text("viendront de « Charlie »")
@@ -229,7 +234,7 @@ def test_renommer_remplacer_retirer_avec_le_calque_qui_passe(banc, ecran, largeu
     boite = page.locator("#cc-srv-jeton")
     expect(boite).to_contain_text("Jeton de l'agent")                     # retour à un seul serveur
     expect(boite.locator(".cc-agent-srv")).to_have_count(0)
-    expect(geste(boite, "agent-ajouter")).to_have_count(1)
+    expect(geste(boite, "agent-ajouter")).to_be_focused()
     assert ecritures(vu) == [f"PUT {CENTRE}/serveurs/2", f"POST {CENTRE}/jeton?serveur=1", f"DELETE {CENTRE}/serveurs/1"]
 
 
@@ -255,7 +260,7 @@ def test_sans_jeton_ordre_au_serveur_choisi_et_calque(banc, ecran, largeur):
     assert ecritures(vu) == [f"POST {CENTRE}/ordres?serveur=1"]
 
     geste(second, "agent-emettre").click()                                # sans confirmation
-    jeton_montre(second)
+    montre_le_jeton_rendu(vu, second)
     calque = geste(page.locator("#cc-srv-jeton"), "agent-calque")
     expect(calque).to_have_value("1")
     calque.select_option("2")
@@ -265,6 +270,7 @@ def test_sans_jeton_ordre_au_serveur_choisi_et_calque(banc, ecran, largeur):
     geste(note, "agent-conf-ok").click()
     expect(note).to_have_count(0)
     expect(calque).to_have_value("2")
+    expect(calque).to_be_focused()
     assert ecritures(vu)[1:] == [f"POST {CENTRE}/jeton?serveur=2", f"PUT {CENTRE}/calque?serveur=2"]
     assert [s.fournit_calque for s in banc.db[AgentServeur]] == [False, True]
     sans_debordement(page)
@@ -275,7 +281,7 @@ def test_designer_et_changer_le_mode_d_un_serveur_sans_l_autre(banc, ecran, larg
     for s in (ajouter(banc, "Alpha"), ajouter(banc, "Bravo")):
         r = banc.client.get("/api/agent/version", headers=bearer(s.jeton, **{
             "X-RR-Agent-Version": VERSIONS[0], "X-RR-Agent-Mode": "prevenir", "X-RR-Agent-Pilotage": "1",
-            "X-RR-Agent-Etat": "a-jour"}))
+            "X-RR-Agent-Etat": "disponible" if s.nom == "Alpha" else "a-jour"}))
         assert r.status_code == 200
         lire_les_ordres(banc, s.jeton, **{"X-RR-Agent-Pilotage-Serveur": "1" if s.nom == "Alpha" else "0"})
     vu = ecran(largeur)
@@ -283,6 +289,8 @@ def test_designer_et_changer_le_mode_d_un_serveur_sans_l_autre(banc, ecran, larg
     expect(bloc(page, "cc-srv-jeton", 1)).to_contain_text("Pilotage du serveur : autorisé.")
     expect(bloc(page, "cc-srv-jeton", 2)).to_contain_text("non autorisé")
     premier, second = bloc(page, "cc-srv-version", 1), bloc(page, "cc-srv-version", 2)
+    expect(premier.locator(".srv-grp .age")).to_contain_text("dernier appel")
+    expect(premier.locator(".srv-grp .age")).not_to_contain_text("mise à jour")   # aucune désignée : rien à nommer
     geste(second, "agent-maj-choix").select_option(VERSIONS[1])
     geste(second, "agent-maj-designer").click()
     geste(second, "agent-maj-conf-ok").click()
@@ -303,7 +311,12 @@ def test_une_relecture_pendant_la_saisie(banc, ecran):
     page = vu.page
     geste(bloc(page, "cc-srv-jeton", 1), "agent-remplacer").click()
     geste(bloc(page, "cc-srv-jeton", 1), "agent-conf-ok").click()
-    jeton = jeton_montre(bloc(page, "cc-srv-jeton", 1))
+    montre_le_jeton_rendu(vu, bloc(page, "cc-srv-jeton", 1))
+    choix = geste(bloc(page, "cc-srv-version", 2), "agent-maj-choix")
+    choix.select_option(VERSIONS[1])                                      # choisie, pas encore désignée
+    geste(bloc(page, "cc-srv-jeton", 1), "agent-remplacer").click()       # la confirmation reste ouverte
+    confirmation = page.locator("#cc-srv-jeton .rr-confirm.danger")
+    expect(confirmation).to_contain_text("Alpha")
     geste(page.locator("#cc-srv-jeton"), "agent-ajouter").click()
     champ = page.locator("#cc-agent-nom")
     champ.fill("Delta")
@@ -312,12 +325,73 @@ def test_une_relecture_pendant_la_saisie(banc, ecran):
     expect(bloc(page, "cc-srv-jeton", 2).locator(".srv-grp")).to_have_text("Renommé ailleurs")
     expect(champ).to_have_value("Delta")
     expect(champ).to_be_focused()
-    expect(bloc(page, "cc-srv-jeton", 1).locator("input").first).to_have_value(jeton)
+    expect(confirmation).to_contain_text("Alpha")
+    expect(choix).to_have_value(VERSIONS[1])
+    expect(bloc(page, "cc-srv-jeton", 1).locator("input").first).to_have_value(vu.jetons[-1])
     banc.centre.delete(CENTRE + "/serveurs/2")                            # retiré ailleurs : son bloc part, sans erreur
     relire(page)
     expect(page.locator("#cc-srv-jeton .cc-agent-srv[data-serveur]")).to_have_count(0)
     expect(champ).to_have_value("Delta")
+    expect(confirmation).to_be_visible()                                  # « Remplacer » existe aussi à un serveur
     expect(page.locator("#cc-srv-jeton .cc-note.deny")).to_have_count(0)
+
+
+def test_un_geste_qui_n_existe_plus_se_ferme_a_la_relecture(banc, ecran):
+    ajouter(banc, "Alpha")
+    vu = ecran(1280)
+    page, boite = vu.page, vu.page.locator("#cc-srv-jeton")
+    confirmation, champ = boite.locator(".rr-confirm"), page.locator("#cc-agent-nom")
+    geste(boite, "agent-revoquer").click()
+    expect(confirmation).to_be_visible()
+    bravo = ajouter(banc, "Bravo")                                        # ajouté ailleurs : « Révoquer » n'est plus
+    relire(page)
+    expect(bloc(page, "cc-srv-jeton", bravo.id)).to_be_visible()
+    expect(confirmation).to_have_count(0)
+    geste(bloc(page, "cc-srv-jeton", 1), "agent-retirer").click()
+    geste(bloc(page, "cc-srv-jeton", 1), "agent-renommer").click()
+    expect(confirmation).to_be_visible()
+    expect(champ).to_have_value("Alpha")
+    banc.centre.delete(f"{CENTRE}/serveurs/{bravo.id}")                   # retour à un serveur : les deux se ferment
+    relire(page)
+    expect(boite.locator(".cc-agent-srv")).to_have_count(0)
+    expect(confirmation).to_have_count(0)
+    expect(champ).to_have_count(0)
+    charlie = ajouter(banc, "Charlie")                                    # de nouveau deux : rien ne se rouvre
+    relire(page)
+    expect(bloc(page, "cc-srv-jeton", charlie.id)).to_be_visible()
+    expect(confirmation).to_have_count(0)
+    expect(champ).to_have_count(0)
+    assert ecritures(vu) == []
+
+
+def test_a_zero_serveur_puis_le_focus_survit_aux_redessins(banc, ecran):
+    vu = ecran(390)
+    page, boite = vu.page, vu.page.locator("#cc-srv-jeton")
+    expect(page.locator("#cc-srv-version")).to_contain_text("Version de l'agent")
+    geste(boite, "agent-emettre").click()
+    montre_le_jeton_rendu(vu, boite)
+    assert ecritures(vu) == [f"POST {CENTRE}/jeton"]
+
+    def ordre_pose_ailleurs():
+        assert banc.centre.post(CENTRE + "/ordres", json={"type": "rrlog"}).status_code == 201
+
+    for _ in range(6):
+        ordre_pose_ailleurs()
+    relire(page)
+    ordres = page.locator("#cc-srv-ordres")
+    geste(ordres, "agent-ordres-tout").click()                            # « Afficher les 6 », au téléphone
+    rangee = page.locator("#cc-agent-ordres-suite")
+    expect(rangee).to_be_focused()
+    ordre_pose_ailleurs()
+    relire(page)
+    expect(ordres.locator("tbody tr")).to_have_count(7)
+    expect(rangee).to_be_focused()
+    replier = ordres.locator(".ui-foldic")
+    replier.focus()
+    ordre_pose_ailleurs()
+    relire(page)
+    expect(ordres.locator("tbody tr")).to_have_count(8)
+    expect(replier).to_be_focused()
 
 
 def test_le_pilote_de_l_agent_choisit_son_serveur(banc, ecran):

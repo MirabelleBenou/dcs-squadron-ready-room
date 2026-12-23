@@ -19267,7 +19267,8 @@ function commandAgentOublierJetons(){
   return il_y_en_avait;
 }
 
-// Après une lecture : un premier serveur reprend ce qui attendait « sans serveur » ; l'état d'un serveur retiré part.
+// Après une lecture : un premier serveur reprend ce qui attendait « sans serveur » ; l'état d'un serveur retiré part, et un
+// geste que l'écran n'offre plus se ferme (à moins de deux serveurs : retirer, renommer, le calque ; à partir de deux : révoquer).
 function commandAgentAccorder(){
   const ids = commandAgentServeurs().map(s => s.id);
   if(ids.length){
@@ -19281,8 +19282,10 @@ function commandAgentAccorder(){
   const parti = id => !!id && !ids.includes(id);
   Array.from(commandAgentPropre.keys()).forEach(id => { if(parti(id)) commandAgentPropre.delete(id); });
   if(commandAgentMajConf !== null && parti(commandAgentMajConf)) commandAgentMajConf = null;
-  if(commandAgentConf && (parti(commandAgentConf.serveur) || (commandAgentConf.kind === "calque" && ids.length < 2))) commandAgentConf = null;
-  if(commandAgentSaisie && (commandAgentSaisie.kind === "renommer" ? parti(commandAgentSaisie.serveur) : !ids.length)) commandAgentSaisie = null;
+  const plusieurs = ids.length > 1;
+  const absents = plusieurs ? ["revoquer"] : ["retirer", "calque"];
+  if(commandAgentConf && (parti(commandAgentConf.serveur) || absents.includes(commandAgentConf.kind))) commandAgentConf = null;
+  if(commandAgentSaisie && (commandAgentSaisie.kind === "renommer" ? !plusieurs || parti(commandAgentSaisie.serveur) : !ids.length)) commandAgentSaisie = null;
 }
 
 function commandAgentChampHtml(cle, libelle, valeur){
@@ -19348,7 +19351,9 @@ function commandAgentMajParties(x, multi){
     const etat = escFill(t("cc_agent_maj_etat_" + cle), {version: d ? d.version : "", detail: s.detail || ""});
     const vu = escFill(t("cc_agent_maj_vu"), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)});
     annonce = `<div class="cc-note${s.etat === "echec" ? " deny" : ""}"><span${chezVousTitre(s.vu_le)}>${escapeHtml(phrase)} ${escapeHtml(etat)} ${escapeHtml(vu)}</span></div>`;
-    bande = uiJoin([s.version, escFill(t("cc_srv_maj_" + s.etat.replace("-", "_")), {version: d ? d.version : ""}),
+    // « Disponible » et « installée » nomment la version désignée : sans elle, la bande les tait.
+    const sansObjet = !d && (s.etat === "disponible" || s.etat === "installee");
+    bande = uiJoin([s.version, sansObjet ? "" : escFill(t("cc_srv_maj_" + s.etat.replace("-", "_")), {version: d ? d.version : ""}),
       escFill(t("cc_srv_maj_appel"), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)})]);
     if(s.etat === "echec" || s.etat === "manuelle") detail = `<div class="cc-note${s.etat === "echec" ? " deny" : ""}"><span>${escapeHtml(etat)}</span></div>`;
   }
@@ -19700,7 +19705,7 @@ function commandAgentJetonHtml(s){
   const etat = j
     ? `<div class="cc-note"><span${j.dernier_envoi_le ? chezVousTitre(j.dernier_envoi_le) : ""}>${escapeHtml(escFill(t("cc_agent_actif"), {date: fmtLocalDate(j.emis_le), nom: callsign(j.emis_par.nom), envoi: commandAgentEnvoi(j)}))}${pilotage ? "<br>" + escapeHtml(pilotage) : ""}</span></div>`
     : `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_aucun"))}</span></div>`;
-  return `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>${boutons}${commandAgentSaisieHtml("ajouter")}${commandAgentSaisieHtml("renommer", id)}` +
+  return `<p class="cc-hint">${escapeHtml(t("cc_agent_hint"))}</p>${boutons}${commandAgentSaisieHtml("ajouter")}` +
     `${etat}${commandAgentBgHtml()}${commandAgentRefusHtml(commandAgentDe(id).err)}${commandAgentConfHtml(s)}${commandAgentEmisHtml(id)}`;
 }
 
@@ -19941,8 +19946,14 @@ function commandAgentRedessinerSiChange(){
   else commandSrvDessiner();
 }
 
-// Le focus et le curseur survivent à la réécriture : l'élément se reconnaît à ses attributs `data-*` et à son serveur.
+// Le focus et le curseur survivent à la réécriture : l'élément se reconnaît à son `id` ; sinon « Tout replier » au bloc qui
+// le porte, et tout autre à ses attributs `data-*` et à son serveur.
 function commandAgentCle(el){
+  if(el.id) return "#" + el.id;
+  if(el.classList.contains("ui-foldic")){
+    const bloc = el.closest(".cc-block");
+    return bloc && bloc.id ? "replier|" + bloc.id : "";
+  }
   const d = el.dataset;
   const propre = [d.act, d.type, d.champ, d.agentChamp, d.fold, d.ouvreSession];
   if(!propre.some(Boolean)) return "";
@@ -20224,6 +20235,15 @@ async function commandAgentCalque(id){
   loadCommandJournal(false);
 }
 
+// Après un geste confirmé, à partir de deux serveurs : le focus revient à ce qui l'a ouvert (« Retirer » : « Ajouter un
+// serveur », son bloc n'existe plus). Jamais repris à qui l'a déplacé pendant l'appel.
+function commandAgentRendreFocus(kind, id){
+  if(document.activeElement && document.activeElement !== document.body) return;
+  if(kind === "calque") commandAgentFocus("agent-calque");
+  else if(kind === "retirer" && !commandAgentServeur(id)) commandAgentFocus("agent-ajouter");
+  else commandAgentFocus(kind === "retirer" ? "agent-retirer" : "agent-remplacer", id);
+}
+
 // Le focus sur le geste `act` ; `id` donné : celui de ce serveur.
 function commandAgentFocus(act, id){
   const e = Array.from(document.querySelectorAll(`#view-cc-serveur [data-act="${act}"]`)).find(x => id === undefined || commandAgentCible(x) === id);
@@ -20383,9 +20403,11 @@ function commandAgentClic(b){
     conf.occupe = true;
     ccConfirmOccupe(b);
     if(conf.kind === "revoquer") commandAgentRevoquer(conf.serveur);
-    else if(conf.kind === "retirer") commandAgentRetirer(conf.serveur);
-    else if(conf.kind === "calque") commandAgentCalque(conf.serveur);
-    else commandAgentEmettre(conf.serveur);
+    else {
+      const plusieurs = commandAgentPlusieurs();
+      const geste = conf.kind === "retirer" ? commandAgentRetirer : conf.kind === "calque" ? commandAgentCalque : commandAgentEmettre;
+      geste(conf.serveur).then(() => { if(plusieurs) commandAgentRendreFocus(conf.kind, conf.serveur); });
+    }
   }
 }
 
