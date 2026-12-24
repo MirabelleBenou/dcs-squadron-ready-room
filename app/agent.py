@@ -27,6 +27,9 @@ Lot « L'état du serveur DCS » (`rr-v2.0.1+1`) : `POST /api/agent/etat`, sur l
 au plus) ; le canal des ordres lit l'en-tête `X-RR-Agent-Etat` (rien n'a changé). La validation et la vue sont dans
 `app.agent_etat`.
 
+Lot « Le diagnostic de l'agent » (migration 0070) : `POST /api/agent/diagnostic`, sur le même jeton, reçoit un rapport texte
+(256 Kio au plus), gardé par serveur (`app.agent_rapport`) ; le canal des ordres garde l'en-tête `X-RR-Agent-Ordres`.
+
 Lot « Les ordres à l'agent » (`rr-v1.3.0+60`) : le canal d'ordres, sur le même jeton -- `GET /api/agent/ordres` remet à
 l'agent les ordres que le Centre a posés (il attend quelques secondes un ordre à venir, sans tenir de connexion à la base),
 `POST /api/agent/ordres/{id}` en reçoit le résultat. La file et ses délais sont dans `app.agent_ordres`.
@@ -62,7 +65,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_etat, agent_ordres, taches
+from app import agent_etat, agent_ordres, agent_rapport, taches
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
@@ -1066,7 +1069,8 @@ async def donner_la_version(request: Request, db: AsyncSession = Depends(get_db)
 # --- Les ordres à l'agent ---------------------------------------------------------------
 # Lot « Les ordres à l'agent » (`rr-v1.3.0+60`) : le canal que l'agent appelle pour recevoir les ordres du Centre, puis pour en
 # rendre le résultat. Le jeton d'abord (401), comme partout ; les en-têtes `X-RR-Agent-*` ne sont ni exigés ni enregistrés
-# (lot « L'état du serveur DCS » : `X-RR-Agent-Etat` se lit, sans être exigé, pour l'âge du dernier état).
+# (lot « L'état du serveur DCS » : `X-RR-Agent-Etat` se lit, sans être exigé, pour l'âge du dernier état ; lot « Le diagnostic
+# de l'agent » : `X-RR-Agent-Ordres` se garde à chaque appel, sans être exigé).
 
 
 def _nettoye(texte: str) -> str:
@@ -1090,7 +1094,8 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
     rappelle ; jamais de `200` sans ordre : l'attente qui perd la course d'une remise reprend son attente). L'attente
     rend la connexion de la base au pool (`rollback`) et se réveille dès qu'un ordre est posé. Un
     appelant parti pendant l'attente ne reçoit rien et rien n'est remis : les ordres restent `pose`. L'en-tête
-    `X-RR-Agent-Pilotage-Serveur` (`1` vrai, `0` faux, absent ou autre : nul) se garde à chaque appel, jamais exigé."""
+    `X-RR-Agent-Pilotage-Serveur` (`1` vrai, `0` faux, absent ou autre : nul) se garde à chaque appel, jamais exigé, comme
+    les types d'ordre qu'annonce `X-RR-Agent-Ordres` (`agent_ordres.types_annonces`)."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
         return _refus_jeton()
@@ -1100,7 +1105,8 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
     delai = min(_attente_demandee(request.query_params.get("attente")), agent_ordres.ATTENTE_PLAFOND)
     debut = agent_ordres._maintenant()
     pilotage = {"1": True, "0": False}.get(request.headers.get("x-rr-agent-pilotage-serveur"))
-    await agent_ordres.noter_l_appel(db, jeton_id, debut, pilotage)
+    annonces = agent_ordres.types_annonces(request.headers.get("x-rr-agent-ordres"))
+    await agent_ordres.noter_l_appel(db, jeton_id, debut, pilotage, annonces)
     # Lot « L'état du serveur DCS » : « rien n'a changé » -- l'âge du dernier état reçu, dans la même transaction.
     await agent_etat.noter_l_en_tete(db, jeton_id, request.headers.get("x-rr-agent-etat"), debut)
     await db.commit()
@@ -1209,6 +1215,38 @@ async def recevoir_l_etat(request: Request, db: AsyncSession = Depends(get_db)):
         return _refus_jeton()
     await db.commit()
     return JSONResponse({"id": etat_id})
+
+
+# --- Le rapport de diagnostic ---------------------------------------------------------
+# Lot « Le diagnostic de l'agent » : le rapport texte que l'agent envoie, par l'ordre `diagnostic` ou depuis son assistant.
+
+
+@router.post("/diagnostic")
+async def recevoir_un_diagnostic(request: Request, db: AsyncSession = Depends(get_db)):
+    """Corps texte (`PLAFOND_DIAGNOSTIC` : 256 Kio au plus, 413) ; rend `200 {"id"}`. `401` d'abord (jeton, aussi quand il
+    est révoqué pendant la lecture du corps), `422` pour un corps vide ou fait de seuls blancs. Le corps se lit en octets
+    (`agent_rapport.texte_du_corps`) : le `Content-Type` et `X-RR-Agent-Ordre` ne sont pas lus. Rien au journal du Centre,
+    aucun contenu dans les logs."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    # Motif « A3 » : la transaction de lecture se clôt ; la connexion ne reste pas prise pendant la lecture du corps.
+    await db.rollback()
+    octets = await request.body()
+    texte = agent_rapport.texte_du_corps(octets)
+    if texte is None:
+        return _refus(422, "Rapport vide.")
+    ident = await agent_rapport.ecrire(
+        db, jeton_id, texte, len(octets),
+        agent_rapport.origine_annoncee(request.headers.get("x-rr-agent-origine")),
+        agent_rapport.version_annoncee(request.headers.get("x-rr-agent-version")),
+        agent_ordres._maintenant(),
+    )
+    if ident is None:
+        await db.rollback()
+        return _refus_jeton()
+    await db.commit()
+    return JSONResponse({"id": ident})
 
 
 # --- La lecture par le Débrief ----------------------------------------------------------

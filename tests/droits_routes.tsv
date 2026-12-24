@@ -99,6 +99,7 @@ GET	/api/command/agent	401	403	403	403	403	403	403	403	403	L
 POST	/api/command/agent/jeton	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/command/agent/jeton	401	403	403	403	403	403	403	403	403	E
 GET	/api/command/agent/releases	401	403	403	403	403	403	403	403	403	L
+GET	/api/command/agent/rapports/{id}	401	403	403	403	403	403	403	403	403	L
 PUT	/api/command/agent/version	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/agent/mode	401	403	403	403	403	403	403	403	403	E
 POST	/api/command/agent/maintenant	401	403	403	403	403	403	403	403	403	E
@@ -136,6 +137,7 @@ GET	/api/agent/version	401	401	401	401	401	401	401	401	401	401
 GET	/api/agent/ordres	401	401	401	401	401	401	401	401	401	401
 POST	/api/agent/ordres/{id}	401	403	401	401	401	401	401	401	401	401
 POST	/api/agent/etat	401	403	401	401	401	401	401	401	401	401
+POST	/api/agent/diagnostic	401	403	401	401	401	401	401	401	401	401
 POST	/discord/interactions	401	403	401	401	401	401	401	401	401	401
 POST	/discord/rsvp/reproject	403	403	403	403	403	403	403	403	403	403
 POST	/discord/rsvp/roll	403	403	403	403	403	403	403	403	403	403

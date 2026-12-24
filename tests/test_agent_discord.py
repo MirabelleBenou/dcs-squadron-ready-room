@@ -124,7 +124,7 @@ def test_commande_dcs_et_enregistrement(monkeypatch):
     assert c["description"] == "DCS server: status, agent orders" and c["description_localizations"] == {"fr": "Serveur DCS : état, ordres à l'agent"}
     assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "statut"), (1, "rrlog"), (1, "maj"), (1, "version")]
     assert agent_discord.SOUS_COMMANDES == {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
-    assert set(agent_discord.SOUS_COMMANDES.values()) == set(agent_ordres.TYPES)      # le contrat avec l'agent ne change pas
+    assert set(agent_discord.SOUS_COMMANDES.values()) == set(agent_ordres.TYPES) - {"diagnostic"}      # Discord ne le propose pas
     assert [o["description"] for o in c["options"]] == [
         "DCS server status", "Send .rrlog files", "Check for updates", "Read the agent version"]
     assert [o["description_localizations"]["fr"] for o in c["options"]] == [

@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
-from app import agent_etat, agent_ordres
+from app import agent_etat, agent_ordres, agent_rapport
 from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
@@ -82,6 +82,7 @@ from app.models import (
     AccountCapability,
     AgentCalque,
     AgentJeton,
+    AgentRapport,
     AgentRrlog,
     AgentServeur,
     AgentVersionDesignee,
@@ -3613,7 +3614,10 @@ async def get_agent(
     `serveur`, retiré compris.
 
     Lot « Plusieurs serveurs DCS : l'écran » : `serveurs` est la seule source du jeton, de la mise à jour et de l'écoute ;
-    `ordres` ne porte que la liste."""
+    `ordres` ne porte que la liste.
+
+    Lot « Le diagnostic de l'agent » : la clé `rapports` (`agent_rapport.vue`, sans le contenu), pour l'un comme pour l'autre ;
+    chaque élément de `serveurs` porte `diagnostic` (son jeton actif annonce cet ordre)."""
     admin = is_admin(user)
     if not admin and not await peut_piloter_agent(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
@@ -3625,10 +3629,12 @@ async def get_agent(
         return {
             "ordres": await agent_ordres.vue_centre(db, maintenant, tous),
             "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
+            "rapports": await agent_rapport.vue(db, vivants),
             "serveurs": [
                 {
                     "id": s.id, "nom": s.nom, "jeton_actif": s.id in actifs,
                     **agent_ordres.ecoute(actifs.get(s.id), maintenant),
+                    "diagnostic": agent_ordres.annonce(actifs.get(s.id), "diagnostic"),
                 }
                 for s in vivants
             ],
@@ -3644,6 +3650,7 @@ async def get_agent(
             "pilotage_serveur": actif.pilotage_serveur if actif is not None else None,
             **agent_ordres.ecoute(actif, maintenant),
             "fournit_calque": s.fournit_calque,
+            "diagnostic": agent_ordres.annonce(actif, "diagnostic"),
         })
     recus = (
         await db.execute(
@@ -3666,6 +3673,8 @@ async def get_agent(
         "ordres": await agent_ordres.vue_centre(db, maintenant, tous),
         # Lot « L'état du serveur DCS » : le dernier état reçu des instances.
         "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
+        # Lot « Le diagnostic de l'agent » : les rapports reçus, sans leur contenu.
+        "rapports": await agent_rapport.vue(db, vivants),
         "recus": [
             {
                 "recu_le": r.recu_le.astimezone(timezone.utc).isoformat(),
@@ -3739,8 +3748,9 @@ async def post_agent_ordre(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lot « Les ordres à l'agent » (rr-v1.3.0+60) -- pose un ordre à l'agent d'un serveur (`rrlog`, `agent-maj` ou
-    `agent-version`) : 422 pour un autre type, 409 sans jeton actif. Aucun blocage des doublons. L'ordre se consigne au journal, la file
+    """Lot « Les ordres à l'agent » (rr-v1.3.0+60) -- pose un ordre à l'agent d'un serveur (`rrlog`, `agent-maj`,
+    `agent-version` ou `diagnostic`) : 422 pour un autre type, 409 sans jeton actif, ou pour `diagnostic` quand le jeton actif
+    ne l'annonce pas. Aucun blocage des doublons. L'ordre se consigne au journal, la file
     se purge au-delà de ses 200 plus récents, puis, la transaction close, les attentes de l'agent se réveillent. Rend la clé
     `ordres` à jour. Administrateur, ou un rôle qui a le droit « Piloter l'agent » (`rr-v1.3.0+61`) ; 403 sinon."""
     if not await peut_piloter_agent(db, user):
@@ -3754,6 +3764,9 @@ async def post_agent_ordre(
     jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
     if jeton is None:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
+    # Lot « Le diagnostic de l'agent » : seul cet ordre dépend de ce que l'agent annonce.
+    if payload.type == "diagnostic" and not agent_ordres.annonce(jeton, "diagnostic"):
+        raise HTTPException(status_code=409, detail="L'agent de ce serveur ne sait pas envoyer de diagnostic.")
     nom = str(user["id"])
     try:
         profil = await db.get(Profile, int(user["id"]))
@@ -3771,6 +3784,31 @@ async def post_agent_ordre(
     agent_ordres.signaler()
     tous, _ = await agent_mod.annuaire(db)
     return {"ordres": await agent_ordres.vue_centre(db, agent_ordres._maintenant(), tous)}
+
+
+@router.get("/agent/rapports/{id}")
+async def get_agent_rapport(
+    id: str,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « Le diagnostic de l'agent » -- le texte d'un rapport de diagnostic, en pièce jointe `text/plain` : l'écran le lit
+    et « Télécharger » le garde. 403 sans le droit « Piloter l'agent » (l'administrateur l'a) ; 404 inconnu, ou d'un serveur
+    retiré."""
+    if not await peut_piloter_agent(db, user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+    rapport = (await db.execute(select(AgentRapport).where(AgentRapport.id == id))).scalars().first()
+    if rapport is None or rapport.serveur_id not in {s.id for s in await agent_mod.serveurs(db)}:
+        raise HTTPException(status_code=404, detail="Rapport inconnu.")
+    recu = rapport.recu_le.astimezone(timezone.utc)
+    return Response(
+        content=rapport.contenu,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="diagnostic-agent-{recu:%Y%m%d-%H%M}.txt"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.delete("/agent/jeton", status_code=204)
@@ -4075,7 +4113,7 @@ async def delete_agent_serveur(
     db: AsyncSession = Depends(get_db),
 ):
     """Retire un serveur (404 inconnu ou déjà retiré) : jeton révoqué, état effacé, ordres encore posés refusés
-    (« Serveur retiré. »), désignation effacée ; s'il fournissait le calque Battleground, son dernier calque s'efface et le
+    (« Serveur retiré. »), rapports de diagnostic effacés, désignation effacée ; s'il fournissait le calque Battleground, son dernier calque s'efface et le
     plus ancien serveur restant le fournit. Ses fichiers reçus et ses ordres gardent son nom, qui redevient libre."""
     _admin_seul(user)
     await agent_mod.verrouiller_emission(db)
@@ -4088,6 +4126,7 @@ async def delete_agent_serveur(
     await db.flush()       # la place du calque se libère avant qu'un autre la prenne (index unique)
     await _revoquer_du_serveur(db, serveur.id, maintenant)
     await agent_ordres.refuser_du_serveur(db, serveur.id, "Serveur retiré.", agent_ordres._maintenant())
+    await agent_rapport.effacer_du_serveur(db, serveur.id)    # lot « Le diagnostic de l'agent »
     ligne = await agent_mod.version_designee(db, serveur.id)
     if ligne is not None:
         await db.delete(ligne)

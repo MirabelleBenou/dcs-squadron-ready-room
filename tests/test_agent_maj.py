@@ -36,7 +36,9 @@ from app.capabilities import require_command_access
 from app.config import settings
 from app.db import get_db
 from app.main import app
-from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile
+from app.models import (
+    AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
+)
 from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
 CHEMIN = "/api/agent/version"
@@ -138,6 +140,8 @@ class FausseBase:
             return _Resultat([])         # les ordres du Centre : aucun
         if entite is AgentEtat:
             return _Resultat([])         # lot « L'état du serveur DCS » : aucun état reçu
+        if entite is AgentRapport:
+            return _Resultat([])         # lot « Le diagnostic de l'agent » : aucun rapport reçu
         assert entite is AgentVersionDesignee
         return _Resultat(list(self.designee))
 

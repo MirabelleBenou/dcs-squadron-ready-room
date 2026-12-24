@@ -3,8 +3,8 @@ la validation du corps que l'agent envoie (`POST /api/agent/etat`), son écritur
 d'historique), l'en-tête qui dit « rien n'a changé », les comptes, les durées et la vue que lisent le Centre
 (`GET /api/command/agent`, clé `etat`) et Discord (`/rr-agent statut`).
 
-Seules les clés du contrat se gardent (`cle`, `nom`, `etat`, `depuis`, `mission`, `joueurs`) : toute autre est ignorée,
-jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
+Seules les clés du contrat se gardent (`cle`, `nom`, `etat`, `depuis`, `mission`, `joueurs`, et `cause`, lot « Le
+diagnostic de l'agent ») : toute autre est ignorée, jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
 `agent_ordres._maintenant`, que les routes passent.
 """
 from __future__ import annotations
@@ -30,6 +30,8 @@ INJOIGNABLE_APRES = timedelta(minutes=10)
 
 ETATS = ("en-cours", "en-pause", "mission-arretee", "dcs-arrete", "inconnu")
 _AVEC_MISSION = ("en-cours", "en-pause")        # hors de ces deux états, `mission` et `joueurs` sont nuls
+# Lot « Le diagnostic de l'agent » : pourquoi l'état d'une instance est `inconnu`.
+CAUSES = ("attend-mission", "erreur-hook", "fige", "dossier", "illisible", "sans-fichier")
 
 _FORME_ETAT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
@@ -92,7 +94,13 @@ def _instance(brute, vues: set) -> dict:
         raise CorpsRefuse("Nombre de joueurs refusé.")
     if etat not in _AVEC_MISSION:
         mission, joueurs = None, None
-    return {"cle": cle, "nom": nom, "etat": etat, "depuis": depuis, "mission": mission, "joueurs": joueurs}
+    # La cause ne se garde que pour `inconnu` et parmi `CAUSES` ; sinon nulle, jamais un refus, quel que soit son type.
+    cause = brute.get("cause")
+    if etat != "inconnu" or not isinstance(cause, str) or cause not in CAUSES:
+        cause = None
+    return {
+        "cle": cle, "nom": nom, "etat": etat, "depuis": depuis, "mission": mission, "joueurs": joueurs, "cause": cause,
+    }
 
 
 def valider(corps) -> dict:
@@ -219,6 +227,7 @@ def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str
                 "mission": i.get("mission"),
                 "joueurs": i.get("joueurs"),
                 "duree_s": _duree(i.get("depuis"), releve_le, recu_le, fin),
+                "cause": i.get("cause"),     # nulle aussi pour une ligne d'avant
             }
             for i in instances
         ],

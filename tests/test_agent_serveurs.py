@@ -39,8 +39,8 @@ from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.models import (
-    AgentCalque, AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal,
-    Profile, RoleCapability,
+    AgentCalque, AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee,
+    CommandJournal, Profile, RoleCapability,
 )
 from test_agent_battleground import calque, corps_json
 from test_agent_discord import corps as interaction
@@ -101,7 +101,8 @@ def _vrai(clause, ligne) -> bool:
 
 
 class FausseBase:
-    TABLES = (AgentServeur, AgentJeton, AgentOrdre, AgentVersionDesignee, AgentCalque, AgentRrlog, AgentEtat, CommandJournal)
+    TABLES = (AgentServeur, AgentJeton, AgentOrdre, AgentVersionDesignee, AgentCalque, AgentRrlog, AgentEtat,
+              AgentRapport, CommandJournal)
 
     def __init__(self):
         self.lignes: dict = {modele: [] for modele in self.TABLES}
@@ -172,6 +173,12 @@ class FausseBase:
             if modele is AgentEtat:                 # l'état des jetons révoqués
                 revoques = {j.id for j in self.lignes[AgentJeton] if j.revoque_le is not None}
                 lignes[:] = [e for e in lignes if e.jeton_id not in revoques]
+            elif modele is AgentRapport and isinstance(instruction.whereclause, BooleanClauseList):
+                # La purge des rapports : ceux du serveur, hors de ses plus récents (la sous-requête, rejouée).
+                du_serveur, hors = instruction.whereclause.clauses
+                assert hors.operator is operators.not_in_op
+                gardes = set(self._lire(hors.right.element).all())
+                lignes[:] = [ligne for ligne in lignes if not (_vrai(du_serveur, ligne) and ligne.id not in gardes)]
             elif modele is not AgentOrdre:          # la purge des ordres : aucun test n'atteint sa borne
                 lignes[:] = [ligne for ligne in lignes if not _vrai(instruction.whereclause, ligne)]
             return _Resultat([])
@@ -206,7 +213,7 @@ class FausseBase:
             lignes.sort(key=lambda ligne: getattr(ligne, nom), reverse=decroissant)
         if instruction._limit_clause is not None:
             lignes = lignes[:instruction._limit_clause.value]
-        if premier["expr"] is not modele:           # une colonne seule
+        if premier["expr"] is not modele and len(instruction.column_descriptions) == 1:     # une colonne seule
             lignes = [getattr(ligne, premier["name"]) for ligne in lignes]
         return _Resultat(lignes)
 
@@ -690,8 +697,8 @@ def test_pilote_ni_jeton_ni_maj(banc):
     deux(banc)
     banc.acteur["user"] = PILOTE
     lu = etat(banc)
-    assert set(lu) == {"ordres", "etat", "serveurs"}
-    assert [set(s) for s in lu["serveurs"]] == [{"id", "nom", "jeton_actif", "a_l_ecoute", "ecoute_le"}] * 2
+    assert set(lu) == {"ordres", "etat", "serveurs", "rapports"}   # `rapports` : lot « Le diagnostic de l'agent »
+    assert [set(s) for s in lu["serveurs"]] == [{"id", "nom", "jeton_actif", "a_l_ecoute", "ecoute_le", "diagnostic"}] * 2
     assert [(s["id"], s["nom"]) for s in lu["etat"]["serveurs"]] == [(1, "Alpha"), (2, "Bravo")]
     banc.acteur["user"] = MEMBRE
     assert banc.centre.get(CENTRE).status_code == 403

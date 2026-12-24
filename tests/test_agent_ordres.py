@@ -41,7 +41,8 @@ from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.models import (
-    AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile, RoleCapability,
+    AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
+    RoleCapability,
 )
 
 CANAL = "/api/agent/ordres"
@@ -162,6 +163,7 @@ class FausseBase:
             for j in self.jetons:
                 if j.id == p["id_1"]:
                     j.ordres_appel_le, j.pilotage_serveur = p["ordres_appel_le"], p["pilotage_serveur"]
+                    j.ordres_annonces = p["ordres_annonces"]
             return _Resultat([])
         assert instruction.table.name == "agent_ordre"
         if "remis_le" in p:     # la remise : les `pose` de la liste passent à `remis`
@@ -182,7 +184,7 @@ class FausseBase:
             return _Resultat(lire_les_serveurs(instruction, self.serveurs, self.jetons))
         if entite is AgentJeton:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
-        if entite in (AgentRrlog, AgentVersionDesignee):
+        if entite in (AgentRrlog, AgentVersionDesignee, AgentRapport):
             return _Resultat([])
         if entite is AgentEtat:          # lot « L'état du serveur DCS » : `GET /agent` et `/rr-agent statut`
             return _Resultat(self.etats)
@@ -720,8 +722,9 @@ def test_centre_pilote_pose_et_lit(banc):
     # `GET` : les clés `ordres` (la liste), `etat` (lot « L'état du serveur DCS ») et
     # `serveurs` (lot « Plusieurs serveurs DCS » : sans jeton ni mise à jour).
     r = banc.centre.get(CENTRE)
-    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs"}
-    assert r.json()["serveurs"] == [{"id": 1, "nom": "Serveur DCS", "jeton_actif": True, "a_l_ecoute": False, "ecoute_le": None}]
+    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs", "rapports"}
+    assert r.json()["serveurs"] == [{"id": 1, "nom": "Serveur DCS", "jeton_actif": True, "a_l_ecoute": False, "ecoute_le": None,
+                                     "diagnostic": False}]
     assert [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
     banc.db.jetons[0].revoque_le = T0
     assert banc.centre.get(CENTRE).json()["serveurs"][0]["jeton_actif"] is False
@@ -729,7 +732,7 @@ def test_centre_pilote_pose_et_lit(banc):
     # Un administrateur : la lecture complète, le jeton et la version par serveur.
     banc.acteur["user"] = ADMIN
     r = banc.centre.get(CENTRE)
-    assert set(r.json()) == {"serveurs", "ordres", "etat", "recus", "battleground"}
+    assert set(r.json()) == {"serveurs", "ordres", "etat", "recus", "battleground", "rapports"}   # « Le diagnostic »
     [s] = r.json()["serveurs"]
     assert s["jeton"] is None and "maj" in s
 

@@ -44,7 +44,9 @@ from app.config import settings
 from app.db import get_db
 from app.defense import plafond_du_corps
 from app.main import app
-from app.models import AgentEtat, AgentJeton, AgentOrdre, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile
+from app.models import (
+    AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
+)
 from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
 CHEMIN = "/api/agent/rrlog"
@@ -193,6 +195,8 @@ class FausseBase:
         if entite is AgentOrdre:                # lot « Les ordres à l'agent » : `GET /agent` lit les ordres : ici, aucun
             return _Resultat([])
         if entite is AgentEtat:                 # lot « L'état du serveur DCS » : `GET /agent` lit l'état : ici, aucun
+            return _Resultat([])
+        if entite is AgentRapport:              # lot « Le diagnostic de l'agent » : `GET /agent` lit les rapports : aucun
             return _Resultat([])
         assert entite is AgentRrlog
         empreintes = [v for v in params.values() if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)]
@@ -649,6 +653,7 @@ def test_centre_admin_seul(banc):
         "ordres": {"liste": []},     # lot « Les ordres à l'agent » ; le jeton, l'écoute et la version se lisent par serveur
         "battleground": None,      # lot « Le calque Battleground » : `null`, le réglage est éteint
         "etat": {"serveurs": []},  # lot « L'état du serveur DCS » : sans jeton actif, aucun serveur
+        "rapports": [],            # lot « Le diagnostic de l'agent » : aucun rapport reçu
         "serveurs": []}            # lot « Plusieurs serveurs DCS » : aucun serveur avant le premier jeton
     jeton = donner_un_jeton(banc.db)
     base = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -658,7 +663,7 @@ def test_centre_admin_seul(banc):
             recu_le=base + timedelta(hours=i), jeton_id=1, mission=f"M{i}", theatre="SYRIA", date_mission="1985-06-14",
             etat="en_attente"))
     etat = c.get("/api/command/agent").json()
-    assert set(etat) == {"recus", "battleground", "ordres", "etat", "serveurs"}
+    assert set(etat) == {"recus", "battleground", "ordres", "etat", "serveurs", "rapports"}   # `rapports` : « Le diagnostic »
     [s] = etat["serveurs"]
     assert set(s["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
     assert s["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and s["jeton"]["dernier_envoi_le"] is None

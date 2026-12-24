@@ -41,7 +41,7 @@ GARDER = 200        # les ordres que la file garde : les plus récents
 DETAIL_MAX = 200    # le détail d'un résultat, tronqué au-delà
 VERSION_MAX = 32    # la version rendue, tronquée au-delà
 
-TYPES = ("rrlog", "agent-maj", "agent-version")
+TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic")
 STATUTS_RENDUS = ("fait", "refuse", "echec")
 
 
@@ -234,15 +234,29 @@ async def rendre(
     return bool(lignes)
 
 
+def types_annonces(en_tete: str | None) -> str | None:
+    """Lot « Le diagnostic de l'agent » : ce qui se garde de `X-RR-Agent-Ordres` -- les seuls types de `TYPES`, dans l'ordre
+    de `TYPES`, séparés par des virgules ; en-tête absent : nul."""
+    if en_tete is None:
+        return None
+    annonces = {mot.strip() for mot in en_tete.split(",")}
+    return ",".join(t for t in TYPES if t in annonces)
+
+
+def annonce(jeton: AgentJeton | None, type: str) -> bool:
+    """Lot « Le diagnostic de l'agent » : vrai quand ce jeton a annoncé ce type d'ordre à son dernier appel du canal."""
+    return jeton is not None and type in (jeton.ordres_annonces or "").split(",")
+
+
 async def noter_l_appel(
-    db: AsyncSession, jeton_id: int, maintenant: datetime, pilotage_serveur: bool | None
+    db: AsyncSession, jeton_id: int, maintenant: datetime, pilotage_serveur: bool | None, ordres_annonces: str | None
 ) -> None:
     """Le jeton a appelé le canal à `maintenant` (la pastille « à l'écoute ») ; ce que cet appel dit du pilotage du serveur
-    (nul : rien) remplace ce que disait le précédent."""
+    (nul : rien) et des types d'ordre qu'il sait faire (`types_annonces`) remplace ce que disait le précédent."""
     await db.execute(
         update(AgentJeton)
         .where(AgentJeton.id == jeton_id)
-        .values(ordres_appel_le=maintenant, pilotage_serveur=pilotage_serveur)
+        .values(ordres_appel_le=maintenant, pilotage_serveur=pilotage_serveur, ordres_annonces=ordres_annonces)
         .execution_options(synchronize_session=False)
     )
 
