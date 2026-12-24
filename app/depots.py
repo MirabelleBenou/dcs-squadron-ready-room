@@ -38,9 +38,10 @@ ou privé caché ; occurrence absente ou annulée). L'invité est déjà arrêt�
 Le contenu ne vit jamais en base : les octets reçus, tels quels, compressés en gzip dans
 `DEPOT_STORAGE_DIR/<id>.json.gz` (écrits dans `_tmp/` puis renommés, jamais réécrits par le serveur).
 Un PDF porte le même suffixe : c'est celui d'un fichier de dépôt, que la purge reconnaît, pas la nature du contenu.
-Le serveur ne lit dans un fichier JSON que `format`, dans un PDF que ses premiers octets. Le temps réel ne porte qu'un signal (`depots`), jamais un
-contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus, les messages Discord de « Poster sur Discord »
-qu'ils avaient et les fichiers sans ligne ; elle est jouée par la boucle quotidienne (`app/discord_rsvp.py`)."""
+Le serveur ne lit dans un fichier JSON que `format`, dans un PDF que ses premiers octets. Le temps réel ne porte qu'un
+signal (`depots`), jamais un contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus, les messages Discord
+de « Poster sur Discord » qu'ils avaient et les fichiers sans ligne ; elle est jouée par la boucle quotidienne
+(`app/discord_rsvp.py`)."""
 from __future__ import annotations
 
 import asyncio

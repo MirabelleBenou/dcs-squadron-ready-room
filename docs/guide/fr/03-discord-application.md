@@ -84,7 +84,9 @@ page, choisissez votre serveur, **Autoriser**.
 
 Facultatif : la permission « Mentionner @everyone, @here et tous les rôles » permet à « Poster sur Discord » de proposer aussi les rôles que Discord ne laisse pas mentionner ; sans elle, seuls les rôles mentionnables sont proposés, et le bot ne mentionne jamais `@everyone` ni `@here`.
 
-Facultatif : la permission **Attach Files** (« Joindre des fichiers ») permet à « Poster sur Discord » de joindre le PDF d'un briefing. Sans elle, aucun salon n'est proposé pour un briefing. Dans un salon privé, donnez-la aussi au bot sur le salon lui-même.
+Facultatif : la permission **Attach Files** (« Joindre des fichiers ») permet à « Poster sur Discord » de joindre le PDF
+d'un briefing. Sans elle, aucun salon n'est proposé pour un briefing. Dans un salon privé, donnez-la aussi au bot sur le
+salon lui-même.
 
 ![Générateur d'URL OAuth2 : les portées](../images/discord-url-generator-scopes-fr.png)
 

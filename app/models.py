@@ -967,7 +967,8 @@ class Depot(Base):
     `briefing`, le PDF du Briefing Generator, un par pilote) ; `nom` : le nom que le déposant
     donne à son travail ; `format` : l'identifiant de format lu dans le fichier ; `taille` : les
     octets reçus ; `sha256` : leur empreinte. Un seul `travail` par pilote et par occurrence
-    (`ux_depot_travail_pilote`), un seul `briefing` de même (`ux_depot_briefing_pilote`) ; autant de `paquet` et de `calque` que le plafond de l'occurrence en admet. La ligne tombe avec l'évènement (`ON DELETE CASCADE`) ; son
+    (`ux_depot_travail_pilote`), un seul `briefing` de même (`ux_depot_briefing_pilote`) ; autant de `paquet` et de
+    `calque` que le plafond de l'occurrence en admet. La ligne tombe avec l'évènement (`ON DELETE CASCADE`) ; son
     fichier, que la cascade ne voit pas, est effacé par la purge quotidienne."""
 
     __tablename__ = "depot"

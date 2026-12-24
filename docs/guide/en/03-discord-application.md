@@ -84,7 +84,8 @@ page, choose your server, **Authorize**.
 
 Optional: the "Mention @everyone, @here, and All Roles" permission lets "Post on Discord" offer the roles Discord does not let anyone mention as well; without it, only mentionable roles are offered, and the bot never mentions `@everyone` or `@here`.
 
-Optional: the **Attach Files** permission lets "Post on Discord" attach a briefing's PDF. Without it, no channel is offered for a briefing. In a private channel, also give it to the bot on the channel itself.
+Optional: the **Attach Files** permission lets "Post on Discord" attach a briefing's PDF. Without it, no channel is
+offered for a briefing. In a private channel, also give it to the bot on the channel itself.
 
 ![URL Generator: the scopes](../images/discord-url-generator-scopes-fr.png)
 

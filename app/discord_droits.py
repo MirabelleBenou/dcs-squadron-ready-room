@@ -8,8 +8,8 @@
   `GET /guilds/{g}/members/{id}`. Un cache de 60 s tient le serveur, les salons et le membre du bot ; l'identifiant du
   bot vit autant que le processus ; le membre du déposant se relit toujours. Une lecture qui ne répond pas, ou hors
   2xx, lève `DiscordIndisponible` : jamais un `None` silencieux.
-- `choix_pour(profile_id, joindre=False)` : les salons et les rôles proposés ; `role_mentionnable_dans(role_id, salon_id)` : le
-  contrôle du `POST`, dans le salon choisi.
+- `choix_pour(profile_id, joindre=False)` : les salons et les rôles proposés ;
+  `role_mentionnable_dans(role_id, salon_id)` : le contrôle du `POST`, dans le salon choisi.
 
 Le module ne lit `discord_rsvp._bot_request` qu'à l'appel (`discord_rsvp` importe `app.depots`, qui importe ce
 module) : un seul point que les tests doublent."""
