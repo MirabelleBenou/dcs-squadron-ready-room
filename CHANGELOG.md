@@ -14,6 +14,12 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Operations map: terrain relief**
+- "Relief", in the legend, lays the terrain shading read in DCS over the map and the satellite photo (Syria, GermanyCW and Caucasus).
+
+**Operations map: base map intensity**
+- A slider in the legend softens the background, from 100% to 20%, so the tracks stand out. The map and the satellite photo each keep their own value, on the device.
+
 **DCS server: remote diagnostic**
 - Command Center, DCS Server tab: "Request a diagnostic" asks the agent for a report. The last five per server can be read on screen or downloaded, without access to the server. Requires agent RRA-V1.10.0.
 - An instance whose status is unknown now says why: waiting for the next mission, DCS no longer responding, and so on.
