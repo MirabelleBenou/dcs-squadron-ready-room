@@ -22,7 +22,7 @@ from test_agent_serveurs import (
 )
 
 from app import agent_etat, agent_ordres, defense
-from app.db import get_db
+from app.db import engine, get_db
 from app.main import app
 
 banc = serveurs_dcs.banc   # la même fixture : la vraie App sur la base en mémoire
@@ -220,6 +220,18 @@ def test_cle_rapports_et_lecture_par_droit(banc):
     assert rapports(banc) == attendu
     lire()
     assert banc.centre.get(f"{CENTRE}/rapports/inconnu").status_code == 404
+    vrai, requetes = banc.db.execute, []
+
+    async def execute(instruction, parametres=None):
+        requetes.append(str(instruction))
+        return await vrai(instruction, parametres)
+
+    banc.db.execute = execute
+    for hors_forme in ("%00", ident + "%00", "a_b", "a.b", "x" * 65):        # inconnus, sans requête en base
+        r = banc.centre.get(f"{CENTRE}/rapports/{hors_forme}")
+        assert r.status_code == 404 and r.json()["detail"] == "Rapport inconnu.", hors_forme
+    assert not [s for s in requetes if "agent_rapport" in s]
+    banc.db.execute = vrai
     en_pilote(banc)                                                          # `agent.pilot`
     d = banc.centre.get(CENTRE).json()
     assert d["rapports"] == attendu and d["serveurs"][0]["diagnostic"] is False and "recus" not in d
@@ -228,6 +240,12 @@ def test_cle_rapports_et_lecture_par_droit(banc):
     assert banc.centre.get(CENTRE).status_code == 403
     assert banc.centre.get(f"{CENTRE}/rapports/{ident}").status_code == 403
     assert banc.centre.get(f"{CENTRE}/rapports/inconnu").status_code == 403
+    assert banc.centre.get(f"{CENTRE}/rapports/%00").status_code == 403         # le droit d'abord
+
+
+def test_le_moteur_tait_les_valeurs_liees():
+    """Une erreur de base ne recopie pas les valeurs liées, dont le texte d'un rapport, dans les logs."""
+    assert engine.sync_engine.hide_parameters is True
 
 
 def test_la_liste_ne_charge_pas_le_contenu(banc):

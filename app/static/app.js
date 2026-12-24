@@ -19840,12 +19840,13 @@ function commandAgentDiagRangHtml(x, multi){
   const id = escapeAttr(x.id);
   const source = x.origine === "ordre" ? t("cc_agent_source_centre") : x.origine === "assistant" ? t("cc_agent_diag_assistant") : "—";
   const date = fmtLocalDate(x.recu_le), heure = fmtLocalTime(x.recu_le);
-  const rang = `<tr><td class="mbr-seen"${chezVousTitre(x.recu_le)}>${escapeHtml(date)} · ${escapeHtml(heure)}</td>
+  const decrit = `aria-describedby="cc-diag-recu-${id}"`;   // les boutons de chaque rangée se distinguent par sa date
+  const rang = `<tr><td class="mbr-seen" id="cc-diag-recu-${id}"${chezVousTitre(x.recu_le)}>${escapeHtml(date)} · ${escapeHtml(heure)}</td>
     ${multi ? commandAgentServeurCellule(x) : ""}<td class="mbr-rank">${escapeHtml(source)}</td><td class="mbr-seen">${escapeHtml(x.version || "—")}</td>
     <td class="mbr-seen">${escapeHtml(fmtOctets(x.taille))}</td><td class="cc-diag-actes"><div class="cc-row">` +
-    `<button type="button" class="btn btn-sm cc-act" id="cc-diag-lire-${id}" data-act="agent-diag-lire" data-rapport="${id}" aria-expanded="${ouvert}"` +
+    `<button type="button" class="btn btn-sm cc-act" id="cc-diag-lire-${id}" data-act="agent-diag-lire" data-rapport="${id}" ${decrit} aria-expanded="${ouvert}"` +
     `${ouvert ? ` aria-controls="cc-diag-rang-${id}"` : ""}>${escapeHtml(t(ouvert ? "close" : "cc_agent_diag_lire"))}</button>` +
-    `<a class="btn btn-sm cc-act" id="cc-diag-fichier-${id}" href="${escapeAttr(commandAgentDiagAdresse(x.id))}" download>${escapeHtml(t("cc_agent_diag_telecharger"))}</a></div></td></tr>`;
+    `<a class="btn btn-sm cc-act" id="cc-diag-fichier-${id}" ${decrit} href="${escapeAttr(commandAgentDiagAdresse(x.id))}" download>${escapeHtml(t("cc_agent_diag_telecharger"))}</a></div></td></tr>`;
   if(!ouvert && commandDiagErreur !== x.id) return rang;
   const corps = !ouvert
     ? `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_diag_erreur"))}</span></div>`

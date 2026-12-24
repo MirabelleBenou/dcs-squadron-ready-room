@@ -10,7 +10,8 @@ from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
 
-engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+# Lot « Le diagnostic de l'agent » : une erreur de base ne recopie pas les valeurs liées (un rapport, un jeton) dans les logs.
+engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True, hide_parameters=True)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,

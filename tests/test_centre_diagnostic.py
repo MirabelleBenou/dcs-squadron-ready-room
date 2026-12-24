@@ -6,6 +6,7 @@ Mêmes fixtures que `test_centre_plusieurs_serveurs` : les fichiers de `app/stat
 """
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 import test_agent_serveurs as serveurs_dcs
@@ -80,6 +81,9 @@ def test_lire_fermer_echec_et_relecture(banc, ecran, largeur):
     lire, autre = page.locator(f"#cc-diag-lire-{long}"), page.locator(f"#cc-diag-lire-{court}")
     pre = boite.locator("pre")
     expect(lire).to_have_text("Lire")
+    for bouton in (lire, page.locator(f"#cc-diag-fichier-{long}")):        # cinq boutons pareils : la date les distingue
+        expect(bouton).to_have_attribute("aria-describedby", f"cc-diag-recu-{long}")
+        expect(bouton).to_have_accessible_description(re.compile(r"\d{4} · \d{2}:\d{2}"))
     lire.click()
     expect(pre).to_have_js_property("textContent", LONG)
     expect(pre.locator("*")).to_have_count(0)                               # le HTML reste du texte

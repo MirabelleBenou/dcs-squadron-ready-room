@@ -3797,6 +3797,9 @@ async def get_agent_rapport(
     retiré."""
     if not await peut_piloter_agent(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+    # Un identifiant hors forme (un `NUL`, que la base refuse) est inconnu, sans requête.
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", id):
+        raise HTTPException(status_code=404, detail="Rapport inconnu.")
     rapport = (await db.execute(select(AgentRapport).where(AgentRapport.id == id))).scalars().first()
     if rapport is None or rapport.serveur_id not in {s.id for s in await agent_mod.serveurs(db)}:
         raise HTTPException(status_code=404, detail="Rapport inconnu.")
