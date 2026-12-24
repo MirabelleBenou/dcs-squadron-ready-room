@@ -677,7 +677,9 @@ def test_centre_pose_un_ordre(banc):
     x = ordres["liste"][0]
     assert x == {"id": x["id"], "type": "agent-version", "etat": "pose", "emis_le": T0.isoformat(),
                  "par": {"nom": "Kestrel", "source": "centre"}, "remis_le": None, "rendu_le": None,
-                 "detail": None, "version": None, "serveur": {"id": 1, "nom": "Serveur DCS"}}
+                 "detail": None, "version": None, "serveur": {"id": 1, "nom": "Serveur DCS"},
+                 # lot « Piloter les missions » : nuls pour un ordre d'aujourd'hui
+                 "instance": None, "mission": None, "etape": None, "preavis_s": None}
     assert len(x["id"]) == 36 and banc.db.ordres[0].par_id == ADMIN["id"] and banc.db.ordres[0].etat == "pose"
     assert [(j.action, j.objet, j.par_id) for j in banc.db.journal] == [("agent.ordre.pose", "agent-version", 111)]
     # Aucun blocage des doublons : le même ordre, deux fois.
@@ -777,7 +779,8 @@ def test_centre_pilote_pose_et_lit(banc):
     r = banc.centre.get(CENTRE)
     assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs", "rapports"}
     assert r.json()["serveurs"] == [{"id": 1, "nom": "Serveur DCS", "jeton_actif": True, "a_l_ecoute": False, "ecoute_le": None,
-                                     "diagnostic": False}]
+                                     "diagnostic": False,
+                                     "pilotage_serveur": None, "ordres_missions": []}]   # lot « Piloter les missions »
     assert [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
     banc.db.jetons[0].revoque_le = T0
     assert banc.centre.get(CENTRE).json()["serveurs"][0]["jeton_actif"] is False

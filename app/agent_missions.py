@@ -1,5 +1,6 @@
 """Lot « Piloter les missions : le socle » -- tout ce que le pilotage des missions porte hors des routes : la liste des
-missions que l'agent envoie (`POST /api/agent/missions` : validation, écriture, effacements).
+missions que l'agent envoie (`POST /api/agent/missions` : validation, écriture, effacements), ce que la pose d'un ordre de
+mission vérifie et écrit (`POST /api/command/agent/ordres`), et ce que le Centre ajoute à l'état de chaque instance.
 
 Les listes appartiennent au jeton, comme l'état : une ligne par jeton et par instance (`agent_missions`), effacée quand le
 jeton est remplacé ou révoqué, quand le canal dit que le serveur ne se pilote pas, et quand l'état ne porte plus
@@ -11,20 +12,40 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_etat
-from app.models import AgentJeton, AgentMissions
+from app import agent_etat, agent_ordres, langue
+from app.models import AgentEtat, AgentJeton, AgentMissions, AgentOrdre
 
 FORMAT = 1
 MISSIONS_MAX = 100
 NOM_MAX = 100               # le nom d'une mission, coupé au-delà
+TEXTE_PREAVIS_MAX = 200
+PREAVIS = (0, 60, 300)      # secondes
+ECART_DEPUIS = timedelta(seconds=2)
 
 _FORME_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+
+# Les états de l'instance qui se prêtent à chaque ordre.
+_ETATS_PERMIS = {
+    "mission-charger": ("en-cours", "en-pause", "mission-arretee"),
+    "mission-relancer": ("en-cours", "en-pause"),
+    "mission-arreter": ("en-cours", "en-pause"),
+    "mission-pause": ("en-cours",),
+    "mission-reprendre": ("en-pause",),
+}
+_SANS_PREAVIS = ("mission-pause", "mission-reprendre")
+# La clé de `langue.TEXTES` du préavis de chaque ordre qui peut en porter un.
+_CLES_PREAVIS = {
+    "mission-charger": "preavis_charger",
+    "mission-relancer": "preavis_relancer",
+    "mission-arreter": "preavis_arreter",
+}
 
 
 def _sans_controle(texte: str) -> str:
@@ -138,3 +159,163 @@ async def effacer_hors(db: AsyncSession, jeton_id: int, instances: list[str]) ->
         .where(AgentMissions.jeton_id == jeton_id, AgentMissions.instance.not_in(instances))
         .execution_options(synchronize_session=False)
     )
+
+
+# --- La pose d'un ordre de mission --------------------------------------------------------------------------------------------
+
+
+def _refus(code: int, detail: str) -> HTTPException:
+    return HTTPException(status_code=code, detail=detail)
+
+
+def lire_le_preavis(type_: str, valeur) -> int:
+    """`preavis_s` du corps : absent (0), ou l'entier 0, 60 ou 300, et 0 pour pause et reprendre ; `422` sinon."""
+    if valeur is None:
+        return 0
+    if type(valeur) is not int or valeur not in PREAVIS or (valeur and type_ in _SANS_PREAVIS):
+        raise _refus(422, "Préavis refusé.")
+    return valeur
+
+
+def lire_la_date(valeur) -> datetime | None:
+    """`attendue_depuis` du corps : absente, ou une date ISO 8601 avec fuseau ; `422` sinon."""
+    if valeur is None:
+        return None
+    try:
+        return agent_etat._heure(valeur)
+    except agent_etat.CorpsRefuse as exc:
+        raise _refus(422, "Date illisible.") from exc
+
+
+def texte_du_preavis(type_: str, preavis_s: int, demandee, mission_nom: str | None) -> str | None:
+    """Le texte que l'agent affiche aux joueurs, dans la langue demandée (`fr`, tout le reste `en`) : nul sans préavis. Le
+    nom de la mission s'y met par simple remplacement : une accolade dans un nom ne change rien."""
+    if not preavis_s:
+        return None
+    texte = langue.textes("fr" if demandee == "fr" else "en")[_CLES_PREAVIS[type_]]
+    if mission_nom is not None:
+        texte = texte.replace("{mission}", mission_nom)
+    return _sans_controle(texte)[:TEXTE_PREAVIS_MAX]
+
+
+def verifier_le_jeton(jeton: AgentJeton | None, type_: str) -> None:
+    """Le jeton actif, le pilotage que son serveur autorise, puis le type que son agent annonce ; `409` sinon."""
+    if jeton is None:
+        raise _refus(409, "Aucun jeton actif.")
+    if jeton.pilotage_serveur is not True:
+        raise _refus(409, "Pilotage non autorisé par ce serveur.")
+    if not agent_ordres.annonce(jeton, type_):
+        raise _refus(409, "L'agent de ce serveur ne sait pas faire cet ordre.")
+
+
+async def preparer(
+    db: AsyncSession, jeton: AgentJeton | None, type_: str, *, instance, mission, attendue,
+    attendue_depuis: datetime | None, preavis_s: int, demandee, maintenant: datetime,
+) -> dict:
+    """Vérifie, dans l'ordre, qu'un des cinq ordres qui agissent peut se poser (le premier refus arrête), et rend les
+    colonnes à écrire : elles viennent de l'App (dernier état, liste des missions), jamais du corps. L'appelant tient
+    `verrouiller_emission`."""
+    verifier_le_jeton(jeton, type_)
+    etat = (await db.execute(select(AgentEtat).where(AgentEtat.jeton_id == jeton.id))).scalars().first()
+    if etat is None or agent_etat.injoignable(etat, maintenant):
+        raise _refus(409, "Serveur injoignable.")
+    vue = next((i for i in etat.instances if i["cle"] == instance), None)
+    if vue is None:
+        raise _refus(404, "Instance inconnue.")
+    if vue.get("pilotable") is not True:
+        raise _refus(409, "Instance pas prête : attend la prochaine mission.")
+    actifs = await agent_ordres.actifs_de_mission(db, maintenant, jeton.serveur_id)
+    if any(o.instance == vue["cle"] and o.type in agent_ordres.TYPES_AGIR for o in actifs):
+        raise _refus(409, "Un ordre est déjà en cours sur cette instance.")
+    if vue["etat"] not in _ETATS_PERMIS[type_]:
+        raise _refus(409, "Impossible dans l'état actuel de l'instance.")
+    en_cours, depuis = vue.get("mission"), vue.get("depuis")
+    depuis = datetime.fromisoformat(depuis) if en_cours is not None and depuis is not None else None
+    if attendue != en_cours or (
+        depuis is not None and attendue_depuis is not None and abs(attendue_depuis - depuis) > ECART_DEPUIS
+    ):
+        raise _refus(409, "La mission a changé.")
+    mission_nom = None
+    if type_ == "mission-charger":
+        liste = await lire(db, jeton.id, vue["cle"])
+        mission_nom = next((m["nom"] for m in liste.missions if m["id"] == mission), None) if liste else None
+        if mission_nom is None:
+            raise _refus(409, "Mission introuvable.")
+    return {
+        "instance": vue["cle"],
+        "instance_nom": (vue.get("nom") or vue["cle"])[:NOM_MAX],
+        "mission": mission if type_ == "mission-charger" else None,
+        "mission_nom": mission_nom,
+        "attendue": en_cours,
+        "attendue_depuis": depuis,
+        "preavis_s": preavis_s,
+        "preavis_texte": texte_du_preavis(type_, preavis_s, demandee, mission_nom),
+    }
+
+
+async def annuler(
+    db: AsyncSession, serveur_id: int | None, jeton: AgentJeton | None, annule, maintenant: datetime
+) -> tuple[AgentOrdre, dict | None]:
+    """L'annulation de l'ordre `annule` de ce serveur. Encore `pose` : l'App l'annule seule (refusé, « annulé »), sans rien
+    demander à l'agent, et rend `(visé, None)`. Remis, actif, avec un préavis, pas encore au chargement : rend
+    `(visé, colonnes de l'ordre mission-annuler à poser)`. Sinon un refus. Sans commit ni signal ; l'appelant tient
+    `verrouiller_emission`."""
+    vise = None
+    if serveur_id is not None and _identifiant(annule):
+        vise = await agent_ordres.ordre_du_serveur(db, annule, serveur_id)
+    if vise is None or vise.type not in agent_ordres.TYPES_AGIR:
+        raise _refus(404, "Ordre inconnu.")
+    if agent_ordres.etat_affiche(vise, maintenant) == "pose":
+        if await agent_ordres.annuler_le_pose(db, vise.id, maintenant, serveur_id=serveur_id):
+            return vise, None
+        # L'agent l'a pris entre la lecture et l'écriture : on le relit.
+        vise = await agent_ordres.ordre_du_serveur(db, vise.id, serveur_id)
+    if not (
+        vise is not None and agent_ordres.etat_affiche(vise, maintenant) == "remis" and vise.preavis_s
+        and vise.etape != "chargement"
+    ):
+        raise _refus(409, "Rien à annuler.")
+    verifier_le_jeton(jeton, agent_ordres.TYPE_ANNULER)
+    actifs = await agent_ordres.actifs_de_mission(db, maintenant, serveur_id)
+    if any(o.type == agent_ordres.TYPE_ANNULER and o.annule == vise.id for o in actifs):
+        raise _refus(409, "Annulation déjà demandée.")
+    return vise, {"instance": vise.instance, "instance_nom": vise.instance_nom, "annule": vise.id}
+
+
+# --- Ce que lit le Centre ---------------------------------------------------------------------------------------------------
+
+
+async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, AgentJeton], maintenant: datetime) -> dict:
+    """Ajoute à chaque instance de la vue `etat` (`agent_etat.vue`) `missions` (`{"n", "change_le"}`, nul sans liste ou
+    quand le serveur ne se pilote pas) et `ordre`, l'ordre actif parmi les cinq qui agissent (nul sinon). `jetons` : le
+    jeton actif de chaque serveur. Une requête pour les listes, une pour les ordres, quel que soit le nombre d'instances."""
+    pilotes = [j.id for j in jetons.values() if j.pilotage_serveur is True]
+    listes = {
+        (ligne.jeton_id, ligne.instance): ligne
+        for ligne in (
+            await db.execute(select(AgentMissions).where(AgentMissions.jeton_id.in_(pilotes)))
+        ).scalars().all()
+    }
+    actifs = await agent_ordres.actifs_de_mission(db, maintenant)
+    annules = {o.annule for o in actifs if o.type == agent_ordres.TYPE_ANNULER}
+    # Du plus ancien au plus récent : le dernier l'emporte.
+    ordres = {(o.serveur_id, o.instance): o for o in actifs if o.type in agent_ordres.TYPES_AGIR}
+    for serveur in etat["serveurs"]:
+        jeton = jetons.get(serveur["id"])
+        for instance in serveur["instances"]:
+            liste = listes.get((jeton.id, instance["cle"])) if jeton is not None else None
+            instance["missions"] = (
+                {"n": len(liste.missions), "change_le": agent_ordres._iso(liste.change_le)} if liste else None
+            )
+            o = ordres.get((serveur["id"], instance["cle"]))
+            instance["ordre"] = None if o is None else {
+                "id": o.id,
+                "type": o.type,
+                "etape": o.etape,
+                "mission": o.mission_nom,
+                "preavis_s": o.preavis_s,
+                "emis_le": agent_ordres._iso(o.emis_le),
+                "remis_le": agent_ordres._iso(o.remis_le),
+                "annulation": o.id in annules,
+            }
+    return etat

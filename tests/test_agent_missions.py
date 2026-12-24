@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import sys
-from datetime import timedelta
+from datetime import timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +19,7 @@ from sqlalchemy.dialects import postgresql
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import agent_ordres, defense
+from app import agent_etat, agent_ordres, defense
 from app.auth import get_current_user
 from app.capabilities import require_command_access
 from app.config import settings
@@ -28,7 +28,7 @@ from app.main import app
 from app.models import AgentMissions
 from test_agent_etat import Base, corps as corps_etat, envoyer as envoyer_etat, instance
 from test_agent_ordres import (
-    ADMIN, CANAL, CENTRE, T0, TestClient, _Resultat, cookie_de_session, donner_un_jeton, lire, poser, rendre,
+    ADMIN, CANAL, CENTRE, T0, TestClient, _Resultat, cookie_de_session, donner_un_jeton, poser, rendre,
 )
 
 ROUTE = "/api/agent/missions"
@@ -456,3 +456,565 @@ def test_en_cours_refuse(banc):
     r = rendre(banc, jeton, "o-1", {"statut": "en-cours", "detail": 3})
     assert r.status_code == 422
     assert rendre(banc, jeton, "o-1", {"statut": "encours"}).status_code == 422
+
+
+# =============================================================================================
+# La pose d'un ordre de mission, l'annulation, ce que lit le Centre
+# =============================================================================================
+
+VUE = "Foothold Caucasus"                 # la mission du dernier état (`instance` de `test_agent_etat`)
+VUE_DEPUIS = T0 - 134 * MIN
+NOM = "Campagne Caucase"
+ROLE_PILOTE_AGENT = "800000000000000001"
+PILOTE = {"id": "333", "name": "Hunter", "roles": [ROLE_PILOTE_AGENT]}
+MEMBRE = {"id": "222", "name": "Odin", "roles": []}
+LISTE = [mission("m-1", VUE), mission("m-2", "Syrie {mission} {x}")]
+
+
+def etat_avec(banc, jeton, etat="en-cours", **plus):
+    """L'état d'une instance pilotable (et d'une seconde), puis sa liste des missions."""
+    instances = [instance(CLE, etat, **{"pilotable": True, **plus}), instance("DCS.server2", pilotable=True)]
+    assert envoyer_etat(banc, jeton, corps_etat(instances, releve_le=banc.horloge["t"])).status_code == 200
+    assert envoyer(banc, jeton, corps(LISTE, en_cours="m-1")).status_code == 200
+
+
+def pret(banc, etat="en-cours", **plus) -> str:
+    """Un serveur qui se pilote : le canal a appelé, l'état et la liste sont là."""
+    jeton = donner_un_jeton(banc.db)
+    assert appeler(banc, jeton).status_code == 204
+    etat_avec(banc, jeton, etat, **plus)
+    return jeton
+
+
+def demande(type_="mission-relancer", **plus) -> dict:
+    """Le corps que l'écran envoie : l'instance et la mission vue."""
+    return {"type": type_, "instance": CLE, "attendue": VUE, "attendue_depuis": VUE_DEPUIS.isoformat(), **plus}
+
+
+def poser_au_centre(banc, contenu, suite=""):
+    return banc.centre.post(CENTRE + "/ordres" + suite, json=contenu)
+
+
+def reussi(banc, type_="mission-relancer", **plus):
+    r = poser_au_centre(banc, demande(type_, **plus))
+    assert r.status_code == 201 and set(r.json()) == {"ordres"}, r.text
+    return banc.db.ordres[-1]
+
+
+def refus(r) -> tuple:
+    return r.status_code, r.json()["detail"]
+
+
+# --- 7 · ce qui s'écrit -----------------------------------------------------------------------
+
+
+def test_la_pose_ecrit_ce_que_l_app_sait(banc):
+    jeton = pret(banc)
+    r = poser_au_centre(banc, demande(
+        "mission-charger", mission="m-2", preavis_s=60, langue="fr",
+        attendue_depuis=(VUE_DEPUIS + 1.5 * SEC).isoformat(),        # la date écrite est celle du dernier état
+        instance_nom="Faux", mission_nom="Faux", preavis_texte="Faux", serveur_id=9, etat="fait"))
+    assert r.status_code == 201
+    [o] = banc.db.ordres
+    assert (o.type, o.etat, o.serveur_id, o.source, o.par_nom) == ("mission-charger", "pose", 1, "centre", "Kestrel")
+    assert (o.instance, o.instance_nom, o.mission, o.mission_nom) == (CLE, NOM, "m-2", "Syrie {mission} {x}")
+    assert (o.attendue, o.attendue_depuis, o.preavis_s) == (VUE, VUE_DEPUIS, 60)
+    assert o.preavis_texte == "Changement de mission : Syrie {mission} {x}."
+    assert o.annule is None and o.etape is None
+    [ligne] = r.json()["ordres"]["liste"]
+    assert (ligne["instance"], ligne["mission"], ligne["etape"], ligne["preavis_s"], ligne["etat"]) == (
+        {"cle": CLE, "nom": NOM}, "Syrie {mission} {x}", None, 60, "pose")
+    assert [(j.action, j.objet) for j in banc.db.journal] == [
+        ("agent.ordre.pose", f"mission-charger · {NOM} · Syrie {{mission}} {{x}}")]
+    [remis] = appeler(banc, jeton).json()["ordres"]
+    assert remis == {
+        "id": o.id, "type": "mission-charger", "emis": T0.isoformat(), "instance": CLE, "mission": "m-2",
+        "attendue": VUE, "attendue_depuis": VUE_DEPUIS.isoformat(), "preavis_s": 60,
+        "preavis_texte": "Changement de mission : Syrie {mission} {x}."}
+
+
+@pytest.mark.parametrize("type_", AGIR)
+def test_chaque_ordre_qui_agit_se_pose(banc, type_):
+    pret(banc, "en-pause" if type_ == "mission-reprendre" else "en-cours")
+    o = reussi(banc, type_, mission="m-2")
+    charger = type_ == "mission-charger"
+    assert (o.type, o.preavis_s, o.preavis_texte) == (type_, 0, None)
+    assert (o.mission, o.mission_nom) == (("m-2", "Syrie {mission} {x}") if charger else (None, None))
+    attendu = f"{type_} · {NOM}" + (" · Syrie {mission} {x}" if charger else "")
+    assert banc.db.journal[-1].objet == attendu
+
+
+def test_sans_mission_vue_les_deux_attendus_sont_nuls(banc):
+    pret(banc, "mission-arretee")
+    o = reussi(banc, "mission-charger", mission="m-1", attendue=None, attendue_depuis=None)
+    assert (o.attendue, o.attendue_depuis, o.mission) == (None, None, "m-1")
+
+
+@pytest.mark.parametrize("langue,attendu", [
+    ("fr", ("Changement de mission : Syrie {mission} {x}.", "La mission va redémarrer.", "La mission va s'arrêter.")),
+    ("en", ("Mission change: Syrie {mission} {x}.", "The mission is about to restart.", "The mission is about to stop.")),
+    ("de", ("Mission change: Syrie {mission} {x}.", "The mission is about to restart.", "The mission is about to stop.")),
+    (None, ("Mission change: Syrie {mission} {x}.", "The mission is about to restart.", "The mission is about to stop.")),
+    (["fr"], ("Mission change: Syrie {mission} {x}.", "The mission is about to restart.", "The mission is about to stop.")),
+])
+def test_les_textes_du_preavis(banc, langue, attendu):
+    pret(banc)
+    textes = []
+    for type_ in ("mission-charger", "mission-relancer", "mission-arreter"):
+        o = reussi(banc, type_, mission="m-2", preavis_s=300, langue=langue)
+        textes.append(o.preavis_texte)
+        o.etat = "fait"
+    assert tuple(textes) == attendu
+
+
+def test_un_nom_de_mission_a_accolades_et_saut_de_ligne(banc):
+    jeton = pret(banc)
+    nom = "{0} {mission}\r\n{}\tfin }" + "é" * 120
+    assert envoyer(banc, jeton, corps([mission("m-9", nom)])).status_code == 200
+    o = reussi(banc, "mission-charger", mission="m-9", preavis_s=60, langue="fr")
+    propre = ("{0} {mission}{}fin }" + "é" * 120)[:100]
+    assert o.mission_nom == propre and o.preavis_texte == f"Changement de mission : {propre}."
+    assert len(o.preavis_texte) <= 200 and "\n" not in o.preavis_texte
+
+
+def test_les_ordres_d_aujourd_hui_ignorent_les_cles_neuves(banc):
+    donner_un_jeton(banc.db)
+    r = poser_au_centre(banc, {
+        "type": "rrlog", "instance": 5, "mission": [], "attendue": {}, "attendue_depuis": "hier", "preavis_s": "60",
+        "annule": 3, "langue": 1})
+    assert r.status_code == 201
+    [o] = banc.db.ordres
+    assert [getattr(o, c) for c in (
+        "instance", "instance_nom", "mission", "mission_nom", "attendue", "attendue_depuis", "preavis_s",
+        "preavis_texte", "annule", "etape")] == [None] * 10
+    assert banc.db.journal[-1].objet == "rrlog"
+
+
+# --- 8 · les refus, dans leur ordre -----------------------------------------------------------
+
+
+def test_les_refus_dans_leur_ordre(banc):
+    """Tout est faux au départ ; chaque correction laisse voir le refus suivant."""
+    contenu = {"type": "mission-charger", "instance": CLE, "mission": "inconnue", "attendue": "Autre",
+               "preavis_s": True, "attendue_depuis": "hier"}
+    donner_un_jeton(banc.db, revoque=True)
+
+    def voir():
+        return refus(poser_au_centre(banc, contenu))
+
+    assert voir() == (422, "Préavis refusé.")
+    contenu["preavis_s"] = 60
+    assert voir() == (422, "Date illisible.")
+    contenu["attendue_depuis"] = VUE_DEPUIS.isoformat()
+    assert voir() == (409, "Aucun jeton actif.")
+    jeton = donner_un_jeton(banc.db)
+    assert voir() == (409, "Pilotage non autorisé par ce serveur.")
+    assert appeler(banc, jeton, annonces="rrlog,mission-relancer").status_code == 204
+    assert voir() == (409, "L'agent de ce serveur ne sait pas faire cet ordre.")
+    assert appeler(banc, jeton).status_code == 204
+    assert voir() == (409, "Serveur injoignable.")                       # aucun état reçu
+    assert envoyer_etat(banc, jeton, corps_etat([instance("autre")])).status_code == 200
+    banc.horloge["t"] = T0 + 10 * MIN
+    assert voir() == (409, "Serveur injoignable.")                       # la règle de la vue
+    banc.horloge["t"] = T0
+    assert voir() == (404, "Instance inconnue.")
+
+    def etat(**champs):
+        assert envoyer_etat(banc, jeton, corps_etat([instance(CLE, **champs)])).status_code == 200
+
+    etat(etat="inconnu", pilotable=False)
+    occupe = poser(banc.db, "occupe", type="mission-pause", instance=CLE)
+    assert voir() == (409, "Instance pas prête : attend la prochaine mission.")
+    etat(etat="inconnu", pilotable=True)
+    assert voir() == (409, "Un ordre est déjà en cours sur cette instance.")
+    occupe.etat = "fait"
+    assert voir() == (409, "Impossible dans l'état actuel de l'instance.")
+    etat(etat="en-cours", pilotable=True)
+    assert voir() == (409, "La mission a changé.")
+    contenu["attendue"] = VUE
+    assert voir() == (409, "Mission introuvable.")                       # aucune liste
+    assert envoyer(banc, jeton, corps(LISTE)).status_code == 200
+    assert voir() == (409, "Mission introuvable.")                       # pas dans la liste
+    assert banc.db.ordres == [occupe] and banc.db.journal == []
+    contenu["mission"] = "m-2"
+    assert poser_au_centre(banc, contenu).status_code == 201
+
+
+@pytest.mark.parametrize("valeur", [True, False, "60", 60.0, 0.0, 30, -60, 301, [60], {}])
+def test_preavis_refuse(banc, valeur):
+    pret(banc)
+    assert refus(poser_au_centre(banc, demande(preavis_s=valeur))) == (422, "Préavis refusé.")
+    assert banc.db.ordres == []
+
+
+@pytest.mark.parametrize("type_,etat", [("mission-pause", "en-cours"), ("mission-reprendre", "en-pause")])
+def test_pause_et_reprendre_sans_preavis(banc, type_, etat):
+    pret(banc, etat)
+    for preavis_s in (60, 300):
+        assert refus(poser_au_centre(banc, demande(type_, preavis_s=preavis_s))) == (422, "Préavis refusé.")
+    assert reussi(banc, type_, preavis_s=0).preavis_s == 0
+
+
+@pytest.mark.parametrize("valeur", ["2026-12-19T09:46:00", "hier", "", 3, ["x"], "0001-01-01T00:00:00+01:00"])
+def test_date_illisible(banc, valeur):
+    pret(banc)
+    assert refus(poser_au_centre(banc, demande(attendue_depuis=valeur))) == (422, "Date illisible.")
+
+
+ETATS_PERMIS = {
+    "mission-charger": {"en-cours", "en-pause", "mission-arretee"},
+    "mission-relancer": {"en-cours", "en-pause"},
+    "mission-arreter": {"en-cours", "en-pause"},
+    "mission-pause": {"en-cours"},
+    "mission-reprendre": {"en-pause"},
+}
+
+
+@pytest.mark.parametrize("type_", AGIR)
+def test_les_etats_qui_se_pretent_a_chaque_ordre(banc, type_):
+    jeton = pret(banc)
+    for etat in ("en-cours", "en-pause", "mission-arretee", "dcs-arrete", "inconnu"):
+        etat_avec(banc, jeton, etat)
+        vue = etat in ("en-cours", "en-pause")
+        r = poser_au_centre(banc, demande(type_, mission="m-1", **({} if vue else {"attendue": None})))
+        if etat in ETATS_PERMIS[type_]:
+            assert r.status_code == 201, (etat, r.text)
+            banc.db.ordres[-1].etat = "fait"
+        else:
+            assert refus(r) == (409, "Impossible dans l'état actuel de l'instance."), etat
+
+
+def test_la_mission_a_change(banc):
+    jeton = pret(banc)
+    change = (409, "La mission a changé.")
+    for plus in ({"attendue": "Autre"}, {"attendue": None}, {"attendue": 3}, {"attendue": ""},
+                 {"attendue_depuis": (VUE_DEPUIS + 2 * SEC + timedelta(milliseconds=1)).isoformat()},
+                 {"attendue_depuis": (VUE_DEPUIS - 3 * SEC).isoformat()}):
+        assert refus(poser_au_centre(banc, demande(**plus))) == change, plus
+    # À 2 s près ; la même heure sous un autre fuseau ; sans date ; `attendue` absente vaut nulle.
+    autre_fuseau = VUE_DEPUIS.astimezone(timezone(timedelta(hours=5))).isoformat()
+    for depuis in ((VUE_DEPUIS + 2 * SEC).isoformat(), (VUE_DEPUIS - 2 * SEC).isoformat(), autre_fuseau, None):
+        reussi(banc, attendue_depuis=depuis).etat = "fait"
+    sans = {k: v for k, v in demande().items() if k != "attendue"}
+    assert refus(poser_au_centre(banc, sans)) == change
+    # `depuis` nul au dernier état : pas de comparaison de date.
+    etat_avec(banc, jeton, depuis=None)
+    o = reussi(banc, attendue_depuis=(T0 - 999 * MIN).isoformat())
+    assert (o.attendue, o.attendue_depuis) == (VUE, None)
+    # Mission arrêtée : une mission « vue » n'est plus là ; sans mission, la date ne se compare pas.
+    o.etat = "fait"
+    etat_avec(banc, jeton, "mission-arretee")
+    assert refus(poser_au_centre(banc, demande("mission-charger", mission="m-1"))) == change
+    reussi(banc, "mission-charger", mission="m-1", attendue=None, attendue_depuis=(T0 - MIN).isoformat())
+
+
+@pytest.mark.parametrize("premier", AGIR)
+def test_un_seul_ordre_actif_par_instance(banc, premier):
+    jeton = pret(banc, "en-pause" if premier == "mission-reprendre" else "en-cours")
+    occupe = (409, "Un ordre est déjà en cours sur cette instance.")
+    o = reussi(banc, premier, mission="m-1")
+    for suivant in AGIR:
+        assert refus(poser_au_centre(banc, demande(suivant, mission="m-1"))) == occupe, suivant
+    # Remis : toujours actif ; les autres instances restent libres.
+    assert len(appeler(banc, jeton).json()["ordres"]) == 1
+    assert refus(poser_au_centre(banc, demande())) == occupe
+    assert poser_au_centre(banc, demande(instance="DCS.server2")).status_code == 201
+    # Un résultat libère l'instance.
+    assert rendre(banc, jeton, o.id, {"statut": "refuse", "detail": "trop tard : redemander"}).status_code == 200
+    reussi(banc).etat = "fait"
+
+
+def test_l_expiration_et_sans_reponse_liberent_l_instance(banc):
+    jeton = pret(banc)
+    reussi(banc, preavis_s=300)
+    banc.horloge["t"] = T0 + 2 * MIN - SEC
+    assert poser_au_centre(banc, demande()).status_code == 409
+    banc.horloge["t"] = T0 + 2 * MIN                                     # expiré
+    etat_avec(banc, jeton)
+    second = reussi(banc, preavis_s=300)
+    assert len(appeler(banc, jeton).json()["ordres"]) == 1 and second.etat == "remis"
+    banc.horloge["t"] = second.remis_le + 15 * MIN - SEC                 # 10 min, plus 5 de préavis
+    etat_avec(banc, jeton)
+    assert poser_au_centre(banc, demande()).status_code == 409
+    banc.horloge["t"] = second.remis_le + 15 * MIN
+    reussi(banc)
+
+
+def test_un_serveur_injoignable_a_dix_minutes(banc):
+    pret(banc)
+    banc.horloge["t"] = T0 + 10 * MIN - SEC
+    reussi(banc).etat = "fait"
+    banc.horloge["t"] = T0 + 10 * MIN
+    assert refus(poser_au_centre(banc, demande())) == (409, "Serveur injoignable.")
+
+
+def test_deux_serveurs(banc):
+    """Un ordre actif sur un serveur ne bloque pas la même clé sur l'autre ; le journal nomme le serveur."""
+    pret(banc)
+    autre = donner_un_jeton(banc.db, serveur_id=2)
+    banc.db.serveurs[1].nom = "Second"
+    assert appeler(banc, autre).status_code == 204
+    etat_avec(banc, autre)
+    assert poser_au_centre(banc, demande(), "?serveur=1").status_code == 201
+    assert poser_au_centre(banc, demande(), "?serveur=2").status_code == 201
+    assert [j.objet for j in banc.db.journal] == [
+        f"mission-relancer · {NOM} · Serveur DCS", f"mission-relancer · {NOM} · Second"]
+    assert refus(poser_au_centre(banc, demande())) == (422, "Serveur à préciser.")
+
+
+def test_les_droits(banc):
+    pret(banc)
+    banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
+    banc.acteur["user"] = MEMBRE
+    reserve = (403, "Réservé à l'administrateur.")
+    for contenu in (demande(), {"type": "mission-annuler", "annule": "x"}, demande(preavis_s="x")):
+        assert refus(poser_au_centre(banc, contenu)) == reserve
+    assert refus(banc.centre.get(f"{CENTRE}/missions?instance={CLE}")) == reserve
+    assert banc.db.ordres == [] and banc.db.journal == []
+    banc.acteur["user"] = PILOTE
+    assert banc.centre.get(f"{CENTRE}/missions?instance={CLE}").status_code == 200
+    assert poser_au_centre(banc, demande()).status_code == 201
+
+
+# --- 9 · l'annulation -------------------------------------------------------------------------
+
+
+def annuler(banc, ordre_id, **plus):
+    return poser_au_centre(banc, {"type": "mission-annuler", "annule": ordre_id, **plus})
+
+
+def remis_en_preavis(banc, preavis_s=60):
+    jeton = pret(banc)
+    o = reussi(banc, preavis_s=preavis_s)
+    assert len(appeler(banc, jeton).json()["ordres"]) == 1 and o.etat == "remis"
+    return jeton, o
+
+
+@pytest.mark.parametrize("sans", ["rien", "jeton", "pilotage", "annonce"])
+def test_un_ordre_encore_pose_l_app_l_annule_seule(banc, sans, monkeypatch):
+    jeton = pret(banc)
+    o = reussi(banc, preavis_s=60)
+    signaux = []
+    monkeypatch.setattr(agent_ordres, "signaler_rendu", lambda: signaux.append(banc.db.commits))
+    if sans == "jeton":
+        banc.db.jetons[0].revoque_le = T0
+    elif sans == "pilotage":
+        banc.db.jetons[0].pilotage_serveur = False
+    elif sans == "annonce":
+        banc.db.jetons[0].ordres_annonces = None
+    commits = banc.db.commits
+    banc.horloge["t"] = T0 + MIN
+    r = annuler(banc, o.id)
+    assert r.status_code == 201 and set(r.json()) == {"ordres"}
+    assert banc.db.ordres == [o]                                         # rien de posé
+    assert (o.etat, o.detail, o.rendu_le, o.remis_le) == ("refuse", "annulé", T0 + MIN, None)
+    assert signaux == [commits + 1]                                      # après le commit
+    assert banc.db.journal[-1].objet == f"mission-annuler · {NOM}"
+    assert r.json()["ordres"]["liste"][0]["etat"] == "refuse"
+    if sans != "jeton":
+        assert appeler(banc, jeton, pilotage="1").status_code == 204      # jamais remis
+    assert refus(annuler(banc, o.id)) == (409, "Rien à annuler.")
+
+
+@pytest.mark.parametrize("preavis_s,etape_", [(60, None), (300, "preavis")])
+def test_un_ordre_en_preavis_recoit_une_annulation(banc, preavis_s, etape_):
+    jeton, o = remis_en_preavis(banc, preavis_s)
+    o.etape = etape_
+    r = annuler(banc, o.id, instance="DCS.server2")                      # `instance` du corps n'est pas lue
+    assert r.status_code == 201
+    a = banc.db.ordres[-1]
+    assert (a.type, a.etat, a.annule, a.instance, a.instance_nom, a.preavis_s) == (
+        "mission-annuler", "pose", o.id, CLE, NOM, None)
+    assert (o.etat, o.etape, o.detail) == ("remis", etape_, None)       # l'ordre visé ne change pas
+    assert banc.db.journal[-1].objet == f"mission-annuler · {NOM}"
+    assert refus(annuler(banc, o.id)) == (409, "Annulation déjà demandée.")
+    [remis] = appeler(banc, jeton).json()["ordres"]
+    assert remis == {"id": a.id, "type": "mission-annuler", "emis": T0.isoformat(), "instance": CLE, "annule": o.id}
+    assert refus(annuler(banc, o.id)) == (409, "Annulation déjà demandée.")     # remise : toujours active
+    # Les deux se rendent ; l'annulation rendue n'en bloque pas une autre.
+    assert rendre(banc, jeton, a.id, {"statut": "refuse", "detail": "rien à annuler"}).status_code == 200
+    assert annuler(banc, o.id).status_code == 201
+
+
+def test_annuler_404(banc):
+    jeton = pret(banc)
+    autre = donner_un_jeton(banc.db, serveur_id=2)
+    ailleurs = poser(banc.db, "ailleurs", type="mission-relancer", instance=CLE, serveur_id=2)
+    poser(banc.db, "rrlog")
+    poser(banc.db, "annulation", type="mission-annuler", instance=CLE, annule="x")
+    for annule in (None, 3, ["a"], "", "a b", "a\x00", "x" * 65, "inconnu", "ailleurs", "rrlog", "annulation"):
+        r = poser_au_centre(banc, {"type": "mission-annuler", "annule": annule}, "?serveur=1")
+        assert refus(r) == (404, "Ordre inconnu."), annule
+    assert ailleurs.etat == "pose" and banc.db.journal == [] and len(banc.db.ordres) == 3
+    assert jeton != autre
+
+
+def test_annuler_404_sans_aucun_serveur(banc):
+    assert refus(annuler(banc, "x")) == (404, "Ordre inconnu.")
+
+
+@pytest.mark.parametrize("cas", ["sans-preavis", "chargement", "rendu", "sans-reponse", "expire"])
+def test_rien_a_annuler(banc, cas):
+    jeton = pret(banc)
+    o = reussi(banc, preavis_s=0 if cas == "sans-preavis" else 60)
+    if cas == "expire":
+        banc.horloge["t"] = T0 + 2 * MIN
+    else:
+        assert len(appeler(banc, jeton).json()["ordres"]) == 1
+    if cas == "chargement":
+        assert en_cours(banc, jeton, "chargement", o.id).status_code == 200
+    elif cas == "rendu":
+        assert rendre(banc, jeton, o.id, {"statut": "fait"}).status_code == 200
+    elif cas == "sans-reponse":
+        banc.horloge["t"] = T0 + 11 * MIN
+    avant = (o.etat, o.detail)
+    assert refus(annuler(banc, o.id)) == (409, "Rien à annuler.")
+    assert (o.etat, o.detail) == avant and len(banc.db.ordres) == 1
+
+
+@pytest.mark.parametrize("cas,detail", [
+    ("jeton", "Aucun jeton actif."),
+    ("pilotage", "Pilotage non autorisé par ce serveur."),
+    ("annonce", "L'agent de ce serveur ne sait pas faire cet ordre."),
+])
+def test_annuler_en_preavis_demande_l_agent(banc, cas, detail):
+    _, o = remis_en_preavis(banc)
+    jeton = banc.db.jetons[0]
+    if cas == "jeton":
+        jeton.revoque_le = T0
+    elif cas == "pilotage":
+        jeton.pilotage_serveur = None
+    else:
+        jeton.ordres_annonces = ",".join(AGIR)
+    assert refus(annuler(banc, o.id)) == (409, detail)
+    assert len(banc.db.ordres) == 1
+
+
+@pytest.mark.parametrize("preavis_s", [0, 60])
+def test_annulation_contre_remise(banc, preavis_s, monkeypatch):
+    """L'agent prend l'ordre entre la lecture et l'écriture de l'annulation : l'App ne l'annule pas elle-même."""
+    pret(banc)
+    o = reussi(banc, preavis_s=preavis_s)
+
+    async def pris(db, ordre_id, maintenant, *, serveur_id):
+        o.etat, o.remis_le = "remis", maintenant
+        return False
+
+    monkeypatch.setattr(agent_ordres, "annuler_le_pose", pris)
+    r = annuler(banc, o.id)
+    assert (o.etat, o.detail) == ("remis", None)
+    if preavis_s:
+        assert r.status_code == 201 and banc.db.ordres[-1].type == "mission-annuler"
+    else:
+        assert refus(r) == (409, "Rien à annuler.") and len(banc.db.ordres) == 1
+
+
+# --- 10 · ce que lit le Centre ------------------------------------------------------------------
+
+
+def instances_vues(banc) -> dict:
+    return {i["cle"]: i for i in banc.centre.get(CENTRE).json()["etat"]["serveurs"][0]["instances"]}
+
+
+@pytest.mark.parametrize("user", [ADMIN, PILOTE], ids=["admin", "agent-pilot"])
+def test_le_centre_voit_le_pilotage(banc, user):
+    banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
+    banc.acteur["user"] = user
+    jeton = pret(banc)
+
+    def serveur():
+        [s] = banc.centre.get(CENTRE).json()["serveurs"]
+        return s
+
+    assert (serveur()["pilotage_serveur"], serveur()["ordres_missions"]) == (True, list(agent_ordres.TYPES_MISSION))
+    i = instances_vues(banc)[CLE]
+    assert (i["cle"], i["depuis"], i["pilotable"], i["missions"], i["ordre"]) == (
+        CLE, VUE_DEPUIS.isoformat(), True, {"n": 2, "change_le": T0.isoformat()}, None)
+    assert instances_vues(banc)["DCS.server2"]["missions"] is None          # aucune liste
+    o = reussi(banc, "mission-charger", mission="m-2", preavis_s=300)
+    attendu = {"id": o.id, "type": "mission-charger", "etape": None, "mission": "Syrie {mission} {x}", "preavis_s": 300,
+               "emis_le": T0.isoformat(), "remis_le": None, "annulation": False}
+    assert instances_vues(banc)[CLE]["ordre"] == attendu
+    assert instances_vues(banc)["DCS.server2"]["ordre"] is None
+    banc.horloge["t"] = T0 + MIN
+    assert len(appeler(banc, jeton).json()["ordres"]) == 1
+    assert en_cours(banc, jeton, "préavis", o.id).status_code == 200
+    assert annuler(banc, o.id).status_code == 201
+    attendu.update(etape="preavis", remis_le=(T0 + MIN).isoformat(), annulation=True)
+    assert instances_vues(banc)[CLE]["ordre"] == attendu
+    liste = banc.centre.get(CENTRE).json()["ordres"]["liste"]
+    assert {x["type"]: (x["instance"], x["etape"]) for x in liste} == {
+        "mission-annuler": ({"cle": CLE, "nom": NOM}, None), "mission-charger": ({"cle": CLE, "nom": NOM}, "preavis")}
+    assert rendre(banc, jeton, o.id, {"statut": "refuse", "detail": "annulé"}).status_code == 200
+    assert instances_vues(banc)[CLE]["ordre"] is None
+    # Un serveur qui ne se pilote pas (et un agent qui n'annonce rien) : ni liste, ni types.
+    banc.db.jetons[0].pilotage_serveur, banc.db.jetons[0].ordres_annonces = False, None
+    assert (serveur()["pilotage_serveur"], serveur()["ordres_missions"]) == (False, [])
+    assert instances_vues(banc)[CLE]["missions"] is None
+    # Sans jeton actif : rien à dire.
+    banc.db.jetons[0].revoque_le = T0
+    assert (serveur()["pilotage_serveur"], serveur()["ordres_missions"]) == (None, [])
+
+
+def test_aucune_lecture_de_plus_par_instance(banc):
+    jeton = pret(banc)
+
+    original = banc.db.execute
+    requetes: list = []
+
+    async def noter(instruction, parametres=None):
+        requetes.append(str(instruction))
+        return await original(instruction, parametres)
+
+    def lire_le_centre() -> list:
+        requetes.clear()
+        banc.db.execute = noter
+        assert banc.centre.get(CENTRE).status_code == 200
+        banc.db.execute = original
+        return list(requetes)
+
+    peu = lire_le_centre()
+    assert envoyer_etat(banc, jeton, corps_etat([instance(f"s{i}", pilotable=True) for i in range(20)])).status_code == 200
+    for i in range(20):
+        assert envoyer(banc, jeton, corps(cle=f"s{i}")).status_code == 200
+    beaucoup = lire_le_centre()
+    assert len(beaucoup) == len(peu)
+    assert sum("FROM agent_missions" in s for s in beaucoup) == 1
+
+
+def test_le_statut_discord_ne_lit_ni_listes_ni_ordres(banc):
+    pret(banc)
+    reussi(banc)
+    banc.db.sql.clear()
+    import asyncio
+
+    vue = asyncio.run(agent_etat.vue(banc.db, T0))
+    assert len(vue["serveurs"][0]["instances"]) == 2
+    assert not [s for s in banc.db.sql if "agent_missions" in s or "agent_ordre" in s]
+
+
+def test_la_liste_des_missions_au_centre(banc):
+    jeton = pret(banc)
+
+    def lire_la_liste(suite=f"?instance={CLE}"):
+        return banc.centre.get(f"{CENTRE}/missions{suite}")
+
+    r = lire_la_liste()
+    assert r.status_code == 200 and r.headers["cache-control"] == "private, no-store"
+    assert r.json() == {"instance": CLE, "change_le": T0.isoformat(), "en_cours": "m-1", "tronquee": False,
+                        "missions": LISTE}
+    assert lire_la_liste(f"?serveur=1&instance={CLE}").status_code == 200
+    assert refus(lire_la_liste("?serveur=9&instance=x")) == (404, "Serveur inconnu.")
+    inconnue = (404, "Liste inconnue.")
+    for suite in ("", "?instance=", "?instance=autre", "?instance=DCS.server2", "?instance=a%00b", "?instance=a%2Fb"):
+        assert refus(lire_la_liste(suite)) == inconnue, suite
+    for valeur in (False, None):
+        banc.db.jetons[0].pilotage_serveur = valeur
+        assert refus(lire_la_liste()) == inconnue, valeur
+    banc.db.jetons[0].pilotage_serveur, banc.db.jetons[0].revoque_le = True, T0
+    assert refus(lire_la_liste()) == inconnue
+    assert jeton and "Foothold" not in "".join(j.objet or "" for j in banc.db.journal)
+
+
+def test_la_liste_des_missions_sans_aucun_serveur(banc):
+    assert refus(banc.centre.get(f"{CENTRE}/missions?instance=x")) == (404, "Liste inconnue.")

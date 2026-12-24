@@ -307,6 +307,42 @@ async def avancer(db: AsyncSession, ordre_id: str, etape: str | None, *, serveur
     return bool(lignes)
 
 
+async def ordre_du_serveur(db: AsyncSession, ordre_id: str, serveur_id: int) -> AgentOrdre | None:
+    """Un ordre de ce serveur, relu en base (une relecture voit ce qu'une autre transaction a validé)."""
+    return (
+        await db.execute(
+            select(AgentOrdre)
+            .where(AgentOrdre.id == ordre_id, AgentOrdre.serveur_id == serveur_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
+
+
+async def annuler_le_pose(db: AsyncSession, ordre_id: str, maintenant: datetime, *, serveur_id: int) -> bool:
+    """L'App annule seule un ordre encore `pose` : refusé, « annulé ». Faux si l'agent l'a pris entre-temps : la remise et
+    l'annulation portent toutes deux sur `etat = 'pose'`, une seule touche la ligne."""
+    lignes = (
+        await db.execute(
+            update(AgentOrdre)
+            .where(AgentOrdre.id == ordre_id, AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose")
+            .values(etat="refuse", rendu_le=maintenant, detail="annulé")
+            .returning(AgentOrdre.id)
+            .execution_options(synchronize_session=False)
+        )
+    ).scalars().all()
+    return bool(lignes)
+
+
+async def actifs_de_mission(db: AsyncSession, maintenant: datetime, serveur_id: int | None = None) -> list[AgentOrdre]:
+    """Les ordres de mission actifs (état affiché `pose` ou `remis`), d'un serveur ou de tous, du plus ancien au plus
+    récent. Un résultat, « sans réponse » ou l'expiration libèrent l'instance."""
+    requete = select(AgentOrdre).where(AgentOrdre.type.in_(TYPES_MISSION), AgentOrdre.etat.in_(("pose", "remis")))
+    if serveur_id is not None:
+        requete = requete.where(AgentOrdre.serveur_id == serveur_id)
+    lignes = (await db.execute(requete.order_by(AgentOrdre.emis_le, AgentOrdre.id))).scalars().all()
+    return [o for o in lignes if etat_affiche(o, maintenant) in ("pose", "remis")]
+
+
 def types_annonces(en_tete: str | None) -> str | None:
     """Lot « Le diagnostic de l'agent » : ce qui se garde de `X-RR-Agent-Ordres` -- les seuls types de `TYPES`, dans l'ordre
     de `TYPES`, séparés par des virgules ; en-tête absent : nul."""
@@ -384,6 +420,11 @@ async def vue_centre(db: AsyncSession, maintenant: datetime, serveurs: list) -> 
                 "detail": o.detail,
                 "version": o.version,
                 "serveur": noms.get(o.serveur_id),
+                # Lot « Piloter les missions : le socle » : nuls pour les autres ordres.
+                "instance": {"cle": o.instance, "nom": o.instance_nom} if o.instance is not None else None,
+                "mission": o.mission_nom,
+                "etape": o.etape,
+                "preavis_s": o.preavis_s,
             }
             for o in liste
         ],

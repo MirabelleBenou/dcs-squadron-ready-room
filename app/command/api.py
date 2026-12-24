@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy import and_
@@ -3597,6 +3597,11 @@ async def _agent_jeton(db: AsyncSession, actif: AgentJeton | None) -> dict | Non
     }
 
 
+def _ordres_missions(actif: AgentJeton | None) -> list[str]:
+    """Lot « Piloter les missions : le socle » : les types d'ordre de mission que ce jeton annonce."""
+    return [t for t in agent_ordres.TYPES_MISSION if agent_ordres.annonce(actif, t)]
+
+
 @router.get("/agent")
 async def get_agent(
     user: dict = Depends(get_current_user),
@@ -3618,7 +3623,11 @@ async def get_agent(
     `ordres` ne porte que la liste.
 
     Lot « Le diagnostic de l'agent » : la clé `rapports` (`agent_rapport.vue`, sans le contenu), pour l'un comme pour l'autre ;
-    chaque élément de `serveurs` porte `diagnostic` (son jeton actif annonce cet ordre)."""
+    chaque élément de `serveurs` porte `diagnostic` (son jeton actif annonce cet ordre).
+
+    Lot « Piloter les missions : le socle » : chaque élément de `serveurs` porte aussi `pilotage_serveur` et `ordres_missions`
+    (les types de mission que son jeton actif annonce), pour l'un comme pour l'autre ; chaque instance de `etat` porte
+    `cle`, `depuis`, `pilotable`, `missions` et `ordre` (`agent_missions.completer_l_etat`)."""
     admin = is_admin(user)
     if not admin and not await peut_piloter_agent(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
@@ -3626,16 +3635,22 @@ async def get_agent(
     vivants = [s for s in tous if s.retire_le is None]
     actifs = {j.serveur_id: j for j in await agent_mod._jetons_actifs(db)}
     maintenant = agent_ordres._maintenant()
+    # Lot « Piloter les missions : le socle » : l'état, complété des listes de missions et des ordres actifs.
+    etat = await agent_missions.completer_l_etat(
+        db, await agent_etat.vue(db, agent_ordres._maintenant()), actifs, maintenant
+    )
     if not admin:
         return {
             "ordres": await agent_ordres.vue_centre(db, maintenant, tous),
-            "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
+            "etat": etat,
             "rapports": await agent_rapport.vue(db, vivants),
             "serveurs": [
                 {
                     "id": s.id, "nom": s.nom, "jeton_actif": s.id in actifs,
                     **agent_ordres.ecoute(actifs.get(s.id), maintenant),
                     "diagnostic": agent_ordres.annonce(actifs.get(s.id), "diagnostic"),
+                    "pilotage_serveur": actifs[s.id].pilotage_serveur if s.id in actifs else None,
+                    "ordres_missions": _ordres_missions(actifs.get(s.id)),
                 }
                 for s in vivants
             ],
@@ -3652,6 +3667,7 @@ async def get_agent(
             **agent_ordres.ecoute(actif, maintenant),
             "fournit_calque": s.fournit_calque,
             "diagnostic": agent_ordres.annonce(actif, "diagnostic"),
+            "ordres_missions": _ordres_missions(actif),
         })
     recus = (
         await db.execute(
@@ -3673,7 +3689,7 @@ async def get_agent(
         # Lot « Les ordres à l'agent » (rr-v1.3.0+60) : les 20 derniers ordres.
         "ordres": await agent_ordres.vue_centre(db, maintenant, tous),
         # Lot « L'état du serveur DCS » : le dernier état reçu des instances.
-        "etat": await agent_etat.vue(db, agent_ordres._maintenant()),
+        "etat": etat,
         # Lot « Le diagnostic de l'agent » : les rapports reçus, sans leur contenu.
         "rapports": await agent_rapport.vue(db, vivants),
         "recus": [
@@ -3737,9 +3753,17 @@ async def post_agent_jeton(
 
 
 class OrdreAgentPayload(BaseModel):
-    """Corps de `POST /command/agent/ordres`."""
+    """Corps de `POST /command/agent/ordres`. Lot « Piloter les missions : le socle » : les clés des ordres de mission sont
+    facultatives et sans type ici (`app.agent_missions` les vérifie, avec ses refus) ; les autres ordres les ignorent."""
 
     type: str
+    instance: Any = None
+    mission: Any = None
+    attendue: Any = None
+    attendue_depuis: Any = None
+    preavis_s: Any = None
+    annule: Any = None
+    langue: Any = None
 
 
 @router.post("/agent/ordres", status_code=201)
@@ -3753,7 +3777,11 @@ async def post_agent_ordre(
     `agent-version` ou `diagnostic`) : 422 pour un autre type, 409 sans jeton actif, ou pour `diagnostic` quand le jeton actif
     ne l'annonce pas. Aucun blocage des doublons. L'ordre se consigne au journal, la file
     se purge au-delà de ses 200 plus récents, puis, la transaction close, les attentes de l'agent se réveillent. Rend la clé
-    `ordres` à jour. Administrateur, ou un rôle qui a le droit « Piloter l'agent » (`rr-v1.3.0+61`) ; 403 sinon."""
+    `ordres` à jour. Administrateur, ou un rôle qui a le droit « Piloter l'agent » (`rr-v1.3.0+61`) ; 403 sinon.
+
+    Lot « Piloter les missions : le socle » : les cinq ordres de mission qui agissent se vérifient sous le même verrou
+    (`agent_missions.preparer`), un seul actif par instance ; ce qui s'écrit vient de l'App. `mission-annuler` vise l'ordre
+    `annule` : encore `pose`, l'App l'annule seule, sans rien poser (`agent_missions.annuler`)."""
     if not await peut_piloter_agent(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     if payload.type not in agent_ordres.TYPES:
@@ -3761,13 +3789,34 @@ async def post_agent_ordre(
     # Lot « Plusieurs serveurs DCS » : sous le verrou des gestes sur les serveurs, aucun ordre ne naît sur un serveur
     # qu'on retire.
     await agent_mod.verrouiller_emission(db)
+    agit = payload.type in agent_ordres.TYPES_AGIR
+    if agit:       # lot « Piloter les missions » : le corps se refuse avant toute lecture
+        preavis_s = agent_missions.lire_le_preavis(payload.type, payload.preavis_s)
+        attendue_depuis = agent_missions.lire_la_date(payload.attendue_depuis)
     cible = await _serveur_vise(db, serveur)
     jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
-    if jeton is None:
-        raise HTTPException(status_code=409, detail="Aucun jeton actif.")
-    # Lot « Le diagnostic de l'agent » : seul cet ordre dépend de ce que l'agent annonce.
-    if payload.type == "diagnostic" and not agent_ordres.annonce(jeton, "diagnostic"):
-        raise HTTPException(status_code=409, detail="L'agent de ce serveur ne sait pas envoyer de diagnostic.")
+    mission: dict = {}
+    if payload.type == agent_ordres.TYPE_ANNULER:
+        vise, mission = await agent_missions.annuler(
+            db, cible.id if cible is not None else None, jeton, payload.annule, agent_ordres._maintenant()
+        )
+        if mission is None:      # annulé par l'App seule : rien à poser
+            await _consigner_l_ordre(db, user, cible, payload.type, vise.instance_nom)
+            await db.commit()
+            agent_ordres.signaler_rendu()     # après le commit, comme un résultat rendu
+            return await _ordres_du_centre(db)
+    else:
+        if jeton is None:
+            raise HTTPException(status_code=409, detail="Aucun jeton actif.")
+        # Lot « Le diagnostic de l'agent » : cet ordre dépend de ce que l'agent annonce.
+        if payload.type == "diagnostic" and not agent_ordres.annonce(jeton, "diagnostic"):
+            raise HTTPException(status_code=409, detail="L'agent de ce serveur ne sait pas envoyer de diagnostic.")
+        if agit:
+            mission = await agent_missions.preparer(
+                db, jeton, payload.type, instance=payload.instance, mission=payload.mission, attendue=payload.attendue,
+                attendue_depuis=attendue_depuis, preavis_s=preavis_s, demandee=payload.langue,
+                maintenant=agent_ordres._maintenant(),
+            )
     nom = str(user["id"])
     try:
         profil = await db.get(Profile, int(user["id"]))
@@ -3776,15 +3825,61 @@ async def post_agent_ordre(
     if profil is not None:
         nom = profil.global_name or profil.username
     await agent_ordres.poser(
-        db, payload.type, serveur_id=cible.id, par_id=str(user["id"]), par_nom=nom, source="centre"
+        db, payload.type, serveur_id=cible.id, par_id=str(user["id"]), par_nom=nom, source="centre", **mission
     )
-    journal.consigner(
-        db, user, "agent.ordre.pose", objet=await agent_mod.objet_du_geste(db, cible, payload.type), toujours=True
-    )
+    await _consigner_l_ordre(db, user, cible, payload.type, mission.get("instance_nom"), mission.get("mission_nom"))
     await db.commit()
     agent_ordres.signaler()
+    return await _ordres_du_centre(db)
+
+
+async def _consigner_l_ordre(
+    db: AsyncSession, user: dict, cible: AgentServeur, type_: str, *precisions: str | None
+) -> None:
+    """`agent.ordre.pose` : le type, puis l'instance et la mission d'un ordre de mission (lot « Piloter les missions »), puis
+    le serveur comme pour tout geste (`objet_du_geste`)."""
+    objet = " · ".join([type_, *[p for p in precisions if p is not None]])
+    journal.consigner(
+        db, user, "agent.ordre.pose", objet=await agent_mod.objet_du_geste(db, cible, objet), toujours=True
+    )
+
+
+async def _ordres_du_centre(db: AsyncSession) -> dict:
+    """La réponse de la pose d'un ordre : la clé `ordres` à jour."""
     tous, _ = await agent_mod.annuaire(db)
     return {"ordres": await agent_ordres.vue_centre(db, agent_ordres._maintenant(), tous)}
+
+
+@router.get("/agent/missions")
+async def get_agent_missions(
+    serveur: Optional[int] = Query(None),
+    instance: Optional[str] = Query(None),
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « Piloter les missions : le socle » -- la liste des missions d'une instance, hors de `GET /agent` (relu toutes les
+    10 s) : `change_le` y dit quand la relire. 403 sans le droit « Piloter l'agent » ; 404 « Liste inconnue. » sans liste,
+    sans jeton actif, ou quand le serveur ne se pilote pas."""
+    if not await peut_piloter_agent(db, user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+    cible = await _serveur_vise(db, serveur)
+    jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
+    liste = None
+    # Une clé hors de la règle (un `NUL`, que la base refuse) est inconnue, sans requête.
+    if jeton is not None and jeton.pilotage_serveur is True and agent_etat.cle_valide(instance):
+        liste = await agent_missions.lire(db, jeton.id, instance)
+    if liste is None:
+        raise HTTPException(status_code=404, detail="Liste inconnue.")
+    return JSONResponse(
+        {
+            "instance": liste.instance,
+            "change_le": liste.change_le.astimezone(timezone.utc).isoformat(),
+            "en_cours": liste.en_cours,
+            "tronquee": liste.tronquee,
+            "missions": liste.missions,
+        },
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/agent/rapports/{id}")

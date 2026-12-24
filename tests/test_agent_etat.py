@@ -315,8 +315,9 @@ def test_vue_comptes_durees_et_ordre(banc):
     assert [x["nom"] for x in s["instances"]] == ["Campagne Caucase", "server2", "server3", "server4", "server5", "server6"]
     assert [x["duree_s"] for x in s["instances"]] == [
         134 * 60 + 12, 41 * 60 + 12, 302 * 60 + 12, 80 * 60 + 12, 4320 * 60 + 12, None]
-    # `cause` : « Le diagnostic » ; `cle`, `depuis`, `pilotable` : « Piloter les missions »
-    assert set(s["instances"][0]) == {"nom", "etat", "mission", "joueurs", "duree_s", "cause", "cle", "depuis", "pilotable"}
+    # `cause` : « Le diagnostic » ; `cle`, `depuis`, `pilotable`, `missions`, `ordre` : « Piloter les missions »
+    assert set(s["instances"][0]) == {
+        "nom", "etat", "mission", "joueurs", "duree_s", "cause", "cle", "depuis", "pilotable", "missions", "ordre"}
     # 9 min 59 s : OK ; 10 min : injoignable, les durées s'arrêtent au dernier signe.
     banc.horloge["t"] = T0 + 10 * MIN - SEC
     assert vue(banc)["serveurs"][0]["etat"] == "ok"

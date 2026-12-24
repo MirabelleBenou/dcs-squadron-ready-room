@@ -92,6 +92,10 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_statut_aucune": "Aucune instance avec l'agent.",
         "dcs_statut_reste": "… et {n} de plus",
         "dcs_statut_erreur": "État indisponible. Réessaie dans un instant.",
+        # Lot « Piloter les missions : le socle » : le préavis que l'agent affiche en jeu (`app/agent_missions.py`).
+        "preavis_charger": "Changement de mission : {mission}.",
+        "preavis_relancer": "La mission va redémarrer.",
+        "preavis_arreter": "La mission va s'arrêter.",
     },
     "en": {
         "selecteur": "Language",
@@ -171,6 +175,10 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_statut_aucune": "No instance with the agent.",
         "dcs_statut_reste": "… and {n} more",
         "dcs_statut_erreur": "Status unavailable. Try again in a moment.",
+        # Lot « Piloter les missions : le socle » : the in-game warning the agent shows (`app/agent_missions.py`).
+        "preavis_charger": "Mission change: {mission}.",
+        "preavis_relancer": "The mission is about to restart.",
+        "preavis_arreter": "The mission is about to stop.",
     },
 }
 

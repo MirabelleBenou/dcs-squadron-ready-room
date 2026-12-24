@@ -100,6 +100,7 @@ POST	/api/command/agent/jeton	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/command/agent/jeton	401	403	403	403	403	403	403	403	403	E
 GET	/api/command/agent/releases	401	403	403	403	403	403	403	403	403	L
 GET	/api/command/agent/rapports/{id}	401	403	403	403	403	403	403	403	403	L
+GET	/api/command/agent/missions	401	403	403	403	403	403	403	403	403	L
 PUT	/api/command/agent/version	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/agent/mode	401	403	403	403	403	403	403	403	403	E
 POST	/api/command/agent/maintenant	401	403	403	403	403	403	403	403	403	E
