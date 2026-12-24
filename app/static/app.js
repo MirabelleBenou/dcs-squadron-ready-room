@@ -494,6 +494,12 @@ const I18N = {
     carte_navires:"Navires",
     carte_armes:"Trajectoires des armes",
     carte_tirs:"Tirs",
+    carte_rafales:"Rafales de canon",
+    carte_rafale:"Rafale de canon",
+    carte_rafales_n:"Rafales de canon ×{n}",
+    carte_rafales_but:"dont {n} au but",
+    carte_rafale_but:"au but",
+    carte_rafale_sur:"Sur",
     carte_touches:"Coups au but",
     carte_destructions:"Destructions",
     carte_aeros:"Décollages et atterrissages",
@@ -2224,6 +2230,12 @@ const I18N = {
     carte_navires:"Ships",
     carte_armes:"Weapon tracks",
     carte_tirs:"Shots",
+    carte_rafales:"Gun bursts",
+    carte_rafale:"Gun burst",
+    carte_rafales_n:"Gun bursts ×{n}",
+    carte_rafales_but:"{n} on target",
+    carte_rafale_but:"on target",
+    carte_rafale_sur:"At",
     carte_touches:"Hits",
     carte_destructions:"Kills",
     carte_aeros:"Take-offs and landings",
@@ -12051,6 +12063,7 @@ let carteIndicatifs = [];         // les étiquettes des pilotes, une par pilote
 let carteVisFond = null;          // la visibilité d'origine des couches du fond, lue une fois (celles que le style livrait cachées le restent)
 let carteImageEnAttente = 0;      // le redessin des curseurs, demandé à la prochaine image
 let carteFicheVol = null;         // la fiche de piste ouverte : la fermeture d'une plus ancienne ne vide pas son surlignage
+let carteFicheRaf = null;         // la fiche de rafales ouverte, de même : la fermeture d'une plus ancienne n'ôte pas ses traits
 let carteMarqueurs = [];          // les comptes des amas, les noms des aérodromes, les « ×N » (marqueurs HTML)
 let carteGroupes = [];            // les coups au but regroupés du dernier dessin : la fiche d'une croix les relit
 let carteJeton = 0;               // le dessin le plus récent de la carte l'emporte
@@ -12079,10 +12092,15 @@ const CARTE_EMPRISES = {syria:[[35, 32], [42.5, 37.5]], germanycw:[[5.5, 47], [1
   falklands:[[-73.5, -55.5], [-57, -47.5]], normandy:[[-3.5, 47.5], [3.5, 52.5]], thechannel:[[-0.5, 49.5], [3.5, 52]]};
 const CARTE_COALITION = {"1":"red", "2":"blue"};   // la coalition d'une piste ; toute autre : neutre
 const CARTE_CATEGORIES = [["avion", "carte_avions"], ["helico", "carte_helicos"], ["sol", "carte_sol"], ["mer", "carte_navires"]];
-const CARTE_EVENEMENTS = [["tirs", "carte_tirs"], ["touches", "carte_touches"], ["impacts", "carte_impacts"], ["objets", "carte_objets_touches"], ["destructions", "carte_destructions"], ["chutes", "carte_chutes_titre"], ["aeros", "carte_aeros"]];
+const CARTE_EVENEMENTS = [["tirs", "carte_tirs"], ["rafales", "carte_rafales"], ["touches", "carte_touches"], ["impacts", "carte_impacts"], ["objets", "carte_objets_touches"], ["destructions", "carte_destructions"], ["chutes", "carte_chutes_titre"], ["aeros", "carte_aeros"]];
 const CARTE_PAS = 300;            // un repère toutes les 5 minutes
 const CARTE_MOUVEMENT = 0.005;    // un objet dont l'étendue ne dépasse pas ce seuil (≈ 500 m) n'est ni tracé ni compté
 const CARTE_GROUPE_S = 10;        // un coup au but ouvre un groupe s'il arrive plus de 10 s après le premier du groupe
+// Lot « La carte d'opérations : les rafales de canon ».
+const CARTE_RAFALE_PIECE_M = 500;   // IA : une marque par pièce, ses rafales à 500 m au plus de la première du groupe
+const CARTE_RAFALE_PASSE_S = 10;    // pilote : une marque par passe, des rafales à 10 s au plus de la fin de l'une au début de la suivante
+const CARTE_RAFALE_VIE_S = 20;      // un trait vit 20 s de séance après le début de sa rafale
+const CARTE_RAFALE_DECAL = 46;      // la marque d'une IA, en haut à gauche de la pièce (pixels de l'image, avant `icon-size`)
 
 let carteLecture = 0;             // la lecture de la route la plus récente l'emporte
 // La route se relit à chaque ouverture de l'écran (un rattachement, un détachement, un recalcul ou une fusion ont pu
@@ -12154,8 +12172,9 @@ function carteEtatNeuf(){
   // décochés dans la section « Vols humains » de la légende).
   return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false},
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes", volsMasques:[],
-    cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, touches:true, impacts:true, objets:true, destructions:true, chutes:true, aeros:true},
-    t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
+    cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, rafales:true, touches:true, impacts:true, objets:true, destructions:true, chutes:true, aeros:true},
+    t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", rafale:null, vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
+  // `rafale` : le groupe de rafales dont la fiche est ouverte, `{s, t0}` (son tireur et l'heure de sa première rafale).
 }
 // La relecture de la même session : les choix d'avant, pour ce que les nouvelles données contiennent encore.
 function carteGarderChoix(avant){
@@ -12418,6 +12437,15 @@ function carteTranche(m){
   for(let i = 0; i < m.t.length; i++){
     if(m.t[i] <= carteEtat.t){ lon.push(m.lon[i]); lat.push(m.lat[i]); t.push(m.t[i]); }
   }
+  // Lot « La carte d'opérations : la lecture glisse » : le curseur entre deux points du morceau -- un point au curseur,
+  // interpolé en ligne droite ; jamais d'un morceau à l'autre. La trace, la silhouette, son cap et l'étiquette suivent.
+  const n = t.length;
+  if(n && n < m.t.length && carteEtat.t > t[n - 1]){
+    const f = (carteEtat.t - m.t[n - 1]) / (m.t[n] - m.t[n - 1]);
+    lon.push(m.lon[n - 1] + f * (m.lon[n] - m.lon[n - 1]));
+    lat.push(m.lat[n - 1] + f * (m.lat[n] - m.lat[n - 1]));
+    t.push(carteEtat.t);
+  }
   return {lon, lat, t};
 }
 
@@ -12432,6 +12460,7 @@ function carteSvgPiste(couleur){
 }
 function carteSvgChevron(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M6 4 L14 10 L6 16" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`; }
 function carteSvgTir(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M3 5 L10 12 L17 5" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><path d="M3 10 L10 17 L17 10" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/></svg>`; }
+function carteSvgRafale(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M2.5 15.5 L8 4.5 M7.5 15.5 L13 4.5 M12.5 15.5 L18 4.5" stroke="${c}" stroke-width="2.8" stroke-linecap="round"/></svg>`; }
 function carteSvgCroix(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M5 5 L15 15 M15 5 L5 15" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`; }
 function carteSvgPara(c){ return `<svg viewBox="0 0 20 20" class="ico"><path d="M2.5 9 A7.5 6.5 0 0 1 17.5 9 Z" fill="${c}"/><path d="M3 9 L10 16 M17 9 L10 16 M10 9 L10 16" stroke="${c}" stroke-width="1.3" fill="none"/><circle cx="10" cy="17" r="1.6" fill="${c}"/></svg>`; }
 // Lot « La zone de frappe au débrief » : une cible pleine (mesuré, prolongé), la même en tirets au centre vide (estimé), un disque
@@ -12564,8 +12593,12 @@ function carteQuandHtml(){
 
 /* ---------- La lecture animée ---------- */
 // Le temps avance de `v` secondes de session par seconde d'écran ; la carte se redessine dix fois par seconde au plus.
+// Lot « La carte d'opérations : la lecture glisse » : entre deux redessins complets, un redessin léger à chaque image
+// (`carteRedessinLeger`) ; s'il prend plus de `CARTE_LEGER_MAX_MS`, la lecture s'en passe pendant `CARTE_LEGER_REPIT_MS`.
+const CARTE_LEGER_MAX_MS = 8;
+const CARTE_LEGER_REPIT_MS = 1000;
 // L'état vit hors de `carteEtat` : un redessin de l'écran (thème, langue, palier) ne coupe pas la lecture.
-const CARTE_JEU = {joue:false, v:30, raf:0, dernier:0, maj:0};
+const CARTE_JEU = {joue:false, v:30, raf:0, dernier:0, maj:0, repit:0};
 const CARTE_VITESSES = [10, 30, 60];
 function carteSvgJouer(){ return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M6 4 L16 10 L6 16 Z" fill="currentColor"/></svg>`; }
 function carteSvgPause(){ return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M5.5 4 H8.5 V16 H5.5 Z M11.5 4 H14.5 V16 H11.5 Z" fill="currentColor"/></svg>`; }
@@ -12598,6 +12631,16 @@ function carteJeuTemps(complet){
     carteRafraichirMarques();
   }
 }
+// Les lignes des pistes et les silhouettes se reposent ; les étiquettes des pilotes se déplacent, sans être recréées.
+function carteRedessinLeger(){
+  if(!carteMap || !carteMap.getSource("pistes") || !carteMap.getSource("tetes")) return;
+  carteMap.getSource("pistes").setData(carteGeoPistes(true).lignes);
+  carteMap.getSource("tetes").setData(carteGeoTetes());
+  carteIndicatifs.forEach(m=>{
+    const main = carteEnMain(m.carteVol);
+    if(main) m.setLngLat(main.p);
+  });
+}
 function carteJeuArreter(){
   CARTE_JEU.joue = false;
   if(CARTE_JEU.raf) cancelAnimationFrame(CARTE_JEU.raf);
@@ -12615,6 +12658,11 @@ function carteJeuBoucle(ts){
   if(complet) CARTE_JEU.maj = ts;
   carteJeuTemps(complet);
   if(fin){ carteJeuArreter(); return; }
+  if(!complet && ts >= CARTE_JEU.repit){
+    const avant = performance.now();
+    carteRedessinLeger();
+    if(performance.now() - avant > CARTE_LEGER_MAX_MS) CARTE_JEU.repit = ts + CARTE_LEGER_REPIT_MS;
+  }
   CARTE_JEU.raf = requestAnimationFrame(carteJeuBoucle);
 }
 function carteJeuJouer(){
@@ -12622,6 +12670,7 @@ function carteJeuJouer(){
   if(carteEtat.t >= carteEtat.tmax){ carteEtat.t = 0; carteJeuTemps(true); }   // au bout : la lecture repart du début
   CARTE_JEU.joue = true;
   CARTE_JEU.dernier = 0;
+  CARTE_JEU.repit = 0;
   carteJeuBouton();
   CARTE_JEU.raf = requestAnimationFrame(carteJeuBoucle);
 }
@@ -12742,8 +12791,8 @@ function cartePanneauHtml(){
   CARTE_CATEGORIES.forEach(([k, cle])=>{ const n = nb(o=> o.categorie === k); if(n) h += carteLigne("cat:" + k, "", t(cle), n, e.cats[k]); });
   h += carteLigne("couche:armes", carteSvgTrait(ink, "arme"), t("carte_armes"), nb(o=> o.categorie === "arme"), e.couches.armes);
   h += `<div class="sec ink">${escapeHtml(t("carte_evenements"))}</div>`;
-  const nEvt = {tirs:CARTE.lancers.length, touches:CARTE.touches.length, impacts:(CARTE.impacts || []).length, objets:carteObjetsTouches().length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
-  const icoEvt = {tirs:carteSvgTir(carteCouleur("--sev-aimed")), touches:carteSvgCroix(carteCouleur("--sev-hit")), impacts:carteSvgImpact(ink, carteCouleur("--paper"), "mesure"), objets:carteSvgObjet(ink, carteCouleur("--paper"), true), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
+  const nEvt = {tirs:CARTE.lancers.length, rafales:(CARTE.rafales || []).reduce((n, r)=> n + r.tirs.length, 0), touches:CARTE.touches.length, impacts:(CARTE.impacts || []).length, objets:carteObjetsTouches().length, destructions:CARTE.epaves.length, chutes:CARTE.chutes.length, aeros:CARTE.aerodromes.reduce((n, a)=> n + a.dec.length + a.att.length, 0)};   // décollages + atterrissages, pas le nombre d'aérodromes
+  const icoEvt = {tirs:carteSvgTir(carteCouleur("--sev-aimed")), rafales:carteSvgRafale(carteCouleur("--sev-aimed")), touches:carteSvgCroix(carteCouleur("--sev-hit")), impacts:carteSvgImpact(ink, carteCouleur("--paper"), "mesure"), objets:carteSvgObjet(ink, carteCouleur("--paper"), true), destructions:carteSvgEclat(ink, false), chutes:carteSvgPara(ink), aeros:carteSvgPiste(ink)};
   CARTE_EVENEMENTS.forEach(([k, cle])=>{ h += carteLigne("evt:" + k, icoEvt[k], t(cle), nEvt[k], e.evts[k]); });
   h += `<div class="sec ink">${escapeHtml(t("carte_couches"))}</div>`;
   h += carteLigne("couche:fond", "", t("carte_fond"), null, e.couches.fond);
@@ -12776,6 +12825,8 @@ function renderCarte(garderVue){
   const focusListe = rrListeFermerDans(vue);   // Lot « Les listes dessinées » : un redessin ferme la liste de sa vue
   // La carte précédente part avec le contenu qu'on remplace ; un changement de thème ou de langue en garde le cadrage.
   let cadrage = null;
+  carteFicheRaf = null;   // avant de retirer la carte, ce qui ferme ses fiches : la fermeture ne redessine rien
+  if(carteEtat) carteEtat.rafale = null;
   if(carteMap){
     if(garderVue) cadrage = {center: carteMap.getCenter(), zoom: carteMap.getZoom()};
     carteRetirerMarqueurs();
@@ -12934,7 +12985,11 @@ function wireCarteMount(){
     }
     const ouvrir = e.target.closest("[data-carte-ouvrir]");
     if(ouvrir){ openFlight(ouvrir.dataset.carteOuvrir); return; }
-    if(e.target.closest("[data-carte-jouer]")){ CARTE_JEU.joue ? carteJeuArreter() : carteJeuJouer(); return; }
+    if(e.target.closest("[data-carte-jouer]")){
+      if(CARTE_JEU.joue){ carteJeuArreter(); carteJeuTemps(true); }   // à la pause : un redessin complet à l'heure du curseur
+      else carteJeuJouer();
+      return;
+    }
     const vitesse = e.target.closest("[data-carte-vitesse]");
     if(vitesse){ carteJeuVitesse(+vitesse.dataset.carteVitesse); return; }
   });
@@ -13114,7 +13169,7 @@ function carteGeoAeros(){
 }
 
 // Les pistes coupées à la fenêtre et les repères de 5 minutes.
-function carteGeoPistes(){
+function carteGeoPistes(lignesSeules){   // `lignesSeules` : sans les repères (le redessin léger de la lecture)
   const lignes = [], reperes = [];
   const e = carteEtat;
   const focus = !!(e.esc || e.pilote || e.surligne);
@@ -13128,7 +13183,7 @@ function carteGeoPistes(){
       if(m.t.length < 2) return;
       lignes.push({type:"Feature", properties:{i, genre, camp, vol:o.vol || "", op, motif:lettres.has(o.vol) ? lettres.get(o.vol).motif : -1},
         geometry:{type:"LineString", coordinates:m.lon.map((x, k)=> [x, m.lat[k]])}});
-      if(o.vol && genre !== "arme"){
+      if(!lignesSeules && o.vol && genre !== "arme"){
         // un repère à chaque multiple de 5 min, interpolé entre deux points
         for(let k = 1; k < m.t.length; k++){
           const a = m.t[k - 1], b = m.t[k];
@@ -13180,11 +13235,58 @@ function carteGeoTetes(){
   feats.sort((a, b)=> a.properties.rang - b.properties.rang);   // l'IA dessous, le vol choisi dessus
   return {type:"FeatureCollection", features:feats};
 }
-// Les marques du journal : les tirs, les coups au but regroupés, les éjections et pilotes tués ; le trait d'un tir à sa cible.
+// Lot « La carte d'opérations : les rafales de canon » : les rafales d'un tireur (`s` : son rang dans la réponse) en
+// groupes -- IA : par pièce, à `CARTE_RAFALE_PIECE_M` au plus de la première du groupe ; pilote : par passe. Le groupe se
+// pose à la position de sa première rafale et se retient par son tireur et l'heure de celle-ci (`t0`). Fonction pure.
+function carteGrouperRafales(tireur, s, tirs){
+  const groupes = [];
+  const metres = (g, k)=> Math.hypot((k.lon - g.lon) * Math.cos(k.lat * Math.PI / 180), k.lat - g.lat) * 111320;
+  tirs.forEach(k=>{
+    const dernier = groupes[groupes.length - 1];
+    let g = tireur.vol
+      ? (dernier && k.t - dernier.fin <= CARTE_RAFALE_PASSE_S ? dernier : null)
+      : groupes.find(x=> metres(x, k) <= CARTE_RAFALE_PIECE_M);
+    if(!g){ g = {s, tireur, t0:k.t, fin:k.fin, lon:k.lon, lat:k.lat, tirs:[]}; groupes.push(g); }
+    g.tirs.push(k);
+    g.fin = Math.max(g.fin, k.fin);
+  });
+  return groupes;
+}
+// Les groupes que laissent voir le curseur et les filtres : la case de la légende, le camp, les pilotes et l'IA (comme « Tirs »).
+function carteRafalesVisibles(){
+  if(!carteEtat.evts.rafales) return [];
+  return (CARTE.rafales || []).flatMap((r, s)=>
+    carteCampVisible(r.tireur_camp) && carteActeurVisible(r.vol, r.tireur_type, r.tireur_camp)
+      ? carteGrouperRafales(r, s, r.tirs.filter(k=> k.lon != null && carteDansFenetre(k.t))) : []);
+}
+// La marque de chaque groupe, et les traits : ceux des 20 dernières secondes (de 1 à 0,25), tous ceux du groupe dont la
+// fiche est ouverte.
+function carteGeoRafales(){
+  const pts = [], traits = [];
+  const e = carteEtat;
+  carteRafalesVisibles().forEach((g, i)=>{
+    const n = g.tirs.length;
+    pts.push({type:"Feature", properties:{q:"rafale", i, ia:g.tireur.vol ? 0 : 1, s:g.s, t0:g.t0, ico:"rafale-" + g.tireur.tireur_camp,
+      lib:n > 1 ? "×" + n : ""}, geometry:{type:"Point", coordinates:[g.lon, g.lat]}});
+    const choisi = !!e.rafale && e.rafale.s === g.s && e.rafale.t0 === g.t0;
+    g.tirs.forEach(k=>{
+      const age = e.t - k.t;
+      const op = choisi ? 0.9 : age <= CARTE_RAFALE_VIE_S ? 1 - 0.75 * age / CARTE_RAFALE_VIE_S : 0;
+      if(!op || k.cible_lon == null) return;
+      traits.push({type:"Feature", properties:{op, but:k.touche ? 1 : 0},
+        geometry:{type:"LineString", coordinates:[[k.lon, k.lat], [k.cible_lon, k.cible_lat]]}});
+    });
+  });
+  return {pts, traits};
+}
+// Les marques du journal : les tirs, les rafales de canon, les coups au but regroupés, les éjections et pilotes tués ; le trait
+// d'un tir et d'une rafale à sa cible.
 function carteGeoMarques(){
   const pts = [], traits = [];
   const e = carteEtat;
   carteGroupes = [];
+  const rafales = carteGeoRafales();
+  pts.push(...rafales.pts);
   if(e.evts.tirs) CARTE.lancers.forEach((k, i)=>{
     if(!carteDansFenetre(k.t) || !carteCampVisible(k.tireur_camp) || k.lon == null || !carteActeurVisible(k.vol, k.tireur_type, k.tireur_camp)) return;
     pts.push({type:"Feature", properties:{q:"tir", i, ico:"tir-" + k.tireur_camp, lib:""}, geometry:{type:"Point", coordinates:[k.lon, k.lat]}});
@@ -13203,7 +13305,8 @@ function carteGeoMarques(){
     if(!carteDansFenetre(c.t) || !carteCampVisible(c.camp) || c.lon == null || !carteActeurVisible(c.vol, c.type, c.camp)) return;
     pts.push({type:"Feature", properties:{q:"chute", i, ico:(c.quoi === "ejection" ? "para-" : "tue-") + c.camp, lib:""}, geometry:{type:"Point", coordinates:[c.lon, c.lat]}});
   });
-  return {pts:{type:"FeatureCollection", features:pts}, traits:{type:"FeatureCollection", features:traits}};
+  return {pts:{type:"FeatureCollection", features:pts}, traits:{type:"FeatureCollection", features:traits},
+    rafales:{type:"FeatureCollection", features:rafales.traits}};
 }
 
 // Lot « La zone de frappe au débrief » : les impacts visibles -- la fenêtre de temps, le camp du tireur, l'acteur (« Pilote affiché » compris).
@@ -13252,6 +13355,7 @@ function carteRafraichirMarques(){
   carteMap.getSource("pistes").setData(g.lignes);
   carteMap.getSource("reperes").setData(g.reperes);
   carteMap.getSource("traits").setData(m.traits);
+  carteMap.getSource("rafales").setData(m.rafales);
   carteMap.getSource("marques").setData(m.pts);
   if(carteMap.getSource("tetes")) carteMap.getSource("tetes").setData(carteGeoTetes());
   carteMap.getSource("epaves").setData(carteGeoEpaves());
@@ -13364,7 +13468,7 @@ function carteIndicatifsPoser(){
     if(!main) return;
     const p = main.p;
     let g = groupes.find(x=> x.camp === camp && Math.abs(x.p[0] - p[0]) + Math.abs(x.p[1] - p[1]) < 0.04);
-    if(!g){ g = {p, vols:[], camp, choisi:false, objets:new Set()}; groupes.push(g); }
+    if(!g){ g = {p, ancre:vol, vols:[], camp, choisi:false, objets:new Set()}; groupes.push(g); }
     g.vols.push({vol, lettre:lettres.has(vol) ? lettres.get(vol).lettre : "", nom:carteNomVol(vol), t:(carteVolsObjets().get(vol) || {}).debut});
     g.objets.add(main.objet);
     if(genre === "choisi") g.choisi = true;
@@ -13380,8 +13484,10 @@ function carteIndicatifsPoser(){
     const plus = g.vols.length > 3 ? `<span class="carte-ind-plus">+${g.vols.length - 3}</span>` : "";
     el.innerHTML = vus + plus;
     const r = g.choisi ? 13 : 11;   // rayon de la silhouette : l'étiquette se pose au-delà, en diagonale
-    carteIndicatifs.push(new carteML.Marker({element:el, anchor:"bottom-left", offset:[r, -(r - 2)]})
-      .setLngLat([g.p[0], g.p[1]]).addTo(carteMap));
+    const repere = new carteML.Marker({element:el, anchor:"bottom-left", offset:[r, -(r - 2)]})
+      .setLngLat([g.p[0], g.p[1]]).addTo(carteMap);
+    repere.carteVol = g.ancre;   // le redessin léger de la lecture le déplace avec ce vol
+    carteIndicatifs.push(repere);
   });
 }
 // Sans chevauchement : à chaque repos de la carte, les étiquettes se posent par priorité (le vol choisi, le « ×N » d'un coup au but, les autres
@@ -13392,8 +13498,8 @@ function carteEtiquettesResoudre(){
   const els = [...box.querySelectorAll(".carte-indicatif, .carte-aero-lab")].map(el=>{
     el.style.visibility = "";
     const prio = el.classList.contains("carte-indicatif") ? +el.dataset.prio : el.textContent.startsWith("×") ? 1 : 3;
-    return {el, prio, r:el.getBoundingClientRect()};
-  }).sort((a, b)=> a.prio - b.prio);
+    return {el, prio, n:prio === 1 ? +el.textContent.slice(1) : 0, r:el.getBoundingClientRect()};
+  }).sort((a, b)=> (a.prio - b.prio) || (b.n - a.n));   // à priorité égale, le plus grand « ×N » l'emporte
   const poses = [], m = 2;
   els.forEach(x=>{
     const g = poses.some(p=> x.r.left < p.right + m && p.left < x.r.right + m && x.r.top < p.bottom + m && p.top < x.r.bottom + m);
@@ -13415,6 +13521,7 @@ function carteSources(){
     pistes:{type:"geojson", data:g.lignes},
     reperes:{type:"geojson", data:g.reperes},
     traits:{type:"geojson", data:m.traits},
+    rafales:{type:"geojson", data:m.rafales},
     marques:{type:"geojson", data:m.pts},
     tetes:{type:"geojson", data:carteGeoTetes()},
     ops_grille:{type:"geojson", data:carteGrille()},
@@ -13474,6 +13581,13 @@ function carteCouches(){
     // La ligne de tir : un halo --paper dessous, un trait plein --sev-aimed de 1,4 px.
     {id:"ops-traits-halo", type:"line", source:"traits", layout:{"line-cap":"round"}, paint:{"line-color":carteCouleur("--paper"), "line-width":3.8, "line-opacity":0.8}},
     {id:"ops-traits", type:"line", source:"traits", layout:{"line-cap":"round"}, paint:{"line-color":carteCouleur("--sev-aimed"), "line-width":1.4, "line-opacity":1}},
+    // Lot « La carte d'opérations : les rafales de canon » : le trait d'une rafale, en tirets sur un halo --paper, à la couleur
+    // des coups au but si la rafale a touché ; son opacité dit son âge.
+    {id:"ops-rafales-halo", type:"line", source:"rafales", layout:{"line-cap":"round"},
+      paint:{"line-color":carteCouleur("--paper"), "line-width":4, "line-opacity":["*", 0.7, ["get", "op"]]}},
+    {id:"ops-rafales", type:"line", source:"rafales",
+      paint:{"line-color":["case", ["==", ["get", "but"], 1], carteCouleur("--sev-hit"), carteCouleur("--sev-aimed")],
+        "line-width":2, "line-opacity":["get", "op"], "line-dasharray":[3, 2.2]}},
     // La silhouette de tête : 26 px le vol choisi, 22 px un autre vol humain, 18 px l'IA (images de 52 px × 0,5 / 0,42 / 0,35) ; navires et véhicules sont de l'IA.
     {id:"ops-tetes", type:"symbol", source:"tetes",
       layout:{"icon-image":["get", "ico"], "icon-rotate":["get", "cap"], "icon-rotation-alignment":"map", "icon-pitch-alignment":"map",
@@ -13484,7 +13598,9 @@ function carteCouches(){
     // Les marques d'évènement, sur pastille (images de 56 px × 0,4 ; la croix de coup au but, plus petite, × 0,32). Lot « Les têtes et les
     // étiquettes » : les éjections et pilotes tués (`q` = "chute") ont leur couche, `ops-chutes`, posée après les épaves (voir plus bas).
     {id:"ops-marques", type:"symbol", source:"marques", filter:["!=", ["get", "q"], "chute"],
-      layout:{"icon-image":["get", "ico"], "icon-allow-overlap":true, "icon-size":["match", ["get", "q"], "touche", 0.32, 0.4]}},
+      layout:{"icon-image":["get", "ico"], "icon-allow-overlap":true, "icon-size":["match", ["get", "q"], "touche", 0.32, 0.4],
+        // la marque d'une rafale d'IA se décale de sa pièce, que l'épave ne la cache pas ; son trait part de la pièce
+        "icon-offset":["case", ["==", ["get", "ia"], 1], ["literal", [-CARTE_RAFALE_DECAL, -CARTE_RAFALE_DECAL]], ["literal", [0, 0]]]}},
   ];
   // Le satellite F10 : en tête, sous toutes les couches de l'App, au-dessus du fond vectoriel ; aucun `minzoom` de couche.
   const sat = carteSat();
@@ -13532,6 +13648,7 @@ async function carteDemarrer(cadrage){
     images["chev-" + c] = await carteImage(carteSvgChevron(col), 18);
     // Lot « carte-ecran-ajustements » : les marques sur pastille, à la couleur de la palette de sévérité (la même pour les trois camps).
     images["tir-" + c] = await carteImage(carteSvgPastille(carteSvgTir(K.tir), K.papier), 56);
+    images["rafale-" + c] = await carteImage(carteSvgPastille(carteSvgRafale(K.tir), K.papier), 56);
     images["croix-" + c] = await carteImage(carteSvgPastille(carteSvgCroix(K.croix), K.papier), 56);
     images["para-" + c] = await carteImage(carteSvgPastille(carteSvgPara(K.para), K.papier), 56);
     images["tue-" + c] = await carteImage(carteSvgPastille(carteSvgTue(K.tue), K.papier), 56);
@@ -13689,7 +13806,8 @@ function carteBrancher(ml, carte){
         const el = document.createElement("div");
         el.className = "carte-aero-lab";
         el.textContent = f.properties.lib;
-        const m = new ml.Marker({element:el, anchor:"left", offset:[10, -10]}).setLngLat(f.geometry.coordinates).addTo(carte);
+        const dec = f.properties.ia ? CARTE_RAFALE_DECAL * 0.4 : 0;   // contre la marque décalée d'une rafale d'IA (`icon-size` 0,4)
+        const m = new ml.Marker({element:el, anchor:"left", offset:[10 - dec, -10 - dec]}).setLngLat(f.geometry.coordinates).addTo(carte);
         m._k = cle;
         marques.push(m);
       }
@@ -13722,6 +13840,20 @@ function carteBrancher(ml, carte){
         break;
       case "ops-marques":
       case "ops-chutes":
+        if(f.properties.q === "rafale"){
+          const choix = {s:f.properties.s, t0:f.properties.t0};
+          const g = carteRafalesVisibles().find(x=> x.s === choix.s && x.t0 === choix.t0);
+          if(!g) break;
+          carteEtat.rafale = choix;   // tous les traits du groupe, le temps de sa fiche
+          carteRafraichirMarques();
+          const fiche = popup(carteFicheRafaleHtml(g), ()=>{
+            if(carteFicheRaf !== fiche) return;   // une fiche plus récente a repris la main
+            carteFicheRaf = null;
+            if(carteEtat && carteEtat.rafale){ carteEtat.rafale = null; carteRafraichirMarques(); }
+          });
+          carteFicheRaf = fiche;
+          break;
+        }
         popup(carteFicheMarqueHtml(f.properties));
         break;
       case "aeros":
@@ -13790,6 +13922,25 @@ function carteFicheMarqueHtml(p){
   }
   const c = CARTE.chutes[p.i];
   return `<b>${escapeHtml(t(c.quoi === "ejection" ? "carte_ejection" : "carte_pilote_tue"))}</b><br>${escapeHtml(carteNomVol(c.vol))} · ${escapeHtml(carteLibType(c.cle, c.type))} · ${escapeHtml(carteHeure(c.t))}`;
+}
+// Lot « La carte d'opérations : les rafales de canon » : la fiche d'un groupe -- le nombre de rafales et de rafales au but,
+// le tireur et l'heure, puis les cibles, de la plus visée à la moins visée.
+function carteFicheRafaleHtml(g){
+  const n = g.tirs.length, buts = g.tirs.filter(k=> k.touche).length, r = g.tireur;
+  const titre = n > 1 ? carteFmt("carte_rafales_n", {n}) : t("carte_rafale");
+  const but = buts ? ", " + escapeHtml(n > 1 ? carteFmt("carte_rafales_but", {n:buts}) : t("carte_rafale_but")) : "";
+  const type = escapeHtml(carteLibType(r.tireur_cle, r.tireur_type));
+  const qui = r.vol ? `${escapeHtml(carteNomVol(r.vol))} (${type})` : type;
+  const debut = carteHeure(g.t0), fin = carteHeure(g.fin);
+  const quand = n > 1 && debut !== fin ? `${debut} → ${fin}` : debut;
+  const sur = new Map();
+  g.tirs.forEach(k=>{
+    const nom = k.cible_vol ? carteNomVol(k.cible_vol) : k.cible ? libType(k.cible) : "";
+    if(nom) sur.set(nom, (sur.get(nom) || 0) + 1);
+  });
+  const cibles = [...sur.entries()].sort((a, b)=> b[1] - a[1])
+    .map(([nom, c])=> escapeHtml(nom) + (c > 1 ? " ×" + c : "")).join(", ");
+  return `<b>${escapeHtml(titre)}</b>${but}<br>${qui} · ${escapeHtml(quand)}${cibles ? `<br>${escapeHtml(t("carte_rafale_sur"))} ${cibles}` : ""}`;
 }
 // Lot « La zone de frappe au débrief » : la fiche d'un impact -- l'arme, le tireur et l'heure, puis la piste où il est tombé.
 // Lot « L'impact reste où l'arme est tombée » : puis ce qu'il a détruit et ce qu'il a seulement touché, avec les distances.
