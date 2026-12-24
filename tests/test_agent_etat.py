@@ -149,7 +149,8 @@ def test_envoi_du_contrat_puis_remplacement(banc):
     [e] = banc.db.etats
     assert (e.jeton_id, e.etat_id, e.recu_le, e.vu_le, e.releve_le, e.version) == (
         banc.db.jetons[0].id, r.json()["id"], T0, T0, T0, "RRA-V1.8.0")
-    assert e.instances == [instance(depuis=(T0 - 134 * MIN).isoformat(), cause=None)]   # lot « Le diagnostic de l'agent »
+    # lot « Le diagnostic de l'agent » : `cause` ; lot « Piloter les missions » : `pilotable`, faux sans la clé
+    assert e.instances == [instance(depuis=(T0 - 134 * MIN).isoformat(), cause=None, pilotable=False)]
     assert banc.db.commits == 1 and banc.db.journal == []
     # Un second envoi remplace la ligne : une instance absente n'est plus là.
     banc.horloge["t"] = T0 + MIN
@@ -244,7 +245,8 @@ def test_cles_etrangeres_troncature_et_normalisation(banc, caplog):
     assert r.status_code == 200
     [e] = banc.db.etats
     a, b, c = e.instances
-    assert set(a) == {"cle", "nom", "etat", "depuis", "mission", "joueurs", "cause"}   # `cause` : lot « Le diagnostic de l'agent »
+    # `cause` : lot « Le diagnostic de l'agent » ; `pilotable` : lot « Piloter les missions »
+    assert set(a) == {"cle", "nom", "etat", "depuis", "mission", "joueurs", "cause", "pilotable"}
     assert a["nom"] == a["mission"] == "é" * 100 and e.version == "v" * 32
     assert (b["nom"], b["mission"], b["joueurs"]) == (None, None, None)     # hors en cours / en pause
     assert (c["nom"], c["mission"], c["joueurs"], c["depuis"]) == ("Nom ?", None, 0, None)
@@ -313,7 +315,8 @@ def test_vue_comptes_durees_et_ordre(banc):
     assert [x["nom"] for x in s["instances"]] == ["Campagne Caucase", "server2", "server3", "server4", "server5", "server6"]
     assert [x["duree_s"] for x in s["instances"]] == [
         134 * 60 + 12, 41 * 60 + 12, 302 * 60 + 12, 80 * 60 + 12, 4320 * 60 + 12, None]
-    assert set(s["instances"][0]) == {"nom", "etat", "mission", "joueurs", "duree_s", "cause"}   # `cause` : « Le diagnostic »
+    # `cause` : « Le diagnostic » ; `cle`, `depuis`, `pilotable` : « Piloter les missions »
+    assert set(s["instances"][0]) == {"nom", "etat", "mission", "joueurs", "duree_s", "cause", "cle", "depuis", "pilotable"}
     # 9 min 59 s : OK ; 10 min : injoignable, les durées s'arrêtent au dernier signe.
     banc.horloge["t"] = T0 + 10 * MIN - SEC
     assert vue(banc)["serveurs"][0]["etat"] == "ok"

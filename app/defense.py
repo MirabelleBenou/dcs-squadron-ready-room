@@ -256,6 +256,9 @@ _CHEMIN_ETAT = "/api/agent/etat"
 # Lot « Le diagnostic de l'agent » : un rapport texte de l'agent (`POST /api/agent/diagnostic`, chemin exact) : 256 Kio au plus.
 PLAFOND_DIAGNOSTIC = 262_144  # 256 Kio
 _CHEMIN_DIAGNOSTIC = "/api/agent/diagnostic"
+# Lot « Piloter les missions : le socle » : la liste des missions d'une instance (`POST /api/agent/missions`, chemin exact) : 64 Kio au plus.
+PLAFOND_MISSIONS = 65_536  # 64 Kio
+_CHEMIN_MISSIONS = "/api/agent/missions"
 # `POST /api/events/<uuid>/occurrences/<date>/depots` : le chemin seul, sans la requête.
 _MOTIF_DEPOT_TRAVAIL = re.compile(
     r"/api/events/[0-9a-fA-F-]{32,36}/occurrences/[0-9]{4}-[0-9]{2}-[0-9]{2}/depots"
@@ -272,6 +275,7 @@ def plafond_du_corps(chemin: str) -> int:
     64 Kio au résultat d'un ordre (préfixe `/api/agent/ordres/`, lot « Les ordres à l'agent ») et à l'état du serveur DCS
     (`/api/agent/etat`, chemin exact),
     256 Kio au rapport de diagnostic de l'agent (`/api/agent/diagnostic`, chemin exact),
+    64 Kio à la liste des missions d'une instance (`/api/agent/missions`, chemin exact),
     10 Mio au dépôt d'un travail à une occurrence (un motif : l'évènement et la date varient) et à son remplacement
     (`/api/depots/<uuid>`), 8 Mio ailleurs."""
     if chemin == _CHEMIN_AGENT:
@@ -286,6 +290,8 @@ def plafond_du_corps(chemin: str) -> int:
         return PLAFOND_ETAT
     if chemin == _CHEMIN_DIAGNOSTIC:
         return PLAFOND_DIAGNOSTIC
+    if chemin == _CHEMIN_MISSIONS:
+        return PLAFOND_MISSIONS
     if _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin) or _MOTIF_REMPLACER_DEPOT.fullmatch(chemin):
         return PLAFOND_DEPOT_TRAVAIL
     return PLAFOND_DEPOT_DEBRIEF if chemin == _CHEMIN_DEPOT_DEBRIEF else PLAFOND_DEFAUT
@@ -297,9 +303,12 @@ def chemin_machine(chemin: str) -> bool:
     (exacts, l'agent du serveur DCS, qui porte un jeton), et, lot « Les ordres à l'agent », `/api/agent/ordres/<id>` (le
     résultat d'un ordre : le seul préfixe de l'agent, l'identifiant varie ; le `GET` du canal n'est pas concerné par la
     garde), et, lot « L'état du serveur DCS », `/api/agent/etat` (exact), et, lot « Le diagnostic de l'agent »,
-    `/api/agent/diagnostic` (exact)."""
+    `/api/agent/diagnostic` (exact), et, lot « Piloter les missions : le socle », `/api/agent/missions` (exact)."""
     return (
-        chemin in ("/auth/lien", _CHEMIN_AGENT, _CHEMIN_CALQUE, _CHEMIN_CALQUE_IMAGES, _CHEMIN_ETAT, _CHEMIN_DIAGNOSTIC)
+        chemin in (
+            "/auth/lien", _CHEMIN_AGENT, _CHEMIN_CALQUE, _CHEMIN_CALQUE_IMAGES, _CHEMIN_ETAT, _CHEMIN_DIAGNOSTIC,
+            _CHEMIN_MISSIONS,
+        )
         or chemin.startswith(("/discord/", "/api/internal/", _PREFIXE_ORDRE))
     )
 

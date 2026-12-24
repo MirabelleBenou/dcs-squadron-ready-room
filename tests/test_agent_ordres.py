@@ -41,8 +41,8 @@ from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.models import (
-    AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
-    RoleCapability,
+    AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee,
+    CommandJournal, Profile, RoleCapability,
 )
 
 CANAL = "/api/agent/ordres"
@@ -95,8 +95,9 @@ def lire_les_serveurs(instruction, serveurs, jetons) -> list:
 class FausseBase:
     """Une session SQLAlchemy asynchrone qui tient en mémoire. `add` attend le `commit` (ou le vidage qu'un `execute` fait
     avant de s'exécuter, comme l'autovidage) ; `execute` lit le jeton actif, les reçus (aucun) et la version désignée (aucune),
-    et rejoue les quatre requêtes de la file d'ordres (les ordres posés, la liste du Centre, la remise, le résultat et la
-    purge) d'après leurs paramètres liés."""
+    et rejoue les requêtes de la file d'ordres (les ordres posés, la liste du Centre, les ordres de mission actifs, un ordre
+    d'un serveur, la remise, le résultat, l'étape, l'annulation et la purge) d'après leurs paramètres liés ; lot « Piloter les
+    missions : le socle » : les listes des missions (`agent_missions`) se lisent et s'effacent aussi."""
 
     def __init__(self):
         self.serveurs: list = []        # lot « Plusieurs serveurs DCS » : les lignes d'`agent_serveur`
@@ -104,6 +105,7 @@ class FausseBase:
         self.capacites: set = set()      # rr-v1.3.0+61 : `role_capabilities`, `(role_id, capacité)`
         self.ordres: list = []
         self.etats: list = []            # lot « L'état du serveur DCS » : les lignes d'`agent_etat`
+        self.missions: list = []         # lot « Piloter les missions : le socle » : les lignes d'`agent_missions`
         self.journal: list = []
         self.profils = {int(ADMIN["id"]): SimpleNamespace(global_name="Kestrel", username="kestrel")}
         self.ajoutes: list = []
@@ -153,6 +155,8 @@ class FausseBase:
         if isinstance(instruction, Select):
             return self._lire(instruction)
         p = instruction.compile().params
+        if isinstance(instruction, Delete) and instruction.table.name == "agent_missions":
+            return self._effacer_des_missions(instruction, p)
         if isinstance(instruction, Delete):
             # La purge : seuls les `GARDER` plus récents restent.
             recents = sorted(self.ordres, key=lambda o: (o.emis_le, o.id), reverse=True)[:agent_ordres.GARDER]
@@ -166,7 +170,24 @@ class FausseBase:
                     j.ordres_annonces = p["ordres_annonces"]
             return _Resultat([])
         assert instruction.table.name == "agent_ordre"
-        if "remis_le" in p:     # la remise : les `pose` de la liste passent à `remis`
+        sql = str(instruction.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+        if " SET etape=" in sql:        # `en-cours` : l'étape d'un ordre de mission `remis`
+            touches = [o for o in self.ordres
+                       if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]
+                       and o.type in p["type_1"]]
+            for o in touches:
+                if "SET etape=CASE" in sql:
+                    o.etape = "chargement" if o.etape == "chargement" else "preavis"
+                elif "SET etape='chargement'" in sql:
+                    o.etape = "chargement"
+                else:
+                    assert "SET etape=agent_ordre.etape" in sql, sql
+        elif "rendu_le" in p and "version" not in p:     # l'annulation d'un ordre encore `pose`
+            touches = [o for o in self.ordres
+                       if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]]
+            for o in touches:
+                o.etat, o.rendu_le, o.detail = p["etat"], p["rendu_le"], p["detail"]
+        elif "remis_le" in p:     # la remise : les `pose` de la liste passent à `remis`
             touches = [o for o in self.ordres
                        if o.id in p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]]
             for o in touches:
@@ -178,6 +199,18 @@ class FausseBase:
                 o.etat, o.rendu_le, o.detail, o.version = p["etat"], p["rendu_le"], p["detail"], p["version"]
         return _Resultat([o.id for o in touches])
 
+    def _effacer_des_missions(self, instruction, p):
+        """Les trois effacements des listes : d'un jeton, des instances que l'état ne porte plus, des jetons révoqués."""
+        if "instance_1" in p:
+            self.missions = [m for m in self.missions if m.jeton_id != p["jeton_id_1"] or m.instance in p["instance_1"]]
+        elif "jeton_id_1" in p:
+            self.missions = [m for m in self.missions if m.jeton_id != p["jeton_id_1"]]
+        else:
+            assert "revoque_le IS NOT NULL" in str(instruction.compile(dialect=postgresql.dialect()))
+            actifs = {j.id for j in self.jetons if j.revoque_le is None}
+            self.missions = [m for m in self.missions if m.jeton_id in actifs]
+        return _Resultat([])
+
     def _lire(self, instruction):
         entite = instruction.column_descriptions[0]["entity"]
         if entite is AgentServeur:
@@ -187,7 +220,17 @@ class FausseBase:
         if entite in (AgentRrlog, AgentVersionDesignee, AgentRapport):
             return _Resultat([])
         if entite is AgentEtat:          # lot « L'état du serveur DCS » : `GET /agent` et `/rr-agent statut`
+            p = instruction.compile().params
+            jeton_id = p.get("jeton_id_1")
+            if isinstance(jeton_id, int):        # la pose d'un ordre de mission : l'état de ce jeton
+                return _Resultat([e for e in self.etats if e.jeton_id == jeton_id])
             return _Resultat(self.etats)
+        if entite is AgentMissions:
+            p = instruction.compile().params
+            if "instance_1" in p:
+                return _Resultat([m for m in self.missions
+                                  if (m.jeton_id, m.instance) == (p["jeton_id_1"], p["instance_1"])])
+            return _Resultat([m for m in self.missions if m.jeton_id in p["jeton_id_1"]])
         if entite is RoleCapability:     # rr-v1.3.0+61 : `has_capability(db, roles, capacité)`
             p = instruction.compile().params
             if "role_id_1" not in p:     # la porte de l'application (`_app_access_role_ids`) : tous les rôles d'une capacité
@@ -195,10 +238,19 @@ class FausseBase:
             return _Resultat([(r,) for r, c in sorted(self.capacites) if c == p["capability_1"] and r in p["role_id_1"]])
         assert entite is AgentOrdre
         p = instruction.compile().params
-        if "etat_1" in p:       # les ordres posés, non expirés, dans l'ordre d'émission
+        if "id_1" in p:         # un ordre d'un serveur
+            return _Resultat([o for o in self.ordres
+                              if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"]])
+        if "emis_le_1" in p:    # les ordres posés, non expirés (le délai dépend du type), dans l'ordre d'émission
             posees = [o for o in self.ordres
-                      if o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"] and o.emis_le > p["emis_le_1"]]
+                      if o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]
+                      and o.emis_le > p["emis_le_1" if o.type in p["type_1"] else "emis_le_2"]]
             return _Resultat(sorted(posees, key=lambda o: (o.emis_le, o.id))[:p["param_1"]])
+        if "etat_1" in p:       # les ordres de mission actifs, d'un serveur ou de tous
+            vifs = [o for o in self.ordres
+                    if o.type in p["type_1"] and o.etat in p["etat_1"]
+                    and p.get("serveur_id_1", o.serveur_id) == o.serveur_id]
+            return _Resultat(sorted(vifs, key=lambda o: (o.emis_le, o.id)))
         # la liste du Centre : les plus récents d'abord
         return _Resultat(sorted(self.ordres, key=lambda o: (o.emis_le, o.id), reverse=True)[:p["param_1"]])
 
@@ -270,7 +322,8 @@ def rendre(banc, jeton: str, ordre_id: str, corps):
 def test_etat_affiche():
     def ligne(etat, emis_il_y_a=timedelta(0), remis_il_y_a=None, rendu=False):
         return SimpleNamespace(etat=etat, emis_le=T0 - emis_il_y_a, rendu_le=T0 if rendu else None,
-                               remis_le=T0 - remis_il_y_a if remis_il_y_a is not None else None)
+                               remis_le=T0 - remis_il_y_a if remis_il_y_a is not None else None,
+                               type="rrlog", preavis_s=None)      # lot « Piloter les missions » : le délai les lit
 
     assert agent_ordres.etat_affiche(ligne("pose", 14 * MIN + timedelta(seconds=59)), T0) == "pose"
     assert agent_ordres.etat_affiche(ligne("pose", 15 * MIN), T0) == "expire"

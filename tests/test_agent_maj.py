@@ -37,7 +37,7 @@ from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.models import (
-    AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
+    AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
 )
 from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
@@ -136,6 +136,8 @@ class FausseBase:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentRrlog:
             return _Resultat([])         # les reçus du Centre : aucun (`GET /api/command/agent`)
+        if entite is AgentMissions:
+            return _Resultat([])         # lot « Piloter les missions » : aucune liste de missions
         if entite is AgentOrdre:
             return _Resultat([])         # les ordres du Centre : aucun
         if entite is AgentEtat:

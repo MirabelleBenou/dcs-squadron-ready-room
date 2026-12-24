@@ -22,7 +22,7 @@ import itsdangerous
 import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.sql import operators
-from sqlalchemy.sql.elements import BooleanClauseList, Null, TextClause, True_
+from sqlalchemy.sql.elements import BooleanClauseList, Grouping, Null, TextClause, True_
 from sqlalchemy.sql.selectable import Select
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -39,8 +39,8 @@ from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.models import (
-    AgentCalque, AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee,
-    CommandJournal, Profile, RoleCapability,
+    AgentCalque, AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur,
+    AgentVersionDesignee, CommandJournal, Profile, RoleCapability,
 )
 from test_agent_battleground import calque, corps_json
 from test_agent_discord import corps as interaction
@@ -82,9 +82,13 @@ class _Resultat:
 def _vrai(clause, ligne) -> bool:
     if clause is None:
         return True
+    if isinstance(clause, Grouping):                 # un membre d'un « ou », entre parenthèses
+        return _vrai(clause.element, ligne)
     if isinstance(clause, BooleanClauseList):
-        assert clause.operator is operators.and_
-        return all(_vrai(c, ligne) for c in clause.clauses)
+        # Lot « Piloter les missions » : les ordres posés ont un « ou » (le délai dépend du type).
+        assert clause.operator in (operators.and_, operators.or_)
+        reunir = all if clause.operator is operators.and_ else any
+        return reunir(_vrai(c, ligne) for c in clause.clauses)
     gauche, op, droite = getattr(ligne, clause.left.name), clause.operator, clause.right
     if op in (operators.is_, operators.is_not):
         attendu = None if isinstance(droite, Null) else isinstance(droite, True_)
@@ -96,13 +100,15 @@ def _vrai(clause, ligne) -> bool:
         return gauche != valeur
     if op is operators.gt:
         return gauche > valeur
+    if op is operators.not_in_op:
+        return gauche not in valeur
     assert op is operators.in_op, op
     return gauche in valeur
 
 
 class FausseBase:
     TABLES = (AgentServeur, AgentJeton, AgentOrdre, AgentVersionDesignee, AgentCalque, AgentRrlog, AgentEtat,
-              AgentRapport, CommandJournal)
+              AgentRapport, CommandJournal, AgentMissions)
 
     def __init__(self):
         self.lignes: dict = {modele: [] for modele in self.TABLES}
@@ -164,13 +170,15 @@ class FausseBase:
             return self._lire(instruction)
         modele = next(m for m in (*self.TABLES,) if m.__tablename__ == instruction.table.name)
         lignes = self.lignes[modele]
-        if instruction.is_insert:                   # l'état d'un jeton (« insérer ou remplacer »)
+        if instruction.is_insert:                   # l'état ou la liste d'un jeton (« insérer ou remplacer »)
             p = instruction.compile(dialect=postgresql.dialect()).params
-            lignes[:] = [e for e in lignes if e.jeton_id != p["jeton_id"]]
+            cles = [c.name for c in modele.__table__.primary_key]
+            lignes[:] = [e for e in lignes if any(getattr(e, c) != p[c] for c in cles)]
             lignes.append(SimpleNamespace(**{c.name: p[c.name] for c in modele.__table__.columns}))
             return _Resultat([])
         if instruction.is_delete:
-            if modele is AgentEtat:                 # l'état des jetons révoqués
+            # L'état et les listes des missions des jetons révoqués.
+            if modele in (AgentEtat, AgentMissions) and "revoque_le" in str(instruction.compile(dialect=postgresql.dialect())):
                 revoques = {j.id for j in self.lignes[AgentJeton] if j.revoque_le is not None}
                 lignes[:] = [e for e in lignes if e.jeton_id not in revoques]
             elif modele is AgentRapport and isinstance(instruction.whereclause, BooleanClauseList):

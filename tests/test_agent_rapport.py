@@ -192,7 +192,9 @@ def test_ordre_diagnostic_refuse_sans_annonce(banc):
     assert banc.centre.delete(CENTRE + "/jeton").status_code == 204
     r = banc.centre.post(CENTRE + "/ordres", json={"type": "diagnostic"})
     assert r.status_code == 409 and r.json() == {"detail": "Aucun jeton actif."}
-    assert agent_ordres.TYPES == ("rrlog", "agent-maj", "agent-version", "diagnostic")
+    assert agent_ordres.TYPES == (       # lot « Piloter les missions » : les six ordres de mission, après les quatre
+        "rrlog", "agent-maj", "agent-version", "diagnostic", "mission-charger", "mission-relancer", "mission-pause",
+        "mission-reprendre", "mission-arreter", "mission-annuler")
 
 
 # --- 4 · ce que lit le Centre ----------------------------------------------------------------------

@@ -45,7 +45,7 @@ from app.db import get_db
 from app.defense import plafond_du_corps
 from app.main import app
 from app.models import (
-    AgentEtat, AgentJeton, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
+    AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
 )
 from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
@@ -192,6 +192,8 @@ class FausseBase:
             return _Resultat([j for j in self.jetons if j.revoque_le is None])
         if entite is AgentVersionDesignee:      # `GET /agent` lit la version désignée : ici, aucune
             return _Resultat([])
+        if entite is AgentMissions:
+            return _Resultat([])         # lot « Piloter les missions » : aucune liste de missions
         if entite is AgentOrdre:                # lot « Les ordres à l'agent » : `GET /agent` lit les ordres : ici, aucun
             return _Resultat([])
         if entite is AgentEtat:                 # lot « L'état du serveur DCS » : `GET /agent` lit l'état : ici, aucun

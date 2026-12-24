@@ -38,6 +38,10 @@ Lot « Plusieurs serveurs DCS » (migration 0069) : un jeton, une version désig
 (`agent_serveur`) ; chaque route de l'agent sert le serveur de son jeton, et le calque Battleground vient du seul serveur qui
 le fournit.
 
+Lot « Piloter les missions : le socle » (migration 0071) : `POST /api/agent/missions`, sur le même jeton, reçoit la liste
+des missions d'une instance (64 Kio au plus) ; le canal des ordres remet les ordres de mission et accepte leur `en-cours`.
+La liste et ce que vérifie la pose sont dans `app.agent_missions`.
+
 Ce module sert aussi les routes du Centre (`app.command.api`) : fabrication et empreinte
 du jeton, les serveurs et leur jeton actif.
 """
@@ -65,7 +69,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_etat, agent_ordres, agent_rapport, taches
+from app import agent_etat, agent_missions, agent_ordres, agent_rapport, taches
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
@@ -1089,7 +1093,8 @@ def _attente_demandee(brut: str | None) -> int:
 
 @router.get("/ordres")
 async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)):
-    """Remet à l'agent les ordres posés pour son serveur (`PAR_APPEL` au plus, dans l'ordre d'émission) : `200 {"ordres": [{id, type, emis}]}`,
+    """Remet à l'agent les ordres posés pour son serveur (`PAR_APPEL` au plus, dans l'ordre d'émission) : `200 {"ordres": [{id, type, emis}]}`
+    (un ordre de mission porte des clés de plus : `agent_ordres.pour_l_agent`),
     ou `204` sans corps quand rien n'est venu pendant l'attente (`min(attente, ATTENTE_PLAFOND)` secondes ; l'agent
     rappelle ; jamais de `200` sans ordre : l'attente qui perd la course d'une remise reprend son attente). L'attente
     rend la connexion de la base au pool (`rollback`) et se réveille dès qu'un ordre est posé. Un
@@ -1109,6 +1114,9 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
     await agent_ordres.noter_l_appel(db, jeton_id, debut, pilotage, annonces)
     # Lot « L'état du serveur DCS » : « rien n'a changé » -- l'âge du dernier état reçu, dans la même transaction.
     await agent_etat.noter_l_en_tete(db, jeton_id, request.headers.get("x-rr-agent-etat"), debut)
+    # Lot « Piloter les missions : le socle » : le serveur ne se pilote pas (ou ne le dit plus), ses listes s'oublient.
+    if pilotage is not True:
+        await agent_missions.effacer_du_jeton(db, jeton_id)
     await db.commit()
     dernier = False
     while True:
@@ -1128,12 +1136,7 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
             remis = await agent_ordres.remettre(db, [o.id for o in ordres], maintenant, serveur_id=serveur_id)
             if remis:
                 await db.commit()
-                return JSONResponse({
-                    "ordres": [
-                        {"id": o.id, "type": o.type, "emis": agent_ordres._iso(o.emis_le)}
-                        for o in ordres if o.id in remis
-                    ]
-                })
+                return JSONResponse({"ordres": [agent_ordres.pour_l_agent(o) for o in ordres if o.id in remis]})
             # Une autre attente du même jeton a remis ces ordres entre-temps : jamais de `200` sans ordre. Cette
             # attente annule sa transaction et reprend, pour le temps qui lui reste (sinon `204`).
         # Motif « A3 » : la connexion revient au pool pendant l'attente.
@@ -1146,7 +1149,9 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
 
 @router.post("/ordres/{id}")
 async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
-    """Le résultat d'un ordre remis : corps `{"statut": "fait" | "refuse" | "echec", "detail", "version"}`. `422` pour un
+    """Le résultat d'un ordre remis : corps `{"statut": "fait" | "refuse" | "echec" | "en-cours", "detail", "version"}`.
+    `en-cours` ne vaut que pour un ordre de mission (`404` sinon) : l'ordre reste `remis`, `detail` (« préavis » ou
+    « chargement ») note son étape. `422` pour un
     statut inconnu ou un corps illisible ; `detail` (chaîne ou nul) est nettoyé (sans `NUL`, rien d'inencodable) puis tronqué à 200 caractères, `version` (chaîne, nulle
     ou absente) à 32, jamais refusés pour leur longueur ; `404` quand l'ordre est inconnu, d'un autre serveur, jamais remis
     ou déjà rendu.
@@ -1166,12 +1171,18 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
     if not isinstance(corps, dict):
         return _refus(422, "Corps illisible.")
     statut = corps.get("statut")
-    if not isinstance(statut, str) or statut not in agent_ordres.STATUTS_RENDUS:
+    if not isinstance(statut, str) or statut not in (*agent_ordres.STATUTS_RENDUS, agent_ordres.STATUT_EN_COURS):
         return _refus(422, "Statut inconnu.")
     detail, version = corps.get("detail"), corps.get("version")
     if (detail is not None and not isinstance(detail, str)) or (version is not None and not isinstance(version, str)):
         return _refus(422, "Détail ou version illisible.")
     ordre_id = request.path_params["id"]
+    if statut == agent_ordres.STATUT_EN_COURS:      # lot « Piloter les missions : le socle » : une étape, pas un résultat
+        if not await agent_ordres.avancer(db, ordre_id, agent_ordres.etape_dite(detail), serveur_id=serveur_id):
+            await db.rollback()
+            return _refus(404, "Ordre inconnu ou déjà rendu.")
+        await db.commit()
+        return JSONResponse({"ok": True})
     rendu = await agent_ordres.rendre(
         db, ordre_id, statut,
         _nettoye(detail)[:agent_ordres.DETAIL_MAX] if detail is not None else None,
@@ -1213,8 +1224,41 @@ async def recevoir_l_etat(request: Request, db: AsyncSession = Depends(get_db)):
     if etat_id is None:
         await db.rollback()
         return _refus_jeton()
+    # Lot « Piloter les missions : le socle » : la liste d'une instance que l'état ne porte plus s'efface.
+    await agent_missions.effacer_hors(db, jeton_id, [i["cle"] for i in donnees["instances"]])
     await db.commit()
     return JSONResponse({"id": etat_id})
+
+
+# --- La liste des missions --------------------------------------------------------------
+# Lot « Piloter les missions : le socle » : la liste des missions d'une instance, au début de chaque passage de l'agent et
+# dès qu'elle change.
+
+
+@router.post("/missions")
+async def recevoir_les_missions(request: Request, db: AsyncSession = Depends(get_db)):
+    """Corps du contrat `{"format": 1, "instance", "en_cours", "tronquee", "missions": [{"id", "nom"}]}` (64 Kio au plus :
+    413) ; remplace la liste de cette instance et rend `200 {"ok": true}`. `401` d'abord (jeton, aussi quand il est révoqué
+    pendant la lecture du corps), `422` pour un corps hors du contrat. Ni l'état ni le pilotage du serveur ne se lisent
+    ici : la liste peut arriver avant eux. Rien au journal du Centre, aucun nom de mission dans les logs."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    # Motif « A3 » : la transaction de lecture se clôt ; la connexion ne reste pas prise pendant la lecture du corps.
+    await db.rollback()
+    try:
+        corps = await request.json()
+    except (ValueError, RecursionError):
+        corps = None
+    try:
+        donnees = agent_missions.valider(corps)
+    except agent_etat.CorpsRefuse as exc:
+        return _refus(422, str(exc))
+    if not await agent_missions.ecrire(db, jeton_id, donnees, agent_ordres._maintenant()):
+        await db.rollback()
+        return _refus_jeton()
+    await db.commit()
+    return JSONResponse({"ok": True})
 
 
 # --- Le rapport de diagnostic ---------------------------------------------------------

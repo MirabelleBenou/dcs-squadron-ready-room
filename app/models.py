@@ -636,11 +636,21 @@ class AgentOrdre(Base):
     résultat) ne s'écrivent pas : ils se calculent à la lecture (`app.agent_ordres.etat_affiche`). `par_id` (nul admis) et
     `par_nom` : qui a posé l'ordre, `source` : d'où (`centre` ou `discord`). `detail` (200 caractères au plus) et `version` :
     ce que l'agent rend. Aucune clé étrangère vers un compte : un compte retiré ne retire pas son ordre. Les 200 plus récents
-    se gardent. Lot « Plusieurs serveurs DCS » : `serveur_id`, le serveur à qui l'ordre est destiné, seul à le recevoir."""
+    se gardent. Lot « Plusieurs serveurs DCS » : `serveur_id`, le serveur à qui l'ordre est destiné, seul à le recevoir.
+    Lot « Piloter les missions : le socle » (migration 0071) : six types `mission-…` de plus et, pour eux seuls, les colonnes
+    qui suivent `version` (nulles pour les autres ordres) : l'instance visée, la mission à charger, la mission vue à la pose,
+    le préavis, l'ordre qu'une annulation vise et l'`etape` qu'annonce l'agent (`preavis` ou `chargement`) tant que l'ordre
+    est `remis`. Un ordre de mission expire au bout de 2 min."""
 
     __tablename__ = "agent_ordre"
     __table_args__ = (
-        CheckConstraint("type IN ('rrlog', 'agent-maj', 'agent-version', 'diagnostic')", name="ck_agent_ordre_type"),
+        CheckConstraint(
+            "type IN ('rrlog', 'agent-maj', 'agent-version', 'diagnostic', 'mission-charger', 'mission-relancer', "
+            "'mission-pause', 'mission-reprendre', 'mission-arreter', 'mission-annuler')",
+            name="ck_agent_ordre_type",
+        ),
+        CheckConstraint("preavis_s IN (0, 60, 300)", name="ck_agent_ordre_preavis_s"),
+        CheckConstraint("etape IN ('preavis', 'chargement')", name="ck_agent_ordre_etape"),
         CheckConstraint("etat IN ('pose', 'remis', 'fait', 'refuse', 'echec')", name="ck_agent_ordre_etat"),
         CheckConstraint("source IN ('centre', 'discord')", name="ck_agent_ordre_source"),
         Index("ix_agent_ordre_emis_le", "emis_le"),
@@ -658,6 +668,37 @@ class AgentOrdre(Base):
     rendu_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     detail: Mapped[str | None] = mapped_column(String(200), nullable=True)
     version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Lot « Piloter les missions : le socle » : ce qui suit ne vaut que pour les ordres de mission.
+    instance: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    instance_nom: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    mission: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    mission_nom: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    attendue: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    attendue_depuis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    preavis_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    preavis_texte: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    annule: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    etape: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
+
+class AgentMissions(Base):
+    """Lot « Piloter les missions : le socle » (migration 0071) -- la liste des missions d'une instance du serveur DCS, telle
+    que l'agent l'envoie à `POST /api/agent/missions` : une ligne par jeton et par instance, la dernière liste, jamais
+    d'historique. `recu_le` : le dernier envoi ; `change_le` : le dernier envoi qui a changé le contenu ; `en_cours` :
+    l'identifiant de la mission chargée ; `tronquee` : la liste du serveur est plus longue ; `missions` : `[{"id", "nom"}]`,
+    jamais un chemin. Les listes appartiennent au jeton, comme l'état."""
+
+    __tablename__ = "agent_missions"
+
+    jeton_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("agent_jeton.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    instance: Mapped[str] = mapped_column(String(64), primary_key=True)
+    recu_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    change_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    en_cours: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tronquee: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    missions: Mapped[list] = mapped_column(JSONB, nullable=False)
 
 
 class AgentRapport(Base):

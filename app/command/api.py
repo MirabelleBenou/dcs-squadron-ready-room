@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
-from app import agent_etat, agent_ordres, agent_rapport
+from app import agent_etat, agent_missions, agent_ordres, agent_rapport
 from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
@@ -3561,13 +3561,14 @@ def _poser_le_jeton(
 
 
 async def _revoquer_du_serveur(db: AsyncSession, serveur_id: int, maintenant: datetime) -> None:
-    """Révoque le jeton actif de ce serveur seul, et efface son état. Sans commit."""
+    """Révoque le jeton actif de ce serveur seul, et efface son état et ses listes de missions. Sans commit."""
     await db.execute(
         update(AgentJeton)
         .where(AgentJeton.serveur_id == serveur_id, AgentJeton.revoque_le.is_(None))
         .values(revoque_le=maintenant)
     )
     await agent_etat.effacer(db)   # lot « L'état du serveur DCS » : l'état des jetons révoqués
+    await agent_missions.effacer_des_revoques(db)   # lot « Piloter les missions : le socle » : après l'état, comme partout
 
 
 def _fiche_serveur(serveur: AgentServeur | None) -> dict | None:

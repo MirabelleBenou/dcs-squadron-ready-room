@@ -10,16 +10,20 @@ quelques secondes un ordre à venir) puis en rend le résultat (`POST /api/agent
 puis `fait`, `refuse` ou `echec` ; « expiré » et « sans réponse » ne s'écrivent jamais : `etat_affiche` les calcule à la
 lecture.
 
+Lot « Piloter les missions : le socle » : six ordres de mission (`TYPES_MISSION`). Ils expirent au bout de 2 min et non
+de 15, leur « sans réponse » s'allonge du préavis, et l'agent peut dire `en-cours` (une étape, pas un état) avant le résultat.
+
 Le réveil vit en mémoire : un seul processus uvicorn sert la production (`entrypoint.sh`). Une attente ne tient jamais de
 connexion à la base : la route libère la sienne (`rollback`) avant d'appeler `attendre`.
 """
 from __future__ import annotations
 
 import asyncio
+import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, case, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AgentJeton, AgentOrdre
@@ -28,6 +32,7 @@ from app.models import AgentJeton, AgentOrdre
 # passe à « sans réponse » après `SANS_REPONSE_APRES` ; l'agent est « à l'écoute » quand il a appelé le canal dans les
 # `ECOUTE` dernières secondes.
 EXPIRE_APRES = timedelta(minutes=15)
+EXPIRE_MISSION_APRES = timedelta(minutes=2)      # un ordre de mission, annulation comprise
 SANS_REPONSE_APRES = timedelta(minutes=10)
 ECOUTE = timedelta(seconds=60)
 # L'attente du canal, en secondes : celle que l'agent obtient sans la demander, la plus longue qu'il puisse demander, et le
@@ -41,8 +46,14 @@ GARDER = 200        # les ordres que la file garde : les plus récents
 DETAIL_MAX = 200    # le détail d'un résultat, tronqué au-delà
 VERSION_MAX = 32    # la version rendue, tronquée au-delà
 
-TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic")
+# Lot « Piloter les missions : le socle » : les cinq ordres qui agissent sur une instance, et celui qui en annule un.
+TYPES_AGIR = ("mission-charger", "mission-relancer", "mission-pause", "mission-reprendre", "mission-arreter")
+TYPE_ANNULER = "mission-annuler"
+TYPES_MISSION = (*TYPES_AGIR, TYPE_ANNULER)
+TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic", *TYPES_MISSION)
 STATUTS_RENDUS = ("fait", "refuse", "echec")
+STATUT_EN_COURS = "en-cours"      # pour un ordre de mission : DCS l'a pris, le résultat suivra
+ETAPES = ("preavis", "chargement")
 
 
 def _maintenant() -> datetime:
@@ -60,16 +71,22 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.astimezone(timezone.utc).isoformat() if dt is not None else None
 
 
+def expire_apres(type: str) -> timedelta:
+    """Le délai au-delà duquel un ordre de ce type, jamais récupéré, expire."""
+    return EXPIRE_MISSION_APRES if type in TYPES_MISSION else EXPIRE_APRES
+
+
 def etat_affiche(ordre, maintenant: datetime) -> str:
-    """L'état qu'on montre : `pose` depuis 15 min ou plus devient `expire` ; `remis`, sans résultat, depuis 10 min ou plus,
-    devient `sans_reponse` ; tout autre état est celui de la ligne. Pure : rien ne s'écrit en base."""
-    if ordre.etat == "pose" and maintenant - _aware(ordre.emis_le) >= EXPIRE_APRES:
+    """L'état qu'on montre : `pose` depuis 15 min ou plus (2 min pour un ordre de mission) devient `expire` ; `remis`, sans
+    résultat, depuis 10 min ou plus (plus le préavis de l'ordre) devient `sans_reponse` ; tout autre état est celui de la
+    ligne. Pure : rien ne s'écrit en base."""
+    if ordre.etat == "pose" and maintenant - _aware(ordre.emis_le) >= expire_apres(ordre.type):
         return "expire"
     if (
         ordre.etat == "remis"
         and ordre.rendu_le is None
         and ordre.remis_le is not None
-        and maintenant - _aware(ordre.remis_le) >= SANS_REPONSE_APRES
+        and maintenant - _aware(ordre.remis_le) >= SANS_REPONSE_APRES + timedelta(seconds=ordre.preavis_s or 0)
     ):
         return "sans_reponse"
     return ordre.etat
@@ -170,14 +187,15 @@ async def attendre_rendu(secondes: float, depuis: int | None = None) -> bool:
 
 
 async def poser(
-    db: AsyncSession, type: str, *, serveur_id: int, par_id: str, par_nom: str, source: str
+    db: AsyncSession, type: str, *, serveur_id: int, par_id: str, par_nom: str, source: str, **mission
 ) -> AgentOrdre:
     """Lot « /dcs et « Piloter l'agent » » : pose pour ce serveur un ordre `pose` (id `uuid4`, heure de `_maintenant`, `par_nom` tronqué à 100
     caractères) puis purge la file au-delà de ses `GARDER` plus récents. Ni commit, ni journal, ni signal : l'appelant
-    les fait (Centre : `post_agent_ordre` ; Discord : `agent_discord.traiter`)."""
+    les fait (Centre : `post_agent_ordre` ; Discord : `agent_discord.traiter`). `mission` : les colonnes d'un ordre de
+    mission (`app.agent_missions`)."""
     ordre = AgentOrdre(
         id=str(uuid.uuid4()), serveur_id=serveur_id, type=type, etat="pose", emis_le=_maintenant(),
-        par_id=par_id, par_nom=par_nom[:100], source=source,
+        par_id=par_id, par_nom=par_nom[:100], source=source, **mission,
     )
     db.add(ordre)
     await purger(db)
@@ -185,14 +203,18 @@ async def poser(
 
 
 async def ordres_poses(db: AsyncSession, maintenant: datetime, serveur_id: int) -> list[AgentOrdre]:
-    """Les ordres `pose` non expirés de ce serveur, dans l'ordre d'émission, `PAR_APPEL` au plus."""
+    """Les ordres `pose` non expirés de ce serveur, dans l'ordre d'émission, `PAR_APPEL` au plus. Le délai dépend du type
+    (`expire_apres`) : un ordre de mission expiré n'occupe pas une place."""
     return list(
         (
             await db.execute(
                 select(AgentOrdre)
                 .where(
                     AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose",
-                    AgentOrdre.emis_le > maintenant - EXPIRE_APRES,
+                    or_(
+                        and_(AgentOrdre.type.in_(TYPES_MISSION), AgentOrdre.emis_le > maintenant - EXPIRE_MISSION_APRES),
+                        and_(AgentOrdre.type.not_in(TYPES_MISSION), AgentOrdre.emis_le > maintenant - EXPIRE_APRES),
+                    ),
                 )
                 .order_by(AgentOrdre.emis_le, AgentOrdre.id)
                 .limit(PAR_APPEL)
@@ -227,6 +249,57 @@ async def rendre(
             update(AgentOrdre)
             .where(AgentOrdre.id == ordre_id, AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "remis")
             .values(etat=statut, rendu_le=maintenant, detail=detail, version=version)
+            .returning(AgentOrdre.id)
+            .execution_options(synchronize_session=False)
+        )
+    ).scalars().all()
+    return bool(lignes)
+
+
+def pour_l_agent(ordre: AgentOrdre) -> dict:
+    """Ce que le canal remet d'un ordre. Un ordre d'aujourd'hui : ses trois clés, rien d'autre. Un des cinq ordres qui
+    agissent y ajoute l'instance, la mission attendue et le préavis (et `mission` pour charger) ; une annulation,
+    l'instance et l'ordre visé."""
+    remis = {"id": ordre.id, "type": ordre.type, "emis": _iso(ordre.emis_le)}
+    if ordre.type == TYPE_ANNULER:
+        remis |= {"instance": ordre.instance, "annule": ordre.annule}
+    elif ordre.type in TYPES_AGIR:
+        remis["instance"] = ordre.instance
+        if ordre.type == "mission-charger":
+            remis["mission"] = ordre.mission
+        remis |= {
+            "attendue": ordre.attendue,
+            "attendue_depuis": _iso(ordre.attendue_depuis),
+            "preavis_s": ordre.preavis_s or 0,
+            "preavis_texte": ordre.preavis_texte,
+        }
+    return remis
+
+
+def etape_dite(detail: str | None) -> str | None:
+    """L'étape que dit le `detail` d'un `en-cours` (« préavis » ou « chargement »), accents et casse ignorés ; `None` pour
+    tout autre texte."""
+    nu = "".join(c for c in unicodedata.normalize("NFKD", detail or "") if not unicodedata.combining(c)).casefold()
+    return nu if nu in ETAPES else None
+
+
+async def avancer(db: AsyncSession, ordre_id: str, etape: str | None, *, serveur_id: int) -> bool:
+    """`en-cours` sur un ordre de mission `remis` et non rendu de ce serveur : note l'étape (aucune si `etape` est nulle ;
+    `chargement` ne revient jamais à `preavis`), l'ordre reste `remis`. Faux quand l'ordre n'est pas de ceux-là."""
+    if etape is None:
+        valeur = AgentOrdre.etape
+    elif etape == "preavis":
+        valeur = case((AgentOrdre.etape == "chargement", "chargement"), else_="preavis")
+    else:
+        valeur = etape
+    lignes = (
+        await db.execute(
+            update(AgentOrdre)
+            .where(
+                AgentOrdre.id == ordre_id, AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "remis",
+                AgentOrdre.type.in_(TYPES_MISSION),
+            )
+            .values(etape=valeur)
             .returning(AgentOrdre.id)
             .execution_options(synchronize_session=False)
         )

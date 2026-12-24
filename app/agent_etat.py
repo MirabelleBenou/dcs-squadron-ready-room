@@ -4,7 +4,7 @@ d'historique), l'en-tête qui dit « rien n'a changé », les comptes, les duré
 (`GET /api/command/agent`, clé `etat`) et Discord (`/rr-agent statut`).
 
 Seules les clés du contrat se gardent (`cle`, `nom`, `etat`, `depuis`, `mission`, `joueurs`, et `cause`, lot « Le
-diagnostic de l'agent ») : toute autre est ignorée, jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
+diagnostic de l'agent », et `pilotable`, lot « Piloter les missions : le socle ») : toute autre est ignorée, jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
 `agent_ordres._maintenant`, que les routes passent.
 """
 from __future__ import annotations
@@ -69,17 +69,23 @@ def _texte(valeur) -> str | None:
     return propre if propre.strip() else None
 
 
-def _instance(brute, vues: set) -> dict:
+def cle_valide(cle) -> bool:
+    """La règle de la clé d'une instance (`cle`) : un texte de 1 à `CLE_MAX` caractères, sans barre ni contre-barre, que la
+    base range tel quel. Lot « Piloter les missions : le socle » : la liste des missions la partage avec l'état."""
     from app.agent import _nettoye      # local : `app.agent` importe ce module
 
+    # `_nettoye(cle) != cle` : un `NUL` ou un demi-substitut, que la base ne range pas.
+    return (
+        isinstance(cle, str) and 1 <= len(cle) <= CLE_MAX and "/" not in cle and "\\" not in cle
+        and _nettoye(cle) == cle
+    )
+
+
+def _instance(brute, vues: set) -> dict:
     if not isinstance(brute, dict):
         raise CorpsRefuse("Instance illisible.")
     cle = brute.get("cle")
-    # `_nettoye(cle) != cle` : un `NUL` ou un demi-substitut, que la base ne range pas.
-    if (
-        not isinstance(cle, str) or not 1 <= len(cle) <= CLE_MAX or "/" in cle or "\\" in cle
-        or _nettoye(cle) != cle or cle in vues
-    ):
+    if not cle_valide(cle) or cle in vues:
         raise CorpsRefuse("Clé d'instance refusée.")
     vues.add(cle)
     etat = brute.get("etat")
@@ -98,8 +104,10 @@ def _instance(brute, vues: set) -> dict:
     cause = brute.get("cause")
     if etat != "inconnu" or not isinstance(cause, str) or cause not in CAUSES:
         cause = None
+    # Lot « Piloter les missions : le socle » : `pilotable` n'est vrai que s'il vaut exactement `true` ; jamais un refus.
     return {
         "cle": cle, "nom": nom, "etat": etat, "depuis": depuis, "mission": mission, "joueurs": joueurs, "cause": cause,
+        "pilotable": brute.get("pilotable") is True,
     }
 
 
@@ -203,20 +211,25 @@ def _duree(depuis: str | None, releve_le: datetime, recu_le: datetime, fin: date
     return max(0, int(ecoule.total_seconds()))
 
 
+def injoignable(ligne: AgentEtat, maintenant: datetime) -> bool:
+    """Aucun signe de l'agent (envoi ou en-tête) depuis `INJOIGNABLE_APRES` ou plus."""
+    return maintenant - _aware(ligne.vu_le) >= INJOIGNABLE_APRES
+
+
 def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str | None) -> dict:
     if ligne is None:
         return {
             "id": ident, "nom": nom, "etat": "non-transmis", "age_s": None, "vu_le": None, "comptes": None, "instances": [],
         }
     vu_le, recu_le, releve_le = _aware(ligne.vu_le), _aware(ligne.recu_le), _aware(ligne.releve_le)
-    injoignable = maintenant - vu_le >= INJOIGNABLE_APRES
-    fin = vu_le if injoignable else maintenant
+    muet = injoignable(ligne, maintenant)
+    fin = vu_le if muet else maintenant
     # L'ordre : celui des `cle`, casse ignorée ; il ne dépend jamais de l'état.
     instances = sorted(ligne.instances, key=lambda i: (i["cle"].casefold(), i["cle"]))
     return {
         "id": ident,
         "nom": nom,
-        "etat": "injoignable" if injoignable else "ok",
+        "etat": "injoignable" if muet else "ok",
         "age_s": max(0, int((maintenant - vu_le).total_seconds())),
         "vu_le": _iso(vu_le),
         "comptes": comptes(instances),
@@ -228,6 +241,10 @@ def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str
                 "joueurs": i.get("joueurs"),
                 "duree_s": _duree(i.get("depuis"), releve_le, recu_le, fin),
                 "cause": i.get("cause"),     # nulle aussi pour une ligne d'avant
+                # Lot « Piloter les missions : le socle » : ce que le Centre désigne en posant un ordre.
+                "cle": i["cle"],
+                "depuis": i.get("depuis"),
+                "pilotable": i.get("pilotable") is True,     # faux aussi pour une ligne d'avant
             }
             for i in instances
         ],
