@@ -279,7 +279,7 @@ def pour_l_agent(ordre: AgentOrdre) -> dict:
 def etape_dite(detail: str | None) -> str | None:
     """L'étape que dit le `detail` d'un `en-cours` (« préavis » ou « chargement »), accents et casse ignorés ; `None` pour
     tout autre texte."""
-    nu = "".join(c for c in unicodedata.normalize("NFKD", detail or "") if not unicodedata.combining(c)).casefold()
+    nu = "".join(c for c in unicodedata.normalize("NFKD", detail or "") if not unicodedata.combining(c)).casefold().strip()
     return nu if nu in ETAPES else None
 
 
@@ -378,6 +378,20 @@ async def refuser_du_serveur(db: AsyncSession, serveur_id: int, detail: str, mai
         .values(etat="refuse", rendu_le=maintenant, detail=detail)
         .execution_options(synchronize_session=False)
     )
+
+
+async def refuser_les_missions_posees(db: AsyncSession, serveur_id: int, detail: str, maintenant: datetime) -> bool:
+    """Un jeton remplacé ou révoqué : les ordres de mission encore `pose` de ce serveur passent à `refuse`, avec `detail`,
+    pour ne jamais partir au jeton suivant. Un ordre déjà `remis` et les autres types ne changent pas. Vrai si une ligne a
+    changé. Sans commit ni signal."""
+    lignes = (await db.execute(
+        update(AgentOrdre)
+        .where(AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose", AgentOrdre.type.in_(TYPES_MISSION))
+        .values(etat="refuse", rendu_le=maintenant, detail=detail)
+        .returning(AgentOrdre.id)
+        .execution_options(synchronize_session=False)
+    )).scalars().all()
+    return bool(lignes)
 
 
 async def purger(db: AsyncSession) -> None:

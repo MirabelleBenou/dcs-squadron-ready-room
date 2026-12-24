@@ -182,6 +182,11 @@ class FausseBase:
                     o.etape = "chargement"
                 else:
                     assert "SET etape=agent_ordre.etape" in sql, sql
+        elif "rendu_le" in p and "id_1" not in p:     # les `pose` du serveur, en bloc : tous (retrait) ou les missions (jeton)
+            touches = [o for o in self.ordres if o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]
+                       and ("type_1" not in p or o.type in p["type_1"])]
+            for o in touches:
+                o.etat, o.rendu_le, o.detail = p["etat"], p["rendu_le"], p["detail"]
         elif "rendu_le" in p and "version" not in p:     # l'annulation d'un ordre encore `pose`
             touches = [o for o in self.ordres
                        if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]]

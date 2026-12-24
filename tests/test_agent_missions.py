@@ -7,6 +7,7 @@ migration) se joue au rapport.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import sys
@@ -28,7 +29,8 @@ from app.main import app
 from app.models import AgentMissions
 from test_agent_etat import Base, corps as corps_etat, envoyer as envoyer_etat, instance
 from test_agent_ordres import (
-    ADMIN, CANAL, CENTRE, T0, TestClient, _Resultat, cookie_de_session, donner_un_jeton, poser, rendre,
+    ADMIN, CANAL, CENTRE, T0, TestClient, _Enregistreur, _Resultat, _sql, cookie_de_session, donner_un_jeton, poser, rendre,
+    serveur_dcs,
 )
 
 ROUTE = "/api/agent/missions"
@@ -445,9 +447,23 @@ def test_en_cours_note_l_etape(banc, type_):
 @pytest.mark.parametrize("detail,attendue", [
     ("préavis", "preavis"), ("PRÉAVIS", "preavis"), ("Preavis", "preavis"), ("pre\u0301avis", "preavis"),
     ("CHARGEMENT", "chargement"), ("chargement…", None), ("le préavis", None),
+    ("  préavis ", "preavis"), ("\tChargement\r\n", "chargement"), ("\u00a0préavis\u00a0", "preavis"), ("pré avis", None),
 ])
 def test_en_cours_accents_et_casse(banc, detail, attendue):
     assert agent_ordres.etape_dite(detail) == attendue
+
+
+def test_sql_de_l_etape_chargement_ne_revient_jamais_a_preavis():
+    base = _Enregistreur()
+    for dite in ("preavis", "chargement", None):
+        asyncio.run(agent_ordres.avancer(base, "a", dite, serveur_id=7))
+    preavis, chargement, muet = (_sql(r) for r in base.requetes)
+    assert preavis.startswith("UPDATE agent_ordre SET etape=CASE WHEN (agent_ordre.etape = 'chargement') "
+                              "THEN 'chargement' ELSE 'preavis' END WHERE ")
+    assert chargement.startswith("UPDATE agent_ordre SET etape='chargement' WHERE ")
+    assert muet.startswith("UPDATE agent_ordre SET etape=agent_ordre.etape WHERE ")
+    for sql in (preavis, chargement, muet):
+        assert "agent_ordre.id = 'a'" in sql and "agent_ordre.serveur_id = 7" in sql and "agent_ordre.etat = 'remis'" in sql
 
 
 def test_en_cours_en_retard(banc):
@@ -487,6 +503,62 @@ ROLE_PILOTE_AGENT = "800000000000000001"
 PILOTE = {"id": "333", "name": "Hunter", "roles": [ROLE_PILOTE_AGENT]}
 MEMBRE = {"id": "222", "name": "Odin", "roles": []}
 LISTE = [mission("m-1", VUE), mission("m-2", "Syrie {mission} {x}")]
+
+
+def geste_sur_le_jeton(banc, geste):
+    if geste == "remplace":
+        r = banc.centre.post(CENTRE + "/jeton?serveur=1")
+        assert r.status_code == 201
+        return r.json()["jeton"]
+    assert banc.centre.delete(CENTRE + "/jeton?serveur=1").status_code == 204
+    return donner_un_jeton(banc.db)
+
+
+@pytest.mark.parametrize("geste,detail", [("remplace", "jeton remplacé"), ("revoque", "jeton révoqué")])
+def test_un_jeton_qui_part_refuse_les_ordres_de_mission_poses(banc, geste, detail):
+    donner_un_jeton(banc.db)
+    banc.db.serveurs.append(serveur_dcs(2))
+    missions = [poser(banc.db, f"m-{i}", type=t, instance=f"i-{i}") for i, t in enumerate(agent_ordres.TYPES_MISSION)]
+    remis = poser(banc.db, "remis", etat="remis", type="mission-arreter", remis_le=T0, instance=CLE)
+    autres = [poser(banc.db, f"a-{t}", type=t) for t in ("rrlog", "agent-maj", "agent-version", "diagnostic")]
+    ailleurs = poser(banc.db, "ailleurs", type="mission-arreter", serveur_id=2, instance=CLE)
+    banc.horloge["t"] = T0 + SEC
+    avant = agent_ordres.generation_rendu()
+    nouveau = geste_sur_le_jeton(banc, geste)
+    assert [(o.etat, o.rendu_le, o.detail) for o in missions] == [("refuse", T0 + SEC, detail)] * 6
+    assert agent_ordres.generation_rendu() == avant + 1
+    assert (remis.etat, remis.rendu_le, remis.detail) == ("remis", None, None)
+    assert [o.etat for o in autres] == ["pose"] * 4 and ailleurs.etat == "pose"
+    # Le nouveau jeton reçoit les ordres d'aujourd'hui, aucun ordre de mission.
+    assert [o["id"] for o in appeler(banc, nouveau).json()["ordres"]] == sorted(o.id for o in autres)
+    # Le résultat d'un ordre déjà remis s'accepte toujours.
+    assert rendre(banc, nouveau, "remis", {"statut": "fait"}).status_code == 200 and remis.etat == "fait"
+
+
+@pytest.mark.parametrize("geste", ["remplace", "revoque"])
+def test_un_jeton_qui_part_sans_ordre_de_mission_pose_ne_signale_rien(banc, geste):
+    donner_un_jeton(banc.db)
+    o = poser(banc.db, "o-1")
+    avant = agent_ordres.generation_rendu()
+    geste_sur_le_jeton(banc, geste)
+    assert o.etat == "pose" and agent_ordres.generation_rendu() == avant
+
+
+def test_une_emission_refuse_aussi_un_ordre_reste_pose_sans_jeton_actif(banc):
+    """Un ordre de mission resté `pose` sur un serveur sans jeton actif ne part pas au jeton émis ensuite."""
+    donner_un_jeton(banc.db, revoque=True)
+    o = poser(banc.db, "m", type="mission-arreter", instance=CLE)
+    nouveau = geste_sur_le_jeton(banc, "remplace")
+    assert (o.etat, o.detail) == ("refuse", "jeton remplacé")
+    assert appeler(banc, nouveau).status_code == 204
+
+
+def test_un_serveur_retire_dit_toujours_serveur_retire(banc):
+    donner_un_jeton(banc.db)
+    donner_un_jeton(banc.db, serveur_id=2)
+    ordres = [poser(banc.db, "m", type="mission-arreter", instance=CLE), poser(banc.db, "r")]
+    assert banc.centre.delete(CENTRE + "/serveurs/1").status_code == 204
+    assert [(o.etat, o.detail) for o in ordres] == [("refuse", "Serveur retiré.")] * 2
 
 
 def etat_avec(banc, jeton, etat="en-cours", **plus):

@@ -3746,9 +3746,12 @@ async def post_agent_jeton(
     ancien = await agent_mod.jeton_actif(db, cible.id)
     mode = ancien.mode_impose if ancien is not None else None
     await _revoquer_du_serveur(db, cible.id, maintenant)
+    refuses = await agent_ordres.refuser_les_missions_posees(db, cible.id, "jeton remplacé", agent_ordres._maintenant())
     clair = _poser_le_jeton(db, cible.id, user, maintenant, mode)
     journal.consigner(db, user, "agent.jeton.emis", objet=await agent_mod.objet_du_geste(db, cible), toujours=True)
     await db.commit()
+    if refuses:
+        agent_ordres.signaler_rendu()     # après le commit, comme un résultat rendu
     return {"jeton": clair, "emis_le": maintenant.isoformat()}
 
 
@@ -3922,8 +3925,11 @@ async def delete_agent_jeton(
     if cible is None or await agent_mod.jeton_actif(db, cible.id) is None:
         raise HTTPException(status_code=409, detail="Aucun jeton actif.")
     await _revoquer_du_serveur(db, cible.id, datetime.now(timezone.utc))
+    refuses = await agent_ordres.refuser_les_missions_posees(db, cible.id, "jeton révoqué", agent_ordres._maintenant())
     journal.consigner(db, user, "agent.jeton.revoque", objet=await agent_mod.objet_du_geste(db, cible), toujours=True)
     await db.commit()
+    if refuses:
+        agent_ordres.signaler_rendu()     # après le commit, comme un résultat rendu
     return Response(status_code=204)
 
 
