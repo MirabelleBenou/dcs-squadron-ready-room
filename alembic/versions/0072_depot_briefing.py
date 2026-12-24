@@ -6,7 +6,8 @@
 tel quel. Le modèle les déclare : `alembic check` reste propre.
 
 Additive. Réversible : la descente efface d'abord les lignes `briefing` (leurs fichiers deviennent orphelins sur
-le volume `depots` : la purge quotidienne les efface), retire l'index, puis remet l'ancien CHECK.
+le volume `depots` : la purge quotidienne les efface), retire l'index, puis remet l'ancien CHECK. Elle emporte
+aussi les lignes `depot_message` des briefings : les PDF déjà postés restent sur Discord et s'effacent à la main.
 
 Revision ID: 0072
 Revises: 0071

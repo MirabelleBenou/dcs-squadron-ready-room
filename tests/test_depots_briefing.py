@@ -323,6 +323,14 @@ def test_message_et_piece_jointe(monkeypatch, tmp_path):
            "Discord a refusé le message (statut 403, code 50013 : Missing Permissions).")
     assert depots._prevenus == {} and not depots._en_cours
 
+    # La réponse à l'envoi se perd : un briefing a pu arriver, le texte fait vérifier le salon ; celui d'un travail ne
+    # change pas. Le délai ne s'arme pas.
+    faux.envoi = None
+    gardes = len(base.messages)
+    _refus(lambda: _prevenir(base, P1, briefing), 502, "Discord ne répond pas. Vérifiez le salon avant de reposter.")
+    _refus(lambda: _prevenir(base, P1, travail), 502, "Discord ne répond pas, réessayez plus tard.")
+    assert depots._prevenus == {} and not depots._en_cours and len(base.messages) == gardes
+
 
 @pytest.mark.parametrize("abime", ["absent", "illisible"])
 def test_fichier_absent_404(monkeypatch, tmp_path, abime):

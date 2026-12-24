@@ -860,7 +860,13 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
         )
     if reponse is None:
         logger.warning("Poster sur Discord : Discord injoignable à l'envoi")
-        raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
+        # Lot « Le briefing PDF d'un évènement » : le PDF a pu arriver sans que la réponse revienne ; le délai ne
+        # s'arme pas, le texte le dit avant qu'on reposte.
+        detail = (
+            "Discord ne répond pas. Vérifiez le salon avant de reposter." if depot.kind == "briefing"
+            else "Discord ne répond pas, réessayez plus tard."
+        )
+        raise HTTPException(status_code=502, detail=detail)
     if not 200 <= reponse.status_code < 300:
         raison = discord_rsvp._raison_discord(reponse)
         logger.warning("Poster sur Discord : message refusé (statut %s%s)", reponse.status_code, raison)

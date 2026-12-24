@@ -672,16 +672,16 @@ def test_chef_de_deux_escadrilles_depots(monkeypatch):
         async def execute(self, stmt):
             return _Res([R_BRAVO, R_ALPHA])   # réserve en dernier, l'ordre est celui de la requête
 
-    depot = NS(id="d", event_id="e", occ_date=date(2026, 7, 20), profile_id=PILOTE_A)
+    depot = NS(id="d", event_id="e", occ_date=date(2026, 7, 20), profile_id=PILOTE_A, kind="travail")
 
     async def deposant(db, user, depot_id):
         return depot, NS(), None
 
-    async def choix(profile_id):
+    async def choix(profile_id, kind):
         return {"salons": [{"id": "s1"}], "roles": [{"id": R_ALPHA}, {"id": R_RESERVE}]}
 
     monkeypatch.setattr(depots, "_exiger_deposant", deposant)
-    monkeypatch.setattr(depots, "_exiger_travail", lambda d: None)
+    monkeypatch.setattr(depots, "_exiger_postable", lambda d: None)
     monkeypatch.setattr(depots, "_bot_prevu", lambda: None)
     monkeypatch.setattr(depots, "_choix_ou_502", choix)
     import app.discord_rsvp as discord_rsvp
