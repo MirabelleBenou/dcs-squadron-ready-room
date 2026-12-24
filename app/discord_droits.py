@@ -8,7 +8,7 @@
   `GET /guilds/{g}/members/{id}`. Un cache de 60 s tient le serveur, les salons et le membre du bot ; l'identifiant du
   bot vit autant que le processus ; le membre du déposant se relit toujours. Une lecture qui ne répond pas, ou hors
   2xx, lève `DiscordIndisponible` : jamais un `None` silencieux.
-- `choix_pour(profile_id)` : les salons et les rôles proposés ; `role_mentionnable_dans(role_id, salon_id)` : le
+- `choix_pour(profile_id, joindre=False)` : les salons et les rôles proposés ; `role_mentionnable_dans(role_id, salon_id)` : le
   contrôle du `POST`, dans le salon choisi.
 
 Le module ne lit `discord_rsvp._bot_request` qu'à l'appel (`discord_rsvp` importe `app.depots`, qui importe ce
@@ -22,6 +22,7 @@ from app.config import settings
 ADMINISTRATOR = 1 << 3
 VIEW_CHANNEL = 1 << 10
 SEND_MESSAGES = 1 << 11
+ATTACH_FILES = 1 << 15
 MENTION_EVERYONE = 1 << 17
 
 # Tous les bits : ce que Discord rend à un propriétaire ou à un administrateur.
@@ -192,11 +193,12 @@ async def _membre_du_deposant(profile_id: int) -> dict | None:
 # --- Les choix ------------------------------------------------------------------------------
 
 
-async def choix_pour(profile_id: int) -> dict:
+async def choix_pour(profile_id: int, *, joindre: bool = False) -> dict:
     """`{"salons": [{id, nom}], "roles": [{id, nom}]}`.
 
     Salons : texte (0) ou annonces (5), où le bot a `VIEW_CHANNEL` et `SEND_MESSAGES` et que le déposant voit ;
-    triés par `position` puis nom ; vides quand le déposant n'est pas membre du serveur. Rôles : hors `@everyone`
+    triés par `position` puis nom ; vides quand le déposant n'est pas membre du serveur. Avec `joindre` (lot « Le
+    briefing PDF d'un évènement »), le bot doit aussi avoir `ATTACH_FILES` dans le salon. Rôles : hors `@everyone`
     et hors rôles gérés (bots, intégrations), `mentionable` ou le bot a `MENTION_EVERYONE` au niveau du serveur ;
     triés par nom, sans tenir compte de la casse. Un déposant hors du serveur : ni salon ni rôle."""
     serveur = await _serveur()
@@ -204,7 +206,7 @@ async def choix_pour(profile_id: int) -> dict:
     bot = await _membre_du_bot()
     deposant = await _membre_du_deposant(profile_id)
 
-    ecrire = VIEW_CHANNEL | SEND_MESSAGES
+    ecrire = VIEW_CHANNEL | SEND_MESSAGES | (ATTACH_FILES if joindre else 0)
     proposes = []
     if deposant is not None:
         for salon in salons:

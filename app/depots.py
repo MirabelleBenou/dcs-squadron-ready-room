@@ -12,8 +12,8 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
 - `DELETE /api/depots/{depot_id}` -- le déposant, ou un responsable de la mission (lot « Supprimer un partage »,
   rr-v1.2.0+14) ; le retrait efface aussi, sur Discord, les messages que « Poster sur Discord » a postés pour ce travail ;
 - lot « Poster sur Discord » (rr-v1.2.0+13) : `GET` et `POST /api/depots/{depot_id}/prevenir` -- le déposant seul
-  choisit un salon et un rôle, et le bot y poste le lien du travail (un `travail` seulement : 422 pour un paquet ou
-  un calque) ;
+  choisit un salon et un rôle, et le bot y poste le lien du travail (un `travail` ou un `briefing` : 422 pour un
+  paquet ou un calque) ;
 - lot « Le partage de Mission Map, côté serveur » (rr-v1.2.0+17) : deux `kind` neufs, `paquet` (format
   `dcs-flight-package-v1` ou `-v2`) et `calque` (`dcs-layers-v1`), **plusieurs par pilote** -- chaque `POST` en crée un
   (201), à la différence du `travail` ; au plus 30 paquets et calques par occurrence, tous déposants confondus (409
@@ -22,6 +22,10 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
   corps = le fichier, `nom` facultatif (absent : le nom gardé) ;
   `GET    /api/missions/miennes` -- les occurrences où je suis `present`, de maintenant − 12 h à maintenant + 7 jours,
   avec le compte de leurs paquets et de leurs calques (la tuile à venir de Mission Map) ; un invité : 403.
+- lot « Le briefing PDF d'un évènement » : un `kind` de plus, `briefing`, le PDF du Briefing Generator de Mission
+  Plan. **Un par pilote et par occurrence**, comme le `travail` ; hors du plafond des 30 et des comptes de
+  `/missions/miennes`. Le corps commence par `%PDF-` (422 sinon), rien d'autre n'en est lu ; la lecture le rend en
+  `application/pdf` sous son nom ; « Poster sur Discord » le joint au message, au lieu d'un lien.
 
 Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt, ou, s'il
 est responsable, celui de n'importe qui. Les responsables (`_est_responsable`) : le créateur de l'évènement, qui peut
@@ -33,7 +37,8 @@ ou privé caché ; occurrence absente ou annulée). L'invité est déjà arrêt�
 
 Le contenu ne vit jamais en base : les octets reçus, tels quels, compressés en gzip dans
 `DEPOT_STORAGE_DIR/<id>.json.gz` (écrits dans `_tmp/` puis renommés, jamais réécrits par le serveur).
-Le serveur ne lit dans le fichier que `format`. Le temps réel ne porte qu'un signal (`depots`), jamais un
+Un PDF porte le même suffixe : c'est celui d'un fichier de dépôt, que la purge reconnaît, pas la nature du contenu.
+Le serveur ne lit dans un fichier JSON que `format`, dans un PDF que ses premiers octets. Le temps réel ne porte qu'un signal (`depots`), jamais un
 contenu ni un nom. La purge (`purger_depots`) efface les dépôts échus, les messages Discord de « Poster sur Discord »
 qu'ils avaient et les fichiers sans ligne ; elle est jouée par la boucle quotidienne (`app/discord_rsvp.py`)."""
 from __future__ import annotations
@@ -46,10 +51,12 @@ import logging
 import os
 import re
 import time
+import unicodedata
 import uuid
 import zlib
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -75,15 +82,17 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 # Les formats que le serveur admet pour chaque `kind` : le fichier de travail de Mission Plan ; les paquets de vol (v1, v2) ;
-# les calques. La ligne garde le format reçu.
+# les calques ; le briefing en PDF. La ligne garde le format reçu (celui d'un PDF est posé par le serveur).
 FORMAT_TRAVAIL = "dcs-mission-plan-work-v1"
 FORMAT_PAQUET_V1 = "dcs-flight-package-v1"
 FORMAT_PAQUET_V2 = "dcs-flight-package-v2"
 FORMAT_CALQUE = "dcs-layers-v1"
+FORMAT_BRIEFING = "pdf"
 FORMATS = {
     "travail": (FORMAT_TRAVAIL,),
     "paquet": (FORMAT_PAQUET_V1, FORMAT_PAQUET_V2),
     "calque": (FORMAT_CALQUE,),
+    "briefing": (FORMAT_BRIEFING,),
 }
 # Les `kind` dont un pilote dépose autant qu'il veut (une ligne neuve à chaque dépôt), sous un plafond par occurrence.
 KINDS_MULTIPLES = ("paquet", "calque")
@@ -152,6 +161,23 @@ def _lire_fichier(depot_id: UUID) -> tuple[bytes, str] | None:
         logger.warning("Dépôt : son fichier est illisible")
         return None
     return octets, hashlib.sha256(octets).hexdigest()
+
+
+# Lot « Le briefing PDF d'un évènement » : ce qu'un nom de fichier ne porte pas.
+_HORS_NOM_DE_FICHIER = '/\\:*?"<>|'
+
+
+def _nom_pdf(nom: str) -> str:
+    """Le nom de fichier d'un briefing, à la lecture comme sur Discord : les caractères de contrôle et
+    `/ \\ : * ? " < > |` deviennent `_`, les espaces et les points de fin tombent, un nom vide devient
+    `briefing`, et `.pdf` s'ajoute s'il n'y est pas déjà (sans tenir compte de la casse)."""
+    propre = "".join(
+        "_" if c in _HORS_NOM_DE_FICHIER or unicodedata.category(c) == "Cc" else c for c in nom
+    )
+    while propre and (propre[-1] == "." or propre[-1].isspace()):
+        propre = propre[:-1]
+    propre = propre or "briefing"
+    return propre if propre.lower().endswith(".pdf") else f"{propre}.pdf"
 
 
 def _effacer_fichier(depot_id: UUID) -> bool:
@@ -315,6 +341,12 @@ async def lire_depot(
     if sha_servi != depot.sha256:
         logger.info("Dépôt : l'empreinte du fichier diffère de celle de sa ligne (remplacement en cours ?)")
     entetes["ETag"] = f'"{sha_servi}"'
+    if depot.kind == "briefing":
+        # Le nom s'encode en entier : aucun nom ne peut casser l'en-tête.
+        entetes["Content-Disposition"] = (
+            f"inline; filename=\"briefing.pdf\"; filename*=UTF-8''{quote(_nom_pdf(depot.nom), safe='')}"
+        )
+        return Response(content=octets, media_type="application/pdf", headers=entetes)
     return Response(content=octets, media_type="application/json", headers=entetes)
 
 
@@ -335,9 +367,18 @@ class _Flux:
             return b""
 
 
+def _compresser(octets: bytes, format_lu: str) -> tuple[bytes, str, str]:
+    return gzip.compress(octets, compresslevel=6, mtime=0), hashlib.sha256(octets).hexdigest(), format_lu
+
+
 def _preparer(octets: bytes, kind: str) -> tuple[bytes, str, str]:
     """Hors de la boucle d'évènements : la seule lecture du contenu (un objet JSON dont `format` est
-    l'un de ceux du `kind`), puis le gzip et l'empreinte des octets reçus. Rend (compressé, sha256, format lu)."""
+    l'un de ceux du `kind` ; pour un `briefing`, les seuls premiers octets d'un PDF), puis le gzip et l'empreinte
+    des octets reçus. Rend (compressé, sha256, format)."""
+    if kind == "briefing":
+        if not octets.startswith(b"%PDF-"):
+            raise HTTPException(status_code=422, detail="Le fichier n'est pas un PDF")
+        return _compresser(octets, FORMAT_BRIEFING)
     try:
         contenu = json.loads(octets)
     except (ValueError, RecursionError):
@@ -347,14 +388,15 @@ def _preparer(octets: bytes, kind: str) -> tuple[bytes, str, str]:
     format_lu = contenu.get("format")
     if not isinstance(format_lu, str) or format_lu not in FORMATS[kind]:
         raise HTTPException(status_code=422, detail="Format de fichier non reconnu")
-    return gzip.compress(octets, compresslevel=6, mtime=0), hashlib.sha256(octets).hexdigest(), format_lu
+    return _compresser(octets, format_lu)
 
 
 async def _enregistrer(
     db: AsyncSession, event_id: UUID, occ_date: date, profile_id: int,
     kind: str, nom: str, format_lu: str, taille: int, sha256: str,
 ) -> tuple[UUID, bool]:
-    """La ligne du `travail` : remplacée (même `id`) quand le pilote a déjà son dépôt sur l'occurrence, créée sinon.
+    """La ligne du `travail` ou du `briefing` : remplacée (même `id`) quand le pilote a déjà son dépôt de ce `kind` sur
+    l'occurrence, créée sinon.
     Rend (id, créée). Deux dépôts simultanés du même pilote : l'index unique refuse le second ; il se
     reprend alors comme un remplacement."""
     for _ in range(2):
@@ -641,7 +683,7 @@ async def oublier_messages_des_dates(db: AsyncSession, event_id: UUID, dates) ->
     )
 
 
-# --- Lot « Poster sur Discord » : le bot poste le lien d'un travail partagé ------------------
+# --- Lot « Poster sur Discord » : le bot poste le lien d'un travail partagé, ou le PDF d'un briefing ---
 
 # Au plus un envoi réussi par travail et par quart d'heure : `depot_id -> time.monotonic()` du dernier envoi
 # réussi. En mémoire du processus (l'App tourne en UN SEUL processus) : ni migration, ni trace sur la fiche.
@@ -649,6 +691,8 @@ DELAI_PREVENIR_S = 900.0
 _prevenus: dict[UUID, float] = {}
 # Les travaux dont un envoi court : un second `POST` n'attend pas, il reçoit le même 429.
 _en_cours: set[UUID] = set()
+# Lot « Le briefing PDF d'un évènement » : l'envoi d'une pièce jointe de plusieurs Mio dépasse les 10 s ordinaires.
+DELAI_ENVOI_PDF_S = 60.0
 
 _TEXTE_MAX = 120
 _SAUTS_DE_LIGNE = re.compile("[\r\n\u2028\u2029\x85]+")
@@ -682,10 +726,11 @@ async def _exiger_deposant(db: AsyncSession, user: dict, depot_id: UUID) -> tupl
     return depot, event, occ
 
 
-def _exiger_travail(depot: Depot) -> None:
-    """Lot « Le partage de Mission Map, côté serveur » : « Poster sur Discord » ne vaut que pour un `travail`."""
-    if depot.kind != "travail":
-        raise HTTPException(status_code=422, detail="Seul un travail se poste sur Discord")
+def _exiger_postable(depot: Depot) -> None:
+    """Lot « Le partage de Mission Map, côté serveur », puis « Le briefing PDF d'un évènement » : « Poster sur
+    Discord » ne vaut que pour un `travail` ou un `briefing`."""
+    if depot.kind not in ("travail", "briefing"):
+        raise HTTPException(status_code=422, detail="Seuls un travail et un briefing se postent sur Discord")
 
 
 def _bot_prevu() -> None:
@@ -693,9 +738,10 @@ def _bot_prevu() -> None:
         raise HTTPException(status_code=503, detail="Le bot Discord n'est pas configuré.")
 
 
-async def _choix_ou_502(profile_id: int) -> dict:
+async def _choix_ou_502(profile_id: int, kind: str) -> dict:
     try:
-        return await discord_droits.choix_pour(profile_id)
+        # Un briefing part en pièce jointe : seuls les salons où le bot peut joindre un fichier sont proposés.
+        return await discord_droits.choix_pour(profile_id, joindre=kind == "briefing")
     except discord_droits.DiscordIndisponible:
         logger.warning("Poster sur Discord : lecture de Discord impossible")
         raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
@@ -710,9 +756,9 @@ async def choix_prevenir(
     from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
 
     depot, event, _occ = await _exiger_deposant(db, user, depot_id)
-    _exiger_travail(depot)
+    _exiger_postable(depot)
     _bot_prevu()
-    choix = await _choix_ou_502(depot.profile_id)
+    choix = await _choix_ou_502(depot.profile_id, depot.kind)
     salon = discord_rsvp.salon_voulu(event)
     # Lot « Un membre peut appartenir à plusieurs escadrilles » : le déposant peut avoir plusieurs
     # escadrilles ; le rôle proposé est celui de la première que Discord offre, l'active d'abord
@@ -747,7 +793,7 @@ async def prevenir(
     db: AsyncSession = Depends(get_db),
 ):
     depot, _event, occ = await _exiger_deposant(db, user, depot_id)
-    _exiger_travail(depot)
+    _exiger_postable(depot)
     _bot_prevu()
     dernier = _prevenus.get(depot_id)
     if (dernier is not None and time.monotonic() - dernier < DELAI_PREVENIR_S) or depot_id in _en_cours:
@@ -766,7 +812,7 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
 
     # Capturés avant l'envoi : l'insertion du message se fait sous le verrou du déposant, et la session peut avoir expiré.
     depot_id, event_id, occ_date, profile_id = depot.id, depot.event_id, depot.occ_date, depot.profile_id
-    choix = await _choix_ou_502(depot.profile_id)
+    choix = await _choix_ou_502(depot.profile_id, depot.kind)
     if corps.salon_id not in {s["id"] for s in choix["salons"]}:
         raise HTTPException(status_code=422, detail="Salon non disponible")
     if corps.role_id is not None:
@@ -782,20 +828,35 @@ async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _Preveni
 
     profil = await db.get(Profile, depot.profile_id)
     pilote = _texte_sur(profil.global_name or profil.username)
-    lien = f"{settings.BASE_URL.rstrip('/')}/outils/mission-plan/?partage={depot.id}"
     debut = int(occ.start_at_utc.timestamp())
     mention = f"<@&{corps.role_id}> — " if corps.role_id is not None else ""
-    contenu = (
-        f"{mention}**{pilote}** a partagé un travail Mission Plan pour **{_texte_sur(occ.title)}**, "
-        f"le <t:{debut}:F> : « {_texte_sur(depot.nom)} »\n"
-        f"{lien}\n"
-        "-# Lien réservé aux inscrits de la mission, connectés à la Ready Room."
-    )
     autorises = {"parse": []} if corps.role_id is None else {"parse": [], "roles": [corps.role_id]}
-    reponse = await discord_rsvp._bot_request(
-        "POST", f"/channels/{corps.salon_id}/messages",
-        json_body={"content": contenu, "allowed_mentions": autorises, "flags": 4},   # 4 : sans aperçu du lien
-    )
+    chemin = f"/channels/{corps.salon_id}/messages"
+    if depot.kind == "briefing":
+        # Lot « Le briefing PDF d'un évènement » : le PDF en pièce jointe, sans lien. Il se lit ici, après les contrôles
+        # du salon et du rôle : illisible ou absent, rien ne part et le délai ne s'arme pas.
+        nom_fichier = _nom_pdf(depot.nom)
+        contenu = f"{mention}**{pilote}** a partagé le briefing de **{_texte_sur(occ.title)}**, le <t:{debut}:F>."
+        lu = await asyncio.to_thread(_lire_fichier, depot_id)
+        if lu is None:
+            raise HTTPException(status_code=404, detail="Dépôt introuvable")
+        reponse = await discord_rsvp._bot_request(
+            "POST", chemin,
+            json_body={"content": contenu, "allowed_mentions": autorises},
+            fichier=(nom_fichier, lu[0], "application/pdf"), delai=DELAI_ENVOI_PDF_S,
+        )
+    else:
+        lien = f"{settings.BASE_URL.rstrip('/')}/outils/mission-plan/?partage={depot.id}"
+        contenu = (
+            f"{mention}**{pilote}** a partagé un travail Mission Plan pour **{_texte_sur(occ.title)}**, "
+            f"le <t:{debut}:F> : « {_texte_sur(depot.nom)} »\n"
+            f"{lien}\n"
+            "-# Lien réservé aux inscrits de la mission, connectés à la Ready Room."
+        )
+        reponse = await discord_rsvp._bot_request(
+            "POST", chemin,
+            json_body={"content": contenu, "allowed_mentions": autorises, "flags": 4},   # 4 : sans aperçu du lien
+        )
     if reponse is None:
         logger.warning("Poster sur Discord : Discord injoignable à l'envoi")
         raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")

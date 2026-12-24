@@ -1739,7 +1739,7 @@ def test_prevenir_travail_seul(monkeypatch, tmp_path):
     _, travail = _deposer(base, ev, P1, _travail())
 
     # Un paquet, un calque : 422 sur les deux routes (le bot n'est pas configuré ici : le 422 passe avant le 503).
-    texte = "Seul un travail se poste sur Discord"
+    texte = "Seuls un travail et un briefing se postent sur Discord"
     for rendu in (paquet, calque):
         depot_id = uuid.UUID(rendu["id"])
         _refus(lambda: _choix(base, P1, depot_id), 422, texte)

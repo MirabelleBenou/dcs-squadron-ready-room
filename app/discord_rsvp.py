@@ -335,12 +335,16 @@ def _raison_discord(response: httpx.Response) -> str:
 
 
 async def _bot_request(
-    method: str, path: str, *, json_body: Optional[dict] = None
+    method: str, path: str, *, json_body: Optional[dict] = None,
+    fichier: Optional[tuple[str, bytes, str]] = None, delai: float = 10.0,
 ) -> Optional[httpx.Response]:
     """Requête REST bot générique : attend les limites annoncées par Discord
     (par route et globale), réessaie un 429 jusqu'à deux fois (durée annoncée
     au-delà de 10 s : réponse rendue telle quelle), jamais d'exception
-    propagée (cf. brief §7b)."""
+    propagée (cf. brief §7b). Lot « Le briefing PDF d'un évènement » : avec
+    `fichier` `(nom, octets, type)`, l'appel part en `multipart/form-data`
+    (`payload_json` pour le JSON, `files[0]` pour le fichier) ; `delai` est
+    celui du client. Ni le nom ni le contenu du fichier au journal."""
     # Lot « rr-planif-discord » : sans jeton, aucun appel réseau.
     if not settings.bot_token_present:
         logger.warning("Bot Discord : jeton absent, %s %s non envoyé", method, _masquer(path))
@@ -348,11 +352,18 @@ async def _bot_request(
     headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
     cle = _cle_route(method, path)
     try:
-        async with httpx.AsyncClient(base_url=_API_BASE, timeout=10.0) as client:
+        async with httpx.AsyncClient(base_url=_API_BASE, timeout=delai) as client:
             essai = 0
             while True:
                 await _attendre_limites(cle)
-                response = await client.request(method, path, json=json_body, headers=headers)
+                if fichier is None:
+                    response = await client.request(method, path, json=json_body, headers=headers)
+                else:
+                    # Des octets, pas un flux : un nouvel essai après un 429 renvoie le fichier entier.
+                    response = await client.request(
+                        method, path, headers=headers,
+                        data={"payload_json": json.dumps(json_body or {})}, files={"files[0]": fichier},
+                    )
                 duree = _noter_reponse(cle, response)
                 if duree is None or essai >= _ESSAIS_429_MAX or duree > _ATTENTE_MAX_S:
                     return response
