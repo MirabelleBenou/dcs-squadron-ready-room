@@ -2881,7 +2881,7 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:var(--fs-xs); paddin
 #screen-app[data-module="command"] table.cc-table td.sqn-full{font-family:var(--font-mono);font-size:var(--fs-xs);}
 #screen-app[data-module="command"] table.cc-table td .vide{color:var(--text-mute);}
 #screen-app[data-module="command"] table.cc-table td.sqn-role{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);white-space:nowrap;}
-#screen-app[data-module="command"] table.cc-table td.sqn-role .absent{font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-xs);color:var(--coa-red);}
+#screen-app[data-module="command"] table.cc-table td.sqn-role .absent,#screen-app[data-module="command"] #view-cc-serveur .srv-dernier .absent{font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-xs);color:var(--coa-red);}
 #screen-app[data-module="command"] .sqn-status{display:inline-flex;align-items:center;gap:var(--sp-4);font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-xs);}
 #screen-app[data-module="command"] .sqn-status::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor;}
 #screen-app[data-module="command"] .sqn-status.actif{color:var(--ok);}
@@ -4843,13 +4843,13 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-id.vieux,#screen-app[data-module="command"] #view-cc-serveur .srv-id.vieux *{color:var(--text-mute);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-p .cc-row+.cc-hint{margin:var(--sp-8) 0 0;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-fin{margin-left:auto;}
-#screen-app[data-module="command"] #view-cc-serveur .srv-dernier{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-4) var(--sp-8);margin:var(--sp-12) 0 0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-dernier{margin:var(--sp-12) 0 0;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-h{margin:var(--sp-20) 0 var(--sp-4);font-family:var(--font-label);font-weight:600;font-size:var(--fs-sm);letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-l{list-style:none;margin:0;padding:0;border-top:1px solid var(--border);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-m{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 var(--sp-12);min-height:44px;padding:var(--sp-4) var(--sp-8);border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-m.la{background:var(--group-band);color:var(--ink);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-m .rr-confirm{grid-column:1/-1;margin-bottom:var(--sp-8);}
-#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row{margin:var(--sp-8) 0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-l+.cc-row{margin:var(--sp-8) 0;}
 #screen-app[data-module="command"] #view-cc-serveur #cc-srv-inst-nom{overflow-wrap:anywhere;}
 /* au grand écran, toute la largeur : les feuilles se rangent d'elles-mêmes */
 html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur.view{max-width:none;}

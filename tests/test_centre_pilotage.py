@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -309,6 +310,8 @@ def test_la_liste_des_missions(banc, ecran, largeur):
     expect(lignes.nth(1)).to_have_class(re.compile(r"\bla\b"))
     expect(lignes.nth(1).locator(".sqn-status")).to_have_text("En cours", ignore_case=True)
     expect(lignes.nth(1).locator("button")).to_have_count(0)
+    expect(page.locator("#srv-charger-m-3")).to_have_text("Charger", ignore_case=True)
+    expect(page.locator("#srv-charger-m-3")).to_have_attribute("aria-label", "Charger « Mission 3 »")
     page.locator("#srv-tout").click()
     expect(lignes).to_have_count(12)
     expect(page.locator("#srv-suite")).to_be_focused()
@@ -360,6 +363,62 @@ def test_la_liste_des_missions(banc, ecran, largeur):
     assert envois[-1]["attendue"] is None and envois[-1]["preavis_s"] == 0
 
 
+def envoi_retenu_et_mission_sans_nom(banc, page, s):
+    """Une mission sans nom ; le `POST` puis la relecture retenus ; un refus qui revient après un changement de fiche."""
+    etat(banc, s.jeton, instance(mission=None), instance(cle="DCS.server2", nom="Entrainement"))
+    relire(page)
+    envois = corps_envoyes(page)
+    relancer, confirmer = page.locator("#srv-g-relancer"), note(page).locator('[data-act="agent-srv-confirmer"]')
+
+    relancer.evaluate("e => e.blur()")
+    relancer.dispatch_event("click")                  # un clic qui ne donne pas le focus (Safari)
+    expect(relancer).to_be_focused()
+    expect(note(page).locator(".rr-confirm-titre")).to_have_text("Relancer « Campagne Caucase » ?", ignore_case=True)
+    expect(note(page).locator(".rr-confirm-texte")).to_contain_text("7 joueurs connectés.")
+
+    retenues = {}
+    page.route(lambda u: urlsplit(u).path in (CENTRE, CENTRE + "/ordres"),
+               lambda route: retenues.__setitem__(route.request.method, route))
+
+    def attendre(methode):
+        for _ in range(100):
+            if methode in retenues:
+                return retenues.pop(methode)
+            page.wait_for_timeout(50)
+        raise AssertionError(methode)
+
+    def rien_ne_part():
+        for bouton in gestes(page).all():
+            expect(bouton).to_be_disabled()
+            bouton.dispatch_event("click")
+        assert len(envois) == 1
+
+    confirmer.click()
+    envoi = attendre("POST")
+    expect(confirmer).to_be_disabled()
+    confirmer.dispatch_event("click")
+    rien_ne_part()
+    envoi.fallback()                                  # la réponse arrive, la relecture est retenue
+    relecture = attendre("GET")
+    expect(note(page)).to_have_count(0)
+    rien_ne_part()
+    relecture.fallback()
+    expect(bande(page)).to_contain_text("Relancer · En attente")
+    page.locator("#srv-annuler-ordre").click()
+    attendre("POST").fallback()
+    attendre("GET").fallback()
+    expect(bande(page)).to_have_count(0)
+
+    relancer.click()
+    confirmer.click()
+    envoi = attendre("POST")
+    fiche(page, s.id, "DCS.server2").click()          # la fiche change avant que le refus revienne
+    envoi.fulfill(status=409, content_type="application/json", body='{"detail": "La mission a changé."}')
+    attendre("GET").fallback()
+    expect(page.locator("#toast.erreur")).to_contain_text("La mission a changé.")
+    expect(page.locator(PANNEAU + " .cc-note.deny")).to_have_count(0)
+
+
 @LARGEURS
 def test_refus_note_qui_se_ferme_et_relecture_qui_ne_coupe_rien(banc, ecran, largeur):
     s = brancher(banc, "Alpha", instance())
@@ -375,12 +434,14 @@ def test_refus_note_qui_se_ferme_et_relecture_qui_ne_coupe_rien(banc, ecran, lar
     relancer.click()
     preavis.select_option("300")
     preavis.focus()
+    preavis.evaluate("e => e.dataset.marque = 'gardee'")                       # le même nœud après la relecture
     banc.horloge["t"] += timedelta(minutes=2)
     montrer(joueurs=3, depuis=(T0 - timedelta(minutes=134, seconds=1)).isoformat())   # 1 s d'écart : la même mission
     expect(note(page).locator(".rr-confirm-texte")).to_contain_text("3 joueurs connectés.")
     expect(page.locator(PANNEAU + " .srv-id")).to_contain_text("3 joueurs")
     expect(preavis).to_have_value("300")
     expect(preavis).to_be_focused()
+    expect(preavis).to_have_attribute("data-marque", "gardee")
     montrer(depuis=(T0 - timedelta(minutes=1)).isoformat())                            # la mission a été relancée
     expect(note(page)).to_have_count(0)
 
@@ -414,6 +475,7 @@ def test_refus_note_qui_se_ferme_et_relecture_qui_ne_coupe_rien(banc, ecran, lar
     relancer.click()
     montrer(pilotable=False)
     expect(note(page)).to_have_count(0)
+    envoi_retenu_et_mission_sans_nom(banc, page, s)
 
 
 @LARGEURS
@@ -442,6 +504,11 @@ def test_la_bande_de_l_ordre_actif(banc, ecran, largeur):
     relire(page)
     expect(bande(page)).to_contain_text("Relancer · Préavis 1 min")
     sans_debordement(page)
+    resume = page.locator("#cc-srv-ordres")
+    tete = resume.locator("[data-fold]")
+    tete.click()                                                     # replié, le résumé dit le même état qu'au tableau
+    expect(resume).to_contain_text("dernier ordre : préavis")
+    tete.click()
     annuler.click()
     expect(bande(page)).to_contain_text("Annulation demandée")
     expect(annuler).to_have_count(0)
@@ -465,7 +532,17 @@ def test_la_bande_de_l_ordre_actif(banc, ecran, largeur):
     expect(annuler).to_have_count(0)
     rendre(banc, s.jeton, pause, "echec", "DCS n'a pas répondu.")
     relire(page)
-    expect(dernier).to_contain_text("DCS n'a pas répondu")
+    expect(dernier).to_contain_text(re.compile(r"Dernier ordre : Pause, \d\d:\d\d · Échec · DCS n'a pas répondu"))
+    rouge = page.locator("#cc-srv-ordres td.sqn-role .absent").first.evaluate("e => getComputedStyle(e).color")
+    expect(dernier.locator(".absent")).to_have_css("color", rouge)
+
+    pause = poser(banc, s.id, "mission-pause")                       # annulé avant la remise : ni refus, ni « refusé »
+    relire(page)
+    annuler.click()
+    expect(bande(page)).to_have_count(0)
+    tete.click()
+    expect(resume).to_contain_text("dernier ordre : annulé")
+    expect(dernier).to_contain_text(re.compile(r"Dernier ordre : Pause, \d\d:\d\d · Annulé$"))
 
 
 @LARGEURS

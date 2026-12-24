@@ -4711,7 +4711,7 @@ function ccFoldResume(id){
       const ecoute = serveurs.length > 1 ? ccSumFill("cc_sum_ecoute_n", {n: serveurs.filter(s => s.a_l_ecoute).length, total: serveurs.length})
         : !commandAgentActif(serveurs[0]) ? t("cc_sum_jeton_aucun") : t(serveurs[0].a_l_ecoute ? "cc_sum_ecoute_oui" : "cc_sum_ecoute_non");
       const dernier = l.length
-        ? ccSumFill("cc_sum_ordre_dernier", {etat: commandAgentOrdreEtatNom(l[0].etat).toLocaleLowerCase(currentLang === "fr" ? "fr-FR" : "en-GB")})
+        ? ccSumFill("cc_sum_ordre_dernier", {etat: commandAgentOrdreEtatDit(l[0]).toLocaleLowerCase(currentLang === "fr" ? "fr-FR" : "en-GB")})
         : t("cc_sum_ordre_aucun");
       return uiJoin([ecoute, dernier]);
     }
@@ -19924,15 +19924,20 @@ function commandAgentOrdreEtatNom(etat){
   return AGENT_ORDRE_ETATS.includes(etat) ? t("cc_agent_ordre_etat_" + etat) : (etat || "—");
 }
 
-// L'état d'un ordre : « Fait » à la pastille verte ; refusé, échec, sans réponse en rouge ; les autres en étiquette.
-// Lot « Piloter les missions : l'écran » : un ordre de mission remis dit son étape, et son annulation n'est pas un refus.
-function commandAgentOrdreEtatHtml(x){
+// Le nom de l'état d'un ordre, au tableau, au résumé replié et à la ligne « Dernier ordre ». Lot « Piloter les missions :
+// l'écran » : un ordre de mission remis dit son étape, et son annulation n'est pas un refus.
+function commandAgentOrdreEtatDit(x){
   if(commandSrvDeMission(x)){
-    if(commandSrvAnnule(x)) return `<span class="cc-office">${escapeHtml(t("cc_agent_ordre_annule"))}</span>`;
-    if(x.etat === "remis" && (x.etape === "preavis" || x.etape === "chargement")) return `<span class="cc-office">${escapeHtml(t("cc_agent_ordre_etape_" + x.etape))}</span>`;
+    if(commandSrvAnnule(x)) return t("cc_agent_ordre_annule");
+    if(x.etat === "remis" && (x.etape === "preavis" || x.etape === "chargement")) return t("cc_agent_ordre_etape_" + x.etape);
   }
-  if(!AGENT_ORDRE_ETATS.includes(x.etat)) return `<span class="cc-office">${escapeHtml(x.etat || "—")}</span>`;
-  const nom = escapeHtml(commandAgentOrdreEtatNom(x.etat));
+  return commandAgentOrdreEtatNom(x.etat);
+}
+
+// L'état d'un ordre : « Fait » à la pastille verte ; refusé, échec, sans réponse en rouge ; les autres en étiquette.
+function commandAgentOrdreEtatHtml(x){
+  const nom = escapeHtml(commandAgentOrdreEtatDit(x));
+  if(!AGENT_ORDRE_ETATS.includes(x.etat) || (commandSrvDeMission(x) && commandSrvAnnule(x))) return `<span class="cc-office">${nom}</span>`;
   if(x.etat === "fait") return `<span class="sqn-status actif">${nom}</span>`;
   if(x.etat === "refuse" || x.etat === "echec" || x.etat === "sans_reponse") return `<span class="absent">${nom}</span>`;
   return `<span class="cc-office">${nom}</span>`;
@@ -20540,7 +20545,7 @@ function commandSrvNoteHtml(v){
   const n = commandSrvNote, i = v.i;
   const geste = n.type.slice("mission-".length);
   const effet = t(geste !== "charger" ? "cc_srv_p_conf_" + geste + "_texte" : n.tourne ? "cc_srv_p_conf_charger_texte" : "cc_srv_p_conf_charger_vide");
-  const joueurs = n.attendue === null || i.joueurs === null ? ""
+  const joueurs = (!n.tourne && n.attendue === null) || i.joueurs === null ? ""
     : i.joueurs === 0 ? t("cc_srv_p_aucun_joueur") : i.joueurs === 1 ? t("cc_srv_p_un_joueur") : escFill(t("cc_srv_p_n_joueurs"), {n: i.joueurs});
   const preavis = n.tourne && i.joueurs !== 0
     ? `<div class="cc-row"><label class="cc-office" for="srv-preavis">${escapeHtml(t("cc_srv_p_preavis"))}</label><select class="cc-set" id="srv-preavis" data-act="agent-srv-preavis">` +
@@ -20576,15 +20581,15 @@ function commandSrvDernierHtml(v){
   if(!x) return "";
   const texte = escFill(t("cc_srv_p_dernier"), {ordre: commandSrvNomOrdre(x.type, x.mission), heure: fmtLocalTime(x.emis_le)});
   const reponse = commandAgentOrdreReponseHtml(x);
-  return `<p class="cc-hint srv-dernier"><span${chezVousTitre(x.emis_le)}>${escapeHtml(texte)}</span>${commandAgentOrdreEtatHtml(x)}` +
-    `${reponse === "—" ? "" : `<span>${reponse}</span>`}</p>`;
+  return `<p class="cc-hint srv-dernier">${uiJoin([`<span${chezVousTitre(x.emis_le)}>${escapeHtml(texte)}</span>`,
+    commandAgentOrdreEtatHtml(x), reponse === "—" ? "" : reponse])}</p>`;
 }
 
 // Un bouton de commande : grisé, il renvoie à l'aide, sinon à la ligne d'état.
-function commandSrvBoutonHtml(v, id, type, decrit, mission){
+function commandSrvBoutonHtml(v, id, type, decrit, mission){   // `mission` : celle de la liste, pour « Charger »
   const grise = commandSrvOccupe || !commandSrvPossible(type, v);
   return `<button type="button" class="btn btn-sm cc-act" id="${id}" data-act="agent-srv-geste" data-type="${type}"` +
-    `${mission ? ` data-mission="${escapeAttr(mission)}"` : ""}${grise ? ` disabled aria-describedby="${decrit}"` : ""}>${escapeHtml(commandSrvNomOrdre(type))}</button>`;
+    `${mission ? ` data-mission="${escapeAttr(mission.id)}" aria-label="${escapeAttr(commandSrvNomOrdre(type, mission.nom))}"` : ""}${grise ? ` disabled aria-describedby="${decrit}"` : ""}>${escapeHtml(commandSrvNomOrdre(type))}</button>`;
 }
 
 // « Missions du serveur », dans l'ordre reçu ; `note` : la note de « Charger », sous la ligne de sa mission.
@@ -20604,7 +20609,7 @@ function commandSrvMissionsHtml(v, decrit, note){
   const lignes = (plier ? missions.slice(0, COMMAND_SRV_VUES) : missions).map((m, rang) => {
     const courante = tourne && m.id === en_cours;
     return `<li class="srv-m${courante ? " la" : ""}"${rang === COMMAND_SRV_VUES ? ' id="srv-suite" tabindex="-1"' : ""}><span>${escapeHtml(m.nom)}</span>` +
-      (courante ? commandSrvPastille(COMMAND_SRV_INSTANCE, v.i.etat) : commandSrvBoutonHtml(v, "srv-charger-" + m.id, "mission-charger", decrit, m.id)) +
+      (courante ? commandSrvPastille(COMMAND_SRV_INSTANCE, v.i.etat) : commandSrvBoutonHtml(v, "srv-charger-" + m.id, "mission-charger", decrit, m)) +
       (note && note.mission === m.id ? note.html : "") + `</li>`;
   }).join("");
   const tout = plier ? `<div class="cc-row"><button type="button" class="btn btn-sm" id="srv-tout" data-act="agent-srv-tout" aria-controls="srv-missions" aria-expanded="false">${escapeHtml(escFill(t("cc_agent_ordres_tout"), {n: missions.length}))}</button></div>` : "";
@@ -20703,10 +20708,13 @@ function commandSrvOuvrirNote(type, v, mission){
   }
   commandSrvRefus = null;
   commandSrvChoix = {serveur: v.s.id, cle: v.i.cle, auto: false};
-  commandSrvNote = {type, serveur: v.s.id, cle: v.i.cle, mission: m ? m.id : null, nom: m ? m.nom : v.i.mission,
+  commandSrvNote = {type, serveur: v.s.id, cle: v.i.cle, mission: m ? m.id : null, nom: m ? m.nom : v.i.mission || v.i.nom,
     attendue: v.i.mission || null, depuis: v.i.depuis || null, tourne: v.i.etat === "en-cours" || v.i.etat === "en-pause",
     preavis: COMMAND_SRV_PREAVIS_DEFAUT, err: null, occupe: false};
   renderCommandServeur();
+  // Safari ne donne pas le focus au bouton cliqué : sans lui, Échap ne répondrait pas.
+  const bouton = document.getElementById(commandSrvIdGeste(type, mission));
+  if(bouton && document.activeElement !== bouton) bouton.focus({preventScroll:true});
 }
 
 async function commandSrvRelever(){
@@ -20750,6 +20758,11 @@ async function commandSrvEnvoyer(v, corps, note, retour){
   if(note) note.occupe = false;
   commandAgentRedessinerSiChange();
   commandSrvReprendre(retour);
+  if(refus !== null){
+    // La fiche a changé, ou la note n'est plus là : le refus ne se perd pas, le message bref le dit.
+    const meme = !!commandSrvChoix && commandSrvChoix.serveur === serveur && commandSrvChoix.cle === cle;
+    if(!commandSrvAffiche() || !meme || (note ? commandSrvNote !== note : commandSrvRefus === null)) showToast(refus, "erreur");
+  }
   commandAgentSuivre(36);
   if(commandSrvAffiche()) commandSrvRelire(COMMAND_SRV_PERIODE);
 }
