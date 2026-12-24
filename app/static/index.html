@@ -939,7 +939,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <div class="cc-block" id="blk-agent">
         <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-agent" aria-expanded="false" aria-controls="blk-agent-corps"><span data-i18n="cc_rights_agent_title">Piloter l'agent</span></button></h3>
         <div class="cc-fold-corps" id="blk-agent-corps" hidden>
-        <p class="cc-hint" data-i18n="cc_rights_agent_hint">Rôles Discord autorisés à envoyer des ordres à l'agent du serveur DCS : /rr-agent sur Discord et onglet Serveur DCS. Les administrateurs de la Ready Room et du serveur Discord le sont toujours.</p>
+        <p class="cc-hint" data-i18n="cc_rights_agent_hint">Rôles Discord autorisés à envoyer des ordres à l'agent du serveur DCS et à piloter ses missions : /rr-agent sur Discord et onglet Serveur DCS. Les administrateurs de la Ready Room et du serveur Discord le sont toujours.</p>
         <p class="cc-hint" data-i18n="cc_rights_agent_reload_hint">Un octroi ne prend effet qu'au rechargement de la page.</p>
 
         <div class="cc-row" id="row-agent"></div>
@@ -1091,7 +1091,9 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   <!-- ---- Vue : Centre de Commandement / Serveur DCS (rr-v1.3.0+60, « Les ordres à l'agent ») ----
        #view-cc-serveur. Cartouche recopiée de #view-cc-archives ; la page (ordres, jeton, version, reçus) est remplie par
        app.js (renderCommandServeur). Lot « L'état du serveur DCS » : la bande (posée dans la cartouche), le panneau
-       « Instances » (#cc-srv-inst) et, au grand écran pour un administrateur, la seconde feuille « Agent ». -->
+       « Instances » (#cc-srv-inst) et, au grand écran pour un administrateur, la feuille « Agent ». Lot « Piloter les
+       missions : l'écran » : le panneau de l'instance choisie, sous les fiches (#cc-srv-ici) ou, au grand écran, sur sa
+       propre feuille. -->
   <div id="view-cc-serveur" class="view hidden" role="main">
     <div class="stage">
       <section class="sheet">
@@ -1104,8 +1106,18 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div class="body">
 
     <div id="cc-srv-inst"></div>
+    <div id="cc-srv-ici"></div>
     <div id="cc-srv-fiche"></div>
   </div>
+      </section>
+      <section class="sheet" id="cc-srv-feuille-inst" hidden>
+        <div class="cartouche">
+          <div class="c-tt">
+            <h2 class="c-title ink worn" style="margin:0" id="cc-srv-inst-nom"></h2>
+            <span class="c-sub" id="cc-srv-inst-sous"></span>
+          </div>
+        </div>
+        <div class="body" id="cc-srv-choisie"></div>
       </section>
       <section class="sheet" id="cc-srv-feuille" hidden>
         <div class="cartouche">

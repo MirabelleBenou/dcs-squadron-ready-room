@@ -1178,7 +1178,7 @@ const I18N = {
     cc_rights_debrief_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page — pas immédiatement, à la différence de l'accès à l'application.",
     // rr-v1.3.0+61 : le droit « Piloter l'agent » (capacité agent.pilot) : /rr-agent sur Discord et les ordres de l'onglet Serveur DCS.
     cc_rights_agent_title:"Piloter l'agent",
-    cc_rights_agent_hint:"Rôles Discord autorisés à envoyer des ordres à l'agent du serveur DCS : /rr-agent sur Discord et onglet Serveur DCS. Les administrateurs de la Ready Room et du serveur Discord le sont toujours.",
+    cc_rights_agent_hint:"Rôles Discord autorisés à envoyer des ordres à l'agent du serveur DCS et à piloter ses missions : /rr-agent sur Discord et onglet Serveur DCS. Les administrateurs de la Ready Room et du serveur Discord le sont toujours.",
     cc_rights_agent_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page.",
     // Lot « Les relances » (R7) : le réglage, à l'écran Droits.
     cc_rights_relances_title:"Relances de planning",
@@ -1546,7 +1546,7 @@ const I18N = {
     cc_agent_ecoute_oui:"À l'écoute",
     cc_agent_ecoute_non:"Pas à l'écoute",
     cc_agent_ecoute_oui_texte:"Délai : quelques secondes.",
-    cc_agent_ecoute_non_texte:"Dernier appel : {date} à {heure}. Un ordre non récupéré sous 15 min expire.",
+    cc_agent_ecoute_non_texte:"Dernier appel : {date} à {heure}. Un ordre non récupéré sous 15 min expire (2 min pour une mission).",
     cc_agent_ecoute_jamais_texte:"Aucun appel reçu. Requis : agent RRA-V1.9.0 ou plus.",
     cc_agent_ordre_rrlog:"Envoyer les .rrlog",
     cc_agent_ordre_agent_maj:"Vérifier les mises à jour",
@@ -1579,8 +1579,8 @@ const I18N = {
     cc_agent_ordre_etat_echec:"Échec",
     cc_agent_ordre_etat_sans_reponse:"Sans réponse",
     cc_agent_ordre_etat_expire:"Expiré",
-    cc_agent_ordre_sans_reponse_texte:"Récupéré, aucun résultat sous 10 min.",
-    cc_agent_ordre_expire_texte:"Non récupéré sous 15 min.",
+    cc_agent_ordre_sans_reponse_texte:"Récupéré, aucun résultat sous {n} min.",
+    cc_agent_ordre_expire_texte:"Non récupéré sous {n} min.",
     cc_agent_ordre_maj_a_jour:"À jour",
     cc_agent_ordre_maj_disponible:"Version disponible",
     cc_agent_ordre_maj_installee:"Version installée",
@@ -1623,6 +1623,60 @@ const I18N = {
     cc_srv_minutes:"{m} min",
     cc_srv_heures:"{h} h {mm}",
     cc_srv_jours:"{j} j",
+    cc_agent_ordre_mission_charger:"Charger",
+    cc_agent_ordre_mission_relancer:"Relancer",
+    cc_agent_ordre_mission_pause:"Pause",
+    cc_agent_ordre_mission_reprendre:"Reprendre",
+    cc_agent_ordre_mission_arreter:"Arrêter",
+    cc_agent_ordre_mission_annuler:"Annuler l'ordre",
+    cc_agent_ordre_charger_nom:"Charger « {mission} »",
+    cc_agent_ordre_etape_preavis:"Préavis",
+    cc_agent_ordre_etape_chargement:"Chargement",
+    cc_agent_ordre_annule:"Annulé",
+    cc_srv_instance:"Instance",
+    cc_srv_p_non:"Pilotage non autorisé : case décochée dans l'agent.",
+    cc_srv_p_requis:"Commandes de mission : agent RRA-V1.11.0 ou plus requis.",
+    cc_srv_p_injoignable:"Serveur injoignable.",
+    cc_srv_p_pas_prete:"Instance pas prête : attend la prochaine mission.",
+    cc_srv_p_dernier:"Dernier ordre : {ordre}, {heure}",
+    cc_srv_p_annulation:"Annulation demandée",
+    cc_srv_p_missions:"Missions du serveur",
+    cc_srv_p_liste_attente:"Liste des missions non reçue.",
+    cc_srv_p_liste_vide:"Aucune mission dans la liste du serveur.",
+    cc_srv_p_liste_coupee:"Les 100 premières missions seulement.",
+    cc_srv_p_liste_erreur:"Lecture des missions impossible.",
+    cc_srv_p_conf_charger:"Charger « {mission} » ?",
+    cc_srv_p_conf_relancer:"Relancer « {mission} » ?",
+    cc_srv_p_conf_arreter:"Arrêter « {mission} » ?",
+    cc_srv_p_conf_charger_texte:"La mission en cours s'arrête.",
+    cc_srv_p_conf_charger_vide:"Le serveur repart sur cette mission.",
+    cc_srv_p_conf_relancer_texte:"La mission repart de zéro.",
+    cc_srv_p_conf_arreter_texte:"DCS reste ouvert, sans mission.",
+    cc_srv_p_aucun_joueur:"Aucun joueur connecté.",
+    cc_srv_p_un_joueur:"1 joueur connecté.",
+    cc_srv_p_n_joueurs:"{n} joueurs connectés.",
+    cc_srv_p_preavis:"Préavis en jeu",
+    cc_srv_p_sans_preavis:"Aucun",
+    cc_srv_d_changee:"La mission a changé.",
+    cc_srv_d_introuvable:"Mission introuvable.",
+    cc_srv_d_rien:"Rien à annuler.",
+    cc_srv_d_instance:"Instance inconnue.",
+    cc_srv_d_deja:"Un ordre est déjà en cours sur cette instance.",
+    cc_srv_d_etat:"Impossible dans l'état actuel de l'instance.",
+    cc_srv_d_ordre:"Ordre inconnu.",
+    cc_srv_d_annulation:"Annulation déjà demandée.",
+    cc_srv_d_chargee:"Mission chargée",
+    cc_srv_d_relancee:"Mission relancée",
+    cc_srv_d_reprise:"Mission reprise",
+    cc_srv_d_tard:"Trop tard : à redemander",
+    cc_srv_d_muet:"DCS n'a pas répondu",
+    cc_srv_d_arret:"DCS s'est arrêté",
+    cc_srv_d_charge_refus:"Chargement refusé par DCS",
+    cc_srv_d_charge_long:"Chargement trop long",
+    cc_srv_d_refus:"Refusé sur le serveur",
+    cc_srv_d_absente:"Commande absente de cette version de DCS",
+    cc_srv_d_jeton_remplace:"Jeton remplacé",
+    cc_srv_d_jeton_revoque:"Jeton révoqué",
     // rr-v1.3.0+60 : l'onglet « Serveur DCS » (titre de page : cc_agent_title), ses quatre boîtes et leurs résumés repliés.
     nav_cc_serveur:"Serveur",
     cc_agent_jeton_titre:"Jeton de l'agent",
@@ -2928,7 +2982,7 @@ const I18N = {
     cc_rights_debrief_reload_hint:"A grant only takes effect on page reload — not immediately, unlike application access.",
     // rr-v1.3.0+61: the "Agent control" right (capability agent.pilot): /rr-agent on Discord and the orders of the DCS server tab.
     cc_rights_agent_title:"Agent control",
-    cc_rights_agent_hint:"Discord roles allowed to send orders to the DCS server agent: /rr-agent on Discord and the DCS server tab. Ready Room and Discord server administrators always are.",
+    cc_rights_agent_hint:"Discord roles allowed to send orders to the DCS server agent and to control its missions: /rr-agent on Discord and the DCS server tab. Ready Room and Discord server administrators always are.",
     cc_rights_agent_reload_hint:"A grant only takes effect on page reload.",
     cc_rights_relances_title:"Planning reminders",
     cc_rights_relances_hint:"Holders of these roles and these accounts receive a Discord DM when a squadron pilot has answered no planning occurrence, neither from the last four weeks nor from the next 90 days — once, when the name is added. A newly added recipient receives the current list at once. With no recipient, no DM is sent; the list stays on the Members screen.",
@@ -3293,7 +3347,7 @@ const I18N = {
     cc_agent_ecoute_oui:"Listening",
     cc_agent_ecoute_non:"Not listening",
     cc_agent_ecoute_oui_texte:"Delay: a few seconds.",
-    cc_agent_ecoute_non_texte:"Last call: {date} at {heure}. An order not fetched within 15 min expires.",
+    cc_agent_ecoute_non_texte:"Last call: {date} at {heure}. An order not fetched within 15 min expires (2 min for a mission).",
     cc_agent_ecoute_jamais_texte:"No call received. Required: agent RRA-V1.9.0 or later.",
     cc_agent_ordre_rrlog:"Send .rrlog files",
     cc_agent_ordre_agent_maj:"Check for updates",
@@ -3325,8 +3379,8 @@ const I18N = {
     cc_agent_ordre_etat_echec:"Failed",
     cc_agent_ordre_etat_sans_reponse:"No reply",
     cc_agent_ordre_etat_expire:"Expired",
-    cc_agent_ordre_sans_reponse_texte:"Fetched, no result within 10 min.",
-    cc_agent_ordre_expire_texte:"Not fetched within 15 min.",
+    cc_agent_ordre_sans_reponse_texte:"Fetched, no result within {n} min.",
+    cc_agent_ordre_expire_texte:"Not fetched within {n} min.",
     cc_agent_ordre_maj_a_jour:"Up to date",
     cc_agent_ordre_maj_disponible:"Update available",
     cc_agent_ordre_maj_installee:"Update installed",
@@ -3368,6 +3422,60 @@ const I18N = {
     cc_srv_minutes:"{m} min",
     cc_srv_heures:"{h} h {mm}",
     cc_srv_jours:"{j} d",
+    cc_agent_ordre_mission_charger:"Load",
+    cc_agent_ordre_mission_relancer:"Restart",
+    cc_agent_ordre_mission_pause:"Pause",
+    cc_agent_ordre_mission_reprendre:"Resume",
+    cc_agent_ordre_mission_arreter:"Stop",
+    cc_agent_ordre_mission_annuler:"Cancel the order",
+    cc_agent_ordre_charger_nom:"Load “{mission}”",
+    cc_agent_ordre_etape_preavis:"Notice",
+    cc_agent_ordre_etape_chargement:"Loading",
+    cc_agent_ordre_annule:"Cancelled",
+    cc_srv_instance:"Instance",
+    cc_srv_p_non:"Control not allowed: box unticked in the agent.",
+    cc_srv_p_requis:"Mission commands: agent RRA-V1.11.0 or later required.",
+    cc_srv_p_injoignable:"Server unreachable.",
+    cc_srv_p_pas_prete:"Instance not ready: waiting for the next mission.",
+    cc_srv_p_dernier:"Last order: {ordre}, {heure}",
+    cc_srv_p_annulation:"Cancellation requested",
+    cc_srv_p_missions:"Server missions",
+    cc_srv_p_liste_attente:"Mission list not received.",
+    cc_srv_p_liste_vide:"No mission in the server's list.",
+    cc_srv_p_liste_coupee:"First 100 missions only.",
+    cc_srv_p_liste_erreur:"The missions could not be read.",
+    cc_srv_p_conf_charger:"Load “{mission}”?",
+    cc_srv_p_conf_relancer:"Restart “{mission}”?",
+    cc_srv_p_conf_arreter:"Stop “{mission}”?",
+    cc_srv_p_conf_charger_texte:"The current mission stops.",
+    cc_srv_p_conf_charger_vide:"The server starts again on this mission.",
+    cc_srv_p_conf_relancer_texte:"The mission restarts from the beginning.",
+    cc_srv_p_conf_arreter_texte:"DCS stays open, with no mission.",
+    cc_srv_p_aucun_joueur:"No player connected.",
+    cc_srv_p_un_joueur:"1 player connected.",
+    cc_srv_p_n_joueurs:"{n} players connected.",
+    cc_srv_p_preavis:"In-game notice",
+    cc_srv_p_sans_preavis:"None",
+    cc_srv_d_changee:"The mission has changed.",
+    cc_srv_d_introuvable:"Mission not found.",
+    cc_srv_d_rien:"Nothing to cancel.",
+    cc_srv_d_instance:"Unknown instance.",
+    cc_srv_d_deja:"An order is already in progress on this instance.",
+    cc_srv_d_etat:"Not possible in the instance's current state.",
+    cc_srv_d_ordre:"Unknown order.",
+    cc_srv_d_annulation:"Cancellation already requested.",
+    cc_srv_d_chargee:"Mission loaded",
+    cc_srv_d_relancee:"Mission restarted",
+    cc_srv_d_reprise:"Mission resumed",
+    cc_srv_d_tard:"Too late: ask again",
+    cc_srv_d_muet:"DCS did not respond",
+    cc_srv_d_arret:"DCS stopped",
+    cc_srv_d_charge_refus:"Loading refused by DCS",
+    cc_srv_d_charge_long:"Loading took too long",
+    cc_srv_d_refus:"Refused on the server",
+    cc_srv_d_absente:"Command missing in this DCS version",
+    cc_srv_d_jeton_remplace:"Token replaced",
+    cc_srv_d_jeton_revoque:"Token revoked",
     // rr-v1.3.0+60: the "DCS server" tab (page title: cc_agent_title), its four boxes and their folded summaries.
     nav_cc_serveur:"Server",
     cc_agent_jeton_titre:"Agent token",
@@ -19817,7 +19925,12 @@ function commandAgentOrdreEtatNom(etat){
 }
 
 // L'état d'un ordre : « Fait » à la pastille verte ; refusé, échec, sans réponse en rouge ; les autres en étiquette.
+// Lot « Piloter les missions : l'écran » : un ordre de mission remis dit son étape, et son annulation n'est pas un refus.
 function commandAgentOrdreEtatHtml(x){
+  if(commandSrvDeMission(x)){
+    if(commandSrvAnnule(x)) return `<span class="cc-office">${escapeHtml(t("cc_agent_ordre_annule"))}</span>`;
+    if(x.etat === "remis" && (x.etape === "preavis" || x.etape === "chargement")) return `<span class="cc-office">${escapeHtml(t("cc_agent_ordre_etape_" + x.etape))}</span>`;
+  }
   if(!AGENT_ORDRE_ETATS.includes(x.etat)) return `<span class="cc-office">${escapeHtml(x.etat || "—")}</span>`;
   const nom = escapeHtml(commandAgentOrdreEtatNom(x.etat));
   if(x.etat === "fait") return `<span class="sqn-status actif">${nom}</span>`;
@@ -19825,12 +19938,18 @@ function commandAgentOrdreEtatHtml(x){
   return `<span class="cc-office">${nom}</span>`;
 }
 
-// La réponse : le détail rendu par l'agent (l'état de la mise à jour se traduit), la version devant pour « Donner sa version » ;
-// sans réponse ou expiré, ce que cela veut dire.
+// La réponse : le détail rendu par l'agent (l'état de la mise à jour et celui d'un ordre de mission se traduisent), la
+// version devant pour « Donner sa version » ; sans réponse ou expiré, ce que cela veut dire. Un ordre de mission expire en
+// 2 min (les autres en 15), et son « sans réponse » s'allonge de son préavis.
 function commandAgentOrdreReponseHtml(x){
-  if(x.etat === "sans_reponse" || x.etat === "expire") return `<span class="vide">${escapeHtml(t("cc_agent_ordre_" + x.etat + "_texte"))}</span>`;
-  if(x.etat === "pose" || x.etat === "remis") return "—";
+  const mission = commandSrvDeMission(x);
+  if(x.etat === "sans_reponse" || x.etat === "expire"){
+    const n = x.etat === "sans_reponse" ? 10 + (x.preavis_s || 0) / 60 : mission ? 2 : 15;
+    return `<span class="vide">${escapeHtml(escFill(t("cc_agent_ordre_" + x.etat + "_texte"), {n}))}</span>`;
+  }
+  if(x.etat === "pose" || x.etat === "remis" || (mission && commandSrvAnnule(x))) return "—";
   let d = x.detail || "";
+  if(mission) d = commandSrvDetail(d);
   if((x.type === "agent-maj" || x.type === "agent-version") && AGENT_MAJ_CODES.includes(d)) d = t("cc_agent_ordre_maj_" + d.replace("-", "_"));
   if(x.type === "agent-version" && x.version) d = d ? x.version + " · " + d : x.version;
   return escapeHtml(d || "—");
@@ -19841,7 +19960,8 @@ function commandAgentOrdreHtml(x, suite, multi){
   const source = x.par && x.par.source === "discord" ? "discord" : "centre";
   return `<tr${suite ? ' id="cc-agent-ordres-suite" tabindex="-1"' : ""}><td class="mbr-seen"${chezVousTitre(x.emis_le)}>${escapeHtml(fmtLocalDate(x.emis_le))} · ${escapeHtml(fmtLocalTime(x.emis_le))}</td>
     ${multi ? commandAgentServeurCellule(x) : ""}<td class="sqn-full"><span class="mbr-name">${escapeHtml(x.par && x.par.nom ? callsign(x.par.nom) : "—")}</span></td><td class="mbr-rank">${escapeHtml(t("cc_agent_source_" + source))}</td>
-    <td class="sqn-full"><div class="cc-row">${escapeHtml(commandAgentOrdreNom(x.type))}</div></td><td class="sqn-role">${commandAgentOrdreEtatHtml(x)}</td>
+    <td class="sqn-full"><div class="cc-row">${escapeHtml(commandSrvDeMission(x)
+      ? commandSrvNomOrdre(x.type, x.mission) + (x.instance ? " · " + x.instance.nom : "") : commandAgentOrdreNom(x.type))}</div></td><td class="sqn-role">${commandAgentOrdreEtatHtml(x)}</td>
     <td class="sqn-full"><div class="cc-row">${commandAgentOrdreReponseHtml(x)}</div></td></tr>`;
 }
 
@@ -20194,8 +20314,10 @@ const COMMAND_SRV_INSTANCE = {
   "inconnu": ["sommeil creux", "cc_srv_inconnu"],
 };
 let commandSrvBandeDessinee = "";     // le HTML écrit : rien ne se redessine s'il est le même
-let commandSrvPanneauDessine = "";   // le même, sans le texte des âges
-const COMMAND_SRV_AGES = /<span class="age"[^>]*>[^<]*<\/span>/g;
+// Lot « Piloter les missions : l'écran » : le même pour le panneau, zone par zone, sans les textes qui courent seuls (l'âge,
+// une durée, un nombre de joueurs : `.age`, `.vif`), mis à jour en place.
+const commandSrvDessines = new Map();
+const COMMAND_SRV_VIFS = /<span class="(?:age|vif)(?: [^"]*)?"[^>]*>[^<]*<\/span>/g;
 let commandSrvLayoutDessine = "";     // le palier du dernier placement des boîtes
 let commandSrvMinuterie = null;       // la seule minuterie de relecture
 let commandSrvTour = 0;               // l'arrêt d'une relecture : ce qui est en route ne se relance plus
@@ -20255,16 +20377,30 @@ const COMMAND_SRV_CAUSE = {
   "dossier": "cc_srv_cause_dossier", "illisible": "cc_srv_cause_illisible", "sans-fichier": "cc_srv_cause_sans_fichier",
 };
 
-function commandSrvFicheHtml(s, i){
-  const joueurs = i.joueurs === null ? "\u00a0"
-    : escFill(t((currentLang === "fr" ? i.joueurs <= 1 : i.joueurs === 1) ? "cc_srv_joueur" : "cc_srv_joueurs"), {n: i.joueurs});
-  const mission = i.mission || (i.etat !== "inconnu" ? t("cc_srv_sans_mission")
-    : COMMAND_SRV_CAUSE[i.cause] ? t(COMMAND_SRV_CAUSE[i.cause]) : "—");
-  return `<li class="srv-f${s.etat === "ok" ? "" : " vieux"}"><span class="i">${escapeHtml(i.nom)}</span><span class="j">${escapeHtml(joueurs)}</span>` +
-    `<span class="m">${escapeHtml(mission)}</span>${commandSrvPastille(COMMAND_SRV_INSTANCE, i.etat)}<span class="d">${escapeHtml(commandSrvDuree(i.duree_s))}</span></li>`;
+function commandSrvJoueurs(n){
+  return escFill(t((currentLang === "fr" ? n <= 1 : n === 1) ? "cc_srv_joueur" : "cc_srv_joueurs"), {n});
 }
 
-function commandSrvPanneauHtml(serveurs){
+function commandSrvMission(i){
+  return i.mission || (i.etat !== "inconnu" ? t("cc_srv_sans_mission")
+    : COMMAND_SRV_CAUSE[i.cause] ? t(COMMAND_SRV_CAUSE[i.cause]) : "—");
+}
+
+// Lot « Piloter les missions : l'écran » : chaque fiche est un bouton ; au compact, le panneau de la fiche choisie s'ouvre
+// juste dessous.
+function commandSrvFicheHtml(s, i, choisie){
+  const joueurs = i.joueurs === null ? "\u00a0" : commandSrvJoueurs(i.joueurs);
+  const compact = document.documentElement.dataset.layout === "compact";
+  const oui = !!choisie && choisie.s.id === s.id && choisie.i.cle === i.cle;
+  const ident = `${s.id}-${encodeURIComponent(i.cle)}`;
+  return `<li><button type="button" class="srv-f${s.etat === "ok" ? "" : " vieux"}${oui ? " srv-oui" : ""}" id="srv-f-${ident}" data-act="agent-srv-choisir"` +
+    ` data-serveur="${s.id}" data-cle="${escapeAttr(i.cle)}" aria-pressed="${oui}"${compact ? ` aria-expanded="${oui}" aria-controls="srv-tel-${ident}"` : ""}>` +
+    `<span class="i">${escapeHtml(i.nom)}</span><span class="vif j">${escapeHtml(joueurs)}</span>` +
+    `<span class="m">${escapeHtml(commandSrvMission(i))}</span>${commandSrvPastille(COMMAND_SRV_INSTANCE, i.etat)}<span class="vif d">${escapeHtml(commandSrvDuree(i.duree_s))}</span></button></li>` +
+    (compact ? `<li class="srv-tel" id="srv-tel-${ident}"${oui ? "" : " hidden"}>${oui ? commandSrvChoisieHtml(choisie) : ""}</li>` : "");
+}
+
+function commandSrvPanneauHtml(serveurs, choisie){
   const multi = serveurs.length > 1;
   const age = !multi && serveurs.length ? commandSrvAge(serveurs[0]) : "";
   const tete = `<div class="srv-tete"><h2>${escapeHtml(t("cc_srv_instances"))}</h2>${age}</div>`;
@@ -20272,9 +20408,389 @@ function commandSrvPanneauHtml(serveurs){
     const groupe = multi ? `<div class="srv-grp">${escapeHtml(s.nom || "—")}${commandSrvAge(s)}</div>` : "";
     if(s.etat === "non-transmis") return `${groupe}<div class="cc-state">${escapeHtml(t("cc_srv_aucun_etat"))}</div>`;
     if(!s.instances.length) return `${groupe}<div class="cc-state">${escapeHtml(t("cc_srv_aucune_instance"))}</div>`;
-    return `${groupe}<ul class="srv-fiches">${s.instances.map(i => commandSrvFicheHtml(s, i)).join("")}</ul>`;
+    return `${groupe}<ul class="srv-fiches">${s.instances.map(i => commandSrvFicheHtml(s, i, choisie)).join("")}</ul>`;
   }).join("");
   return `<div class="cc-block srv-inst">${tete}${corps}</div>`;
+}
+
+// Lot « Piloter les missions : l'écran » (rr-v2.0.1+12) : la fiche choisie et son panneau (l'état, les commandes, le dernier
+// ordre, les missions du serveur), la note de confirmation, l'ordre actif. Les états permis sont ceux d'`app/agent_missions.py`.
+const COMMAND_SRV_ORDRES = ["mission-charger", "mission-relancer", "mission-pause", "mission-reprendre", "mission-arreter"];
+const COMMAND_SRV_PERMIS = {
+  "mission-charger": ["en-cours", "en-pause", "mission-arretee"],
+  "mission-relancer": ["en-cours", "en-pause"], "mission-arreter": ["en-cours", "en-pause"],
+  "mission-pause": ["en-cours"], "mission-reprendre": ["en-pause"],
+};
+const COMMAND_SRV_CONFIRMES = ["mission-charger", "mission-relancer", "mission-arreter"];
+const COMMAND_SRV_PREAVIS = [0, 60, 300];   // secondes
+const COMMAND_SRV_PREAVIS_DEFAUT = 60;
+const COMMAND_SRV_VUES = 10;                // les missions montrées avant « Afficher les {n} »
+// Les détails que l'App et l'agent rendent en français (comparés sans casse, sans espaces de bord ni point final).
+const COMMAND_SRV_DETAILS = new Map([
+  ["pilotage non autorisé par ce serveur", "cc_srv_p_non"],
+  ["l'agent de ce serveur ne sait pas faire cet ordre", "cc_srv_p_requis"],
+  ["serveur injoignable", "cc_srv_p_injoignable"],
+  ["instance pas prête : attend la prochaine mission", "cc_srv_p_pas_prete"],
+  ["pas prêt : attend la prochaine mission", "cc_srv_p_pas_prete"],
+  ["aucun jeton actif", "cc_agent_ordres_sans_jeton"],
+  ["en pause", "cc_srv_en_pause"], ["mission arrêtée", "cc_srv_mission_arretee"], ["dcs arrêté", "cc_srv_dcs_arrete"],
+  ["annulé", "cc_agent_ordre_annule"],
+  ["la mission a changé", "cc_srv_d_changee"], ["mission introuvable", "cc_srv_d_introuvable"],
+  ["rien à annuler", "cc_srv_d_rien"], ["instance inconnue", "cc_srv_d_instance"],
+  ["un ordre est déjà en cours sur cette instance", "cc_srv_d_deja"],
+  ["impossible dans l'état actuel de l'instance", "cc_srv_d_etat"], ["ordre inconnu", "cc_srv_d_ordre"],
+  ["annulation déjà demandée", "cc_srv_d_annulation"], ["mission chargée", "cc_srv_d_chargee"],
+  ["mission relancée", "cc_srv_d_relancee"], ["reprise", "cc_srv_d_reprise"], ["trop tard : redemander", "cc_srv_d_tard"],
+  ["dcs n'a pas répondu", "cc_srv_d_muet"], ["dcs s'est arrêté", "cc_srv_d_arret"],
+  ["chargement refusé par dcs", "cc_srv_d_charge_refus"], ["chargement trop long", "cc_srv_d_charge_long"],
+  ["refusé sur le serveur", "cc_srv_d_refus"], ["commande absente de cette version de dcs", "cc_srv_d_absente"],
+  ["jeton remplacé", "cc_srv_d_jeton_remplace"], ["jeton révoqué", "cc_srv_d_jeton_revoque"],
+]);
+let commandSrvChoix = null;           // {serveur, cle, auto} : la fiche choisie, tant que l'écran vit (`auto` : prise d'office)
+let commandSrvNote = null;            // la note ouverte : {type, serveur, cle, mission, nom, attendue, depuis, tourne, preavis, err, occupe}
+let commandSrvOccupe = false;         // un ordre part, jusqu'à la relecture qui le suit
+let commandSrvRefus = null;           // {serveur, cle, texte} : le refus de Pause, Reprendre ou « Annuler l'ordre »
+let commandSrvListes = new Map();     // serveur et `cle` -> {pour, donnees, absente, erreur, essai} (`pour` : le `change_le` demandé)
+let commandSrvListesEnRoute = new Set();
+let commandSrvDepliees = new Set();   // les listes dépliées au-delà des premières
+let commandSrvLectures = 0;           // monte à chaque relecture : une liste en échec se redemande
+let commandSrvGeneration = 0;         // un `etat` demandé avant la réponse du dernier ordre ne la recouvre pas
+
+function commandSrvIdent(serveur, cle){ return JSON.stringify([serveur, cle]); }
+
+function commandSrvDeMission(x){ return COMMAND_SRV_ORDRES.includes(x.type) || x.type === "mission-annuler"; }
+
+function commandSrvNomOrdre(type, mission){
+  if(type === "mission-charger" && mission) return escFill(t("cc_agent_ordre_charger_nom"), {mission});
+  return t("cc_agent_ordre_" + type.replace("-", "_"));
+}
+
+function commandSrvNorme(texte){ return String(texte || "").trim().replace(/\.+$/, "").trim().toLowerCase(); }
+
+// Un détail inconnu s'affiche tel quel.
+function commandSrvDetail(texte){
+  const cle = COMMAND_SRV_DETAILS.get(commandSrvNorme(texte));
+  return cle ? t(cle) : texte;
+}
+
+function commandSrvAnnule(x){ return x.etat === "refuse" && commandSrvNorme(x.detail) === "annulé"; }
+
+function commandSrvTrouver(serveur, cle){
+  const etat = COMMAND_AGENT && COMMAND_AGENT.etat;
+  const s = etat && etat.serveurs.find(x => x.id === serveur);
+  const i = s && s.instances.find(x => x.cle === cle);
+  return i ? {s, i} : null;
+}
+
+// Au compact, la seule fiche touchée ; ailleurs, toujours une : la dernière choisie, sinon la première du premier serveur.
+function commandSrvChoisie(etat){
+  let v = commandSrvChoix && commandSrvTrouver(commandSrvChoix.serveur, commandSrvChoix.cle);
+  if(!v) commandSrvChoix = null;
+  if(document.documentElement.dataset.layout === "compact") return v && !commandSrvChoix.auto ? v : null;
+  if(!v){
+    const s = etat.serveurs.find(x => x.instances.length);
+    if(!s) return null;
+    v = {s, i: s.instances[0]};
+    commandSrvChoix = {serveur: s.id, cle: v.i.cle, auto: true};
+  }
+  return v;
+}
+
+// Les commandes d'un serveur : ni boutons ni liste sans le pilotage, ou sans un agent qui annonce un des cinq ordres.
+function commandSrvBarre(agent){
+  if(agent && agent.pilotage_serveur === false) return "cc_srv_p_non";
+  if(!agent || agent.pilotage_serveur !== true || !COMMAND_SRV_ORDRES.some(x => (agent.ordres_missions || []).includes(x))) return "cc_srv_p_requis";
+  return "";
+}
+
+function commandSrvPossible(type, v){
+  const agent = commandAgentServeur(v.s.id);
+  return !commandSrvBarre(agent) && (agent.ordres_missions || []).includes(type) && !v.i.ordre &&
+    v.s.etat === "ok" && v.i.pilotable === true && COMMAND_SRV_PERMIS[type].includes(v.i.etat);
+}
+
+// La mission vue à l'ouverture de la note n'est plus là : un autre nom, ou un `depuis` à plus de 2 s.
+function commandSrvChangee(note, i){
+  if((i.mission || null) !== note.attendue) return true;
+  return !!note.depuis && !!i.depuis && Math.abs(Date.parse(i.depuis) - Date.parse(note.depuis)) > 2000;
+}
+
+function commandSrvListe(v){ return commandSrvListes.get(commandSrvIdent(v.s.id, v.i.cle)); }
+
+function commandSrvMissionListee(v, id){
+  const l = v.i.missions && commandSrvListe(v);
+  return (l && l.donnees && l.donnees.missions.find(m => m.id === id)) || null;
+}
+
+function commandSrvNotePossible(note, v){
+  return commandSrvPossible(note.type, v) && !commandSrvChangee(note, v.i) &&
+    (note.type !== "mission-charger" || !!commandSrvMissionListee(v, note.mission));
+}
+
+// À chaque dessin : la note d'une autre fiche, ou dont le geste n'est plus possible, se ferme ; celle qui porte un échec reste.
+function commandSrvAccorder(v){
+  const n = commandSrvNote;
+  if(!n) return;
+  if(!v || v.s.id !== n.serveur || v.i.cle !== n.cle) commandSrvNote = null;
+  else if(!n.occupe && !n.err && !commandSrvNotePossible(n, v)) commandSrvNote = null;
+}
+
+function commandSrvNoteHtml(v){
+  const n = commandSrvNote, i = v.i;
+  const geste = n.type.slice("mission-".length);
+  const effet = t(geste !== "charger" ? "cc_srv_p_conf_" + geste + "_texte" : n.tourne ? "cc_srv_p_conf_charger_texte" : "cc_srv_p_conf_charger_vide");
+  const joueurs = n.attendue === null || i.joueurs === null ? ""
+    : i.joueurs === 0 ? t("cc_srv_p_aucun_joueur") : i.joueurs === 1 ? t("cc_srv_p_un_joueur") : escFill(t("cc_srv_p_n_joueurs"), {n: i.joueurs});
+  const preavis = n.tourne && i.joueurs !== 0
+    ? `<div class="cc-row"><label class="cc-office" for="srv-preavis">${escapeHtml(t("cc_srv_p_preavis"))}</label><select class="cc-set" id="srv-preavis" data-act="agent-srv-preavis">` +
+      COMMAND_SRV_PREAVIS.map(p => `<option value="${p}"${p === n.preavis ? " selected" : ""}>${escapeHtml(p ? escFill(t("cc_srv_minutes"), {m: p / 60}) : t("cc_srv_p_sans_preavis"))}</option>`).join("") +
+      `</select></div>` : "";
+  const occupe = commandSrvOccupe || n.occupe;
+  return ccConfirmHtml({titre: escFill(t("cc_srv_p_conf_" + geste), {mission: n.nom}),
+    texte: `${escapeHtml(effet)} <span class="vif">${escapeHtml(joueurs)}</span>`, choix: preavis, err: n.err, danger: n.tourne,
+    annuler: "agent-srv-annuler", ok: "agent-srv-confirmer", libelle: commandSrvNomOrdre(n.type), occupe,
+    attrs: !occupe && !commandSrvNotePossible(n, v) ? " disabled" : ""});
+}
+
+// La bande de l'ordre actif, à la place des boutons ; aucun compte à rebours.
+function commandSrvBandeOrdreHtml(o, agent){
+  const etape = !o.remis_le ? t("cc_agent_ordre_etat_pose")
+    : o.etape === "preavis" ? t("cc_agent_ordre_etape_preavis") + (o.preavis_s ? " " + escFill(t("cc_srv_minutes"), {m: o.preavis_s / 60}) : "")
+    : o.etape === "chargement" ? t("cc_agent_ordre_etape_chargement") : t("cc_agent_ordre_etat_remis");
+  let droite = "";
+  if(o.annulation) droite = `<span class="srv-fin">${escapeHtml(t("cc_srv_p_annulation"))}</span>`;
+  else if(!o.remis_le || (o.preavis_s && o.etape !== "chargement")){
+    // Pas encore remis, l'App l'annule seule ; remis, il faut que l'agent sache annuler.
+    const grise = commandSrvOccupe || (!!o.remis_le && !(agent.ordres_missions || []).includes("mission-annuler"));
+    droite = `<button type="button" class="btn btn-sm cc-act srv-fin" id="srv-annuler-ordre" data-act="agent-srv-annuler-ordre"${grise ? ' disabled aria-describedby="srv-etat"' : ""}>${escapeHtml(t("cc_agent_ordre_mission_annuler"))}</button>`;
+  }
+  return `<div class="cc-note" role="status"><span>${escapeHtml(commandSrvNomOrdre(o.type, o.mission) + " · " + etape)}</span>${droite}</div>`;
+}
+
+// Le dernier ordre de l'instance, dit comme au tableau : c'est là qu'on lit pourquoi il a échoué.
+function commandSrvDernierHtml(v){
+  if(v.i.ordre) return "";
+  const liste = (COMMAND_AGENT.ordres && COMMAND_AGENT.ordres.liste) || [];
+  const x = liste.find(o => COMMAND_SRV_ORDRES.includes(o.type) && o.serveur && o.serveur.id === v.s.id && o.instance && o.instance.cle === v.i.cle);
+  if(!x) return "";
+  const texte = escFill(t("cc_srv_p_dernier"), {ordre: commandSrvNomOrdre(x.type, x.mission), heure: fmtLocalTime(x.emis_le)});
+  const reponse = commandAgentOrdreReponseHtml(x);
+  return `<p class="cc-hint srv-dernier"><span${chezVousTitre(x.emis_le)}>${escapeHtml(texte)}</span>${commandAgentOrdreEtatHtml(x)}` +
+    `${reponse === "—" ? "" : `<span>${reponse}</span>`}</p>`;
+}
+
+// Un bouton de commande : grisé, il renvoie à l'aide, sinon à la ligne d'état.
+function commandSrvBoutonHtml(v, id, type, decrit, mission){
+  const grise = commandSrvOccupe || !commandSrvPossible(type, v);
+  return `<button type="button" class="btn btn-sm cc-act" id="${id}" data-act="agent-srv-geste" data-type="${type}"` +
+    `${mission ? ` data-mission="${escapeAttr(mission)}"` : ""}${grise ? ` disabled aria-describedby="${decrit}"` : ""}>${escapeHtml(commandSrvNomOrdre(type))}</button>`;
+}
+
+// « Missions du serveur », dans l'ordre reçu ; `note` : la note de « Charger », sous la ligne de sa mission.
+function commandSrvMissionsHtml(v, decrit, note){
+  const titre = `<h3 class="srv-h">${escapeHtml(t("cc_srv_p_missions"))}</h3>`;
+  const etat = cle => `<div class="cc-state">${escapeHtml(t(cle))}</div>`;
+  if(!v.i.missions) return titre + etat("cc_srv_p_liste_attente");
+  const l = commandSrvListe(v);
+  const erreur = l && l.erreur ? commandAgentRefusHtml(t("cc_srv_p_liste_erreur")) : "";
+  if(!l || !l.donnees) return titre + erreur + (l && l.absente ? etat("cc_srv_p_liste_attente") : erreur ? "" : `<div aria-busy="true"></div>`);
+  const {missions, en_cours, tronquee} = l.donnees;
+  if(!missions.length) return titre + erreur + etat("cc_srv_p_liste_vide");
+  // Une note ouverte sur une mission repliée déplie la liste.
+  const loin = note && missions.findIndex(m => m.id === note.mission) >= COMMAND_SRV_VUES;
+  const plier = missions.length > COMMAND_SRV_VUES && !loin && !commandSrvDepliees.has(commandSrvIdent(v.s.id, v.i.cle));
+  const tourne = v.i.etat === "en-cours" || v.i.etat === "en-pause";
+  const lignes = (plier ? missions.slice(0, COMMAND_SRV_VUES) : missions).map((m, rang) => {
+    const courante = tourne && m.id === en_cours;
+    return `<li class="srv-m${courante ? " la" : ""}"${rang === COMMAND_SRV_VUES ? ' id="srv-suite" tabindex="-1"' : ""}><span>${escapeHtml(m.nom)}</span>` +
+      (courante ? commandSrvPastille(COMMAND_SRV_INSTANCE, v.i.etat) : commandSrvBoutonHtml(v, "srv-charger-" + m.id, "mission-charger", decrit, m.id)) +
+      (note && note.mission === m.id ? note.html : "") + `</li>`;
+  }).join("");
+  const tout = plier ? `<div class="cc-row"><button type="button" class="btn btn-sm" id="srv-tout" data-act="agent-srv-tout" aria-controls="srv-missions" aria-expanded="false">${escapeHtml(escFill(t("cc_agent_ordres_tout"), {n: missions.length}))}</button></div>` : "";
+  return titre + erreur + `<ul class="srv-l" id="srv-missions">${lignes}</ul>${tout}` +
+    (tronquee ? `<p class="cc-hint">${escapeHtml(t("cc_srv_p_liste_coupee"))}</p>` : "");
+}
+
+// Le panneau de l'instance choisie, de haut en bas.
+function commandSrvChoisieHtml(v){
+  const {s, i} = v;
+  const agent = commandAgentServeur(s.id);
+  const barre = commandSrvBarre(agent);
+  const aide = barre || i.ordre ? "" : s.etat === "injoignable" ? "cc_srv_p_injoignable"
+    : !i.pilotable && i.etat !== "dcs-arrete" && i.etat !== "inconnu" ? "cc_srv_p_pas_prete" : "";
+  const decrit = aide ? "srv-aide" : "srv-etat";
+  const ligne = `<div class="srv-id${s.etat === "ok" ? "" : " vieux"}" id="srv-etat" tabindex="-1">${commandSrvPastille(COMMAND_SRV_INSTANCE, i.etat)}` +
+    `<span>${escapeHtml(commandSrvMission(i))}</span><span class="vif d">${escapeHtml(commandSrvDuree(i.duree_s))}</span>` +
+    `<span class="vif j">${escapeHtml(i.joueurs === null ? "" : commandSrvJoueurs(i.joueurs))}</span></div>`;
+  const commandes = barre ? `<div class="cc-note"><span>${escapeHtml(t(barre))}</span></div>`
+    : i.ordre ? commandSrvBandeOrdreHtml(i.ordre, agent)
+    : `<div class="cc-row">` + commandSrvBoutonHtml(v, "srv-g-pause", i.etat === "en-pause" ? "mission-reprendre" : "mission-pause", decrit) +
+      commandSrvBoutonHtml(v, "srv-g-relancer", "mission-relancer", decrit) + commandSrvBoutonHtml(v, "srv-g-arreter", "mission-arreter", decrit) +
+      `</div>` + (aide ? `<p class="cc-hint" id="srv-aide">${escapeHtml(t(aide))}</p>` : "");
+  const refus = commandSrvRefus && commandSrvRefus.serveur === s.id && commandSrvRefus.cle === i.cle ? commandAgentRefusHtml(commandSrvRefus.texte) : "";
+  // La note de « Charger » se pose sous sa mission ; les autres, et elle quand sa ligne n'est plus là, sous les commandes.
+  const n = commandSrvNote && commandSrvNote.serveur === s.id && commandSrvNote.cle === i.cle ? commandSrvNote : null;
+  const sousLaMission = !!n && n.type === "mission-charger" && !barre && !!commandSrvMissionListee(v, n.mission);
+  const note = n ? commandSrvNoteHtml(v) : "";
+  return `<div class="srv-p" data-serveur="${s.id}" data-cle="${escapeAttr(i.cle)}">${ligne}${commandes}${sousLaMission ? "" : note}${refus}` +
+    commandSrvDernierHtml(v) + (barre ? "" : commandSrvMissionsHtml(v, decrit, sousLaMission ? {mission: n.mission, html: note} : null)) + `</div>`;
+}
+
+// La liste de l'instance choisie, gardée par serveur et `cle`, relue quand `change_le` change ; une réponse tardive se range
+// sous sa propre instance.
+async function commandSrvLireListe(v){
+  const ident = commandSrvIdent(v.s.id, v.i.cle);
+  if(!v.i.missions || commandSrvBarre(commandAgentServeur(v.s.id)) || commandSrvListesEnRoute.has(ident)) return;
+  const listes = commandSrvListes, ancienne = listes.get(ident), pour = v.i.missions.change_le;
+  if(ancienne && ancienne.pour === pour && !(ancienne.erreur && commandSrvLectures > ancienne.essai)) return;
+  commandSrvListesEnRoute.add(ident);
+  let neuve;
+  try {
+    neuve = {pour, donnees: await apiFetch(commandAgentUrl("/api/command/agent/missions", v.s.id) + "&instance=" + encodeURIComponent(v.i.cle))};
+  } catch(e){
+    neuve = e && e.status === 404 ? {pour, absente: true}
+      : {pour, donnees: ancienne && ancienne.donnees, erreur: true, essai: commandSrvLectures};
+  }
+  commandSrvListesEnRoute.delete(ident);
+  listes.set(ident, neuve);
+  commandSrvDessiner();
+}
+
+// Le focus perdu par une réécriture va au premier de ces éléments qui peut le prendre.
+function commandSrvReprendre(ids){
+  const actif = document.activeElement;
+  if(actif && actif !== document.body) return;
+  const e = ids.map(id => document.getElementById(id)).find(x => x && !x.disabled);
+  if(e) e.focus({preventScroll:true});
+}
+
+function commandSrvIdGeste(type, mission){
+  return type === "mission-charger" ? "srv-charger-" + mission : type === "mission-relancer" ? "srv-g-relancer"
+    : type === "mission-arreter" ? "srv-g-arreter" : "srv-g-pause";
+}
+
+function commandSrvChoisir(serveur, cle){
+  const meme = !!commandSrvChoix && commandSrvChoix.serveur === serveur && commandSrvChoix.cle === cle;
+  // Au compact, toucher la fiche ouverte la referme.
+  const fermer = meme && !commandSrvChoix.auto && document.documentElement.dataset.layout === "compact";
+  if(!meme || fermer){ commandSrvNote = null; commandSrvRefus = null; }
+  commandSrvChoix = fermer ? null : {serveur, cle, auto: false};
+  commandSrvDessiner();
+}
+
+function commandSrvFermerNote(){
+  if(commandSrvNote && !commandSrvNote.occupe) commandSrvNote = null;
+}
+
+// « Annuler » et Échap : la note se ferme, le focus revient au bouton du geste.
+function commandSrvAnnulerNote(){
+  const n = commandSrvNote;
+  if(!n || n.occupe) return;
+  commandSrvNote = null;
+  commandSrvDessiner();
+  commandSrvReprendre([commandSrvIdGeste(n.type, n.mission), "srv-etat"]);
+}
+
+function commandSrvOuvrirNote(type, v, mission){
+  const m = type === "mission-charger" ? commandSrvMissionListee(v, mission) : null;
+  if(type === "mission-charger" && !m) return;
+  // Une seule note à la fois dans l'écran : celles du jeton, de la version et du calque se ferment.
+  if(!commandAgentOccupe) commandAgentConf = null;
+  if(!commandAgentMajOccupe && commandAgentMajConf !== null){
+    commandAgentDe(commandAgentMajConf).choix = undefined;
+    commandAgentMajConf = null;
+  }
+  commandSrvRefus = null;
+  commandSrvChoix = {serveur: v.s.id, cle: v.i.cle, auto: false};
+  commandSrvNote = {type, serveur: v.s.id, cle: v.i.cle, mission: m ? m.id : null, nom: m ? m.nom : v.i.mission,
+    attendue: v.i.mission || null, depuis: v.i.depuis || null, tourne: v.i.etat === "en-cours" || v.i.etat === "en-pause",
+    preavis: COMMAND_SRV_PREAVIS_DEFAUT, err: null, occupe: false};
+  renderCommandServeur();
+}
+
+async function commandSrvRelever(){
+  const lu = COMMAND_AGENT, generation = commandAgentGeneration;
+  try {
+    const d = await apiFetch("/api/command/agent");
+    if(COMMAND_AGENT === lu) commandAgentRelu(d, generation);
+  } catch(e){
+    if(e && (e.status === 403 || e.message === "unauthenticated")) commandSrvRefusee = true;
+  }
+}
+
+// Un ordre part : les gestes du panneau restent grisés jusqu'à la relecture qui le suit. Le refus se dit dans la note, qui
+// reste ; sans note (Pause, Reprendre, « Annuler l'ordre »), sous les commandes.
+async function commandSrvEnvoyer(v, corps, note, retour){
+  if(commandSrvOccupe) return;
+  const serveur = v.s.id, cle = v.i.cle;
+  commandSrvOccupe = true;
+  commandSrvRefus = null;
+  commandSrvChoix = {serveur, cle, auto: false};
+  if(note){ note.occupe = true; note.err = null; }
+  else commandSrvNote = null;   // Pause, Reprendre, « Annuler l'ordre » : une note restée ouverte se ferme
+  commandSrvArreter();   // la relecture en route ne recouvre pas la réponse
+  commandAgentGeneration++;
+  commandSrvDessiner();
+  let rep = null, refus = null;
+  try {
+    rep = await apiFetch(commandAgentUrl("/api/command/agent/ordres", serveur), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps)});
+  } catch(err){
+    refus = commandSrvDetail((err && err.message) || t("error_generic"));
+  }
+  commandSrvGeneration = ++commandAgentGeneration;
+  if(refus === null){
+    if(commandSrvNote === note) commandSrvNote = null;
+    if(COMMAND_AGENT && rep && rep.ordres) COMMAND_AGENT.ordres = rep.ordres;
+  } else if(note) note.err = refus;
+  else if(commandSrvChoix && commandSrvChoix.serveur === serveur && commandSrvChoix.cle === cle) commandSrvRefus = {serveur, cle, texte: refus};
+  commandAgentRedessinerSiChange();
+  await commandSrvRelever();
+  commandSrvOccupe = false;
+  if(note) note.occupe = false;
+  commandAgentRedessinerSiChange();
+  commandSrvReprendre(retour);
+  commandAgentSuivre(36);
+  if(commandSrvAffiche()) commandSrvRelire(COMMAND_SRV_PERIODE);
+}
+
+function commandSrvCorps(type, i, attendue, depuis, preavis){
+  return {type, instance: i.cle, attendue, attendue_depuis: depuis, preavis_s: preavis, langue: currentLang};
+}
+
+// Les gestes du panneau : l'instance visée est celle qu'il affiche (`data-serveur`, `data-cle`), jamais une autre.
+function commandSrvClic(b){
+  const act = b.dataset.act;
+  if(act === "agent-srv-choisir"){ commandSrvChoisir(Number(b.dataset.serveur), b.dataset.cle); return; }
+  const p = b.closest(".srv-p");
+  const v = p && commandSrvTrouver(Number(p.dataset.serveur), p.dataset.cle);
+  if(!v) return;
+  if(act === "agent-srv-tout"){
+    commandSrvDepliees.add(commandSrvIdent(v.s.id, v.i.cle));
+    commandSrvDessiner();
+    const suite = document.getElementById("srv-suite");
+    if(suite) suite.focus();
+    return;
+  }
+  if(commandSrvOccupe) return;
+  if(act === "agent-srv-annuler"){ commandSrvAnnulerNote(); return; }
+  if(act === "agent-srv-annuler-ordre"){
+    if(v.i.ordre) commandSrvEnvoyer(v, {type: "mission-annuler", annule: v.i.ordre.id}, null, ["srv-annuler-ordre", "srv-etat"]);
+    return;
+  }
+  if(act === "agent-srv-confirmer"){
+    const n = commandSrvNote;
+    if(!n || n.serveur !== v.s.id || n.cle !== v.i.cle || !commandSrvNotePossible(n, v)) return;
+    const corps = commandSrvCorps(n.type, v.i, n.attendue, n.depuis, n.tourne && v.i.joueurs !== 0 ? n.preavis : 0);
+    if(n.type === "mission-charger") corps.mission = n.mission;
+    commandSrvEnvoyer(v, corps, n, [commandSrvIdGeste(n.type, n.mission), "srv-annuler-ordre", "srv-etat"]);
+    return;
+  }
+  if(act === "agent-srv-geste"){
+    const type = b.dataset.type;
+    if(!commandSrvPossible(type, v)) return;
+    if(COMMAND_SRV_CONFIRMES.includes(type)) commandSrvOuvrirNote(type, v, b.dataset.mission);
+    else commandSrvEnvoyer(v, commandSrvCorps(type, v.i, v.i.mission || null, v.i.depuis || null, 0), null, ["srv-g-pause", "srv-annuler-ordre", "srv-etat"]);
+  }
 }
 
 function commandSrvDessiner(){
@@ -20289,22 +20805,45 @@ function commandSrvDessiner(){
     if(bande) cartouche.insertAdjacentHTML("beforeend", bande);
     commandSrvBandeDessinee = bande;
   }
-  const html = etat ? commandSrvPanneauHtml(etat.serveurs) : "";
-  const corps = html.replace(COMMAND_SRV_AGES, "");
-  if(corps !== commandSrvPanneauDessine){
-    panneau.innerHTML = html;
-    commandSrvPanneauDessine = corps;
+  // Lot « Piloter les missions : l'écran » : le panneau de la fiche choisie, sous sa fiche (compact), sous toutes les fiches
+  // (intermédiaire, large) ou sur sa propre feuille (grand écran).
+  const palier = document.documentElement.dataset.layout || "";
+  const v = etat ? commandSrvChoisie(etat) : null;
+  commandSrvAccorder(v);
+  const multi = !!etat && etat.serveurs.length > 1;
+  const dessous = v && palier !== "compact" && palier !== "wide"
+    ? `<div class="srv-ici"><div class="srv-grp">${escapeHtml((multi ? (v.s.nom || "—") + " · " : "") + v.i.nom)}</div>${commandSrvChoisieHtml(v)}</div>` : "";
+  const aCote = v && palier === "wide" ? commandSrvChoisieHtml(v) : "";
+  if(aCote){
+    $("#cc-srv-inst-nom").textContent = v.i.nom;
+    $("#cc-srv-inst-sous").textContent = t("cc_srv_instance") + (multi ? " · " + (v.s.nom || "—") : "");
+  }
+  commandAgentGarderFocus(() => {
+    commandSrvEcrire(panneau, etat ? commandSrvPanneauHtml(etat.serveurs, v) : "");
+    commandSrvEcrire($("#cc-srv-ici"), dessous);
+    commandSrvEcrire($("#cc-srv-choisie"), aCote);
+    $("#cc-srv-feuille-inst").hidden = !aCote;
+  });
+  if(v) commandSrvLireListe(v);
+}
+
+// Rien ne se réécrit si rien ne change : une liste ouverte, une sélection, le focus restent.
+function commandSrvEcrire(zone, html){
+  const corps = html.replace(COMMAND_SRV_VIFS, "");
+  if(corps !== commandSrvDessines.get(zone)){
+    zone.innerHTML = html;
+    commandSrvDessines.set(zone, corps);
   } else {
-    commandSrvDaterEnPlace(panneau, html);
+    commandSrvDaterEnPlace(zone, html);
   }
 }
 
-// Seul l'âge a changé : son texte et son info-bulle se mettent à jour en place, une sélection dans une fiche reste.
+// Seuls les textes qui courent ont changé : ils se mettent à jour en place, avec leur info-bulle.
 function commandSrvDaterEnPlace(panneau, html){
   const neuf = document.createElement("template");
   neuf.innerHTML = html;
-  const ages = panneau.querySelectorAll(".age");
-  neuf.content.querySelectorAll(".age").forEach((source, i) => {
+  const ages = panneau.querySelectorAll(".age, .vif");
+  neuf.content.querySelectorAll(".age, .vif").forEach((source, i) => {
     const age = ages[i], titre = source.getAttribute("title");
     if(age.textContent !== source.textContent) age.textContent = source.textContent;
     if(titre === null) age.removeAttribute("title");
@@ -20321,7 +20860,6 @@ function commandSrvPlacer(){
   const deux = commandSrvLayoutDessine === "wide" && !commandAgentReduit() && commandAgentEtat === "ready" && !!COMMAND_AGENT;
   const actif = document.activeElement, dedans = !!actif && vue.contains(actif);
   $("#cc-srv-feuille").hidden = !deux;
-  vue.querySelector(".stage").classList.toggle("deux", deux);
   const cible = deux ? agent : fiche;
   ["cc-srv-jeton", "cc-srv-version", "cc-srv-recus"].forEach(id => {
     const boite = document.getElementById(id);
@@ -20365,11 +20903,13 @@ function commandSrvRelire(delai){
   }, delai);
 }
 
-// Lot « Plusieurs serveurs DCS : l'écran » : ce qu'une relecture apporte. `etat` se prend toujours ; `serveurs`, `ordres` et
-// `rapports` seulement si aucun geste n'a commencé ni fini depuis son départ (elle ne recouvre pas la réponse d'un geste).
+// Lot « Plusieurs serveurs DCS : l'écran » : ce qu'une relecture apporte. `etat` se prend toujours, sauf s'il a été demandé
+// avant la réponse d'un ordre de mission ; `serveurs`, `ordres` et `rapports` seulement si aucun geste n'a commencé ni fini
+// depuis son départ (elle ne recouvre pas la réponse d'un geste).
 function commandAgentRelu(d, generation){
   if(!COMMAND_AGENT || !d) return;
-  if(d.etat){ COMMAND_AGENT.etat = d.etat; COMMAND_AGENT.etatLe = Date.now(); }
+  commandSrvLectures++;
+  if(d.etat && generation >= commandSrvGeneration){ COMMAND_AGENT.etat = d.etat; COMMAND_AGENT.etatLe = Date.now(); }
   if(generation !== commandAgentGeneration) return;
   if(d.serveurs) COMMAND_AGENT.serveurs = d.serveurs;
   if(d.ordres) COMMAND_AGENT.ordres = d.ordres;
@@ -20467,9 +21007,17 @@ function wireCommandServeurEvents(){
     else if(commandSrvAffiche()) commandSrvRelire(0);
   });
   new MutationObserver(()=>{
-    if((document.documentElement.dataset.layout || "") !== commandSrvLayoutDessine && commandSrvAffiche()) commandSrvPlacer();
+    if((document.documentElement.dataset.layout || "") !== commandSrvLayoutDessine && commandSrvAffiche()){
+      commandSrvPlacer();
+      commandSrvDessiner();   // lot « Piloter les missions : l'écran » : le panneau change de place
+    }
   }).observe(document.documentElement, {attributes:true, attributeFilter:["data-layout"]});
   view.addEventListener("change", e=>{
+    const preavis = e.target.closest('[data-act="agent-srv-preavis"]');
+    if(preavis){
+      if(commandSrvNote){ commandSrvNote.preavis = Number(preavis.value); commandSrvDessiner(); }
+      return;
+    }
     const choix = e.target.closest('[data-act="agent-maj-choix"]');
     if(choix){
       if(commandAgentMajOccupe) return;
@@ -20499,7 +21047,10 @@ function wireCommandServeurEvents(){
       const s = commandAgentServeur(id);
       commandAgentServeurs().forEach(x => { commandAgentDe(x.id).calqueErr = null; });
       // Revenir sur le serveur qui fournit déjà les dessins : rien à confirmer.
-      if(s && !s.fournit_calque) commandAgentConf = {kind: "calque", serveur: id, occupe: false};
+      if(s && !s.fournit_calque){
+        commandAgentConf = {kind: "calque", serveur: id, occupe: false};
+        commandSrvFermerNote();   // lot « Piloter les missions : l'écran » : une seule note à la fois
+      }
       else if(commandAgentConf && commandAgentConf.kind === "calque") commandAgentConf = null;
       renderCommandServeur();
     }
@@ -20520,6 +21071,7 @@ function wireCommandServeurEvents(){
     commandAgentDessine = commandAgentSignature();   // l'écran porte déjà la saisie
   });
   view.addEventListener("keydown", e=>{
+    if(e.key === "Escape" && commandSrvNote && e.target.closest(".srv-p")){ e.preventDefault(); commandSrvAnnulerNote(); return; }
     const saisie = e.target.closest(".cc-agent-saisie");
     if(saisie && e.key === "Escape"){ e.preventDefault(); commandAgentSaisieFermer(); return; }
     if(e.target.id === "cc-agent-nom" && e.key === "Enter" && !e.isComposing){ e.preventDefault(); commandAgentSaisieValider(); return; }
@@ -20541,6 +21093,8 @@ async function loadCommandAgent(){
   commandAgentOrdresTout = false;
   commandAgentMajConf = null;
   commandDiagTextes = new Map(); commandDiagEnCours = new Set(); commandDiagOuvert = null; commandDiagErreur = null;
+  commandSrvNote = null; commandSrvRefus = null;
+  commandSrvListes = new Map(); commandSrvListesEnRoute = new Set(); commandSrvDepliees = new Set();
   commandSrvRefusee = false;
   commandSrvArreter();
   renderCommandServeur();
@@ -20786,6 +21340,7 @@ async function copierAgent(bouton){
 
 function commandAgentClic(b){
   const act = b.dataset.act;
+  if(act.startsWith("agent-srv-")){ commandSrvClic(b); return; }   // lot « Piloter les missions : l'écran »
   if(act === "agent-retry"){ loadCommandAgent(); return; }
   if(act === "agent-copy"){ copierAgent(b); return; }
   if(act === "agent-ordre"){ commandAgentOrdre(b.dataset.type); return; }
@@ -20800,6 +21355,7 @@ function commandAgentClic(b){
   if(act === "agent-saisie-annuler"){ commandAgentSaisieFermer(); return; }
   if(act === "agent-remplacer" || act === "agent-revoquer" || act === "agent-retirer"){
     commandAgentDe(id).err = null;
+    commandSrvFermerNote();
     commandAgentConf = {kind: act.slice("agent-".length), serveur: id, occupe: false};
     renderCommandServeur();
     return;
@@ -20809,6 +21365,7 @@ function commandAgentClic(b){
     if(commandAgentMajOccupe || !(commandAgentReleases && commandAgentReleases.releases.length)) return;
     commandAgentDe(id).majErr = null;
     commandAgentDe(id).choix = commandAgentReleases.releases[0].version;
+    commandSrvFermerNote();
     commandAgentMajConf = id;
     renderCommandServeur();
     return;
@@ -20816,6 +21373,7 @@ function commandAgentClic(b){
   if(act === "agent-maj-designer"){
     if(commandAgentMajOccupe) return;
     commandAgentDe(id).majErr = null;
+    commandSrvFermerNote();
     commandAgentMajConf = id;
     renderCommandServeur();
     return;

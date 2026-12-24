@@ -4823,7 +4823,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-f.vieux .m,#screen-app[data-module="command"] #view-cc-serveur .srv-f.vieux .j{color:var(--text-mute);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f.vieux .sqn-status{color:var(--text-mute);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-12);margin:0;padding:0;list-style:none;}
-#screen-app[data-module="command"] #view-cc-serveur .srv-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-4) var(--sp-12);align-items:baseline;align-content:start;background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);padding:var(--sp-12) var(--sp-16);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-4) var(--sp-12);align-items:baseline;align-content:start;background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);padding:var(--sp-12) var(--sp-16);width:100%;height:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .i{overflow-wrap:anywhere;font-family:var(--font-label);font-weight:600;font-size:var(--fs-md);color:var(--ink);line-height:1.25;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .j{justify-self:end;text-align:right;font-family:var(--font-label);font-size:var(--fs-md);color:var(--ink);white-space:nowrap;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .m{grid-column:1/-1;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}
@@ -4833,9 +4833,31 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 html[data-layout="intermediate"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:1fr 1fr;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:1fr;gap:var(--sp-8);}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-f{padding:var(--sp-8) var(--sp-12);}
-/* grand écran, deux feuilles */
-html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage.deux{max-width:1760px;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:var(--sp-20);align-items:start;}
-#screen-app[data-module="command"] #view-cc-serveur .stage.deux .sheet+.sheet .cc-block:first-child{margin-top:0;}
+/* Lot « Piloter les missions : l'écran » (rr-v2.0.1+12) : la fiche choisie, son panneau, les missions du serveur. */
+#screen-app[data-module="command"] #view-cc-serveur .srv-f.srv-oui{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-tel{padding:0 var(--sp-4) var(--sp-12) var(--sp-12);border-left:3px solid var(--accent);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-ici{margin-top:var(--sp-16);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-id{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-4) var(--sp-16);margin:var(--sp-4) 0 var(--sp-12);font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-id .sqn-status{font-size:var(--fs-sm);font-weight:600;gap:var(--sp-8);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-id .d,#screen-app[data-module="command"] #view-cc-serveur .srv-id .j{color:var(--text-dim);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-id.vieux,#screen-app[data-module="command"] #view-cc-serveur .srv-id.vieux *{color:var(--text-mute);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-p .cc-row+.cc-hint{margin:var(--sp-8) 0 0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-fin{margin-left:auto;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-dernier{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-4) var(--sp-8);margin:var(--sp-12) 0 0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-h{margin:var(--sp-20) 0 var(--sp-4);font-family:var(--font-label);font-weight:600;font-size:var(--fs-sm);letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-l{list-style:none;margin:0;padding:0;border-top:1px solid var(--border);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-m{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 var(--sp-12);min-height:44px;padding:var(--sp-4) var(--sp-8);border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-m.la{background:var(--group-band);color:var(--ink);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-m .rr-confirm{grid-column:1/-1;margin-bottom:var(--sp-8);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row{margin:var(--sp-8) 0;}
+#screen-app[data-module="command"] #view-cc-serveur #cc-srv-inst-nom{overflow-wrap:anywhere;}
+/* au grand écran, toute la largeur : les feuilles se rangent d'elles-mêmes */
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur.view{max-width:none;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage{max-width:none;padding-left:var(--sp-24);padding-right:var(--sp-24);display:flex;flex-wrap:wrap;gap:var(--sp-20);align-items:flex-start;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet{flex:1 1 460px;min-width:0;max-width:none;width:auto;margin:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet:first-child{flex:1.7 1 640px;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));}
+#screen-app[data-module="command"] #view-cc-serveur .stage>.sheet+.sheet .cc-block:first-child{margin-top:0;}
 
 /* Lot « Plusieurs serveurs DCS : l'écran » (rr-v2.0.1+7) : le théâtre et la date sous la mission ; les blocs par serveur ; le
    champ « Nom du serveur » et son refus. */
