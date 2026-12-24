@@ -1124,6 +1124,13 @@ async def donner_les_ordres(request: Request, db: AsyncSession = Depends(get_db)
         depuis = agent_ordres.generation()
         maintenant = agent_ordres._maintenant()
         ordres = await agent_ordres.ordres_poses(db, maintenant, serveur_id)
+        # Lot « Piloter les missions : le socle » : un ordre de mission se remet sous le verrou de la pose, relu à une heure
+        # prise après lui. Sans cela, un ordre lu juste avant son expiration pourrait être remis après qu'un second a été posé
+        # sur la même instance.
+        if any(o.type in agent_ordres.TYPES_MISSION for o in ordres):
+            await verrouiller_emission(db)
+            maintenant = agent_ordres._maintenant()
+            ordres = await agent_ordres.ordres_poses(db, maintenant, serveur_id)
         if ordres:
             if await request.is_disconnected():
                 await db.rollback()

@@ -19,7 +19,7 @@ from sqlalchemy.dialects import postgresql
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import agent_etat, agent_ordres, defense
+from app import agent, agent_etat, agent_ordres, defense
 from app.auth import get_current_user
 from app.capabilities import require_command_access
 from app.config import settings
@@ -331,6 +331,24 @@ def test_un_ordre_de_mission_expire_n_est_pas_remis_et_ne_prend_pas_de_place(ban
     r = appeler(banc, jeton)
     assert [o["id"] for o in r.json()["ordres"]] == ["rrlog-a-temps", "mission-a-temps"]
     assert {o.etat for o in banc.db.ordres if o.id.startswith("vieux")} == {"pose"}
+
+
+def test_un_ordre_de_mission_se_remet_sous_le_verrou_de_la_pose(banc, monkeypatch):
+    """Lu avant son expiration, mais le verrou ne vient qu'après : il n'est plus remis. Un ordre d'aujourd'hui se remet sans
+    ce verrou."""
+    jeton = donner_un_jeton(banc.db)
+    pris = []
+
+    async def verrou(db):
+        pris.append(banc.horloge["t"])
+        banc.horloge["t"] = T0 + 2 * MIN        # une pose a tenu le verrou jusqu'ici
+
+    monkeypatch.setattr(agent, "verrouiller_emission", verrou)
+    poser(banc.db, "o-1")
+    assert [o["id"] for o in appeler(banc, jeton).json()["ordres"]] == ["o-1"] and pris == []
+    poser(banc.db, "m-1", type="mission-relancer", instance=CLE)
+    assert appeler(banc, jeton).status_code == 204 and pris == [T0]
+    assert [(o.id, o.etat) for o in banc.db.ordres] == [("o-1", "remis"), ("m-1", "pose")]
 
 
 def test_la_requete_des_ordres_poses_dit_les_deux_delais():
