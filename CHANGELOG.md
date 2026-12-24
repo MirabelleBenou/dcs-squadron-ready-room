@@ -14,6 +14,13 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Operations map: gun bursts**
+- Every gun burst now shows on the map, with a dashed line to its target that fades during playback. A click on the mark gives the number of bursts and their targets, and shows every line.
+- A pilot's line only appears when the burst hits: the log does not say what a pilot aims at.
+
+**Operations map: smoother playback**
+- Aircraft, ships and vehicles now glide between two recorded points instead of jumping.
+
 **Several DCS servers: the screen**
 - Command Center, DCS Server tab: "Add a server" gives each DCS server its name, its token, its designated agent version and its orders. Rename it, replace its token or remove it from the same place.
 - The Battleground drawings come from the server you choose. The last files received and the orders name their server.
