@@ -604,6 +604,15 @@ const I18N = {
     depots_ouvrir_travail:"Ouvrir le travail de {nom} dans Mission Plan",
     depots_plus_travail:"Autres actions sur le travail de {nom}",
     depots_plus_carte:"Autres actions sur {nom}",
+    // Lot « Le briefing PDF d'un évènement » : la section « Briefing » de la fiche.
+    depots_section_briefing:"Briefing",
+    depots_ouvrir_briefing:"Ouvrir le briefing de {nom} (PDF, nouvel onglet)",
+    depots_plus_briefing:"Autres actions sur le briefing de {nom}",
+    depots_retirer_briefing:"Retirer le briefing de {nom}",
+    depots_retirer_titre_briefing:"Retirer ce briefing\u00a0?",
+    depots_retire_briefing:"Briefing retiré",
+    depots_prevenir_texte_briefing:"Le bot poste le PDF en pièce jointe\u00a0: tout le salon peut l'ouvrir, inscrit ou non.",
+    depots_prevenir_aucun_salon_briefing:"Aucun salon où le bot peut joindre un fichier et que vous voyez. Il lui faut la permission « Joindre des fichiers ».",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"Sans ACMI",
@@ -2414,6 +2423,14 @@ const I18N = {
     depots_ouvrir_travail:"Open {nom}'s work in Mission Plan",
     depots_plus_travail:"More actions on {nom}'s work",
     depots_plus_carte:"More actions on {nom}",
+    depots_section_briefing:"Briefing",
+    depots_ouvrir_briefing:"Open {nom}'s briefing (PDF, new tab)",
+    depots_plus_briefing:"More actions on {nom}'s briefing",
+    depots_retirer_briefing:"Remove {nom}'s briefing",
+    depots_retirer_titre_briefing:"Remove this briefing?",
+    depots_retire_briefing:"Briefing removed",
+    depots_prevenir_texte_briefing:"The bot posts the PDF as an attachment: anyone in the channel can open it, signed up or not.",
+    depots_prevenir_aucun_salon_briefing:"No channel where the bot can attach a file and that you can see. It needs the \"Attach Files\" permission.",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"No ACMI",
@@ -6199,7 +6216,9 @@ function ficheSoireeRendre(occ){
    chaque signal `depots` de l'occurrence. Elle reste cachée quand elle est vide ou que le serveur la refuse (4xx) ; un
    autre échec laisse l'écran tel quel. `seq` écarte la réponse en retard d'une autre fiche, ou d'une lecture plus récente.
    Les noms, les dates et les tailles viennent du serveur ; le contenu d'un travail ne passe jamais par cet écran :
-   « Ouvrir dans Mission Plan » est un lien, Mission Plan le lit lui-même. */
+   « Ouvrir dans Mission Plan » est un lien, Mission Plan le lit lui-même.
+   Lot « Le briefing PDF d'un évènement » : deux sections, « Briefing » puis « Fichiers partagés », chacune avec son titre,
+   et chacune absente quand elle n'a rien à montrer ; le PDF d'un briefing s'ouvre par un lien, dans un nouvel onglet. */
 let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:0, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
 
 function depotsCacher(){
@@ -6222,9 +6241,10 @@ function depotsDessiner(liste){
      son encadré, et son seul bouton, pour les inscrits (lecteur). (2) « Travaux des Flight Leads » : une ligne par travail —
      l'indicatif, le moment, « Ouvrir » (Mission Plan) ; « Poster sur Discord » (le sien) et « Retirer » (peut_retirer) dans
      un menu ⋯. La vue repliable des paquets et calques reste pour le seul rôle admin (R1533), au même gabarit. */
+  const briefings = liste.filter(d=>d.kind === "briefing");
   const travaux = liste.filter(d=>d.kind === "travail");
   const cartes = (ME && ME.is_admin === true) ? liste.filter(d=>d.kind === "paquet" || d.kind === "calque") : [];
-  if(!travaux.length && !cartes.length && !depotsFiche.lecteur){ depotsCacher(); return; }
+  if(!briefings.length && !travaux.length && !cartes.length && !depotsFiche.lecteur){ depotsCacher(); return; }
   if(rrConfirmCourante && $("#modal-depots-section").querySelector(".rr-confirm")){ depotsFiche.aRedessiner = true; return; }
   depotsFiche.aRedessiner = false;
   // Un menu ⋯ ouvert le reste au redessin (un signal du temps réel), et le focus revient à son ⋯ s'il était dedans.
@@ -6244,19 +6264,32 @@ function depotsDessiner(liste){
     + `<a class="btn btn-sm btn-accent" href="/outils/mission-map/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("depots_ouvrir_carte"))}</a>`
     + `</div></div></div>`;
   const quand = d=> escFill(t("depots_quand"), {date: fmtLocalDate(d.le), heure: fmtLocalTime(d.le)});
+  const poster = d=> d.mien
+    ? `<button type="button" class="btn btn-sm depots-menu-item" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>`
+    : "";
   // Une rangée (travail ou, chez l'admin, paquet et calque) : le nom et le moment | l'action | le ⋯.
   const ligne = d=>{
     const nom = callsign(d.par.nom);
-    const poster = d.mien
-      ? `<button type="button" class="btn btn-sm depots-menu-item" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>`
-      : "";
     return `<div class="depots-ligne depots-ligne-travail">`
       + `<strong class="depots-nom">${escapeHtml(nom)}</strong>`
       + `<div class="muted depots-quand">${escapeHtml(quand(d))}</div>`
       + `<div class="roster-avatars depots-actions">`
       + (depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}" aria-label="${escapeAttr(escFill(t("depots_ouvrir_travail"), {nom}))}">${escapeHtml(t("depots_ouvrir_court"))}</a>` : "")
       + `</div>`
-      + menu(d.id, escFill(t("depots_plus_travail"), {nom}), [poster, retirer(d, escFill(t("depots_retirer_travail"), {nom}))].filter(Boolean))
+      + menu(d.id, escFill(t("depots_plus_travail"), {nom}), [poster(d), retirer(d, escFill(t("depots_retirer_travail"), {nom}))].filter(Boolean))
+      + `</div>`;
+  };
+  // Lot « Le briefing PDF d'un évènement » : la rangée d'un briefing, au gabarit d'une rangée de travail ; « Ouvrir »
+  // rend le PDF dans un nouvel onglet, et le nom du fichier ne s'affiche pas.
+  const ligneBriefing = d=>{
+    const nom = callsign(d.par.nom);
+    return `<div class="depots-ligne depots-ligne-travail">`
+      + `<strong class="depots-nom">${escapeHtml(nom)}</strong>`
+      + `<div class="muted depots-quand">${escapeHtml(quand(d))}</div>`
+      + `<div class="roster-avatars depots-actions">`
+      + (depotsFiche.lecteur ? `<a class="btn btn-sm btn-accent" href="/api/depots/${encodeURIComponent(d.id)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeAttr(escFill(t("depots_ouvrir_briefing"), {nom}))}">${escapeHtml(t("depots_ouvrir_court"))}</a>` : "")
+      + `</div>`
+      + menu(d.id, escFill(t("depots_plus_briefing"), {nom}), [poster(d), retirer(d, escFill(t("depots_retirer_briefing"), {nom}))].filter(Boolean))
       + `</div>`;
   };
   const ligneCarte = d=>{
@@ -6280,7 +6313,15 @@ function depotsDessiner(liste){
       + `<div class="depots-bloc-titre" aria-hidden="true">${escapeHtml(t("depots_bloc_travaux"))}</div>`
       + travaux.map(ligne).join("") + `</div>`
     : "";
-  $("#depots-liste").innerHTML = (depotsFiche.lecteur ? carte : "") + travauxBloc + vueAdmin;
+  const briefingsBloc = briefings.length
+    ? `<div class="depots-bloc${briefings.some(d=> d.peut_retirer || d.mien) ? " depots-bloc-menu" : ""}">${briefings.map(ligneBriefing).join("")}</div>`
+    : "";
+  // Une section sans contenu n'existe pas, son titre non plus.
+  const section = (cle, contenu)=> contenu
+    ? `<div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div><div class="roster-groups">${contenu}</div>`
+    : "";
+  $("#depots-liste").innerHTML = section("depots_section_briefing", briefingsBloc)
+    + section("depots_titre", (depotsFiche.lecteur ? carte : "") + travauxBloc + vueAdmin);
   const vue = $("#depots-liste").querySelector(".depots-admin");
   if(vue){ const fiche = depotsFiche; vue.addEventListener("toggle", ()=>{ fiche.adminOuvert = vue.open; }); }
   // Un seul menu ⋯ ouvert à la fois.
@@ -6327,11 +6368,12 @@ async function depotsCharger(eventId, occDate){
   // Lot « Le partage de Mission Map, côté serveur » : la liste du serveur porte aussi les paquets et les calques de Mission Map.
   // Lot « Mission Map dans la Ready Room » : les paquets et les calques sont comptés pour la ligne « Carte de la mission ».
   // Lot « La fiche liste aussi les paquets et les calques » : la fiche montre les trois types connus (`travail`, `paquet`,
-  // `calque`), dans l'ordre du serveur ; un `kind` inconnu ne se dessine pas.
+  // `calque`), dans l'ordre du serveur ; un `kind` inconnu ne se dessine pas. Lot « Le briefing PDF d'un évènement » :
+  // et le `briefing`, dans sa section.
   const tous = (rep && rep.depots) || [];
   depotsFiche.paquets = tous.filter(d=>d.kind === "paquet").length;
   depotsFiche.calques = tous.filter(d=>d.kind === "calque").length;
-  depotsDessiner(tous.filter(d=>d.kind === "travail" || d.kind === "paquet" || d.kind === "calque"));
+  depotsDessiner(tous.filter(d=>d.kind === "briefing" || d.kind === "travail" || d.kind === "paquet" || d.kind === "calque"));
 }
 function depotsRendre(occ, reponse){
   const cle = occKey(occ.event_id, occ.occ_date);
@@ -6348,10 +6390,11 @@ async function depotsRetirer(bouton){
   // Lot « La fiche liste aussi les paquets et les calques » : le titre, le texte et le message disent ce qu'on retire.
   const kind = bouton.dataset.depotKind;
   const carte = kind === "paquet" || kind === "calque";
+  const suffixe = kind === "travail" ? "" : "_" + kind;   // le travail porte les textes sans suffixe
   const geste = depotsFermerMenu(bouton);
   const confirme = await rrConfirmer({
     ancre: bouton.closest(".depots-ligne").querySelector(".roster-avatars"), geste,
-    titre: t(carte ? "depots_retirer_titre_" + kind : "depots_retirer_titre"),
+    titre: t("depots_retirer_titre" + suffixe),
     texte: escapeHtml(t(carte ? "depots_retirer_texte_carte" : "depots_retirer_texte")),
     libelle: t("depots_retirer"), danger: true,
     action: async ()=>{ await apiFetch(`/api/depots/${encodeURIComponent(bouton.dataset.depotRetirer)}`, {method:"DELETE"}); }
@@ -6360,14 +6403,14 @@ async function depotsRetirer(bouton){
   depotsFiche.aRedessiner = false;
   const memeFiche = currentModalMode === "view" && currentModalEventId === eventId && currentModalOccDate === occDate;
   if(confirme){
-    showToast(t(carte ? "depots_retire_" + kind : "depots_retire"));
+    showToast(t("depots_retire" + suffixe));
     if(memeFiche) await depotsCharger(eventId, occDate);
   } else if(differe && memeFiche && depotsFiche.liste){
     depotsDessiner(depotsFiche.liste);
   }
 }
 /* Lot « Poster sur Discord » (rr-v1.2.0+13) : sur son propre travail, le bot poste le lien dans un salon, avec ou sans
-   mention d'un rôle. `GET …/prevenir` donne les salons et les rôles proposés (et les défauts) ; la note commune
+   mention d'un rôle ; sur son propre briefing, il poste le PDF en pièce jointe. `GET …/prevenir` donne les salons et les rôles proposés (et les défauts) ; la note commune
    (`rrConfirmer`) porte les deux listes ; une erreur du serveur (429, 502…) reste dans la note. */
 async function depotsPrevenir(bouton){
   const eventId = currentModalEventId, occDate = currentModalOccDate;
@@ -6375,6 +6418,9 @@ async function depotsPrevenir(bouton){
   const geste = depotsFermerMenu(bouton);
   const depot = bouton.dataset.depotPrevenir;
   const id = encodeURIComponent(depot);
+  // Lot « Le briefing PDF d'un évènement » : un briefing part en pièce jointe, ses deux textes le disent.
+  const briefing = (depotsFiche.liste || []).some(d=> d.id === depot && d.kind === "briefing");
+  const aucunSalon = t(briefing ? "depots_prevenir_aucun_salon_briefing" : "depots_prevenir_aucun_salon");
   let choix;
   try {
     choix = await apiFetch(`/api/depots/${id}/prevenir`);
@@ -6383,14 +6429,14 @@ async function depotsPrevenir(bouton){
     depotsRendreFocus(geste, depot);
     return;
   }
-  if(!choix.salons.length){ showToast(t("depots_prevenir_aucun_salon"), "erreur"); depotsRendreFocus(geste, depot); return; }
+  if(!choix.salons.length){ showToast(aucunSalon, "erreur"); depotsRendreFocus(geste, depot); return; }
   // La liste s'est redessinée, ou la fiche s'est fermée, pendant la lecture.
   if(!ancre.isConnected){ depotsRendreFocus(geste, depot); return; }
   const salons = choix.salons.map(x=>
     `<option value="${escapeAttr(x.id)}"${x.id === choix.salon ? " selected" : ""}>#${escapeHtml(x.nom)}</option>`).join("");
   const roles = `<option value="">${escapeHtml(t("depots_prevenir_sans_mention"))}</option>` + choix.roles.map(x=>
     `<option value="${escapeAttr(x.id)}"${x.id === choix.role ? " selected" : ""}>${escapeHtml(x.nom)}</option>`).join("");
-  const texte = `${escapeHtml(t("depots_prevenir_texte"))}`
+  const texte = `${escapeHtml(t(briefing ? "depots_prevenir_texte_briefing" : "depots_prevenir_texte"))}`
     + `<div class="form-field"><label for="depots-prevenir-salon">${escapeHtml(t("depots_prevenir_salon"))}</label>`
     + `<select id="depots-prevenir-salon" data-prevenir-salon>${salons}</select></div>`
     + `<div class="form-field"><label for="depots-prevenir-role">${escapeHtml(t("depots_prevenir_role"))}</label>`
@@ -6404,7 +6450,7 @@ async function depotsPrevenir(bouton){
       const parent = ancre.parentElement;
       const selSalon = parent && parent.querySelector(".rr-confirm [data-prevenir-salon]");
       const selRole = parent && parent.querySelector(".rr-confirm [data-prevenir-role]");
-      if(!selSalon || !selRole) throw new Error(t("depots_prevenir_aucun_salon"));
+      if(!selSalon || !selRole) throw new Error(aucunSalon);
       const salon = selSalon.value;
       const role = selRole.value;
       await apiFetch(`/api/depots/${id}/prevenir`, {

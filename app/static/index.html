@@ -1307,14 +1307,14 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
         <div id="roster-groups" class="roster-groups"></div>
       </div>
 
-      <!-- Lot « Le dépôt par occurrence » : les travaux que les inscrits ont partagés à cette occurrence, peuplés par
-           depotsDessiner() ; caché tant que la liste est vide ou que le serveur la refuse (403), SAUF pour un lecteur
-           (présent ou peut-être) : la section reste visible et porte en première ligne « Carte de la mission » (son seul
-           bouton, vers Mission Map), puis « Travaux des Flight Leads » (rr-fichiers-partages-deux-acces). Composants
-           communs : `.roster-groups`, `.roster-avatars`, `.btn-sm`. -->
+      <!-- Lot « Le dépôt par occurrence » : les fichiers que les inscrits ont partagés à cette occurrence, peuplés par
+           depotsDessiner(), qui écrit les deux sections et leurs titres ; caché tant qu'il n'y a rien à montrer ou que
+           le serveur refuse la liste (403). Lot « Le briefing PDF d'un évènement » : « Briefing » (une rangée par
+           pilote) puis « Fichiers partagés » (pour un lecteur, présent ou peut-être, « Carte de la mission », son seul
+           bouton vers Mission Map, puis « Travaux des Flight Leads », rr-fichiers-partages-deux-acces) ; une section
+           sans contenu n'existe pas. Composants communs : `.roster-groups`, `.roster-avatars`, `.btn-sm`. -->
       <div id="modal-depots-section" class="hidden">
-        <div class="modal-section-title" data-i18n="depots_titre">Fichiers partagés</div>
-        <div id="depots-liste" class="roster-groups"></div>
+        <div id="depots-liste"></div>
       </div>
     </div>
     <!-- Lot 4 (refonte) : footer figé -- portée de série et actions. La réponse
