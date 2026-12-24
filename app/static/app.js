@@ -12448,13 +12448,21 @@ function carteFondVisibles(){
   return {"ops-relief-carte": relief && vue === "carte", "ops-relief-sat": relief && vue === "sat",
     "ops-voile-carte": fond && vue === "carte" && carteEtat.intensite.carte < 100, "ops-voile-sat": fond && vue === "sat" && carteEtat.intensite.sat < 100};
 }
+// L'ombrage du style (`relief`) se cache sous le nôtre : sur la photo, dans les deux thèmes (hors d'elle, il y en aurait deux) ; sur « Carte »
+// en clair seulement -- en sombre, le nôtre, inversé, s'ajoute au sien.
+function carteReliefStyleCache(){
+  const on = carteFondVisibles();
+  return on["ops-relief-sat"] || (on["ops-relief-carte"] && !carteSombre());
+}
 function carteVoileOpacite(vue){ return (100 - (carteEtat ? carteEtat.intensite[vue] : 100)) / 100; }
 // Le relief puis le voile d'une vue, dans cet ordre.
 function carteFondCouches(vue){
   const on = carteFondVisibles();
   const layout = (id)=> ({visibility: on[id] ? "visible" : "none"});
   const couches = carteRelief() ? [{id:"ops-relief-" + vue, type:"raster", source:"ops_relief", layout:layout("ops-relief-" + vue),
-    paint:{"raster-fade-duration":0, "raster-opacity":1}}] : [];
+    // En sombre, « Carte » inverse l'ombrage, comme le style le sien : tel quel, il grise le papier et éteint les versants à l'ombre.
+    paint:Object.assign({"raster-fade-duration":0, "raster-opacity":1}, vue === "carte" && carteSombre()
+      ? {"raster-brightness-min":1, "raster-brightness-max":0, "raster-hue-rotate":180, "raster-opacity":0.4} : {})}] : [];
   couches.push({id:"ops-voile-" + vue, type:"background", layout:layout("ops-voile-" + vue),
     paint:{"background-color":carteCouleur("--paper"), "background-opacity":carteVoileOpacite(vue)}});
   return couches;
@@ -13527,13 +13535,12 @@ function carteAppliquerCouches(){
   const carte = carteMap, e = carteEtat;
   if(!carte || !carte.getStyle()) return;
   const vis = (id, on)=>{ if(carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
-  if(!carteVisFond) carteVisFond = new Map((carte.getStyle().layers || []).map(l=> [l.id, !(l.layout && l.layout.visibility === "none")]));
   const duFond = carteFondVisibles();
-  // Lot « rr-carte-relief » : notre ombrage visible, celui du style (`relief`) se cache.
+  // Lot « rr-carte-relief » : notre ombrage visible, celui du style (`relief`) se cache (`carteReliefStyleCache`).
   (carte.getStyle().layers || []).map(l=> l.id)
     .filter(id=> !id.startsWith("ops-") && !["aeros", "amas", "epaves", "papier"].includes(id))
     .forEach(id=> vis(id, (id.startsWith("grille") ? e.couches.grille : e.couches.fond) && carteVisFond.get(id) !== false
-      && !(id === "relief" && duFond["ops-relief-carte"])));
+      && !(id === "relief" && carteReliefStyleCache())));
   ["ops-relief-carte", "ops-relief-sat"].forEach(id=> vis(id, duFond[id]));
   carteVoiler();
   vis("ops-grille", e.couches.grille && carteAvecFond && !e.couches.fond);
@@ -13871,10 +13878,14 @@ function carteCreer(ml, fond, images, cadrage, jeton){
     const ou = i < 0 ? pile.length : i;
     return [...pile.slice(0, ou), ...carteFondCouches("carte"), ...pile.slice(ou)];
   };
+  // La mémoire des visibilités se prend sur les couches telles que servies, AVANT le masque : « Relief » décoché fait revenir celle du style.
+  // Le `relief` du style naît caché quand la règle le cache (une copie : l'objet servi ne change pas), sans double ombrage jusqu'au `load`.
+  carteVisFond = new Map(((fond && fond.layers) || []).map(l=> [l.id, !(l.layout && l.layout.visibility === "none")]));
+  const masquer = (l)=> l.id === "relief" && carteReliefStyleCache() ? Object.assign({}, l, {layout:Object.assign({}, l.layout, {visibility:"none"})}) : l;
   if(fond){
     style = fond;
     style.sources = Object.assign({}, fond.sources, carteSources());
-    style.layers = [...avecRelief(fond.layers || []), ...carteCouches()];
+    style.layers = [...avecRelief((fond.layers || []).map(masquer)), ...carteCouches()];
   } else {
     style = {version:8,
       sources:Object.assign({grille:{type:"geojson", data:carteGrille()}}, carteSources()),
@@ -13893,7 +13904,6 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   const carte = new ml.Map({container:conteneur, style, attributionControl:{compact:true},
     locale:{"AttributionControl.ToggleAttribution": t("carte_credits"), "Map.Title": t("carte_toile"), "Popup.Close": t("carte_fiche_fermer"), "Marker.Title": t("carte_marque")}, bounds:carteBornes()});
   carteMap = carte;
-  carteVisFond = null;
   carteFondLegende();   // Lot « rr-carte-relief » : les tuiles sont lues, la légende montre ce qui existe
   // La marge des pièces posées d'abord, puis le cadrage (celui d'avant le redessin, ou la session entière).
   carte.setPadding(carteMesurerMarges() || {top:0, right:0, bottom:0, left:0});

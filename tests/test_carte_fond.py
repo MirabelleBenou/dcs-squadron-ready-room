@@ -39,6 +39,11 @@ def _png() -> bytes:
             + bloc(b"IDAT", zlib.compress(b"\x00\x80\x80\x80\x40")) + bloc(b"IEND", b""))
 
 
+# Le relais, qui note en plus la visibilité de chaque couche du style à la création de la carte, avant son `load`.
+RELAIS_NAISSANCE = RELAIS.replace("super(o);", "super(o); window.__naissance = Object.fromEntries("
+                                  "o.style.layers.map(l => [l.id, (l.layout || {}).visibility || 'visible']));")
+
+
 @pytest.fixture
 def ouvrir(navigateur):  # noqa: F811
     reponse, pistes = _reponses()
@@ -54,7 +59,7 @@ def ouvrir(navigateur):  # noqa: F811
              "/api/debrief/sessions/S1/carte": reponse, "/api/debrief/sessions/S1/pistes": pistes}
     contextes, erreurs, image = [], [], _png()
 
-    def _ouvrir(relief=RELIEF):
+    def _ouvrir(relief=RELIEF, theme="light"):
         demandes = []
 
         def repondre(route):
@@ -63,7 +68,7 @@ def ouvrir(navigateur):  # noqa: F811
             json_ = lambda corps: route.fulfill(status=200, content_type="application/json", body=json.dumps(corps))
             if chemin.startswith("/tuiles/"):
                 demandes.append(chemin + ("?" + url.query if url.query else ""))
-                if chemin == "/tuiles/fonds/germanycw/style-clair.json":
+                if chemin in ("/tuiles/fonds/germanycw/style-clair.json", "/tuiles/fonds/germanycw/style-sombre.json"):
                     return json_(FOND)
                 if chemin == "/tuiles/sat-germanycw/tuiles.json":
                     return json_(SAT)
@@ -75,7 +80,7 @@ def ouvrir(navigateur):  # noqa: F811
             if chemin == "/":
                 return route.fulfill(status=200, content_type="text/html; charset=utf-8", body=_INDEX_HTML)
             if chemin.endswith("/maplibre-gl.mjs") and url.query != "reel":
-                return route.fulfill(status=200, content_type="text/javascript", body=RELAIS)
+                return route.fulfill(status=200, content_type="text/javascript", body=RELAIS_NAISSANCE)
             if chemin.startswith("/static/"):
                 fichier = STATIQUE / unquote(chemin[len("/static/"):])
                 if not fichier.is_file():
@@ -86,7 +91,7 @@ def ouvrir(navigateur):  # noqa: F811
                 return json_(fixes[chemin])
             return route.fulfill(status=404, content_type="application/json", body='{"detail": "Introuvable."}')
 
-        contexte = navigateur.new_context(viewport={"width": 1280, "height": 900}, locale="fr-FR", color_scheme="light")
+        contexte = navigateur.new_context(viewport={"width": 1280, "height": 900}, locale="fr-FR", color_scheme=theme)
         contextes.append(contexte)
         page = contexte.new_page()
         page.set_default_timeout(15000)
@@ -153,16 +158,23 @@ def test_l_ordre_des_couches_en_carte_et_en_sat(ouvrir) -> None:
     assert "/tuiles/relief/germanycw/relief.json" not in page.demandes
     page.locator('[data-carte-vue="sat"]').click()
     assert _visibles(page, *NOS_COUCHES) == [False, False, True, False]
+    assert _visibles(page, "relief") == [False]                                          # sur la photo, pas d'ombrage du style
 
 
-def test_le_relief_du_style_se_cache_sous_le_notre(ouvrir) -> None:
-    page = ouvrir()
+@pytest.mark.parametrize("theme", ["light", "dark"], ids=["clair", "sombre"])
+def test_le_relief_du_style_se_cache_sous_le_notre(ouvrir, theme) -> None:
+    page = ouvrir(theme=theme)
+    sombre = theme == "dark"
     assert _case(page, "relief").is_checked() and page.locator('.carte-leg:has(input[data-k="couche:relief"])').is_visible()
-    assert _visibles(page, "ops-relief-carte", "relief") == [True, False]
+    assert page.evaluate("() => window.__naissance.relief") == ("visible" if sombre else "none")
+    assert _visibles(page, "ops-relief-carte", "relief") == [True, sombre]
+    peinture = page.evaluate("""() => ['raster-brightness-min', 'raster-brightness-max', 'raster-hue-rotate', 'raster-opacity']
+        .map(p => window.__carte.getPaintProperty('ops-relief-carte', p) ?? null)""")
+    assert peinture == ([1, 0, 180, 0.4] if sombre else [None, None, None, 1])
     _case(page, "relief").uncheck()
     assert _visibles(page, "ops-relief-carte", "relief") == [False, True]
     _case(page, "relief").check()
-    assert _visibles(page, "ops-relief-carte", "relief") == [True, False]
+    assert _visibles(page, "ops-relief-carte", "relief") == [True, sombre]
 
 
 @pytest.mark.parametrize("relief", [None, {**RELIEF, "layers": {"hillshade": {"path": "../{z}/{x}/{y}.webp"}}}], ids=["absent", "invalide"])
