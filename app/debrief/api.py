@@ -1438,7 +1438,9 @@ async def get_session_carte(
             select(DebriefEvent).where(
                 DebriefEvent.session_id == session_id,
                 or_(
-                    DebriefEvent.type.in_(carte.TYPES_EVENEMENTS_CARTE + carte.TYPES_EVENEMENTS_EPAVES),
+                    DebriefEvent.type.in_(
+                        carte.TYPES_EVENEMENTS_CARTE + carte.TYPES_EVENEMENTS_EPAVES + carte.TYPES_EVENEMENTS_RAFALES
+                    ),
                     DebriefEvent.place.is_not(None),
                 ),
             )

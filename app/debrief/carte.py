@@ -245,6 +245,13 @@ TYPES_EVENEMENTS_EPAVES = ("dead", "crash")
 # Lot « Les éjections datent aussi les épaves » : types qui datent une épave au rapprochement (la requête de la route
 # ne change pas : `eject` et `pilot dead` sont déjà dans `TYPES_EVENEMENTS_CARTE`).
 TYPES_EVENEMENTS_DATENT_EPAVE = TYPES_EVENEMENTS_EPAVES + ("eject", "pilot dead")
+# Lot « La carte d'opérations : les rafales de canon » : les deux évènements d'une rafale, que la route charge avec les
+# autres ; ils ne changent aucune clé de la réponse hors `rafales` et les vols cités.
+TYPES_EVENEMENTS_RAFALES = ("start shooting", "end shooting")
+# Les seuils de `engine._pressions_canon` (`_CANON_FENETRE_S`, `_CANON_DOUBLE_S`), recopiés : ce module n'importe pas le
+# moteur ; `tests/test_carte_rafales.py` tient l'accord des deux fonctions.
+_RAFALE_FENETRE_S = 4.0
+_RAFALE_DOUBLE_S = 0.1
 # Deux sièges d'un même équipage : une chute à 10 s au plus d'une chute déjà gardée.
 _FENETRE_SIEGES_S = 10.0
 
@@ -315,6 +322,115 @@ def construire_impacts(theatre: str, impacts, tireurs: dict, vol_par_oid: dict) 
     return rep
 
 
+# Lot « La carte d'opérations : les rafales de canon ».
+def _coup_lie(h) -> bool:
+    """Un `hit` chaîné à un tir dans son journal (`linked_event_id`), comme le lit le moteur."""
+    return any(v not in (None, "0", "") for v in (h.linked_event_id_by_upload or {}).values())
+
+
+def pressions_canon(evenements) -> list[dict]:
+    """Les rafales de canon d'UN tireur, à partir de ses évènements (`start shooting`, `end shooting`, `shot`, `hit`),
+    dans l'ordre de leurs débuts : `{"arme", "debut", "fin", "depart", "vise", "impacts"}`. `depart` : le `start
+    shooting` qui l'ouvre ; `vise` : celui qui nomme une cible (une IA), sinon `None` (un pilote) ; `impacts` : ses
+    coups au but, par heure.
+
+    L'appariement est celui de `engine._pressions_canon` : les fins vont aux débuts dans l'ordre, un début sans fin finit
+    à son début, des débuts de la même arme à moins de `_RAFALE_DOUBLE_S` font une seule rafale (un canon double), qui
+    finit à la dernière fin. Un `hit` est un coup au but d'une rafale s'il tombe dans [début, fin + `_RAFALE_FENETRE_S`]
+    et : sans cible, s'il n'a pas d'arme et n'est pas lié (la règle du moteur) ; avec cible, s'il touche cette cible et
+    que son arme n'est celle d'aucun `shot` du tireur (un missile n'est pas un obus). Dans plusieurs fenêtres, il va à
+    la rafale commencée le plus tard. Pure."""
+    evenements = sorted(evenements, key=lambda e: (e.t, e.type != "start shooting"))
+    rafales: list[dict] = []
+    ouvertes: list[dict] = []
+    for e in evenements:
+        if e.type == "start shooting":
+            rafale = {"arme": e.weapon, "debut": e.t, "fin": e.t, "depart": e,
+                      "vise": e if e.target_object_id is not None else None}
+            rafales.append(rafale)
+            ouvertes.append(rafale)
+        elif e.type == "end shooting" and ouvertes:
+            rafale = ouvertes.pop(0)
+            rafale["arme"] = rafale["arme"] or e.weapon
+            rafale["fin"] = e.t
+
+    pressions: list[dict] = []
+    for r in rafales:  # dans l'ordre des débuts
+        meme = next(
+            (p for p in reversed(pressions)
+             if p["arme"] == r["arme"] and r["debut"] - p["dernier_debut"] < _RAFALE_DOUBLE_S),
+            None,
+        )
+        if meme is None:
+            pressions.append({**r, "dernier_debut": r["debut"], "impacts": []})
+        else:
+            meme["fin"] = max(meme["fin"], r["fin"])
+            meme["vise"] = meme["vise"] or r["vise"]
+            meme["dernier_debut"] = r["debut"]
+
+    lancees = {e.weapon for e in evenements if e.type == "shot" and e.weapon}
+    for h in evenements:
+        if h.type != "hit":
+            continue
+        dans = [
+            r for r in pressions
+            if r["debut"] <= h.t <= r["fin"] + _RAFALE_FENETRE_S
+            and ((not h.weapon and not _coup_lie(h)) if r["vise"] is None
+                 else (h.target_object_id == r["vise"].target_object_id and h.weapon not in lancees))
+        ]
+        if dans:
+            max(dans, key=lambda r: r["debut"])["impacts"].append(h)
+    return pressions
+
+
+def construire_rafales(theatre: str, evenements, vol_par_oid: dict, cites: set) -> list[dict]:
+    """La clé `rafales` de la carte : une entrée par tireur (`initiator_object_id`), dans l'ordre de sa première rafale,
+    ses `tirs` par heure. La cible d'une rafale est celle de son `start shooting`, à défaut celle de son premier coup au
+    but qui a une position, à défaut aucune. `cites` reçoit le vol de chaque tireur et de chaque cible. Pure."""
+    par_tireur: dict[str, list] = {}
+    for e in evenements:
+        if e.initiator_object_id is not None and e.type in TYPES_EVENEMENTS_RAFALES + ("shot", "hit"):
+            par_tireur.setdefault(str(e.initiator_object_id), []).append(e)
+
+    def vol_de_objet(oid) -> str | None:
+        f = vol_par_oid.get(str(oid)) if oid is not None else None
+        if f is None:
+            return None
+        cites.add(str(f.id))
+        return str(f.id)
+
+    tireurs = [(oid, pressions_canon(siens)) for oid, siens in par_tireur.items()]
+    rep = []
+    for oid, pressions in sorted((x for x in tireurs if x[1]), key=lambda x: (x[1][0]["debut"], x[0])):
+        tirs = []
+        for r in pressions:
+            placee = [h for h in r["impacts"] if h.target_x is not None and h.target_y is not None]
+            cible = r["vise"] or (placee[0] if placee else None)
+            lieu = cible if cible is not None and cible.target_x is not None else (placee[0] if placee else None)
+            lon, lat = _lonlat(theatre, r["depart"].initiator_x, r["depart"].initiator_y)
+            c_lon, c_lat = _lonlat(theatre, lieu.target_x, lieu.target_y) if lieu is not None else (None, None)
+            tirs.append({
+                "t": _seconde(r["debut"]),
+                "fin": _seconde(r["fin"]),
+                "lon": lon,
+                "lat": lat,
+                "cible": cible.target_unit_type if cible is not None else None,
+                "cible_vol": vol_de_objet(cible.target_object_id) if cible is not None else None,
+                "cible_lon": c_lon,
+                "cible_lat": c_lat,
+                "touche": bool(r["impacts"]),
+            })
+        depart = pressions[0]["depart"]
+        rep.append({
+            "vol": vol_de_objet(oid),
+            "tireur_type": _nom_affichage(depart.initiator_unit_type),
+            "tireur_cle": depart.initiator_unit_type,
+            "tireur_camp": camp(depart.initiator_coalition),
+            "tirs": tirs,
+        })
+    return rep
+
+
 def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
                      escadrilles: dict | None = None, impacts=(), tireurs: dict | None = None) -> dict:
     """La réponse de `GET /sessions/{id}/carte`, à partir d'objets déjà lus :
@@ -324,7 +440,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
       (`session.jeu`), qui prime sur celui que devinent les noms d'aérodromes ;
     - `vols` : TOUS les vols de la session (`DebriefFlight`), sans le filtre des vols vides ;
     - `evenements` : les évènements de la session des types `kill`, `hit`, `takeoff`, `land`,
-      `eject`, `pilot dead`, et ceux qui portent un `place` ;
+      `eject`, `pilot dead`, `start shooting`, `end shooting`, et ceux qui portent un `place` ;
     - `cimetiere` : les lignes de `debrief_graveyard` ;
     - `noms` : `profile_id` → nom du membre (`_noms_membres_bulk`) ;
     - `escadrilles` (nommé, défaut vide) : `profile_id` → liste de `{"id", "designation",
@@ -341,6 +457,8 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
     Lot « La carte nomme par les libellés » (rr-v1.3.0+19) : `tirs`, `touches` et `lancers` gagnent
     `tireur_cle`, `dec`/`att` des aérodromes et `chutes` gagnent `cle` : la clé DCS brute du type,
     à côté du nom d'affichage (qui reste le repli du client).
+    Lot « La carte d'opérations : les rafales de canon » : la réponse gagne la clé `rafales` (`construire_rafales`),
+    vide sans théâtre.
     Pure : aucune lecture, aucune écriture."""
     evenements = list(evenements)
     theatre = theatre_connu(entete.get("theatre_jeu")) or theatre_de([e.place for e in evenements if e.place])
@@ -362,6 +480,7 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
         "vols_session": [],
         "escadrilles": [],
         "impacts": [],
+        "rafales": [],
     }
     if theatre is None:
         return rep
@@ -481,6 +600,9 @@ def construire_carte(entete: dict, vols, evenements, cimetiere, noms: dict, *,
                 "cible_lon": c_lon,
                 "cible_lat": c_lat,
             })
+
+    # --- Les rafales de canon, par tireur.
+    rep["rafales"] = construire_rafales(theatre, evenements, vol_par_oid, cites)
 
     # --- Les impacts des armes air-sol, déjà lus du fichier des pistes.
     rep["impacts"] = construire_impacts(theatre, impacts, tireurs or {}, vol_par_oid)
