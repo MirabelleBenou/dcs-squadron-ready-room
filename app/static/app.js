@@ -504,6 +504,8 @@ const I18N = {
     carte_destructions:"Destructions",
     carte_aeros:"Décollages et atterrissages",
     carte_fond:"Fond de carte",
+    carte_relief:"Relief",
+    carte_intensite:"Intensité du fond",
     carte_grille:"Grille",
     carte_reperes:"Repères de 5 minutes",
     carte_etiquettes_completes:"Décollages et atterrissages",
@@ -540,6 +542,7 @@ const I18N = {
     carte_genre_decor:"objet du décor",
     carte_genre_decor_n:"objets du décor",
     carte_credit_sat:"Imagerie : DCS World (vue F10)",
+    carte_credit_relief:"Relief : DCS World, Eagle Dynamics SA (usage non commercial)",
     carte_legende_filtres:"Légende et filtres",
     carte_vue_ensemble:"Vue d'ensemble",
     carte_nord:"Remettre le nord en haut",
@@ -2258,6 +2261,8 @@ const I18N = {
     carte_destructions:"Kills",
     carte_aeros:"Take-offs and landings",
     carte_fond:"Base map",
+    carte_relief:"Relief",
+    carte_intensite:"Base map intensity",
     carte_grille:"Grid",
     carte_reperes:"5-minute marks",
     carte_etiquettes_completes:"Take-offs and landings",
@@ -2294,6 +2299,7 @@ const I18N = {
     carte_genre_decor:"scenery object",
     carte_genre_decor_n:"scenery objects",
     carte_credit_sat:"Imagery: DCS World (F10 view)",
+    carte_credit_relief:"Relief: DCS World, Eagle Dynamics SA (non-commercial use)",
     carte_legende_filtres:"Legend and filters",
     carte_vue_ensemble:"Overview",
     carte_nord:"Reset north to the top",
@@ -12093,6 +12099,7 @@ let CARTE_PISTES_ID = null;       // la session dont CARTE_PISTES est une lectur
 let CARTE_DERIVE = null;          // ce que les deux réponses fixent : mobiles, pilotes, IA numérotées, durée
 let carteVoirVol = null;          // « Voir sur la carte » : le vol dont le pilote s'affiche à la prochaine ouverture
 const CARTE_SAT = new Map();      // théâtre -> `tuiles.json` du satellite F10 (`null` : pas de satellite)
+const CARTE_RELIEF = new Map();   // théâtre -> `relief.json` du terrain relevé dans DCS (`null` : pas de relief)
 let carteLoadState = "idle";      // idle | loading | ready | error
 let carteError = null;
 let carteEtat = null;             // les filtres de la légende, la fenêtre de temps, les choix de « Qui »
@@ -12210,7 +12217,8 @@ function carteInitEtat(){
 function carteEtatNeuf(){
   // Lot « Les camps, les lettres et les étiquettes » : `couches.etiquettes` (étiquettes complètes à la demande) et `volsMasques` (les vols
   // décochés dans la section « Vols humains » de la légende).
-  return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false},
+  const fond = carteFondLire();   // Lot « rr-carte-relief » : le relief et l'intensité du fond gardés sur l'appareil
+  return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false, relief:fond.relief}, intensite:{carte:fond.carte, sat:fond.sat},
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes", volsMasques:[],
     cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, rafales:true, touches:true, impacts:true, objets:true, destructions:true, chutes:true, aeros:true},
     t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", rafale:null, vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
@@ -12223,6 +12231,7 @@ function carteGarderChoix(avant){
   e.humains = avant.humains;
   e.ia = avant.ia;
   e.vue = avant.vue;
+  e.intensite = Object.assign({}, avant.intensite);
   e.volsMasques = avant.volsMasques.filter(v=> carteLettres().has(v));   // les vols décochés qui existent encore dans la séance
   if((CARTE.escadrilles || []).some(q=> String(q.id) === String(avant.esc))) e.esc = avant.esc;
   if(carteListePilotes().some(p=> p.cle === avant.pilote)) e.pilote = avant.pilote;
@@ -12364,6 +12373,10 @@ function carteRacineTuiles(){
   const partage = String((ME && ME.tuiles_partagees) || "").trim().replace(/\/+$/, "");
   return partage || "/tuiles";
 }
+// Lot « rr-carte-relief » : le service range le relief sous l'identifiant du jeu (celui du Route Planner), pas sous la clé de l'App ; la table
+// ne dit que des noms -- seul `relief.json` dit quels théâtres sont servis.
+const CARTE_THEATRE_JEU = {syria:"Syria", germanycw:"GermanyCW", caucasus:"Caucasus", kola:"Kola", afghanistan:"Afghanistan", sinai:"SinaiMap",
+  marianaislands:"MarianaIslands", persiangulf:"PersianGulf", nevada:"Nevada", falklands:"Falklands", normandy:"Normandy", thechannel:"TheChannel"};
 // Le satellite F10 du théâtre : `<racine>/sat-<théâtre>/tuiles.json`, lu une fois par théâtre. Absent (404), JSON invalide ou de forme
 // inattendue : `null` (le fond d'aujourd'hui), et ce `null` se garde ; une erreur réseau ou serveur ne se garde pas (relue à l'ouverture suivante).
 // Lot « rr-carte-sat-edition » : `tuiles.json` est toujours revalidé auprès du serveur (`no-cache`, un `304` s'il n'a pas changé) et son
@@ -12375,24 +12388,106 @@ function carteSatValide(info){
     && info.passages.every(p=> !!p && typeof p.nom === "string" && !!p.nom && Number.isInteger(p.minNativeZoom) && Number.isInteger(p.maxNativeZoom)
       && Array.isArray(p.bounds) && p.bounds.length === 2 && p.bounds.every(paire));
 }
-async function carteSatLire(theatre){
-  if(CARTE_SAT.has(theatre)) return CARTE_SAT.get(theatre);
+// Lot « rr-carte-relief » : la lecture commune d'un document de théâtre au service de tuiles (le satellite, le relief), avec les règles de cache
+// ci-dessus ; `cache` est rangé par la clé de théâtre de l'App, `chemin` se lit sous la racine des tuiles.
+async function carteDocLire(cache, theatre, chemin, valide){
+  if(cache.has(theatre)) return cache.get(theatre);
   let info = null;
   try {
-    const r = await fetch(`${carteRacineTuiles()}/sat-${theatre}/tuiles.json`, {cache:"no-cache"});
-    if(r.status === 404){ CARTE_SAT.set(theatre, null); return null; }
-    if(!r.ok) return null;                                   // une erreur du serveur : pas de satellite cette fois, sans le garder
+    const r = await fetch(`${carteRacineTuiles()}/${chemin}`, {cache:"no-cache"});
+    if(r.status === 404){ cache.set(theatre, null); return null; }
+    if(!r.ok) return null;                                   // une erreur du serveur : rien cette fois, sans le garder
     try { info = await r.json(); } catch(e){ info = null; }  // un JSON invalide : gardé
   } catch(e){ return null; }                                 // une erreur réseau : pas gardée
-  if(!carteSatValide(info)) info = null;
-  CARTE_SAT.set(theatre, info);
+  if(!valide(info)) info = null;
+  cache.set(theatre, info);
   return info;
 }
+function carteSatLire(theatre){ return carteDocLire(CARTE_SAT, theatre, `sat-${theatre}/tuiles.json`, carteSatValide); }
+// Lot « rr-carte-relief » : le contrat `dcs-relief-tiles-v1`, réduit à l'ombrage ; `bounds` en [[sud, ouest], [nord, est]].
+function carteReliefValide(info){
+  if(!info || typeof info !== "object" || info.format !== "dcs-relief-tiles-v1" || info.tileSize !== 256) return false;
+  const min = info.minZoom, max = info.maxNativeZoom, b = info.bounds;
+  if(!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || min > max || max > 22) return false;
+  if(!Array.isArray(b) || b.length !== 2 || !b.every(p=> Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) return false;
+  const [[sud, ouest], [nord, est]] = b;
+  if(!(sud < nord && ouest < est && sud >= -85.05 && nord <= 85.05)) return false;
+  const chemin = info.layers && info.layers.hillshade && info.layers.hillshade.path;
+  return typeof chemin === "string" && ["{z}", "{x}", "{y}"].every(m=> chemin.includes(m)) && !chemin.includes("..") && !chemin.includes(":");
+}
+// Un théâtre absent de la table : pas de relief, aucune demande.
+async function carteReliefLire(theatre){
+  const jeu = CARTE_THEATRE_JEU[theatre];
+  return jeu ? carteDocLire(CARTE_RELIEF, theatre, `relief/${jeu}/relief.json`, carteReliefValide) : null;
+}
+function carteRelief(){ return CARTE ? CARTE_RELIEF.get(CARTE.theatre) || null : null; }
 function carteSat(){ return CARTE ? CARTE_SAT.get(CARTE.theatre) || null : null; }
 // La vue effective : « sat » seulement si le théâtre a son satellite et que « Sat » est choisi (la carte s'ouvre sur « Carte ») ; la photo ne se montre que
 // si « Fond » est coché.
 function carteVueEffective(){ return carteSat() && carteEtat && carteEtat.vue === "sat" ? "sat" : "carte"; }
 function carteSatVisible(){ return carteVueEffective() === "sat" && !!carteEtat && !!carteEtat.couches.fond; }
+
+/* ---------- Le relief et l'intensité du fond ---------- */
+// Lot « rr-carte-relief » et « rr-carte-intensite-fond » : deux réglages gardés sur l'appareil ; une valeur hors forme reprend celle d'office.
+const CARTE_FOND_CLE = "rr_carte_fond_v1";
+function carteFondLire(){
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(CARTE_FOND_CLE)); } catch(e){ o = null; }   // stockage indisponible ou abîmé : en silence
+  const valeur = (v)=> Number.isInteger(v) && v >= 20 && v <= 100 && v % 5 === 0 ? v : 100;
+  return {relief: o && typeof o.relief === "boolean" ? o.relief : true, carte: valeur(o && o.carte), sat: valeur(o && o.sat)};
+}
+function carteFondGarder(){
+  const i = carteEtat.intensite;
+  try { localStorage.setItem(CARTE_FOND_CLE, JSON.stringify({relief:carteEtat.couches.relief, carte:i.carte, sat:i.sat})); }
+  catch(e){ /* stockage indisponible : en silence */ }
+}
+// Ce que montrent les couches du relief et des voiles : chacune dans sa vue, si « Fond de carte » est coché ; un voile à 100 % est masqué.
+function carteFondVisibles(){
+  const fond = !!(carteEtat && carteEtat.couches.fond), vue = carteVueEffective();
+  const relief = fond && !!carteRelief() && carteEtat.couches.relief;
+  return {"ops-relief-carte": relief && vue === "carte", "ops-relief-sat": relief && vue === "sat",
+    "ops-voile-carte": fond && vue === "carte" && carteEtat.intensite.carte < 100, "ops-voile-sat": fond && vue === "sat" && carteEtat.intensite.sat < 100};
+}
+function carteVoileOpacite(vue){ return (100 - (carteEtat ? carteEtat.intensite[vue] : 100)) / 100; }
+// Le relief puis le voile d'une vue, dans cet ordre.
+function carteFondCouches(vue){
+  const on = carteFondVisibles();
+  const layout = (id)=> ({visibility: on[id] ? "visible" : "none"});
+  const couches = carteRelief() ? [{id:"ops-relief-" + vue, type:"raster", source:"ops_relief", layout:layout("ops-relief-" + vue),
+    paint:{"raster-fade-duration":0, "raster-opacity":1}}] : [];
+  couches.push({id:"ops-voile-" + vue, type:"background", layout:layout("ops-voile-" + vue),
+    paint:{"background-color":carteCouleur("--paper"), "background-opacity":carteVoileOpacite(vue)}});
+  return couches;
+}
+// Les voiles seuls suivent le curseur : ni les marques ni la lecture ne sont touchées.
+function carteVoiler(){
+  const carte = carteMap;
+  if(!carte || !carte.getStyle()) return;
+  const on = carteFondVisibles();
+  ["carte", "sat"].forEach(vue=>{
+    const id = "ops-voile-" + vue;
+    if(!carte.getLayer(id)) return;
+    carte.setPaintProperty(id, "background-opacity", carteVoileOpacite(vue));
+    carte.setLayoutProperty(id, "visibility", on[id] ? "visible" : "none");
+  });
+}
+function carteIntensiteTexte(v){ return v + (currentLang === "fr" ? "\u00a0%" : "%"); }
+// La légende, une fois la carte prête : « Relief » si le théâtre a le sien, « Intensité du fond » s'il y a un fond, une photo ou un relief ; les
+// deux désactivés sans « Fond de carte ». Le curseur montre la valeur de la vue en cours.
+function carteFondLegende(){
+  if(!carteEtat || !carteMap) return;
+  const relief = !!carteRelief(), coupe = !carteEtat.couches.fond;
+  const caseRelief = $('#carte-mount input[data-k="couche:relief"]');
+  if(caseRelief){ caseRelief.closest(".carte-leg").hidden = !relief; caseRelief.disabled = coupe; }
+  const boite = $("#carte-mount .carte-intensite");
+  if(!boite) return;
+  boite.hidden = !(carteAvecFond || carteSat() || relief);
+  const v = carteEtat.intensite[carteVueEffective()], curseur = boite.querySelector("input");
+  curseur.value = v;
+  curseur.disabled = coupe;
+  curseur.setAttribute("aria-valuetext", carteIntensiteTexte(v));
+  boite.querySelector("output").textContent = carteIntensiteTexte(v);
+}
 function carteVolSession(id){ return (CARTE_DERIVE && CARTE_DERIVE.volsParId.get(id)) || null; }
 function carteVolsDuPilote(cle){ const g = CARTE_DERIVE.pilotes.find(p=> p.cle === cle); return g ? g.vols : new Set(); }
 // Lot « un seul curseur » : « Escadrille affichée » — un vol est de l'escadrille choisie si sa session le dit.
@@ -12603,8 +12698,8 @@ function carteImage(svg, px){
 }
 
 /* ---------- Le panneau : la légende est le filtre ---------- */
-function carteLigne(cle, ico, lib, n, on){
-  return `<label class="carte-leg${on ? "" : " off"}"><input type="checkbox" data-k="${escapeAttr(cle)}"${on ? " checked" : ""}><span class="carte-ico">${ico}</span><span class="lab">${escapeHtml(lib)}</span><span class="n">${n == null ? "" : n}</span></label>`;
+function carteLigne(cle, ico, lib, n, on, cachee){
+  return `<label class="carte-leg${on ? "" : " off"}"${cachee ? " hidden" : ""}><input type="checkbox" data-k="${escapeAttr(cle)}"${on ? " checked" : ""}><span class="carte-ico">${ico}</span><span class="lab">${escapeHtml(lib)}</span><span class="n">${n == null ? "" : n}</span></label>`;
 }
 // La densité des évènements sur la barre du curseur : 60 barres, plus sombres jusqu'au curseur.
 function carteDensiteSvg(){
@@ -12836,6 +12931,11 @@ function cartePanneauHtml(){
   CARTE_EVENEMENTS.forEach(([k, cle])=>{ h += carteLigne("evt:" + k, icoEvt[k], t(cle), nEvt[k], e.evts[k]); });
   h += `<div class="sec ink">${escapeHtml(t("carte_couches"))}</div>`;
   h += carteLigne("couche:fond", "", t("carte_fond"), null, e.couches.fond);
+  // Lot « rr-carte-relief » : les deux naissent cachés -- le panneau est écrit avant la lecture des tuiles (`carteFondLegende`).
+  h += carteLigne("couche:relief", "", t("carte_relief"), null, e.couches.relief, true);
+  const intensite = e.intensite[carteVueEffective()], texte = escapeAttr(carteIntensiteTexte(intensite));
+  h += `<div class="carte-intensite" hidden><label for="carte-intensite">${escapeHtml(t("carte_intensite"))}</label><output for="carte-intensite" id="carte-intensite-v">${texte}</output>`
+    + `<input type="range" id="carte-intensite" min="20" max="100" step="5" value="${intensite}" aria-valuetext="${texte}"></div>`;
   h += carteLigne("couche:grille", "", t("carte_grille"), null, e.couches.grille);
   h += carteLigne("couche:reperes", carteSvgRepere(ink), t("carte_reperes"), null, e.couches.reperes);
   h += carteLigne("couche:etiquettes", "", t("carte_etiquettes_completes"), null, e.couches.etiquettes);
@@ -13063,10 +13163,20 @@ function wireCarteMount(){
     else e0[genre] = e.target.checked;
     const ligne = e.target.closest(".carte-leg");
     if(ligne) ligne.classList.toggle("off", !e.target.checked);
+    if(k === "couche:relief") carteFondGarder();
+    if(k === "couche:fond") carteFondLegende();
     carteRafraichirMarques();
   });
   // Le curseur de temps, un seul : la borne droite, la densité et la carte suivent.
   mount.addEventListener("input", (e)=>{
+    // Lot « rr-carte-intensite-fond » : le voile suit le curseur pendant qu'on le glisse.
+    if(carteEtat && e.target.id === "carte-intensite"){
+      carteEtat.intensite[carteVueEffective()] = +e.target.value;
+      carteFondGarder();
+      carteFondLegende();
+      carteVoiler();
+      return;
+    }
     if(!carteEtat || e.target.id !== "carte-t") return;
     if(CARTE_JEU.joue) carteJeuArreter();   // le curseur pris à la main met la lecture en pause
     carteEtat.t = +e.target.value;
@@ -13418,9 +13528,14 @@ function carteAppliquerCouches(){
   if(!carte || !carte.getStyle()) return;
   const vis = (id, on)=>{ if(carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
   if(!carteVisFond) carteVisFond = new Map((carte.getStyle().layers || []).map(l=> [l.id, !(l.layout && l.layout.visibility === "none")]));
+  const duFond = carteFondVisibles();
+  // Lot « rr-carte-relief » : notre ombrage visible, celui du style (`relief`) se cache.
   (carte.getStyle().layers || []).map(l=> l.id)
     .filter(id=> !id.startsWith("ops-") && !["aeros", "amas", "epaves", "papier"].includes(id))
-    .forEach(id=> vis(id, (id.startsWith("grille") ? e.couches.grille : e.couches.fond) && carteVisFond.get(id) !== false));
+    .forEach(id=> vis(id, (id.startsWith("grille") ? e.couches.grille : e.couches.fond) && carteVisFond.get(id) !== false
+      && !(id === "relief" && duFond["ops-relief-carte"])));
+  ["ops-relief-carte", "ops-relief-sat"].forEach(id=> vis(id, duFond[id]));
+  carteVoiler();
   vis("ops-grille", e.couches.grille && carteAvecFond && !e.couches.fond);
   vis("ops-reperes", e.couches.reperes);
   // Lot « La zone de frappe au débrief » : la photo satellite suit la vue choisie et la case « Fond ».
@@ -13587,6 +13702,14 @@ function carteSources(){
       tileSize:p.nom === "aerodromes" ? 64 : 128, minzoom:p.minNativeZoom, maxzoom:p.maxNativeZoom, bounds:[ouest, sud, est, nord],
       attribution:t("carte_credit_sat")};
   });
+  // Lot « rr-carte-relief » : l'ombrage, sous le même dossier que son `relief.json`.
+  const relief = carteRelief();
+  if(relief){
+    const [[sud, ouest], [nord, est]] = relief.bounds;
+    const edition = typeof relief.edition === "string" && relief.edition ? `?e=${encodeURIComponent(relief.edition)}` : "";
+    sources.ops_relief = {type:"raster", tiles:[`${carteRacineTuiles()}/relief/${CARTE_THEATRE_JEU[CARTE.theatre]}/${relief.layers.hillshade.path}${edition}`],
+      tileSize:256, minzoom:relief.minZoom, maxzoom:relief.maxNativeZoom, bounds:[ouest, sud, est, nord], attribution:t("carte_credit_relief")};
+  }
   return sources;
 }
 function carteCouches(){
@@ -13651,7 +13774,7 @@ function carteCouches(){
   // Le satellite F10 : en tête, sous toutes les couches de l'App, au-dessus du fond vectoriel ; aucun `minzoom` de couche.
   const sat = carteSat();
   if(sat) couches.unshift(...sat.passages.map(p=> ({id:"ops-sat-" + p.nom, type:"raster", source:"sat_" + p.nom,
-    layout:{visibility:carteSatVisible() ? "visible" : "none"}, paint:{"raster-fade-duration":0}})));
+    layout:{visibility:carteSatVisible() ? "visible" : "none"}, paint:{"raster-fade-duration":0}})), ...carteFondCouches("sat"));
   couches.push(
     {id:"amas", type:"circle", source:"epaves", filter:["has", "point_count"],
       paint:{"circle-color":carteCouleur("--ink"), "circle-radius":["step", ["get", "point_count"], 11, 10, 14, 30, 18],
@@ -13683,7 +13806,8 @@ async function carteDemarrer(cadrage){
   } catch(e){ fond = null; }
   if(jeton !== carteJeton || !$("#carte-carte")) return;   // un redessin plus récent a pris la main
   // Lot « La zone de frappe au débrief » : le satellite F10 du théâtre (lu une fois) ; le jeton se reteste après l'attente.
-  await carteSatLire(theatre);
+  // Lot « rr-carte-relief » : le relief se lit en même temps.
+  await Promise.all([carteSatLire(theatre), carteReliefLire(theatre)]);
   if(jeton !== carteJeton || !$("#carte-carte")) return;
   const images = {};
   const K = carteCouleursMarques();
@@ -13741,16 +13865,24 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   let style;
   const sourcesFond = new Set(fond ? Object.keys(fond.sources || {}) : []);
   carteAvecFond = !!fond;
+  // Lot « rr-carte-relief » : le relief et le voile de « Carte » entrent dans la pile du fond, juste sous la grille (à défaut, à sa fin).
+  const avecRelief = (pile)=>{
+    const i = pile.findIndex(l=> l.id.startsWith("grille"));
+    const ou = i < 0 ? pile.length : i;
+    return [...pile.slice(0, ou), ...carteFondCouches("carte"), ...pile.slice(ou)];
+  };
   if(fond){
     style = fond;
     style.sources = Object.assign({}, fond.sources, carteSources());
-    style.layers = [...(fond.layers || []), ...carteCouches()];
+    style.layers = [...avecRelief(fond.layers || []), ...carteCouches()];
   } else {
     style = {version:8,
       sources:Object.assign({grille:{type:"geojson", data:carteGrille()}}, carteSources()),
       layers:[
-        {id:"papier", type:"background", paint:{"background-color":carteCouleur("--paper")}},
-        {id:"grille", type:"line", source:"grille", paint:{"line-color":carteCouleur("--gridline"), "line-width":1}},
+        ...avecRelief([
+          {id:"papier", type:"background", paint:{"background-color":carteCouleur("--paper")}},
+          {id:"grille", type:"line", source:"grille", paint:{"line-color":carteCouleur("--gridline"), "line-width":1}},
+        ]),
         ...carteCouches(),
       ]};
   }
@@ -13762,6 +13894,7 @@ function carteCreer(ml, fond, images, cadrage, jeton){
     locale:{"AttributionControl.ToggleAttribution": t("carte_credits"), "Map.Title": t("carte_toile"), "Popup.Close": t("carte_fiche_fermer"), "Marker.Title": t("carte_marque")}, bounds:carteBornes()});
   carteMap = carte;
   carteVisFond = null;
+  carteFondLegende();   // Lot « rr-carte-relief » : les tuiles sont lues, la légende montre ce qui existe
   // La marge des pièces posées d'abord, puis le cadrage (celui d'avant le redessin, ou la session entière).
   carte.setPadding(carteMesurerMarges() || {top:0, right:0, bottom:0, left:0});
   if(cadrage) carte.jumpTo(cadrage);
@@ -13814,6 +13947,7 @@ function carteBrancher(ml, carte){
       carteEtat.vue = b.dataset.carteVue;
       el.querySelectorAll("button").forEach(x=> x.setAttribute("aria-pressed", String(x.dataset.carteVue === carteVueEffective())));
       carteAppliquerCouches();
+      carteFondLegende();   // le curseur d'intensité change de valeur avec la vue
     });
     colonne.prepend(el);
   }

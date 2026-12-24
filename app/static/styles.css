@@ -3872,11 +3872,16 @@ html[data-theme="dark"] #view-carte{--blue:#468cdd;--red:#e35e57;--neutral:#9C97
   background-position:right .14rem center;
   background-size:.52rem .26rem;background-repeat:no-repeat;
 }
-#view-carte .chip.simsw select:focus-visible,#view-carte .carte-leg input:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
+#view-carte .chip.simsw select:focus-visible,#view-carte .carte-leg input:focus-visible,#view-carte .carte-intensite input:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
 #view-carte .carte-leg{display:flex;align-items:center;gap:var(--sp-12);min-height:36px;cursor:pointer;font-size:var(--fs-md);}
 #view-carte .carte-leg input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--ink);}
 #view-carte .carte-leg .n{margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);}
 #view-carte .carte-leg.off .lab{color:var(--text-mute);text-decoration:line-through;}
+/* Lot « rr-carte-relief » et « rr-carte-intensite-fond » : la ligne « Relief » et le curseur d'intensité, cachés tant que les tuiles ne sont pas lues. */
+#view-carte .carte-leg[hidden],#view-carte .carte-intensite[hidden]{display:none;}
+#view-carte .carte-intensite{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-12);font-size:var(--fs-md);}
+#view-carte .carte-intensite output{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);}
+#view-carte .carte-intensite input{grid-column:1 / -1;width:100%;height:28px;margin:0;accent-color:var(--ink);}
 #view-carte .carte-ico{display:inline-block;width:20px;height:20px;flex:none;}
 #view-carte .carte-ico .ico{display:block;width:20px;height:20px;}
 /* Lot « Les camps, les lettres et les étiquettes » (K7) : la légende des vols humains : la lettre, le motif (32 px pour qu'il se lise), le nom du vol. */
@@ -4360,6 +4365,7 @@ html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-right .maplibreg
   #screen-app[data-module="debrief"] .view .btn-icon:not(.sc-delete-btn){min-width:44px;min-height:44px;}
   #view-flight .slip .field select,#screen-app[data-module="debrief"] .nom-ajout .nom-champ{min-height:44px;}
   #view-carte .carte-leg,#view-carte .carte-vitesse{min-height:44px;}
+  #view-carte .carte-intensite input{height:44px;}
   #view-carte .carte-jouer,#view-carte .maplibregl-popup-close-button{width:44px;height:44px;}
   #view-carte .carte-curseurs,#view-carte .carte-curseurs input[type=range]{height:44px;}
   #view-missions .chip.simsw .rr-lb,#view-carte .chip.simsw .rr-lb{min-height:44px;}
