@@ -238,3 +238,26 @@ def test_un_nom_de_pilote_s_echappe(page) -> None:
     pilote.boite.wait_for(state="detached")
     piece = _cliquer(page, marques[1])
     assert "Sur " + NOM in piece.texte and "<b>Joueur" not in piece.html
+
+
+def _xn(page):
+    return page.locator(".carte-aero-lab", has_text="×").all_text_contents()
+
+
+def test_le_xn_suit_la_lecture(page) -> None:
+    page.wait_for_function("() => [...document.querySelectorAll('.carte-aero-lab')].some(e => e.textContent === '×2')")
+    _curseur(page, 195)                                               # avant la seconde rafale de la pièce : pas de « ×N »
+    page.wait_for_function("() => ![...document.querySelectorAll('.carte-aero-lab')].some(e => e.textContent[0] === '×')")
+    page.locator('#carte-mount [data-carte-vitesse="10"]').click()
+    page.locator("[data-carte-jouer]").click()
+    page.wait_for_function("() => +document.querySelector('#carte-t').value >= 205")
+    assert [m["properties"]["lib"] for m in _marques(page) if m["properties"]["ia"]] == ["×2"]
+    assert _xn(page) == ["×2"]
+    page.locator("[data-carte-jouer]").click()
+    _curseur(page, 300)
+    page.wait_for_function("() => [...document.querySelectorAll('.carte-aero-lab')].some(e => e.textContent === '×2')")
+    # Reprise depuis le début : le « ×N » de la fin part dans la tâche du clic, avec sa marque.
+    restes = page.evaluate("""() => { document.querySelector('[data-carte-jouer]').click();
+        return [...document.querySelectorAll('.carte-aero-lab')].map(e => e.textContent).filter(x => x[0] === '×'); }""")
+    assert restes == []
+    assert float(page.locator("#carte-t").input_value()) < 100

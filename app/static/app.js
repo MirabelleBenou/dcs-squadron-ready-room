@@ -12667,8 +12667,8 @@ function carteJeuBoucle(ts){
 }
 function carteJeuJouer(){
   if(!carteEtat) return;
+  CARTE_JEU.joue = true;   // avant le redessin du départ, qu'il ne laisse aucun « ×N » de la fin
   if(carteEtat.t >= carteEtat.tmax){ carteEtat.t = 0; carteJeuTemps(true); }   // au bout : la lecture repart du début
-  CARTE_JEU.joue = true;
   CARTE_JEU.dernier = 0;
   CARTE_JEU.repit = 0;
   carteJeuBouton();
@@ -12986,7 +12986,7 @@ function wireCarteMount(){
     const ouvrir = e.target.closest("[data-carte-ouvrir]");
     if(ouvrir){ openFlight(ouvrir.dataset.carteOuvrir); return; }
     if(e.target.closest("[data-carte-jouer]")){
-      if(CARTE_JEU.joue){ carteJeuArreter(); carteJeuTemps(true); }   // à la pause : un redessin complet à l'heure du curseur
+      if(CARTE_JEU.joue){ carteJeuTemps(true); carteJeuArreter(); }   // à la pause : un redessin complet à l'heure du curseur
       else carteJeuJouer();
       return;
     }
@@ -13364,6 +13364,12 @@ function carteRafraichirMarques(){
   if(carteMap.getSource("objets")) carteMap.getSource("objets").setData(carteGeoObjets());
   carteAppliquerCouches();
   carteIndicatifsPoser();
+  // Pendant la lecture, la carte n'est jamais au repos (`idle`) : ce que son repos fait se fait ici, dans la même tâche, qu'aucune
+  // étiquette cachée ne clignote. Les « ×N » se lisent des marques qu'on vient de poser : aucun ne reste sans la sienne.
+  if(CARTE_JEU.joue && carteMap.carteReposer){
+    carteMap.carteReposer(m.pts.features);
+    carteEtiquettesResoudre();
+  }
 }
 // Les couches : le fond, la grille et les repères se montrent ou se masquent ; les couches propres de la carte d'opérations
 // (`ops-…`), l'épave, les amas et les aérodromes ne sont jamais celles du fond.
@@ -13775,7 +13781,8 @@ function carteBrancher(ml, carte){
     carteAppliquerCouches();
     carteIndicatifsPoser();
     const marques = carteMarqueurs;
-    const majMarques = ()=>{
+    // `posees` : les marques qu'on vient de poser (la lecture) ; sans elles, celles que la carte a chargées (son repos).
+    const majMarques = (posees)=>{
       marques.forEach(m=> m.remove());
       marques.length = 0;
       for(const f of carte.querySourceFeatures("epaves", {filter:["has", "point_count"]})){
@@ -13800,7 +13807,7 @@ function carteBrancher(ml, carte){
       }
       // Le « ×N » des coups au but groupés : un marqueur HTML à côté de sa croix, sur tous les fonds (le calque `symbol`
       // n'écrit rien sans glyphes).
-      for(const f of carte.querySourceFeatures("marques", {filter:["!=", ["get", "lib"], ""]})){
+      for(const f of posees ? posees.filter(x=> x.properties.lib !== "") : carte.querySourceFeatures("marques", {filter:["!=", ["get", "lib"], ""]})){
         const cle = "x" + f.properties.q + f.properties.i;
         if(marques.some(m=> m._k === cle)) continue;
         const el = document.createElement("div");
@@ -13812,7 +13819,8 @@ function carteBrancher(ml, carte){
         marques.push(m);
       }
     };
-    carte.on("idle", majMarques);
+    carte.on("idle", ()=> majMarques());
+    carte.carteReposer = majMarques;
     carteEtiquettesBrancher(carte);   // Lot « Les camps, les lettres et les étiquettes » : après `majMarques`, qui repose les marqueurs à chaque repos
   });
   // Un clic ouvre la fiche de ce qu'il touche : une marque (ou une épave) l'emporte sur une piste au même point.
