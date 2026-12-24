@@ -20522,9 +20522,10 @@ function commandSrvMissionListee(v, id){
   return (l && l.donnees && l.donnees.missions.find(m => m.id === id)) || null;
 }
 
+// Pour « Charger », la mission de la liste doit aussi porter encore le nom que la note affiche.
 function commandSrvNotePossible(note, v){
   return commandSrvPossible(note.type, v) && !commandSrvChangee(note, v.i) &&
-    (note.type !== "mission-charger" || !!commandSrvMissionListee(v, note.mission));
+    (note.type !== "mission-charger" || (commandSrvMissionListee(v, note.mission) || {}).nom === note.nom);
 }
 
 // À chaque dessin : la note d'une autre fiche, ou dont le geste n'est plus possible, se ferme ; celle qui porte un échec reste.

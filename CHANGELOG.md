@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**DCS server: control the missions**
+- Command Center, DCS Server tab: pick an instance to pause, resume, restart or stop its mission, or to load another one from the server's list. Requires agent RRA-V1.11.0, with "Control the server from the Ready Room" ticked.
+- With players connected, a notice shows in the game first: 1 minute by default, 5 minutes or none. The order can be cancelled during the notice.
+- On a large screen, the tab uses the full width.
+
 **Operations map: terrain relief**
 - "Relief", in the legend, lays the terrain shading read in DCS over the map and the satellite photo (Syria, GermanyCW and Caucasus).
 

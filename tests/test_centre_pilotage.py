@@ -331,10 +331,13 @@ def test_la_liste_des_missions(banc, ecran, largeur):
     page.locator("#srv-annuler-ordre").click()
     expect(page.locator("#srv-charger-m-1")).to_be_enabled()
 
+    page.locator("#srv-charger-m-3").click()
+    expect(note(page)).to_have_count(1)
     lister(banc, s.jeton, ["Une autre"], tronquee=True)   # `change_le` change : la liste se relit
     relire(page)
     expect(lignes).to_have_count(1)
     expect(lignes.first).to_contain_text("Une autre")
+    expect(note(page)).to_have_count(0)                   # sa mission n'est plus dans la liste
     expect(zone).to_contain_text("Les 100 premières missions seulement.")
 
     vu.refus[f"GET {CENTRE}/missions"] = "Panne."

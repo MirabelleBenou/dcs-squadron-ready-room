@@ -15,7 +15,7 @@ ce qui part vers d'autres services.
   ([§8.6](08-first-settings.md#guests-and-rescue-link)).
 - **Le lien de connexion de secours** ouvre une session une seule fois, pendant 24 heures ; le lien de `/readyroom`,
   cinq minutes.
-- **L'agent du serveur DCS** n'entre que par son jeton, et ne peut que déposer ses fichiers, son état et ses rapports de diagnostic.
+- **L'agent du serveur DCS** n'entre que par son jeton, et ne peut que déposer ses fichiers, son état, la liste des missions du serveur et ses rapports de diagnostic. Si la case « Piloter le serveur depuis la Ready Room » est cochée dans l'agent, les administrateurs et les rôles de **Piloter l'agent** peuvent mettre en pause, relancer ou arrêter une mission, et en charger une de la liste du serveur, jamais un autre fichier.
 
 ## 14.2 · Les secrets et leur rotation { #secrets }
 
