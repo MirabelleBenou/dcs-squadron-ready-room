@@ -253,7 +253,9 @@ def test_sans_jeton_ordre_au_serveur_choisi_et_calque(banc, ecran, largeur):
     choix = geste(ordres, "agent-ordre-serveur")
     expect(choix).to_have_value("1")
     choix.select_option("2")
-    expect(ordres.locator('[data-act="agent-ordre"]:disabled')).to_have_count(3)
+    # Lot « Le diagnostic de l'agent » : quatre ordres ; sans jeton actif, le quatrième est grisé comme les autres, sans aide.
+    expect(ordres.locator('[data-act="agent-ordre"]:disabled')).to_have_count(4)
+    expect(ordres.locator("#cc-agent-diag-requis")).to_have_count(0)
     choix.select_option("1")
     ordres.locator('[data-act="agent-ordre"][data-type="rrlog"]').click()
     expect(ordres.locator("td").filter(has_text="Alpha")).to_have_count(1)

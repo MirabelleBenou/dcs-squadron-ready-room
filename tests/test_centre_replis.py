@@ -41,6 +41,8 @@ REPLIABLES = set(DROITS) | {
     "cc-cfg-adm", "cc-cfg-reg", "cc-cfg-dos",
     # Lot « Les ordres à l'agent » : la boîte de l'agent quitte Archives pour l'écran « Serveur DCS », en quatre boîtes.
     "cc-srv-jeton", "cc-srv-ordres", "cc-srv-version", "cc-srv-recus",
+    # Lot « Le diagnostic de l'agent » : la boîte des rapports.
+    "cc-srv-diag",
 }
 
 # Les deux icônes de Mission Plan (dcs-mission-plan, `ui_block.py`, `UIFA_SVG`), au caractère près.
@@ -82,9 +84,11 @@ def test_stockage_une_cle():
 
 def test_serveur_ordre_des_boites():
     # Lot « L'état du serveur DCS » : le panneau Instances, puis Ordres, Jeton, Version, Fichiers reçus, à tous les paliers.
+    # Lot « Le diagnostic de l'agent » : les Rapports juste après les Ordres.
     assert INDEX.index('id="cc-srv-inst"') < INDEX.index('id="cc-srv-fiche"') < INDEX.index('id="cc-srv-agent"')
     rendu = APP_JS.split("function commandAgentHtml(){", 1)[1].split("\nfunction ", 1)[0].rsplit("return (ordres ?", 1)[1]
     assert re.findall(r'id="(cc-srv-\w+)"', rendu) == ["cc-srv-ordres", "cc-srv-jeton", "cc-srv-version", "cc-srv-recus"]
+    assert rendu.index('id="cc-srv-ordres"') < rendu.index("+ diag") < rendu.index('id="cc-srv-jeton"')
 
 
 def test_relances_ancien_repli_retire():

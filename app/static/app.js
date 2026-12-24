@@ -1548,6 +1548,17 @@ const I18N = {
     cc_agent_ordre_rrlog:"Envoyer les .rrlog",
     cc_agent_ordre_agent_maj:"Vérifier les mises à jour",
     cc_agent_ordre_agent_version:"Lire la version de l'agent",
+    cc_agent_ordre_diagnostic:"Demander un diagnostic",
+    // Lot « Le diagnostic de l'agent » : les rapports de l'agent et l'aide du bouton grisé.
+    cc_agent_diag_requis:"Diagnostic : agent RRA-V1.10.0 ou plus requis.",
+    cc_agent_diag_titre:"Rapports de diagnostic",
+    cc_agent_diag_vide:"Aucun rapport reçu.",
+    cc_agent_diag_version:"Version",
+    cc_agent_diag_assistant:"Assistant",
+    cc_agent_diag_lire:"Lire",
+    cc_agent_diag_telecharger:"Télécharger",
+    cc_agent_diag_nom:"Rapport reçu le {date} à {heure}",
+    cc_agent_diag_erreur:"Lecture du rapport impossible.",
     cc_agent_ordres_sans_jeton:"Aucun jeton actif : envoi impossible.",
     cc_agent_ordres_vide:"Aucun ordre émis.",
     cc_agent_ordres_tout:"Afficher les {n}",
@@ -1587,6 +1598,13 @@ const I18N = {
     cc_srv_mission_arretee:"Mission arrêtée",
     cc_srv_dcs_arrete:"DCS arrêté",
     cc_srv_inconnu:"État inconnu",
+    // Lot « Le diagnostic de l'agent » : la cause d'un état inconnu, sur la fiche de l'instance.
+    cc_srv_cause_attend_mission:"Attend la prochaine mission",
+    cc_srv_cause_erreur_hook:"Erreur de l'agent dans DCS",
+    cc_srv_cause_fige:"DCS ne répond plus",
+    cc_srv_cause_dossier:"Dossier de l'agent inaccessible",
+    cc_srv_cause_illisible:"Journal de DCS illisible",
+    cc_srv_cause_sans_fichier:"État non reçu de DCS",
     cc_srv_instances:"Instances",
     cc_srv_agent:"Agent",
     cc_srv_sans_mission:"Aucune mission",
@@ -3274,6 +3292,16 @@ const I18N = {
     cc_agent_ordre_rrlog:"Send .rrlog files",
     cc_agent_ordre_agent_maj:"Check for updates",
     cc_agent_ordre_agent_version:"Read agent version",
+    cc_agent_ordre_diagnostic:"Request a diagnostic",
+    cc_agent_diag_requis:"Diagnostic: agent RRA-V1.10.0 or later required.",
+    cc_agent_diag_titre:"Diagnostic reports",
+    cc_agent_diag_vide:"No report received.",
+    cc_agent_diag_version:"Version",
+    cc_agent_diag_assistant:"Assistant",
+    cc_agent_diag_lire:"Read",
+    cc_agent_diag_telecharger:"Download",
+    cc_agent_diag_nom:"Report received on {date} at {heure}",
+    cc_agent_diag_erreur:"The report could not be read.",
     cc_agent_ordres_sans_jeton:"No active token: cannot send.",
     cc_agent_ordres_vide:"No order issued.",
     cc_agent_ordres_tout:"Show all {n}",
@@ -3313,6 +3341,12 @@ const I18N = {
     cc_srv_mission_arretee:"Mission stopped",
     cc_srv_dcs_arrete:"DCS stopped",
     cc_srv_inconnu:"Status unknown",
+    cc_srv_cause_attend_mission:"Waiting for the next mission",
+    cc_srv_cause_erreur_hook:"Agent error inside DCS",
+    cc_srv_cause_fige:"DCS no longer responds",
+    cc_srv_cause_dossier:"Agent folder not accessible",
+    cc_srv_cause_illisible:"DCS log unreadable",
+    cc_srv_cause_sans_fichier:"No status received from DCS",
     cc_srv_instances:"Instances",
     cc_srv_agent:"Agent",
     cc_srv_sans_mission:"No mission",
@@ -4122,6 +4156,7 @@ async function apiFetch(path, opts){
     syncWingConfigSuite();
   }
   if(res.status === 204) return null;
+  if(opts && opts.texte) return res.text();   // lot « Le diagnostic de l'agent » : un rapport est un texte
   return res.json();
 }
 
@@ -4565,6 +4600,11 @@ function ccFoldResume(id){
         ? ccSumFill("cc_sum_ordre_dernier", {etat: commandAgentOrdreEtatNom(l[0].etat).toLocaleLowerCase(currentLang === "fr" ? "fr-FR" : "en-GB")})
         : t("cc_sum_ordre_aucun");
       return uiJoin([ecoute, dernier]);
+    }
+    case "cc-srv-diag": {
+      if(commandAgentEtat === "error" || !COMMAND_AGENT) return "";
+      const r = COMMAND_AGENT.rapports || [];
+      return r.length ? ccSumFill("cc_sum_recu", {date: fmtLocalDate(r[0].recu_le)}) : t("cc_sum_aucun");
     }
     case "cc-srv-version": {
       if(commandAgentEtat === "error") return "";
@@ -19382,7 +19422,7 @@ function commandArchAutoHtml(d){
 // confirmation, saisie) appartient à un serveur, par `id` (0 : aucun serveur encore). À un seul serveur, l'écran reste celui
 // d'avant ; à partir de deux, chaque boîte se découpe par serveur, chacun dans son bloc `data-serveur`.
 let commandAgentEtat = "idle";   // idle | loading | ready | error
-let COMMAND_AGENT = null;        // {serveurs:[…], recus:[…], ordres:{liste}, etat, battleground}
+let COMMAND_AGENT = null;        // {serveurs:[…], recus:[…], ordres:{liste}, rapports:[…], etat, battleground}
 let commandAgentPropre = new Map(); // id -> {err, jeton, choix, majErr, ordreErr, calqueErr} (voir `commandAgentDe`)
 let commandAgentConf = null;     // null | {kind:"remplacer"|"revoquer"|"retirer"|"calque", serveur, occupe} : une seule note
 let commandAgentOccupe = false;  // un appel est en cours : les boutons sont occupés
@@ -19429,6 +19469,7 @@ function commandAgentOublierJetons(){
 // Après une lecture : un premier serveur reprend ce qui attendait « sans serveur » ; l'état d'un serveur retiré part, et un
 // geste que l'écran n'offre plus se ferme (à moins de deux serveurs : retirer, renommer, le calque ; à partir de deux : révoquer).
 function commandAgentAccorder(){
+  commandAgentDiagAccorder();   // lot « Le diagnostic de l'agent » : le rapport ouvert est-il encore là ?
   const ids = commandAgentServeurs().map(s => s.id);
   if(ids.length){
     if(commandAgentPropre.has(0)){
@@ -19610,11 +19651,12 @@ function commandAgentBgHtml(){
 }
 
 // Lot « Les ordres à l'agent » (rr-ordres-agent, P1, R1698) : la pastille d'écoute (l'agent a appelé le canal des ordres dans
-// la minute, d'après le serveur), les trois ordres en boutons (inactifs sans jeton actif) et le journal des 20 derniers ordres
+// la minute, d'après le serveur), les ordres en boutons (inactifs sans jeton actif ; lot « Le diagnostic de l'agent » :
+// « Demander un diagnostic » seulement si l'agent l'annonce) et le journal des 20 derniers ordres
 // (`GET /command/agent`, clé `ordres` ; sans elle, pas de boîte). Un ordre se pose par `POST /command/agent/ordres` {type}, qui
 // rend la clé `ordres` à jour ; tant qu'un ordre est en attente ou en cours, l'état se relit toutes les 5 secondes, 3 minutes
 // au plus, tant que l'écran Serveur DCS est affiché.
-const AGENT_ORDRES = ["rrlog", "agent-maj", "agent-version"];
+const AGENT_ORDRES = ["rrlog", "agent-maj", "agent-version", "diagnostic"];
 const AGENT_ORDRE_ETATS = ["pose", "remis", "fait", "refuse", "echec", "sans_reponse", "expire"];
 const AGENT_MAJ_CODES = ["a-jour", "disponible", "installee", "manuelle", "echec"];
 let commandAgentOrdreOccupe = false; // un ordre est en train de se poser
@@ -19685,7 +19727,14 @@ function commandAgentOrdresHtml(){
   const liste_serveurs = multi
     ? `<span class="cc-office">${escapeHtml(libelle)}</span><select class="cc-set" data-act="agent-ordre-serveur" aria-label="${escapeAttr(libelle)}"${commandAgentOrdreOccupe ? " disabled" : ""}>` +
       serveurs.map(x => `<option value="${x.id}"${x.id === s.id ? " selected" : ""}>${escapeHtml(x.nom)}</option>`).join("") + `</select>` : "";
-  const boutons = `<div class="cc-row">${liste_serveurs}${AGENT_ORDRES.map(ty => `<button type="button" class="btn btn-sm cc-act" data-act="agent-ordre" data-type="${ty}"${dis}>${escapeHtml(commandAgentOrdreNom(ty))}</button>`).join("")}</div>`;
+  // Lot « Le diagnostic de l'agent » : un jeton actif dont l'agent n'annonce pas l'ordre grise son seul bouton, et l'aide,
+  // sous les boutons, dit pourquoi.
+  const sansDiag = !!j && !s.diagnostic;
+  const boutons = `<div class="cc-row">${liste_serveurs}${AGENT_ORDRES.map(ty => {
+    const grise = ty === "diagnostic" && sansDiag;
+    return `<button type="button" class="btn btn-sm cc-act" data-act="agent-ordre" data-type="${ty}"${dis || (grise ? " disabled" : "")}${grise ? ' aria-describedby="cc-agent-diag-requis"' : ""}>${escapeHtml(commandAgentOrdreNom(ty))}</button>`;
+  }).join("")}</div>`
+    + (sansDiag ? `<p class="cc-hint" id="cc-agent-diag-requis">${escapeHtml(t("cc_agent_diag_requis"))}</p>` : "");
   let ecoute;
   if(!j){
     ecoute = `<div class="cc-note"><span>${escapeHtml(t("cc_agent_ordres_sans_jeton"))}</span></div>`;
@@ -19739,10 +19788,11 @@ function commandAgentSuivre(n){
 async function commandAgentOrdre(type){
   const s = commandAgentVise();
   if(commandAgentOrdreOccupe || !AGENT_ORDRES.includes(type) || !commandAgentActif(s)) return;
+  if(type === "diagnostic" && !s.diagnostic) return;
   commandAgentOrdreOccupe = true;
   commandAgentGeneration++;
   commandAgentDe(s.id).ordreErr = null;
-  renderCommandServeur();   // les trois boutons se dessinent occupés le temps de l'appel
+  renderCommandServeur();   // les boutons se dessinent occupés le temps de l'appel
   let rep;
   try {
     rep = await apiFetch(commandAgentUrl("/api/command/agent/ordres", s.id), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({type})});
@@ -19768,15 +19818,95 @@ function commandAgentOrdresDeplier(){
   if(suite) suite.focus();
 }
 
+// Lot « Le diagnostic de l'agent » : la boîte « Rapports de diagnostic » (`GET /command/agent`, clé `rapports` ; sans elle,
+// pas de boîte). « Lire » ouvre le texte sous sa rangée, un seul à la fois ; un texte se lit une fois tant que l'écran vit,
+// et entre dans la page par `textContent`, jamais comme du HTML.
+let commandDiagTextes = new Map();   // id -> le texte lu
+let commandDiagEnCours = new Set();  // les lectures en route
+let commandDiagOuvert = null;        // le rapport ouvert
+let commandDiagErreur = null;        // le rapport dont la lecture a manqué : « Lire » réessaie
+
+function commandAgentDiagAdresse(id){ return "/api/command/agent/rapports/" + encodeURIComponent(id); }
+
+// Un rapport ouvert qui n'est plus dans la liste se ferme, sans erreur.
+function commandAgentDiagAccorder(){
+  const ids = ((COMMAND_AGENT && COMMAND_AGENT.rapports) || []).map(x => x.id);
+  if(commandDiagOuvert !== null && !ids.includes(commandDiagOuvert)) commandDiagOuvert = null;
+  if(commandDiagErreur !== null && !ids.includes(commandDiagErreur)) commandDiagErreur = null;
+}
+
+function commandAgentDiagRangHtml(x, multi){
+  const ouvert = commandDiagOuvert === x.id;
+  const id = escapeAttr(x.id);
+  const source = x.origine === "ordre" ? t("cc_agent_source_centre") : x.origine === "assistant" ? t("cc_agent_diag_assistant") : "—";
+  const date = fmtLocalDate(x.recu_le), heure = fmtLocalTime(x.recu_le);
+  const rang = `<tr><td class="mbr-seen"${chezVousTitre(x.recu_le)}>${escapeHtml(date)} · ${escapeHtml(heure)}</td>
+    ${multi ? commandAgentServeurCellule(x) : ""}<td class="mbr-rank">${escapeHtml(source)}</td><td class="mbr-seen">${escapeHtml(x.version || "—")}</td>
+    <td class="mbr-seen">${escapeHtml(fmtOctets(x.taille))}</td><td class="cc-diag-actes"><div class="cc-row">` +
+    `<button type="button" class="btn btn-sm cc-act" id="cc-diag-lire-${id}" data-act="agent-diag-lire" data-rapport="${id}" aria-expanded="${ouvert}"` +
+    `${ouvert ? ` aria-controls="cc-diag-rang-${id}"` : ""}>${escapeHtml(t(ouvert ? "close" : "cc_agent_diag_lire"))}</button>` +
+    `<a class="btn btn-sm cc-act" id="cc-diag-fichier-${id}" href="${escapeAttr(commandAgentDiagAdresse(x.id))}" download>${escapeHtml(t("cc_agent_diag_telecharger"))}</a></div></td></tr>`;
+  if(!ouvert && commandDiagErreur !== x.id) return rang;
+  const corps = !ouvert
+    ? `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_diag_erreur"))}</span></div>`
+    : commandDiagTextes.has(x.id)
+    ? `<pre class="cc-diag-texte" id="cc-diag-pre-${id}" data-rapport="${id}" tabindex="0" role="region" aria-label="${escapeAttr(escFill(t("cc_agent_diag_nom"), {date, heure}))}"></pre>`
+    : `<span class="skel" style="width:60%"></span>`;
+  return rang + `<tr id="cc-diag-rang-${id}"><td class="cc-diag-suite" colspan="${multi ? 6 : 5}"${ouvert && !commandDiagTextes.has(x.id) ? ' aria-busy="true"' : ""}>${corps}</td></tr>`;
+}
+
+function commandAgentDiagHtml(){
+  const l = COMMAND_AGENT && COMMAND_AGENT.rapports;
+  if(!l) return "";
+  if(!l.length) return `<div class="cc-state">${escapeHtml(t("cc_agent_diag_vide"))}</div>`;
+  const multi = commandAgentPlusieurs();
+  return `<div class="cc-wrap"><table class="cc-table"><thead><tr>
+      <th>${escapeHtml(t("cc_agent_col_recu"))}</th>${multi ? `<th>${escapeHtml(t("cc_srv_serveur"))}</th>` : ""}<th>${escapeHtml(t("cc_agent_ordres_col_source"))}</th>
+      <th>${escapeHtml(t("cc_agent_diag_version"))}</th><th>${escapeHtml(t("cc_agent_col_taille"))}</th><th></th></tr></thead>
+      <tbody>${l.map(x => commandAgentDiagRangHtml(x, multi)).join("")}</tbody></table></div>`;
+}
+
+// Après une réécriture des boîtes : le texte du rapport ouvert revient, à son défilement (`avant` : l'ancien `<pre>`).
+function commandAgentDiagRemplir(avant){
+  const pre = document.querySelector("#cc-srv-diag .cc-diag-texte");
+  if(!pre) return;
+  pre.textContent = commandDiagTextes.get(pre.dataset.rapport);
+  if(avant && avant.id === pre.id) pre.scrollTop = avant.haut;
+}
+
+async function commandAgentDiagLire(id){
+  if(commandDiagTextes.has(id) || commandDiagEnCours.has(id)) return;
+  const textes = commandDiagTextes, enCours = commandDiagEnCours;
+  enCours.add(id);
+  let texte = null;
+  try { texte = await apiFetch(commandAgentDiagAdresse(id), {texte: true}); } catch(e){ /* dit sous la rangée */ }
+  enCours.delete(id);
+  if(textes !== commandDiagTextes) return;   // l'écran a été rechargé depuis
+  if(texte !== null) textes.set(id, texte);
+  else if(commandDiagOuvert === id){ commandDiagOuvert = null; commandDiagErreur = id; }
+  commandAgentRedessinerSiChange();
+}
+
+function commandAgentDiagBasculer(id){
+  commandDiagErreur = null;
+  commandDiagOuvert = commandDiagOuvert === id ? null : id;
+  renderCommandServeur();
+  if(commandDiagOuvert !== null) commandAgentDiagLire(id);
+}
+
 /* rr-v1.3.0+60 : l'écran « Serveur DCS » du Centre (`#centre/serveur`), réservé aux administrateurs comme Configuration -- le
-   pilotage du serveur DCS par son agent, qui était la boîte « Serveur DCS » de l'écran Archives. Quatre boîtes repliables :
-   le jeton de l'agent, les ordres à l'agent (si le serveur rend la clé `ordres`), la version de l'agent (si le serveur rend
+   pilotage du serveur DCS par son agent, qui était la boîte « Serveur DCS » de l'écran Archives. Cinq boîtes repliables :
+   le jeton de l'agent, les ordres à l'agent (si le serveur rend la clé `ordres`), les rapports de diagnostic (si le serveur
+   rend la clé `rapports`), la version de l'agent (si le serveur rend
    la clé `maj`) et les derniers fichiers reçus. Une seule lecture, `GET /command/agent` (403 sans être administrateur : la
    page ouverte par l'adresse ramène alors à l'Escadre, comme Configuration). */
 function commandAgentHtml(){
-  if(commandAgentReduit()){   // rr-v1.3.0+61 : la seule boîte Ordres (ni jeton, ni version, ni fichiers reçus)
+  // Lot « Le diagnostic de l'agent » : la boîte des rapports suit les ordres, dans la vue réduite aussi.
+  const rapports = commandAgentDiagHtml();
+  const diag = rapports ? `<div class="cc-block" id="cc-srv-diag">${ccFoldBox("cc-srv-diag", "cc_agent_diag_titre", rapports)}</div>` : "";
+  if(commandAgentReduit()){   // rr-v1.3.0+61 : les ordres (ni jeton, ni version, ni fichiers reçus)
     const o = commandAgentOrdresHtml();
-    return o ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", o)}</div>` : "";
+    return (o ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", o)}</div>` : "") + diag;
   }
   const serveurs = commandAgentServeurs();
   const multi = serveurs.length > 1;
@@ -19793,6 +19923,7 @@ function commandAgentHtml(){
   // Les identifiants des boîtes s'écrivent en clair dans chaque appel de `ccFoldBox` (la table des boîtes repliables se relit ainsi).
   // Lot « L'état du serveur DCS » : les ordres d'abord, sous le panneau « Instances », puis le jeton, la version, les fichiers.
   return (ordres ? `<div class="cc-block" id="cc-srv-ordres">${ccFoldBox("cc-srv-ordres", "cc_agent_ordres_titre", ordres)}</div>` : "")
+    + diag
     + `<div class="cc-block" id="cc-srv-jeton">${ccFoldBox("cc-srv-jeton", multi ? "cc_srv_jetons_titre" : "cc_agent_jeton_titre", jetons)}</div>`
     + `<div class="cc-block" id="cc-srv-version">${ccFoldBox("cc-srv-version", "cc_agent_maj_titre", maj)}</div>`
     + `<div class="cc-block" id="cc-srv-recus">${ccFoldBox("cc-srv-recus", "cc_agent_recus", liste)}</div>`;
@@ -19973,10 +20104,17 @@ function commandSrvBandeHtml(serveurs){
     tetes.map(cle => `<span class="k">${escapeHtml(t(cle)).replace(" ", "<br>")}</span>`).join("") + `</div>${lignes}</div>`;
 }
 
+// Lot « Le diagnostic de l'agent » : la cause d'un état inconnu, à la place de la mission.
+const COMMAND_SRV_CAUSE = {
+  "attend-mission": "cc_srv_cause_attend_mission", "erreur-hook": "cc_srv_cause_erreur_hook", "fige": "cc_srv_cause_fige",
+  "dossier": "cc_srv_cause_dossier", "illisible": "cc_srv_cause_illisible", "sans-fichier": "cc_srv_cause_sans_fichier",
+};
+
 function commandSrvFicheHtml(s, i){
   const joueurs = i.joueurs === null ? "\u00a0"
     : escFill(t((currentLang === "fr" ? i.joueurs <= 1 : i.joueurs === 1) ? "cc_srv_joueur" : "cc_srv_joueurs"), {n: i.joueurs});
-  const mission = i.mission || (i.etat === "inconnu" ? "—" : t("cc_srv_sans_mission"));
+  const mission = i.mission || (i.etat !== "inconnu" ? t("cc_srv_sans_mission")
+    : COMMAND_SRV_CAUSE[i.cause] ? t(COMMAND_SRV_CAUSE[i.cause]) : "—");
   return `<li class="srv-f${s.etat === "ok" ? "" : " vieux"}"><span class="i">${escapeHtml(i.nom)}</span><span class="j">${escapeHtml(joueurs)}</span>` +
     `<span class="m">${escapeHtml(mission)}</span>${commandSrvPastille(COMMAND_SRV_INSTANCE, i.etat)}<span class="d">${escapeHtml(commandSrvDuree(i.duree_s))}</span></li>`;
 }
@@ -20082,20 +20220,21 @@ function commandSrvRelire(delai){
   }, delai);
 }
 
-// Lot « Plusieurs serveurs DCS : l'écran » : ce qu'une relecture apporte. `etat` se prend toujours ; `serveurs` et `ordres`
-// seulement si aucun geste n'a commencé ni fini depuis son départ (elle ne recouvre pas la réponse d'un geste).
+// Lot « Plusieurs serveurs DCS : l'écran » : ce qu'une relecture apporte. `etat` se prend toujours ; `serveurs`, `ordres` et
+// `rapports` seulement si aucun geste n'a commencé ni fini depuis son départ (elle ne recouvre pas la réponse d'un geste).
 function commandAgentRelu(d, generation){
   if(!COMMAND_AGENT || !d) return;
   if(d.etat){ COMMAND_AGENT.etat = d.etat; COMMAND_AGENT.etatLe = Date.now(); }
   if(generation !== commandAgentGeneration) return;
   if(d.serveurs) COMMAND_AGENT.serveurs = d.serveurs;
   if(d.ordres) COMMAND_AGENT.ordres = d.ordres;
+  if(d.rapports) COMMAND_AGENT.rapports = d.rapports;
   commandAgentAccorder();
 }
 
 // La signature des boîtes : leur HTML et leurs résumés, sans les info-bulles.
 function commandAgentSignature(){
-  return (commandAgentHtml() + ["cc-srv-ordres", "cc-srv-jeton", "cc-srv-version", "cc-srv-recus"].map(ccFoldResume).join("|"))
+  return (commandAgentHtml() + ["cc-srv-ordres", "cc-srv-diag", "cc-srv-jeton", "cc-srv-version", "cc-srv-recus"].map(ccFoldResume).join("|"))
     .replace(/ title="[^"]*"/g, "");
 }
 
@@ -20153,11 +20292,14 @@ function renderCommandServeurDessin(box){
     box.innerHTML = `<div class="cc-fiche">${rows}</div>`;
     return;
   }
+  const pre = box.querySelector(".cc-diag-texte");
+  const avant = pre ? {id: pre.id, haut: pre.scrollTop} : null;   // lot « Le diagnostic de l'agent » : son défilement
   box.innerHTML = commandAgentHtml();
   commandAgentDessine = commandAgentSignature();
   commandSrvPlacer();
   ccStampLabels($("#view-cc-serveur"));
   ccFoldApply($("#view-cc-serveur"));
+  commandAgentDiagRemplir(avant);   // après les replis : une boîte fermée ne défile pas
 }
 
 function ensureCommandServeurLoaded(){
@@ -20253,6 +20395,7 @@ async function loadCommandAgent(){
   commandAgentConf = null; commandAgentOccupe = false; commandAgentSaisie = null;
   commandAgentOrdresTout = false;
   commandAgentMajConf = null;
+  commandDiagTextes = new Map(); commandDiagEnCours = new Set(); commandDiagOuvert = null; commandDiagErreur = null;
   commandSrvRefusee = false;
   commandSrvArreter();
   renderCommandServeur();
@@ -20502,6 +20645,7 @@ function commandAgentClic(b){
   if(act === "agent-copy"){ copierAgent(b); return; }
   if(act === "agent-ordre"){ commandAgentOrdre(b.dataset.type); return; }
   if(act === "agent-ordres-tout"){ commandAgentOrdresDeplier(); return; }
+  if(act === "agent-diag-lire"){ commandAgentDiagBasculer(b.dataset.rapport); return; }
   if(commandAgentOccupe) return;
   const id = commandAgentCible(b);
   if(act === "agent-emettre"){ commandAgentEmettre(id); return; }

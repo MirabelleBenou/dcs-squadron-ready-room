@@ -2993,6 +2993,14 @@ html[data-layout="compact"] #modal-report .btn-sm{font-size:var(--fs-xs); paddin
 #screen-app[data-module="command"] #cc-srv-ordres .cc-agent-ordres-tout{display:none;}
 html[data-layout="compact"] #screen-app[data-module="command"] #cc-srv-ordres .cc-agent-ordres-tout{display:flex;}
 html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-liste:not(.tout) tbody tr:nth-child(n+6){display:none;}
+/* Lot « Le diagnostic de l'agent » : sous un bouton grisé, son aide ; les boutons d'un rapport au bout de sa rangée ; en cartes,
+   ni libellé de colonne sur eux ni sur le texte, une carte par ligne ; le texte défile et garde ses retours à la ligne. */
+#screen-app[data-module="command"] #cc-srv-ordres .cc-row+.cc-hint{margin:var(--sp-8) 0 0;}
+#screen-app[data-module="command"] #cc-srv-diag .cc-diag-actes>.cc-row{flex-wrap:nowrap;justify-content:flex-end;margin-left:auto;}
+#screen-app[data-module="command"] #cc-srv-diag .cc-diag-actes .btn{min-width:44px;justify-content:center;}
+#screen-app[data-module="command"] #cc-srv-diag td:is(.cc-diag-actes,.cc-diag-suite)::before{content:none;}
+#screen-app[data-module="command"] #cc-srv-diag tbody{grid-template-columns:minmax(0,1fr);}
+#screen-app[data-module="command"] #cc-srv-diag .cc-diag-texte{contain:inline-size;flex:1 1 100%;max-height:18rem;overflow:auto;margin:0;padding:var(--sp-12);white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);}
 #screen-app[data-module="command"] .cc-appel-quand{font-family:var(--font-label);text-transform:uppercase;letter-spacing:.07em;font-size:var(--fs-xs);color:var(--text-mute);}
 #screen-app[data-module="command"] .cc-appel .cc-act{margin-left:auto;}
 #screen-app[data-module="command"] .cc-appel-bilan{flex-basis:100%;}
