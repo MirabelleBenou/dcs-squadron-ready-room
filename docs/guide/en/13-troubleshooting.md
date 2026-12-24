@@ -103,6 +103,9 @@ deleted on the Discord side is created again ([§3.7](03-discord-application.md#
 **Remedy**: **Replace the token** (or **Issue a token**), and copy it into `readyroom_envoi.json`
 ([§10.3](10-dcs-agent.md#agent-token)). Pending files go out on the next pass.
 
+To find out more without access to the server PC: **Command Center › DCS server › Request a diagnostic** (agent
+`RRA-V1.10.0` or later).
+
 ## 13.7 · The DCS map stays grey, or answers `502` { #map-502 }
 
 **You see**: empty squares on the map; a tile opened on its own answers `502`.

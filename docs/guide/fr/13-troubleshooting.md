@@ -106,6 +106,9 @@ supprimé côté Discord se recrée ([§3.7](03-discord-application.md#webhook))
 **Remède** : **Remplacer le jeton** (ou **Émettre un jeton**), et reportez-le dans `readyroom_envoi.json`
 ([§10.3](10-dcs-agent.md#agent-token)). Les fichiers en attente partent à la passe suivante.
 
+Pour en savoir plus sans accès au PC du serveur : **Centre de Commandement › Serveur DCS › Demander un diagnostic** (agent
+`RRA-V1.10.0` ou plus).
+
 ## 13.7 · La carte DCS reste grise, ou répond `502` { #map-502 }
 
 **Vous voyez** : des cases vides sur la carte ; une tuile ouverte seule répond `502`.

@@ -14,7 +14,7 @@ what goes to other services.
 - **Guests** see read-only, thirty days at most without an extension
   ([§8.6](08-first-settings.md#guests-and-rescue-link)).
 - **The backup sign-in link** opens a session once, within 24 hours; the `/readyroom` link, five minutes.
-- **The DCS server's agent** gets in only with its token, and can only upload files.
+- **The DCS server's agent** gets in only with its token, and can only upload its files, its status and its diagnostic reports.
 
 ## 14.2 · Secrets and their rotation { #secrets }
 

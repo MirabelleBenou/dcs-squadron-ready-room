@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**DCS server: remote diagnostic**
+- Command Center, DCS Server tab: "Request a diagnostic" asks the agent for a report. The last five per server can be read on screen or downloaded, without access to the server. Requires agent RRA-V1.10.0.
+- An instance whose status is unknown now says why: waiting for the next mission, DCS no longer responding, and so on.
+
 **Operations map: gun bursts**
 - Every gun burst now shows on the map, with a dashed line to its target that fades during playback. A click on the mark gives the number of bursts and their targets, and shows every line.
 - A pilot's line only appears when the burst hits: the log does not say what a pilot aims at.

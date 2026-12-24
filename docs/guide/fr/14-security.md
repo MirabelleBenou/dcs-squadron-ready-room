@@ -15,7 +15,7 @@ ce qui part vers d'autres services.
   ([§8.6](08-first-settings.md#guests-and-rescue-link)).
 - **Le lien de connexion de secours** ouvre une session une seule fois, pendant 24 heures ; le lien de `/readyroom`,
   cinq minutes.
-- **L'agent du serveur DCS** n'entre que par son jeton, et ne peut que déposer des fichiers.
+- **L'agent du serveur DCS** n'entre que par son jeton, et ne peut que déposer ses fichiers, son état et ses rapports de diagnostic.
 
 ## 14.2 · Les secrets et leur rotation { #secrets }
 
