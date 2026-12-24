@@ -6223,7 +6223,7 @@ let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:0, aRedes
 
 function depotsCacher(){
   $("#modal-depots-section").classList.add("hidden");
-  $("#depots-liste").innerHTML = "";
+  $("#modal-depots-section").innerHTML = "";
 }
 function depotsNeuf(){
   depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:depotsFiche.seq + 1, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
@@ -6248,7 +6248,8 @@ function depotsDessiner(liste){
   if(rrConfirmCourante && $("#modal-depots-section").querySelector(".rr-confirm")){ depotsFiche.aRedessiner = true; return; }
   depotsFiche.aRedessiner = false;
   // Un menu ⋯ ouvert le reste au redessin (un signal du temps réel), et le focus revient à son ⋯ s'il était dedans.
-  const ouvert = $("#depots-liste").querySelector(".depots-plus[open]");
+  const zone = $("#modal-depots-section");
+  const ouvert = zone.querySelector(".depots-plus[open]");
   const menuOuvert = ouvert ? ouvert.dataset.depotMenu : null;
   const focusDedans = !!(ouvert && ouvert.contains(document.activeElement));
   const menu = (id, etiquette, items)=> items.length
@@ -6317,16 +6318,16 @@ function depotsDessiner(liste){
     ? `<div class="depots-bloc${briefings.some(d=> d.peut_retirer || d.mien) ? " depots-bloc-menu" : ""}">${briefings.map(ligneBriefing).join("")}</div>`
     : "";
   // Une section sans contenu n'existe pas, son titre non plus.
-  const section = (cle, contenu)=> contenu
-    ? `<div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div><div class="roster-groups">${contenu}</div>`
+  const section = (cle, id, contenu)=> contenu
+    ? `<div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div><div id="${id}" class="roster-groups">${contenu}</div>`
     : "";
-  $("#depots-liste").innerHTML = section("depots_section_briefing", briefingsBloc)
-    + section("depots_titre", (depotsFiche.lecteur ? carte : "") + travauxBloc + vueAdmin);
-  const vue = $("#depots-liste").querySelector(".depots-admin");
+  zone.innerHTML = section("depots_section_briefing", "depots-briefings", briefingsBloc)
+    + section("depots_titre", "depots-liste", (depotsFiche.lecteur ? carte : "") + travauxBloc + vueAdmin);
+  const vue = zone.querySelector(".depots-admin");
   if(vue){ const fiche = depotsFiche; vue.addEventListener("toggle", ()=>{ fiche.adminOuvert = vue.open; }); }
   // Un seul menu ⋯ ouvert à la fois.
-  $("#depots-liste").querySelectorAll(".depots-plus").forEach(m=> m.addEventListener("toggle", ()=>{
-    if(m.open) $("#depots-liste").querySelectorAll(".depots-plus[open]").forEach(o=>{ if(o !== m) o.open = false; });
+  zone.querySelectorAll(".depots-plus").forEach(m=> m.addEventListener("toggle", ()=>{
+    if(m.open) zone.querySelectorAll(".depots-plus[open]").forEach(o=>{ if(o !== m) o.open = false; });
   }));
   if(menuOuvert){
     const m = depotsMenu(menuOuvert);
@@ -6336,7 +6337,7 @@ function depotsDessiner(liste){
 }
 // Le menu ⋯ d'un dépôt, par son identifiant (null s'il n'est plus dessiné).
 function depotsMenu(id){
-  return Array.from($("#depots-liste").querySelectorAll(".depots-plus")).find(m=> m.dataset.depotMenu === id) || null;
+  return Array.from($("#modal-depots-section").querySelectorAll(".depots-plus")).find(m=> m.dataset.depotMenu === id) || null;
 }
 // Une entrée du menu ⋯ ferme le menu et rend son geste au ⋯ (le focus y revient quand la note se ferme sans confirmer).
 function depotsFermerMenu(bouton){
@@ -23257,7 +23258,7 @@ function wireStaticUI(){
   ["input", "change"].forEach(ev=> $("#modal-desc").addEventListener(ev, retirerMarqueChamp));
   $("#modal-desc").addEventListener("click", (e)=>{ if(e.target.closest(".weekday-toggle button")) retirerMarqueChamp(e); });
   // Lot « Le dépôt par occurrence » : « Retirer » d'une ligne de la liste, par délégation (la liste se redessine).
-  $("#depots-liste").addEventListener("click", (e)=>{
+  $("#modal-depots-section").addEventListener("click", (e)=>{
     const b = e.target.closest("[data-depot-retirer]");
     if(b) depotsRetirer(b);
     // Lot « Poster sur Discord » : « Poster sur Discord » d'une ligne.
@@ -23267,11 +23268,11 @@ function wireStaticUI(){
   // rr-fichiers-partages-deux-acces : le menu ⋯ d'une ligne se ferme d'un clic ailleurs, ou par Échap. Échap s'écoute en
   // capture, avant celui qui ferme la fiche : la fiche reste ouverte et le focus revient au ⋯.
   document.addEventListener("click", (e)=>{
-    document.querySelectorAll("#depots-liste .depots-plus[open]").forEach(m=>{ if(!m.contains(e.target)) m.open = false; });
+    document.querySelectorAll("#modal-depots-section .depots-plus[open]").forEach(m=>{ if(!m.contains(e.target)) m.open = false; });
   });
   window.addEventListener("keydown", (e)=>{
     if(e.key !== "Escape") return;
-    const m = document.querySelector("#depots-liste .depots-plus[open]");
+    const m = document.querySelector("#modal-depots-section .depots-plus[open]");
     if(!m) return;
     e.stopPropagation(); m.open = false; m.querySelector("summary").focus();
   }, true);
