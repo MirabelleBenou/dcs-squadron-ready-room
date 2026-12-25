@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import logging
 import sys
 from datetime import datetime, timedelta, timezone
@@ -212,7 +213,9 @@ def test_cles_en_double_la_premiere():
     routes = rp.lire_travail(_travail(
         [_route("r1", name="UNE"), _route("r1", name="DEUX"), _route("r2")],
         [_vol("f1", "r1", "PREMIER"), _vol("f1", "r2", "SECOND")]))
-    assert [(r["cle"], r["vol"], r["route"]) for r in routes] == [("v:f1", "PREMIER", "UNE")]
+    # La route du vol écarté (`fcId` en double) n'a plus de vol : elle reste, sans vol.
+    assert [(r["cle"], r["vol"], r["route"]) for r in routes] == [
+        ("v:f1", "PREMIER", "UNE"), ("r:r2", "ROUTE r2", "ROUTE r2")]
 
 
 def test_deux_vols_sur_la_meme_route():
@@ -431,30 +434,36 @@ def _passes(**par_cle):
     return passes_de
 
 
+def _choisir(routes, choix, groupe, type_vol, passes_de):
+    return rp.choisir(rp.grouper_copies(routes), choix, groupe, type_vol, passes_de)
+
+
 def test_choix_a_la_main():
     routes = [_candidate("d/v:1"), _candidate("d/r:2", vol="LIBRE")]
-    assert rp.choisir(routes, {}, {"cle": "d/r:2"}, "ALPHA", "Mi-24P", _passes()) == ("d/r:2", "main")
-    assert rp.choisir(routes, {}, {"cle": None}, "ALPHA", "Mi-24P", _passes()) == (None, "main")
-    assert rp.choisir(routes, {"d/v:9": "d/v:1"}, {"cle": "d/v:9"}, None, None, _passes()) == ("d/v:1", "main")
+    assert _choisir(routes, {"cle": "d/r:2"}, "ALPHA", "Mi-24P", _passes()) == ("d/r:2", "main")
+    assert _choisir(routes, {"cle": None}, "ALPHA", "Mi-24P", _passes()) == (None, "main")
+    # Le choix peut nommer n'importe quelle copie : il vaut pour le groupe.
+    copiees = routes + [_candidate("e/v:9", jour=-1)]
+    assert _choisir(copiees, {"cle": "e/v:9"}, None, None, _passes()) == ("d/v:1", "main")
     # Une clé qui n'existe plus : comme s'il n'y avait pas de choix.
-    assert rp.choisir(routes, {}, {"cle": "d/v:9"}, "ALPHA", "Mi-24P", _passes()) == ("d/v:1", "groupe")
+    assert _choisir(routes, {"cle": "d/v:9"}, "ALPHA", "Mi-24P", _passes()) == ("d/v:1", "groupe")
 
 
 @pytest.mark.parametrize("groupe", ["ALPHA", "al pha", " Alpha ", "ALPHA\u00a0"])
 def test_choix_par_le_groupe(groupe):
     routes = [_candidate("d/v:1"), _candidate("d/v:2", vol="AIGLE")]
-    assert rp.choisir(routes, {}, None, groupe, "F-16C", _passes(d_v_2="5:0")) == ("d/v:1", "groupe")
+    assert _choisir(routes, None, groupe, "F-16C", _passes(d_v_2="5:0")) == ("d/v:1", "groupe")
 
 
 def test_groupe_vide_ne_choisit_pas():
     routes = [_candidate("d/v:1", vol="")]
     for groupe in (None, "", "  "):
-        assert rp.choisir(routes, {}, None, groupe, "F-16C", _passes()) == (None, None)
+        assert _choisir(routes, None, groupe, "F-16C", _passes()) == (None, None)
 
 
 def test_une_route_sans_vol_ne_se_choisit_qu_a_la_main():
     routes = [_candidate("d/r:1", types=("Mi-24P",))]
-    assert rp.choisir(routes, {}, None, "ALPHA", "Mi-24P", _passes(d_r_1="5:0")) == (None, None)
+    assert _choisir(routes, None, "ALPHA", "Mi-24P", _passes(d_r_1="5:0")) == (None, None)
 
 
 @pytest.mark.parametrize("points, passes, choisie", [
@@ -463,13 +472,13 @@ def test_une_route_sans_vol_ne_se_choisit_qu_a_la_main():
 ])
 def test_choix_par_la_trace(points, passes, choisie):
     routes = [_candidate("d/v:1", points=points)]
-    obtenu = rp.choisir(routes, {}, None, None, "mi-24p", _passes(d_v_1=f"{passes}:1"))
+    obtenu = _choisir(routes, None, None, "mi-24p", _passes(d_v_1=f"{passes}:1"))
     assert obtenu == (("d/v:1", "trace") if choisie else (None, None))
 
 
 def test_choix_par_la_trace_exige_le_type():
     routes = [_candidate("d/v:1", types=("Mi-8MT",))]
-    assert rp.choisir(routes, {}, None, None, "Mi-24P", _passes(d_v_1="5:0")) == (None, None)
+    assert _choisir(routes, None, None, "Mi-24P", _passes(d_v_1="5:0")) == (None, None)
 
 
 @pytest.mark.parametrize("par_cle, jours, gagnante", [
@@ -481,12 +490,16 @@ def test_choix_par_la_trace_exige_le_type():
 def test_departages(par_cle, jours, gagnante):
     routes = [_candidate(f"d/v:{i + 1}", jour=j, lat=35 + i) for i, j in enumerate(jours)]
     for groupe in (None, "alpha"):
-        assert rp.choisir(routes, {}, None, groupe, "Mi-24P", _passes(**par_cle))[0] == gagnante
+        assert _choisir(routes, None, groupe, "Mi-24P", _passes(**par_cle))[0] == gagnante
 
 
 def test_le_groupe_passe_avant_la_trace():
     routes = [_candidate("d/v:1", vol="AIGLE"), _candidate("d/v:2")]
-    assert rp.choisir(routes, {}, None, "ALPHA", "Mi-24P", _passes(d_v_1="5:0")) == ("d/v:2", "groupe")
+    assert _choisir(routes, None, "ALPHA", "Mi-24P", _passes(d_v_1="5:0")) == ("d/v:2", "groupe")
+
+
+def _ordre(routes):
+    return [[r["cle"] for r in membres] for membres in rp.grouper_copies(routes)]
 
 
 def test_copies():
@@ -495,12 +508,53 @@ def test_copies():
     recente["points"][0]["lat"] += 0.000001          # la même à 5 décimales
     autre = _candidate("c/v:1", lat=35.0001)         # d'autres points
     autre_nom = _candidate("d/v:1", vol="AIGLE")
-    restantes, equivalences = rp.retirer_copies([ancienne, recente, autre, autre_nom])
-    assert [r["cle"] for r in restantes] == ["b/v:1", "c/v:1", "d/v:1"]
-    assert equivalences == {"a/v:1": "b/v:1"}
+    assert sorted(_ordre([ancienne, recente, autre, autre_nom])) == [["b/v:1", "a/v:1"], ["c/v:1"], ["d/v:1"]]
     # À date égale : la clé.
-    restantes, equivalences = rp.retirer_copies([_candidate("b/v:1"), _candidate("a/v:1")])
-    assert [r["cle"] for r in restantes] == ["a/v:1"] and equivalences == {"b/v:1": "a/v:1"}
+    assert _ordre([_candidate("b/v:1"), _candidate("a/v:1")]) == [["a/v:1", "b/v:1"]]
+    # Une route de vol avant une route sans vol, même plus récente.
+    assert _ordre([_candidate("a/r:1", jour=5), _candidate("b/v:1", jour=0), _candidate("c/v:1", jour=1)]) == [
+        ["c/v:1", "b/v:1", "a/r:1"]]
+
+
+def test_un_groupe_se_lit_par_son_premier_membre():
+    """Le type, la date et la clé d'un groupe sont ceux de son premier membre."""
+    routes = [_candidate("a/r:1", types=(), jour=5), _candidate("b/v:1")]
+    assert _choisir(routes, None, None, "Mi-24P", _passes(b_v_1="5:0")) == ("b/v:1", "trace")
+    routes = [_candidate("a/v:1", types=("Mi-8MT",), jour=1), _candidate("b/v:1", jour=0)]
+    assert _choisir(routes, None, None, "Mi-24P", _passes(a_v_1="5:0", b_v_1="5:0")) == (None, None)
+
+
+# --- Un point loin de la trace, un point déjà vu ----------------------------------------------
+
+
+def test_hors_de_la_boite_des_positions_rien_ne_se_calcule():
+    trace = rp.Trace([_trace(0, 0.5, 1)])
+    trace.lat = trace.lon = None   # toute distance calculée lèverait
+    for point in ({"lat": 90, "lon": 36.0}, {"lat": -90, "lon": 36.0}, {"lat": 36, "lon": 36.0},
+                  {"lat": 35, "lon": 37.0}):
+        assert trace.visites(point, 2.0) == []
+    assert rp.Trace([]).visites({"lat": 35, "lon": 36}, 2.0) == []
+
+
+@pytest.mark.parametrize("km, passe", [(1.9, True), (2.1, False)])
+@pytest.mark.parametrize("sens", ["nord", "sud", "est", "ouest"])
+def test_la_boite_s_elargit_du_rayon(sens, km, passe):
+    trace = rp.Trace([[(0, 35.0, 36.0)]])
+    degres = km / 111.195
+    dlat = {"nord": degres, "sud": -degres}.get(sens, 0)
+    dlon = {"est": degres, "ouest": -degres}.get(sens, 0) / math.cos(math.radians(35))
+    assert bool(trace.visites({"lat": 35.0 + dlat, "lon": 36.0 + dlon}, 2.0)) is passe
+
+
+def test_les_visites_d_un_point_ne_se_calculent_qu_une_fois():
+    trace = rp.Trace([_trace(0, 0, 0)])
+    point = {"lat": 35.0, "lon": 36.0}
+    premieres = trace.visites(point, 2.0)
+    assert premieres and trace.visites(dict(point), 2.0) is premieres
+    assert trace.visites(point, 5.0) is not premieres
+    # Les passages ne changent pas d'un appel à l'autre.
+    route = _wp(0, 0)
+    assert rp.passages(trace, route, 2.0, [0], [20]) == rp.passages(trace, route, 2.0, [0], [20])
 
 
 # --- Le groupe DCS ---------------------------------------------------------------------------

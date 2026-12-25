@@ -3,8 +3,9 @@ jour, retrouver la route de chaque vol (`lire`), poser ou retirer un choix à la
 purge efface les travaux, porter les choix à travers une fusion. Le calcul, pur, est dans `routes_prevues.py`.
 
 Qui voit une route : quiconque voit la séance ; pour un évènement privé, ses seuls inscrits (`present`, `maybe`) --
-ni un administrateur non inscrit, ni un invité. La route d'un vol se choisit sur toutes les routes du jour, puis
-se masque : rien dans la réponse ne dit qu'une route a été masquée.
+ni un administrateur non inscrit, ni un invité. Les copies d'une route forment un groupe : la route d'un vol se
+choisit entre les groupes, sans regarder qui lit, puis chacun voit du groupe le premier membre qu'il a le droit de
+voir. Aucun : le groupe est masqué, et rien dans la réponse ne le dit.
 
 Rien ici ne valide (`commit`) : l'appelant le fait. Les fichiers se lisent et les calculs se font hors de la
 boucle d'évènements (`asyncio.to_thread`).
@@ -138,8 +139,9 @@ async def effacer_routes_sans_seance(db: AsyncSession) -> int:
 
 
 async def fusionner_choix(db: AsyncSession, source_id: uuid.UUID, gardee_id: uuid.UUID) -> None:
-    """Les choix à la main de la séance absorbée rejoignent la séance gardée, sauf pour un objet qui y a déjà le
-    sien. Ceux qui restent tombent avec la séance absorbée (`ON DELETE CASCADE`)."""
+    """Les choix à la main de la séance absorbée (fusion, ou source vidée par un déplacement) rejoignent la séance
+    gardée, sauf pour un objet qui y a déjà le sien. Ceux qui restent tombent avec la séance absorbée
+    (`ON DELETE CASCADE`) : à appeler avant sa suppression."""
     async def objets(session_id):
         return (
             await db.execute(select(RouteChoix.object_id).where(RouteChoix.session_id == session_id))
@@ -163,9 +165,9 @@ async def fusionner_choix(db: AsyncSession, source_id: uuid.UUID, gardee_id: uui
 RAYON_HELICO_KM, RAYON_AVION_KM = 2.0, 5.0
 
 
-async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str) -> tuple[list[dict], dict[str, str]]:
-    """Les routes candidates du jour sur ce théâtre, copies retirées, et l'équivalence des clés retirées. Chaque
-    route porte en plus `depose_le`, `profile_id` et `visible` (`user` peut-il la voir ?).
+async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str) -> list[list[dict]]:
+    """Les routes du jour sur ce théâtre, par groupes de copies. Chaque route porte en plus `depose_le`,
+    `profile_id` et `visible` (`user` peut-il la voir ?).
 
     Les sources : les travaux déposés ce jour-là et les routes gardées du même jour, dont l'occurrence existe ;
     pour un même dépôt, le dépôt l'emporte."""
@@ -178,7 +180,7 @@ async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str
         if g.depot_id not in deposes
     ]
     if not travaux and not gardees:
-        return [], {}
+        return []
 
     ids = {x.event_id for x in (*travaux, *gardees)}
     evenements = {
@@ -215,7 +217,7 @@ async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str
     for g in gardees:
         if g.event_id in tenus:
             ajouter(g.depot_id, g.event_id, g.profile_id, g.depose_le, g.routes)
-    return routes_prevues.retirer_copies(toutes)
+    return routes_prevues.grouper_copies(toutes)
 
 
 def _lire_pistes(session_id: str, chemin: Path):
@@ -262,13 +264,17 @@ def _point_servi(p: dict) -> dict:
     }
 
 
+def _premiere_visible(membres: list[dict]) -> dict | None:
+    """Le membre d'un groupe de copies que la personne voit : le premier qu'elle a le droit de voir."""
+    return next((r for r in membres if r["visible"]), None)
+
+
 def _calculer(theatre: str, horloge_s: float | None, objets: list[dict], vols: list[tuple], evenements: list[tuple],
-              choix: dict[str, str | None], groupes: dict[str, str], candidates: list[dict],
-              equivalences: dict[str, str]) -> dict[str, dict]:
+              choix: dict[str, str | None], groupes: dict[str, str], copies: list[list[dict]]) -> dict[str, dict]:
     """Par vol qui a une trace : sa route, puis ses passages et ses écarts, arrondis à la sortie. Synchrone et sans
     base : l'appelant la passe à `asyncio.to_thread`. `vols` : `(id, object_id, type)`."""
     par_objet = {o["id"]: o for o in objets}
-    par_cle = {r["cle"]: r for r in candidates}
+    vues = {membres[0]["cle"]: _premiere_visible(membres) for membres in copies}
     decollages: dict[str, list[float]] = defaultdict(list)
     poses: dict[str, list[float]] = defaultdict(list)
     for genre, objet, t in evenements:
@@ -299,14 +305,17 @@ def _calculer(theatre: str, horloge_s: float | None, objets: list[dict], vols: l
             return lus[route["cle"]]
 
         fait = {"cle": choix[objet]} if objet in choix else None
-        cle, origine = routes_prevues.choisir(
-            candidates, equivalences, fait, groupes.get(objet), type_vol, passes_de)
-        if cle is not None and not par_cle[cle]["visible"]:
-            cle = origine = None
-        entree = {"cle": cle, "origine": origine, "mode": None, "depuis": None, "passages": []}
-        if cle is not None:
-            points = par_cle[cle]["points"]
-            passages = routes_prevues.completer(trace, points, passes_de(par_cle[cle]))
+        tete, origine = routes_prevues.choisir(copies, fait, groupes.get(objet), type_vol, passes_de)
+        route = None if tete is None else vues[tete]
+        if tete is not None and route is None:
+            origine = None
+        entree = {
+            "cle": None if route is None else route["cle"], "origine": origine,
+            "mode": None, "depuis": None, "passages": [],
+        }
+        if route is not None:
+            points = route["points"]   # ceux de la copie que la personne voit : ses heures
+            passages = routes_prevues.completer(trace, points, passes_de(route))
             ecarts = routes_prevues.ecarts(points, passages, horloge_s)
             entree["mode"], entree["depuis"] = ecarts["mode"], ecarts["depuis"]
             entree["passages"] = [
@@ -319,6 +328,31 @@ def _calculer(theatre: str, horloge_s: float | None, objets: list[dict], vols: l
             ]
         rendus[str(vol_id)] = entree
     return rendus
+
+
+async def _contexte(db: AsyncSession, session: DebriefSession, user: dict, jour: date | None):
+    """`(théâtre, routes par groupes de copies, pistes)`, ou `None` quand il n'y a rien à dire à `user` : sans jour,
+    sans théâtre connu, sans aucune route qu'il voie ou sans pistes lisibles."""
+    theatre = carte.theatre_connu((session.jeu or {}).get("theatre"))
+    if jour is None or theatre is None or session.pistes is None:
+        return None
+    copies = await _routes_du_jour(db, user, jour, theatre)
+    if not any(_premiere_visible(membres) for membres in copies):
+        return None
+    pistes = await asyncio.to_thread(_lire_pistes, str(session.id), engine._chemin_pistes(session.id))
+    if pistes is None:
+        return None
+    return theatre, copies, pistes
+
+
+async def cles_nommables(db: AsyncSession, session: DebriefSession, user: dict) -> set[str]:
+    """Les clés que `user` peut choisir à la main : celles des routes qu'il a le droit de voir, copies comprises."""
+    from app.debrief.api import jour_de_soiree   # à l'appel : `api` importe ce module en tête
+
+    contexte = await _contexte(db, session, user, jour_de_soiree(session.reference_time, session.mission_date))
+    if contexte is None:
+        return set()
+    return {r["cle"] for membres in contexte[1] for r in membres if r["visible"]}
 
 
 async def lire(db: AsyncSession, session: DebriefSession, user: dict) -> dict:
@@ -335,16 +369,11 @@ async def lire(db: AsyncSession, session: DebriefSession, user: dict) -> dict:
         "id": str(session.id), "jour": jour.isoformat() if jour else None, "peut_choisir": editer,
         "routes": [], "vols": {},
     }
-    theatre = carte.theatre_connu((session.jeu or {}).get("theatre"))
-    if jour is None or theatre is None or session.pistes is None:
+    contexte = await _contexte(db, session, user, jour)
+    if contexte is None:
         return reponse
-    candidates, equivalences = await _routes_du_jour(db, user, jour, theatre)
-    visibles = [r for r in candidates if r["visible"]]
-    if not visibles:
-        return reponse
-    pistes = await asyncio.to_thread(_lire_pistes, str(session.id), engine._chemin_pistes(session.id))
-    if pistes is None:
-        return reponse
+    theatre, copies, pistes = contexte
+    visibles = [r for membres in copies if (r := _premiere_visible(membres))]
 
     vols = (
         await db.execute(
@@ -371,7 +400,7 @@ async def lire(db: AsyncSession, session: DebriefSession, user: dict) -> dict:
 
     calcules = await asyncio.to_thread(
         _calculer, theatre, session.horloge_mission_s, pistes.objets, [(v[0], v[1], v[2]) for v in vols],
-        [tuple(e) for e in evenements], choix, groupes, candidates, equivalences,
+        [tuple(e) for e in evenements], choix, groupes, copies,
     )
     invite = est_invite(user)
     for vol_id, _objet, _type, pilote in vols:

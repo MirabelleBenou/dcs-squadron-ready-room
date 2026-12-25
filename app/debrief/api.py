@@ -1611,13 +1611,11 @@ async def choisir_route_vol(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Choisit à la main la route d'un vol, parmi celles que l'agissant voit. Ni journal du Commandement, ni
-    recalcul : le choix survit au recalcul."""
+    """Choisit à la main la route d'un vol, parmi celles que l'agissant a le droit de voir (une copie désigne son
+    groupe). Ni journal du Commandement, ni recalcul : le choix survit au recalcul."""
     session, flight = await _vol_dont_choisir_la_route(db, session_id, flight_id, user)
-    if body.cle is not None:
-        vues = await routes_seance.lire(db, session, user)
-        if body.cle not in {r["cle"] for r in vues["routes"]}:
-            raise HTTPException(status_code=404, detail="Route introuvable")
+    if body.cle is not None and body.cle not in await routes_seance.cles_nommables(db, session, user):
+        raise HTTPException(status_code=404, detail="Route introuvable")
     await routes_seance.poser_choix(db, session.id, flight.object_id, body.cle, int(user["id"]))
     await db.commit()
     return await routes_seance.lire(db, session, user)
@@ -4627,6 +4625,8 @@ async def deplacer_fichier(
         )
         source_supprimee = not reste
         if source_supprimee:
+            # Lot « La route prévue » : les choix de route de la source vidée suivent le fichier déplacé.
+            await routes_seance.fusionner_choix(db, source.id, cible.id)
             dossier_source = await _supprimer_session(db, source)
         else:
             await engine.recompute_session(db, source.id)

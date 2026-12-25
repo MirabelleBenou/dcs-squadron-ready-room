@@ -31,7 +31,7 @@ from app.config import settings
 from app.debrief import api as dapi
 from app.debrief import carte, engine, routes_prevues, routes_seance
 from app.debrief import pistes as pistes_mod
-from app.debrief.schemas import FusionnerPayload
+from app.debrief.schemas import DeplacerPayload, FusionnerPayload
 from app.debrief_models import (
     DebriefEvent, DebriefFlight, DebriefSession, DebriefUpload, RouteChoix, RouteGardee,
 )
@@ -268,6 +268,29 @@ def test_purge_travail_illisible(caplog):
     assert "Kestrel" not in caplog.text and "Sortie" not in caplog.text
 
 
+def test_purge_un_travail_dont_la_lecture_leve(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    ev = _evenement()
+    db = _monde(ev)
+    _seance(db)
+    lus = [_depot(db, ev, _travail(vol="ALPHA")), _depot(db, ev, _travail(vol="CORBEAU"), profil=ADM)]
+    casse = _depot(db, ev, _travail(vol="AIGLE"), profil=AUTRE)
+    vraie = routes_seance._lire_et_extraire
+
+    def lire(depot_id):
+        if depot_id == casse.id:
+            raise KeyError("AIGLE Ghost Sortie")   # ce que dit l'erreur ne va pas au journal
+        return vraie(depot_id)
+
+    monkeypatch.setattr(routes_seance, "_lire_et_extraire", lire)
+    assert _purger(db) == (3, 0)
+    assert db.lignes[Depot] == [] and not any(depots._chemin(d.id).exists() for d in (*lus, casse))
+    assert sorted(g.routes[0]["vol"] for g in db.lignes[RouteGardee]) == ["ALPHA", "CORBEAU"]
+    assert "un travail échu ne se lit pas (KeyError)" in caplog.text
+    for nom in ("AIGLE", "ALPHA", "CORBEAU", "Ghost", "Kestrel", "Sortie", "TRAJET"):
+        assert nom not in caplog.text
+
+
 def test_purge_remplace_la_ligne_deja_la():
     ev = _evenement()
     db = _monde(ev)
@@ -307,8 +330,22 @@ def _choix(db, session_id, objet, cle):
                       updated_at=datetime(2026, 11, 24, tzinfo=timezone.utc)))
 
 
-def test_fusion_les_choix_rejoignent_la_mission_gardee(admin):
+def _jouer_la_cascade(db, monkeypatch) -> None:
+    """La séance supprimée emporte ses choix, comme en base (`ON DELETE CASCADE`) : un choix qui ne l'a pas
+    quittée avant sa suppression est perdu."""
+    supprimer = db.delete
+
+    async def delete(objet):
+        await supprimer(objet)
+        if isinstance(objet, DebriefSession):
+            db.lignes[RouteChoix] = [c for c in db.lignes[RouteChoix] if c.session_id != objet.id]
+
+    monkeypatch.setattr(db, "delete", delete)
+
+
+def test_fusion_les_choix_rejoignent_la_mission_gardee(admin, monkeypatch):
     db = _base_lot()
+    _jouer_la_cascade(db, monkeypatch)
     gardee = uuid.UUID(deposer(db, "debrief_v2.log.gz")["session_id"])
     source = uuid.UUID(deposer(db, "debrief_v4.log.gz")["session_id"])
     assert gardee != source
@@ -318,11 +355,30 @@ def test_fusion_les_choix_rejoignent_la_mission_gardee(admin):
     _choix(db, source, "3", "a/v:trois")
     asyncio.run(dapi.fusionner_sessions(session_id=gardee, body=FusionnerPayload(source_id=source), user=ADMIN, db=db))
     par_session = {(c.session_id, c.object_id): c.cle for c in db.lignes[RouteChoix]}
-    # La ligne restée sur la source tombe avec elle en base (`ON DELETE CASCADE`) ; la base en mémoire la garde.
-    assert par_session == {(gardee, "1"): "a/v:gardee", (source, "1"): "a/v:source",
-                           (gardee, "2"): None, (gardee, "3"): "a/v:trois"}
+    assert par_session == {(gardee, "1"): "a/v:gardee", (gardee, "2"): None, (gardee, "3"): "a/v:trois"}
     assert all(s.id != source for s in db.lignes[DebriefSession])
     assert isinstance(db, _BaseLot) and DebriefFlight in db.lignes
+
+
+@pytest.mark.parametrize("vers", ["une_mission", "une_mission_neuve"])
+def test_deplacer_le_dernier_fichier_emporte_les_choix(vers, admin, monkeypatch):
+    db = _base_lot()
+    _jouer_la_cascade(db, monkeypatch)
+    cible = uuid.UUID(deposer(db, "debrief_v2.log.gz")["session_id"])
+    source = uuid.UUID(deposer(db, "debrief_v4.log.gz")["session_id"])
+    (fichier,) = [u for u in db.lignes[DebriefUpload] if u.session_id == source]
+    _choix(db, cible, "1", "a/v:cible")
+    _choix(db, source, "1", "a/v:source")
+    _choix(db, source, "2", "a/v:deux")
+    corps = DeplacerPayload(session_id=cible if vers == "une_mission" else None)
+    resume = asyncio.run(dapi.deplacer_fichier(upload_id=fichier.id, body=corps, user=ADMIN, db=db))
+    arrivee = uuid.UUID(resume["session_id"])
+    assert resume["source_supprimee"] and arrivee != source
+    par_objet = {(c.session_id, c.object_id): c.cle for c in db.lignes[RouteChoix]}
+    if vers == "une_mission":
+        assert par_objet == {(cible, "1"): "a/v:cible", (cible, "2"): "a/v:deux"}
+    else:
+        assert par_objet == {(cible, "1"): "a/v:cible", (arrivee, "1"): "a/v:source", (arrivee, "2"): "a/v:deux"}
 
 
 def test_les_nouvelles_tables_tombent_avec_leur_parent():
@@ -636,6 +692,81 @@ def test_prive_a_cote_d_une_route_publique():
     assert _lire(db, session, _moi(AUTRE))["vols"][str(vol.id)]["origine"] is None
     _inscrire(db, ev, AUTRE)
     assert _lire(db, session, _moi(AUTRE))["vols"][str(vol.id)]["origine"] == "main"
+
+
+# --- Les copies d'une route ---------------------------------------------------------------------
+
+
+def _sans_vol(nom="ALPHA") -> bytes:
+    """La même route que `_route_volee`, sans aucun vol : son nom tient lieu de nom de vol."""
+    travail = json.loads(_route_volee(route=nom))
+    del travail["keys"]["flight_set_v1"]
+    return json.dumps(travail).encode("utf-8")
+
+
+def _copie(db, octets, depot, *, prive=False, profil=AUTRE, heures_apres=1):
+    """Une copie déposée à un autre évènement du même jour."""
+    ev = _evenement(prive)
+    db.add(ev)
+    copie = _depot(db, ev, octets, profil=profil, depose_le=depot.updated_at + timedelta(hours=heures_apres))
+    return ev, copie
+
+
+def test_copie_privee_plus_recente_que_la_publique():
+    db, _ev, session, public, vol = _scene()
+    ev_prive, prive = _copie(db, _route_volee(heure="20:10:00"), public, prive=True)
+    cle_publique, cle_privee = f"{public.id}/v:f1", f"{prive.id}/v:f1"
+    _inscrire(db, ev_prive, ADM)
+
+    def lu(user):
+        r = _lire(db, session, user)
+        (route,) = r["routes"]   # une seule fois
+        entree = r["vols"][str(vol.id)]
+        assert entree["cle"] == route["cle"]
+        return route["cle"], route["par"], route["points"][0]["t"], entree["origine"], entree["passages"][0]["ecart"]
+
+    # Le non-inscrit garde la publique : sa clé, son déposant, ses heures. L'inscrit voit la privée.
+    assert lu(_moi()) == (cle_publique, "Kestrel", 72000, "trace", 102)
+    assert lu(_moi(ADM)) == (cle_privee, "Ghost", 72600, "trace", -498)
+    assert str(prive.id) not in json.dumps(_lire(db, session))
+    # Le choix avec la clé publique : permis au non-inscrit, et l'inscrit le lit sur la sienne.
+    r = _mettre(db, session, vol, cle_publique)
+    assert (r["vols"][str(vol.id)]["cle"], r["vols"][str(vol.id)]["origine"]) == (cle_publique, "main")
+    assert lu(_moi(ADM))[::3] == (cle_privee, "main")
+    # La clé privée reste introuvable pour qui ne la voit pas.
+    _refus(lambda: _mettre(db, session, vol, cle_privee), 404, "Route introuvable")
+    # Un choix posé sur la copie privée, lu par le non-inscrit : sa copie, choisie à la main.
+    _mettre(db, session, vol, cle_privee, _moi(ADM))
+    assert lu(_moi())[::3] == (cle_publique, "main")
+    # L'inscrit peut nommer la copie publique : elle vaut pour le groupe.
+    r = _mettre(db, session, vol, cle_publique, _moi(ADM))
+    assert r["vols"][str(vol.id)]["cle"] == cle_privee
+
+
+def test_copies_de_deux_evenements_prives():
+    db, ev, session, premiere, vol = _scene(prive=True)
+    _ev2, seconde = _copie(db, _route_volee(), premiere, prive=True)
+    _inscrire(db, ev, PILOTE)
+    r = _lire(db, session)
+    assert [x["cle"] for x in r["routes"]] == [f"{premiere.id}/v:f1"]
+    assert (r["vols"][str(vol.id)]["cle"], r["vols"][str(vol.id)]["origine"]) == (f"{premiere.id}/v:f1", "trace")
+    assert str(seconde.id) not in json.dumps(r)
+
+
+def test_une_route_sans_vol_plus_recente_ne_prend_pas_la_place():
+    db, _ev, session, depot, vol = _scene()
+    _ev2, sans_vol = _copie(db, _sans_vol(), depot)
+    r = _lire(db, session)
+    assert [x["cle"] for x in r["routes"]] == [f"{depot.id}/v:f1"]
+    assert (r["vols"][str(vol.id)]["cle"], r["vols"][str(vol.id)]["origine"]) == (f"{depot.id}/v:f1", "trace")
+
+
+def test_la_copie_sans_vol_quand_la_route_de_vol_est_privee():
+    db, ev, session, depot, vol = _scene(prive=True)
+    _ev2, sans_vol = _copie(db, _sans_vol(), depot)
+    r = _lire(db, session)
+    assert [(x["cle"], x["types"]) for x in r["routes"]] == [(f"{sans_vol.id}/r:r1", [])]
+    assert (r["vols"][str(vol.id)]["cle"], r["vols"][str(vol.id)]["origine"]) == (f"{sans_vol.id}/r:r1", "trace")
 
 
 # --- Le groupe DCS ------------------------------------------------------------------------------

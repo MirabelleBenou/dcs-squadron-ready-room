@@ -9,7 +9,7 @@ Module PUR, comme `rrlog.py` et `pistes.py` : ni base, ni réseau. Il n'entre pa
 - `passages` : quand, et à quelle distance, la trace d'un vol est passée à chaque point ;
 - `ecarts` : l'avance ou le retard à chaque point ;
 - `groupes_du_rrlog` : le groupe DCS de chaque avion ou hélicoptère de joueur ;
-- `retirer_copies` et `choisir` : la route d'un vol.
+- `grouper_copies` et `choisir` : la route d'un vol.
 """
 from __future__ import annotations
 
@@ -173,11 +173,11 @@ def lire_travail(octets: bytes) -> list[dict]:
         rid = lien.get("rid") if isinstance(lien, dict) else None
         if fc_id is None or not isinstance(rid, str) or rid not in routes:
             continue
-        portees.add(rid)
         cle = f"v:{fc_id}"
         if cle in deja:
             continue
         deja.add(cle)
+        portees.add(rid)   # seuls les vols rendus portent leur route
         entrees.append((cle, _texte(vol.get("name"), NOM_ROUTE_MAX), _types_d_un_vol(vol), rid))
     entrees.extend((f"r:{rid}", r["nom"], [], rid) for rid, r in routes.items() if rid not in portees)
 
@@ -399,11 +399,20 @@ class Trace:
                 self.morceau.append(numero)
         self._par_temps = sorted(range(len(self.t)), key=self.t.__getitem__)
         self._temps = [self.t[i] for i in self._par_temps]
+        # La boîte des positions : (lat min, lat max, lon min, lon max), `None` sans position.
+        self._boite = (min(self.lat), max(self.lat), min(self.lon), max(self.lon)) if self.t else None
+        self._visites: dict[tuple[float, float, float], list[tuple[float, float, float, float]]] = {}
 
     def _voisines(self, lat: float, lon: float, rayon_km: float, kx: float):
-        """Les indices des positions des cellules que le rayon touche (plus que le rayon)."""
+        """Les indices des positions des cellules que le rayon touche (plus que le rayon) ; aucun, sans rien
+        parcourir, pour un point hors de la boîte des positions élargie du rayon."""
         dlat = rayon_km / _KM_PAR_DEGRE + 1e-9
         dlon = rayon_km / kx + 1e-9 if kx > 1e-6 else math.inf
+        if self._boite is None:
+            return ()
+        lat_min, lat_max, lon_min, lon_max = self._boite
+        if not (lat_min - dlat <= lat <= lat_max + dlat and lon_min - dlon <= lon <= lon_max + dlon):
+            return ()
         if (2 * dlat / _CELLULE_DEG + 2) * (2 * dlon / _CELLULE_DEG + 2) > len(self._grille):
             return range(len(self.t))
         trouves: list[int] = []
@@ -416,8 +425,11 @@ class Trace:
     def visites(self, point: dict, rayon_km: float) -> list[tuple[float, float, float, float]]:
         """Les visites d'un point, dans l'ordre du temps : `(début, fin, instant, km)`. Une visite est une suite
         ininterrompue de positions dans le rayon, à l'intérieur d'un morceau ; son instant est celui de la position
-        la plus proche (la première à égalité)."""
+        la plus proche (la première à égalité). Un même point (`lat`, `lon`, rayon) ne se calcule qu'une fois."""
         lat_p, lon_p = point["lat"], point["lon"]
+        connues = self._visites.get((lat_p, lon_p, rayon_km))
+        if connues is not None:
+            return connues
         kx = _KM_PAR_DEGRE * math.cos(math.radians(lat_p))
         visites: list[list] = []
         precedent = None
@@ -434,7 +446,8 @@ class Trace:
                     v[2], v[3] = self.t[i], d
             precedent = i
         visites.sort(key=lambda v: v[0])
-        return [tuple(v) for v in visites]
+        rendues = self._visites[(lat_p, lon_p, rayon_km)] = [tuple(v) for v in visites]
+        return rendues
 
     def au_plus_pres(self, point: dict, apres: float | None, avant: float | None) -> float | None:
         """La distance au plus près d'un point, en km, entre deux instants exclus (`None` : borne ouverte) ;
@@ -607,19 +620,17 @@ def _de_vol(cle: str) -> bool:
     return cle.startswith("v:") or cle.partition("/")[2].startswith("v:")
 
 
-def retirer_copies(routes: list[dict]) -> tuple[list[dict], dict[str, str]]:
-    """Deux copies : même nom de vol (casse et espaces à part) et mêmes points (`lat`, `lon` à 5 décimales). La
-    plus récente reste (`depose_le`, puis la clé). Rend (les routes qui restent, dans leur ordre ; la clé de chaque
-    copie retirée -> celle qui reste)."""
+def grouper_copies(routes: list[dict]) -> list[list[dict]]:
+    """Les copies d'une route forment un groupe : même nom de vol (casse et espaces à part) et mêmes points (`lat`,
+    `lon` à 5 décimales). Dans un groupe, l'ordre est le même pour tous : une route de vol avant une route sans vol,
+    puis la plus récente (`depose_le`), puis la clé. Le premier membre est celui par qui le groupe se lit."""
     def marque(r):
         return (_nom_compare(r["vol"]), tuple((round(p["lat"], 5), round(p["lon"], 5)) for p in r["points"]))
 
-    restantes: dict[tuple, dict] = {}
-    for r in sorted(routes, key=lambda r: (-r["depose_le"].timestamp(), r["cle"])):
-        restantes.setdefault(marque(r), r)
-    gardees = {r["cle"] for r in restantes.values()}
-    equivalences = {r["cle"]: restantes[marque(r)]["cle"] for r in routes if r["cle"] not in gardees}
-    return [r for r in routes if r["cle"] in gardees], equivalences
+    groupes: dict[tuple, list[dict]] = {}
+    for r in sorted(routes, key=lambda r: (not _de_vol(r["cle"]), -r["depose_le"].timestamp(), r["cle"])):
+        groupes.setdefault(marque(r), []).append(r)
+    return list(groupes.values())
 
 
 def _la_meilleure(routes: list[dict], passes_de, condition=None) -> str | None:
@@ -635,20 +646,22 @@ def _la_meilleure(routes: list[dict], passes_de, condition=None) -> str | None:
     return min(classees)[-1] if classees else None
 
 
-def choisir(candidates: list[dict], equivalences: dict[str, str], choix: dict | None, groupe: str | None,
-            type_vol: str | None, passes_de) -> tuple[str | None, str | None]:
-    """La route d'un vol : `(clé, origine)`. `candidates` : les routes du théâtre, copies retirées ; `choix` : le
-    choix à la main (`{"cle": …}`, `cle` à `None` : aucune route) ou `None` ; `passes_de(route)` : les passages du
-    vol à ses points (`points_passes`)."""
+def choisir(copies: list[list[dict]], choix: dict | None, groupe: str | None, type_vol: str | None,
+            passes_de) -> tuple[str | None, str | None]:
+    """La route d'un vol : `(clé, origine)`, la clé étant celle du premier membre du groupe de copies retenu.
+    `copies` : les routes du théâtre, groupées (`grouper_copies`) ; chaque groupe se lit par son premier membre.
+    `choix` : le choix à la main (`{"cle": …}`, `cle` à `None` : aucune route) ou `None` ; il peut nommer n'importe
+    quel membre. `passes_de(route)` : les passages du vol à ses points (`points_passes`)."""
     if choix is not None:
         cle = choix["cle"]
         if cle is None:
             return None, "main"
-        cle = equivalences.get(cle, cle)
-        if any(r["cle"] == cle for r in candidates):
-            return cle, "main"
+        for membres in copies:
+            if any(r["cle"] == cle for r in membres):
+                return membres[0]["cle"], "main"
         # Une clé qui n'existe plus : comme s'il n'y avait pas de choix.
-    de_vol = [r for r in candidates if _de_vol(r["cle"])]   # une route sans vol ne se choisit qu'à la main
+    # Une route sans vol ne se choisit qu'à la main.
+    de_vol = [membres[0] for membres in copies if _de_vol(membres[0]["cle"])]
     nom = _nom_compare(groupe or "")
     if nom:
         cle = _la_meilleure([r for r in de_vol if _nom_compare(r["vol"]) == nom], passes_de)
