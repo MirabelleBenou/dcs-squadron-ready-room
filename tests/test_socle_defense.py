@@ -144,8 +144,9 @@ def test_csp_des_pages(monkeypatch):
         scripts = "".join(" " + e for e in empreintes)
         csp = _CSP_AVANT
         if rang == 2:
-            # Lot « rr-tuiles-adresse-publique » : le shell seul ajoute l'origine du service de tuiles partagé.
-            csp = csp.replace("connect-src 'self'", "connect-src 'self' " + _ORIGINE_PARTAGEE)
+            # Lot « rr-tuiles-adresse-publique » : le shell seul ajoute l'origine du service de tuiles partagé ; lot
+            # « rr-carte-deux-satellites » : puis celle de l'imagerie réelle de la carte.
+            csp = csp.replace("connect-src 'self'", f"connect-src 'self' {_ORIGINE_PARTAGEE} {defense.ORIGINE_IMAGERIE}")
         assert r.headers["content-security-policy"] == csp.format(scripts=scripts) + "; upgrade-insecure-requests", chemin
         assert r.headers["referrer-policy"] in ("same-origin", "no-referrer"), chemin
     # Les empreintes du shell se calculent sur le texte servi, après la substitution de la version.

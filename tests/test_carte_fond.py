@@ -303,6 +303,7 @@ def test_rien_chez_esri_avant_le_choix_puis_des_tuiles_sans_rien_de_l_app(ouvrir
     page.wait_for_load_state("networkidle")
     assert page.esri == [] and "Esri" not in _credits(page) and _visibles(page, "ops-reel") == [False]
     assert page.locator("[data-carte-vue]").all_inner_texts() == ["Carte", "Sat DCS", "Sat réel"]
+    page.wait_for_function("() => window.__carte.getPadding().left === 56")                  # la marge de la colonne 44 px, pas du sélecteur
     ordre = _ordre(page)
     rang = ordre.index
     assert ordre[rang("ops-sat-large"):rang("ops-sat-large") + 6] == ["ops-sat-large", "ops-relief-sat", "ops-voile-sat",

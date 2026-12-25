@@ -13244,7 +13244,9 @@ function carteMesurerMarges(){
   const vue = $("#view-carte"), zone = vue && vue.querySelector(".carte-zone");
   if(!zone) return null;
   const Z = zone.getBoundingClientRect(), r = (s)=> { const e = vue.querySelector(s); return e && e.getClientRects().length ? e.getBoundingClientRect() : null; };
-  const pan = cartePanneauOuvert() ? r(".carte-panneau") : null, bas = r(".carte-bas"), cmd = r(".carte-commandes"), etq = r(".carte-etiquette");
+  // Lot « rr-carte-deux-satellites » : à gauche, la marge est celle de la colonne « vue d'ensemble / boussole » ; le sélecteur des fonds, en ligne et
+  // plus large qu'elle, est posé sur la carte comme l'étiquette (compté, il dézoomerait « Vue d'ensemble » d'un cran au téléphone).
+  const pan = cartePanneauOuvert() ? r(".carte-panneau") : null, bas = r(".carte-bas"), cmd = r(".carte-cmd-groupe") || r(".carte-commandes"), etq = r(".carte-etiquette");
   const compact = document.documentElement.dataset.layout === "compact";
   return {top: compact && etq ? Math.round(etq.bottom - Z.top) : 0, right: pan ? Math.round(Z.right - pan.left) : 0,
     bottom: bas ? Math.round(Z.bottom - bas.top) : 0, left: cmd ? Math.round(cmd.right - Z.left) : 0};
