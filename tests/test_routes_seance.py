@@ -164,7 +164,7 @@ def _point(nom, lat, lon, **plus):
     return {"name": nom, "lat": lat, "lon": lon, "alt": 50, "altRef": "AGL", **plus}
 
 
-def _travail(vol="BISON", type_vol="Mi-24P", lats=(35.0, 35.1, 35.2), heure="20:00:00", route="SAMANDAG",
+def _travail(vol="ALPHA", type_vol="Mi-24P", lats=(35.0, 35.1, 35.2), heure="20:00:00", route="TRAJET",
              theatre="syria", fc="f1", lon=36.0) -> bytes:
     points = [_point(f"P{i}", lat, lon) for i, lat in enumerate(lats)]
     if heure is not None:
@@ -350,7 +350,7 @@ def _lonlat(x, y=0.0):
     return lat, lon
 
 
-def _route_volee(vol="BISON", type_vol="Mi-24P", xs=X_POINTS, y=0.0, heure=T_ROUTES, route="SAMANDAG", fc="f1",
+def _route_volee(vol="ALPHA", type_vol="Mi-24P", xs=X_POINTS, y=0.0, heure=T_ROUTES, route="TRAJET", fc="f1",
                  theatre="syria") -> bytes:
     points = [_point(f"P{i}", *_lonlat(x, y)) for i, x in enumerate(xs)]
     if heure is not None:
@@ -435,7 +435,7 @@ def test_lire_la_reponse_entiere():
     (route,) = r["routes"]
     assert list(route) == ["cle", "vol", "route", "types", "par", "points"]
     assert (route["cle"], route["vol"], route["route"], route["types"], route["par"]) == (
-        cle, "BISON", "SAMANDAG", ["Mi-24P"], "Kestrel")
+        cle, "ALPHA", "TRAJET", ["Mi-24P"], "Kestrel")
     assert list(route["points"][0]) == ["nom", "lat", "lon", "alt", "ref", "t", "ecoule"]
     assert [p["t"] for p in route["points"]] == [72000, 72164, 72328]
     assert [p["ecoule"] for p in route["points"]] == [0, 164, 328]
@@ -494,18 +494,18 @@ def test_seules_les_routes_du_theatre_de_la_seance():
     db, ev, session, depot, vol = _scene()
     _depot(db, ev, _route_volee(theatre="Caucasus", vol="AIGLE"), profil=AUTRE)
     _depot(db, ev, _route_volee(theatre="Iraq", vol="CORBEAU"), profil=ADM)
-    assert [r["vol"] for r in _lire(db, session)["routes"]] == ["BISON"]
+    assert [r["vol"] for r in _lire(db, session)["routes"]] == ["ALPHA"]
     session.jeu = {"theatre": "Caucasus"}
     assert [r["vol"] for r in _lire(db, session)["routes"]] == ["AIGLE"]
 
 
 def test_routes_triees_et_copies_retirees():
     db, ev, session, depot, vol = _scene()
-    recent = _depot(db, ev, _route_volee(vol="bi son", route="COPIE"), profil=AUTRE,
+    recent = _depot(db, ev, _route_volee(vol="al pha", route="COPIE"), profil=AUTRE,
                     depose_le=depot.updated_at + timedelta(hours=1))
     _depot(db, ev, _route_volee(vol="AIGLE", y=500), profil=ADM)
     r = _lire(db, session)
-    assert [(x["vol"], x["par"]) for x in r["routes"]] == [("AIGLE", "Chef"), ("bi son", "Ghost")]
+    assert [(x["vol"], x["par"]) for x in r["routes"]] == [("AIGLE", "Chef"), ("al pha", "Ghost")]
     # La clé d'un choix sur la copie retirée désigne celle qui reste.
     _choix(db, session.id, "101", f"{depot.id}/v:f1")
     entree = _lire(db, session)["vols"][str(vol.id)]
@@ -582,12 +582,12 @@ def test_le_depot_l_emporte_sur_la_route_gardee():
     db, ev, session, depot, vol = _scene()
     db.add(RouteGardee(depot_id=depot.id, event_id=ev.id, occ_date=JOUR, profile_id=PILOTE,
                        depose_le=depot.updated_at, routes=routes_prevues.lire_travail(_route_volee(vol="ANCIEN"))))
-    assert [r["vol"] for r in _lire(db, session)["routes"]] == ["BISON"]
+    assert [r["vol"] for r in _lire(db, session)["routes"]] == ["ALPHA"]
 
 
 def test_un_travail_remplace_se_relit():
     db, ev, session, depot, vol = _scene()
-    assert _lire(db, session)["routes"][0]["vol"] == "BISON"
+    assert _lire(db, session)["routes"][0]["vol"] == "ALPHA"
     neuf = _route_volee(vol="AIGLE")
     depots._chemin(depot.id).write_bytes(gzip.compress(neuf))
     depot.sha256 = hashlib.sha256(neuf).hexdigest()

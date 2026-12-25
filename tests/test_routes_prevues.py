@@ -73,7 +73,7 @@ def _route(rid="r1", **plus):
             "points": [_point(35.0, t="10:00:00"), _point(35.1), _point(35.2)], **plus}
 
 
-def _vol(fc="f1", rid="r1", nom="BISON", types=("Mi-24P", "Mi-24P"), **plus):
+def _vol(fc="f1", rid="r1", nom="ALPHA", types=("Mi-24P", "Mi-24P"), **plus):
     return {"fcId": fc, "name": nom, "routeLink": {"rid": rid}, "units": [{"type": t} for t in types], **plus}
 
 
@@ -87,7 +87,7 @@ def _travail(routes=(), vols=(), etat=None, theatre="syria", **racine) -> bytes:
 
 def test_une_route_de_vol():
     (r,) = rp.lire_travail(_travail([_route()], [_vol(types=("Mi-24P", "Mi-8MT", "Mi-24P"))], {"groundSpeed": 200}))
-    assert r["cle"] == "v:f1" and r["vol"] == "BISON" and r["route"] == "ROUTE r1" and r["theatre"] == "syria"
+    assert r["cle"] == "v:f1" and r["vol"] == "ALPHA" and r["route"] == "ROUTE r1" and r["theatre"] == "syria"
     assert r["types"] == ["Mi-24P", "Mi-8MT"]
     assert set(r) == {"cle", "vol", "types", "route", "theatre", "points"}
     assert set(r["points"][0]) == {"nom", "lat", "lon", "alt", "ref", "t", "ecoule"}
@@ -101,7 +101,7 @@ def test_route_sans_vol_et_vol_sans_route():
     routes = rp.lire_travail(_travail(
         [_route("r1"), _route("r2")], [_vol("f1", "r2"), _vol("f2", "absente"), _vol("f3", None)]))
     assert [(r["cle"], r["vol"], r["types"]) for r in routes] == [
-        ("v:f1", "BISON", ["Mi-24P"]), ("r:r1", "ROUTE r1", [])]
+        ("v:f1", "ALPHA", ["Mi-24P"]), ("r:r1", "ROUTE r1", [])]
 
 
 @pytest.mark.parametrize("octets", [
@@ -232,8 +232,8 @@ def test_plafonds():
 def test_noms_coupes_et_nettoyes():
     long = _route(name="  " + "n" * 100, points=[_point(name="\tp" + "p" * 60), _point(35.1, name="a\u0000b\nc")])
     types = ["t" * 50] + [f"T{i}" for i in range(12)] + ["  ", 4]
-    (r,) = rp.lire_travail(_travail([long], [_vol(nom=" BI\nSON\u0000 " + "x" * 90, types=types)]))
-    assert r["route"] == "n" * 80 and r["vol"].startswith("BI SON") and len(r["vol"]) == 80
+    (r,) = rp.lire_travail(_travail([long], [_vol(nom=" AL\nPHA\u0000 " + "x" * 90, types=types)]))
+    assert r["route"] == "n" * 80 and r["vol"].startswith("AL PHA") and len(r["vol"]) == 80
     assert r["types"] == ["t" * 40] + [f"T{i}" for i in range(7)]
     assert r["points"][0]["nom"] == "p" * 40 and r["points"][1]["nom"] == "a b c"
 
@@ -418,7 +418,7 @@ def test_ecarts_premier_point_non_passe():
 T0 = datetime(2026, 11, 20, tzinfo=timezone.utc)
 
 
-def _candidate(cle, vol="BISON", types=("Mi-24P",), points=5, jour=0, lat=35.0):
+def _candidate(cle, vol="ALPHA", types=("Mi-24P",), points=5, jour=0, lat=35.0):
     return {"cle": cle, "vol": vol, "types": list(types), "depose_le": T0 + timedelta(days=jour),
             "points": [{"lat": lat + i / 10, "lon": 36.0} for i in range(points)]}
 
@@ -433,14 +433,14 @@ def _passes(**par_cle):
 
 def test_choix_a_la_main():
     routes = [_candidate("d/v:1"), _candidate("d/r:2", vol="LIBRE")]
-    assert rp.choisir(routes, {}, {"cle": "d/r:2"}, "BISON", "Mi-24P", _passes()) == ("d/r:2", "main")
-    assert rp.choisir(routes, {}, {"cle": None}, "BISON", "Mi-24P", _passes()) == (None, "main")
+    assert rp.choisir(routes, {}, {"cle": "d/r:2"}, "ALPHA", "Mi-24P", _passes()) == ("d/r:2", "main")
+    assert rp.choisir(routes, {}, {"cle": None}, "ALPHA", "Mi-24P", _passes()) == (None, "main")
     assert rp.choisir(routes, {"d/v:9": "d/v:1"}, {"cle": "d/v:9"}, None, None, _passes()) == ("d/v:1", "main")
     # Une clé qui n'existe plus : comme s'il n'y avait pas de choix.
-    assert rp.choisir(routes, {}, {"cle": "d/v:9"}, "BISON", "Mi-24P", _passes()) == ("d/v:1", "groupe")
+    assert rp.choisir(routes, {}, {"cle": "d/v:9"}, "ALPHA", "Mi-24P", _passes()) == ("d/v:1", "groupe")
 
 
-@pytest.mark.parametrize("groupe", ["BISON", "bi son", " Bison ", "BISON\u00a0"])
+@pytest.mark.parametrize("groupe", ["ALPHA", "al pha", " Alpha ", "ALPHA\u00a0"])
 def test_choix_par_le_groupe(groupe):
     routes = [_candidate("d/v:1"), _candidate("d/v:2", vol="AIGLE")]
     assert rp.choisir(routes, {}, None, groupe, "F-16C", _passes(d_v_2="5:0")) == ("d/v:1", "groupe")
@@ -454,7 +454,7 @@ def test_groupe_vide_ne_choisit_pas():
 
 def test_une_route_sans_vol_ne_se_choisit_qu_a_la_main():
     routes = [_candidate("d/r:1", types=("Mi-24P",))]
-    assert rp.choisir(routes, {}, None, "BISON", "Mi-24P", _passes(d_r_1="5:0")) == (None, None)
+    assert rp.choisir(routes, {}, None, "ALPHA", "Mi-24P", _passes(d_r_1="5:0")) == (None, None)
 
 
 @pytest.mark.parametrize("points, passes, choisie", [
@@ -480,18 +480,18 @@ def test_choix_par_la_trace_exige_le_type():
 ])
 def test_departages(par_cle, jours, gagnante):
     routes = [_candidate(f"d/v:{i + 1}", jour=j, lat=35 + i) for i, j in enumerate(jours)]
-    for groupe in (None, "bison"):
+    for groupe in (None, "alpha"):
         assert rp.choisir(routes, {}, None, groupe, "Mi-24P", _passes(**par_cle))[0] == gagnante
 
 
 def test_le_groupe_passe_avant_la_trace():
     routes = [_candidate("d/v:1", vol="AIGLE"), _candidate("d/v:2")]
-    assert rp.choisir(routes, {}, None, "BISON", "Mi-24P", _passes(d_v_1="5:0")) == ("d/v:2", "groupe")
+    assert rp.choisir(routes, {}, None, "ALPHA", "Mi-24P", _passes(d_v_1="5:0")) == ("d/v:2", "groupe")
 
 
 def test_copies():
-    ancienne = _candidate("a/v:1", vol="Bison", jour=0)
-    recente = _candidate("b/v:1", vol="BI SON", jour=1)
+    ancienne = _candidate("a/v:1", vol="Alpha", jour=0)
+    recente = _candidate("b/v:1", vol="AL PHA", jour=1)
     recente["points"][0]["lat"] += 0.000001          # la même à 5 décimales
     autre = _candidate("c/v:1", lat=35.0001)         # d'autres points
     autre_nom = _candidate("d/v:1", vol="AIGLE")
@@ -506,7 +506,7 @@ def test_copies():
 # --- Le groupe DCS ---------------------------------------------------------------------------
 
 
-def _o(ident, categorie, groupe="BISON", joueur="Joueur 1"):
+def _o(ident, categorie, groupe="ALPHA", joueur="Joueur 1"):
     return ["O", "1.0", ident, "1000", categorie, "Mi-24P", "unité", "2", "2", groupe, joueur, "", "", ""]
 
 
@@ -515,7 +515,7 @@ def test_groupes_du_rrlog(tmp_path):
         ["H", "rrlog", "6"],
         _o("1", "avion", "AIGLE"),
         _o("1", "avion", "AUTRE"),                     # seule la première `O` compte
-        _o("2", "helico", "BISON"),
+        _o("2", "helico", "ALPHA"),
         _o("3", "helico", "IA", joueur=""),            # une unité d'IA
         _o("4", "vehicule", "CHARS"),
         _o("5", "decor", "MUR"),
@@ -528,7 +528,7 @@ def test_groupes_du_rrlog(tmp_path):
         ["E", "6.0", "x", "S_EVENT_BIRTH", "1", ""],
         _o("1", "avion", "RENE"),                      # `1#2`, avec sa `O` neuve
     ]
-    attendu = {"1": "AIGLE", "2": "BISON", "5": "APRES DECOR", "1#2": "RENE"}
+    attendu = {"1": "AIGLE", "2": "ALPHA", "5": "APRES DECOR", "1#2": "RENE"}
     texte = "".join("\t".join(c) + "\n" for c in lignes).encode()
     clair, compresse = tmp_path / "a.rrlog", tmp_path / "a.rrlog.gz"
     clair.write_bytes(texte)
