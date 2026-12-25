@@ -1,0 +1,326 @@
+"""Lot « La fenêtre d'un évènement réorganisée » -- la fiche d'un évènement dans un vrai navigateur.
+
+Hors ligne : le navigateur reçoit les fichiers de `app/static` tels quels et des réponses factices (la fiche, les
+réponses, les dépôts) ; le flux temps réel est une doublure que le test fait parler. Sauté sans Playwright ou sans
+Chromium ; `PLAYWRIGHT_BROWSERS_PATH/chromium` sert de repli.
+"""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import unquote, urlsplit
+
+import pytest
+
+from app.main import _INDEX_HTML
+
+playwright = pytest.importorskip("playwright.sync_api")
+expect = playwright.expect
+
+STATIQUE = Path(__file__).resolve().parent.parent / "app" / "static"
+ORIGINE = "http://rr.test"
+HORS_LIGNE = ["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"]
+MOI, AUTRE = "700000000000000901", "700000000000000902"
+EVENEMENT, JOUR = "E1", "2026-12-28"
+FICHE = f"/api/events/{EVENEMENT}/occurrences/{JOUR}"
+# Le flux temps réel : le test le fait parler par `window.__flux`.
+FLUX = ("window.EventSource = class { constructor(){ window.__flux = this; } close(){} };")
+HOSTILE = "<img src=x onerror=alert(1)>"
+
+
+def _pilote(ident, nom, **choix):
+    return {"profile_id": ident, "name": nom, "avatar_hash": None, "squadron": "CHARLIE-33",
+            "aircraft": choix.get("aircraft", []), "mission_types": choix.get("mission_types", [])}
+
+
+def _occurrence(mien=None, description="Escorte d'un convoi.", **choix):
+    roster = {"present": [_pilote(AUTRE, "Raven")], "maybe": [], "absent": []}
+    if mien:
+        roster[mien].append(_pilote(MOI, "Kestrel", **choix))
+    return {"event_id": EVENEMENT, "occ_date": JOUR, "type": "mission", "title": "Sable rouge", "description": description,
+            "game_label": "DCS", "map_name": "Syria", "start_at_utc": "2099-12-28T20:00:00+00:00", "recurring": True,
+            "created_by": AUTRE, "created_by_nom": "Raven", "prive": False, "duration_min": None, "amies": [],
+            "roster": roster, "presence_counts": {st: len(roster[st]) for st in roster}}
+
+
+def _depot(rang, kind, qui, nom, *, mien=False, retirer=False):
+    return {"id": f"d{rang}", "kind": kind, "nom": f"fichier-{rang}", "par": {"profile_id": qui, "nom": nom},
+            "le": "2026-12-25T20:41:00+00:00", "mien": mien, "peut_retirer": retirer}
+
+
+BRIEFING = _depot(1, "briefing", MOI, "Kestrel", mien=True, retirer=True)
+TRAVAIL = _depot(3, "travail", AUTRE, "Raven")
+
+
+@pytest.fixture(scope="module")
+def navigateur():
+    with playwright.sync_playwright() as p:
+        try:
+            nav = p.chromium.launch(args=HORS_LIGNE)
+        except playwright.Error:
+            repli = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "/nulle-part") / "chromium"
+            if not repli.exists():
+                pytest.skip("pas de Chromium pour Playwright")
+            nav = p.chromium.launch(executable_path=str(repli), args=HORS_LIGNE)
+        yield nav
+        nav.close()
+
+
+@pytest.fixture
+def ecran(navigateur):
+    """`ecran(occurrence, depots, ...)` ouvre la fiche. `.occurrence` et `.depots` sont relus à chaque lecture (un
+    `depots` à `None` : la liste est refusée, 403) ; `.refus` fait refuser le prochain `PUT` ; `.ecritures` les note."""
+    contextes, erreurs = [], []
+
+    def ouvrir(occurrence, depots=(), *, lecteur=True, admin=False, largeur=390, langue="fr"):
+        moi = {"id": MOI, "name": "Kestrel", "avatar_hash": None, "lang": langue, "squadron": None,
+               "capabilities": [], "is_admin": admin, "name_prefixes": [], "command_rank": None, "invite": None,
+               "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None,
+                        "tag": "Ready Room", "emblem_sha": None},
+               "fuseau": "Europe/Paris", "tuiles_partagees": "", "escadrilles_amies": []}
+        semaine = {"start": "2026-12-28", "end": "2027-01-03", "occurrences": []}
+        fixes = {"/api/me": moi, "/api/version": {"version": "essai"}, "/api/seen": {"previous": None},
+                 "/api/referentiels/libelles": {"types": {}, "armes": {}}, "/api/events": [],
+                 "/api/hebdo": {"current_week": semaine, "next_week": semaine, "members": []}}
+        vu = SimpleNamespace(occurrence=occurrence, depots=None if depots is None else list(depots), refus=False,
+                             ecritures=[])
+
+        def repondre(route):
+            requete = route.request
+            url = urlsplit(requete.url)
+            chemin = url.path
+
+            def rendre(corps, statut=200):
+                route.fulfill(status=statut, content_type="application/json", body=json.dumps(corps))
+
+            if chemin == "/":
+                return route.fulfill(status=200, content_type="text/html; charset=utf-8", body=_INDEX_HTML)
+            if chemin.startswith("/static/"):
+                fichier = STATIQUE / unquote(chemin[len("/static/"):])
+                if not fichier.is_file():
+                    return route.fulfill(status=404, body="")
+                genre = "text/javascript" if fichier.suffix in (".js", ".mjs") else mimetypes.guess_type(fichier.name)[0]
+                return route.fulfill(status=200, body=fichier.read_bytes(),
+                                     content_type=genre or "application/octet-stream")
+            if chemin == FICHE:
+                return rendre(vu.occurrence)
+            if chemin == FICHE + "/depots":
+                if vu.depots is None:
+                    return rendre({"detail": "Réservé aux inscrits."}, 403)
+                return rendre({"depots": vu.depots, "lecteur": lecteur})
+            if chemin == "/api/presences" and requete.method == "PUT":
+                vu.ecritures.append(json.loads(requete.post_data))
+                if vu.refus:
+                    vu.refus = False
+                    return rendre({"detail": "Refus."}, 500)
+                return rendre({})
+            if chemin.endswith("/prevenir"):
+                return rendre({"salons": [{"id": "1", "nom": "briefings"}], "roles": [], "salon": "1", "role": None})
+            if chemin in fixes:
+                return rendre(fixes[chemin])
+            return rendre({"detail": "Introuvable."}, 404)
+
+        contexte = navigateur.new_context(viewport={"width": largeur, "height": 844}, has_touch=largeur < 1024,
+                                          locale="fr-FR" if langue == "fr" else "en-GB")
+        contextes.append(contexte)
+        page = contexte.new_page()
+        page.set_default_timeout(8000)
+        page.on("pageerror", lambda e: erreurs.append(str(e)))
+        page.add_init_script(FLUX)
+        page.route("**/*", repondre)
+        page.goto(f"{ORIGINE}/#planif/evenement/{EVENEMENT}/{JOUR}")
+        expect(page.locator("#modal-title")).to_have_text("Sable rouge")
+        if vu.depots:
+            expect(page.locator("#modal-depots-section")).to_be_visible()
+        vu.page = page
+        return vu
+
+    yield ouvrir
+    for contexte in contextes:
+        contexte.close()
+    assert erreurs == []
+
+
+def repondre_a(page, etat):
+    page.locator(f'#rsvp-control [data-state="{etat}"]').click()
+
+
+def boite(page):
+    """`(visible, ouverte)` pour « Mes choix »."""
+    el = page.locator("#rsvp-prefs")
+    return el.is_visible(), el.evaluate("e => e.open")
+
+
+def sections(page):
+    """Les blocs montrés du corps de la fiche, dans l'ordre de l'écran, et la largeur du trait au-dessus de chacun."""
+    return page.evaluate("""() => [...document.querySelectorAll(
+          '#modal-rsvp-section, #modal-desc, #modal-creator, .fiche-section, #modal-roster-section')]
+        .filter(e => e.getClientRects().length)
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+        .map(e => [e.id, getComputedStyle(e).borderTopWidth])""")
+
+
+def ouvrirs(page):
+    """Le bord droit de chaque « Ouvrir » et celui de sa section, au pixel entier."""
+    return page.evaluate("""() => [...document.querySelectorAll('#modal-depots-section .depots-actions a')]
+        .map(a => [Math.round(a.getBoundingClientRect().right),
+                   Math.round(a.closest('.fiche-section').getBoundingClientRect().right)])""")
+
+
+def test_ordre_des_sections_et_un_trait_entre_elles(ecran):
+    vu = ecran(_occurrence("present"), [BRIEFING, TRAVAIL])
+    page = vu.page
+    assert sections(page) == [["modal-rsvp-section", "0px"], ["modal-desc", "1px"], ["modal-creator", "0px"],
+                              ["depots-briefings", "1px"], ["depots-liste", "1px"], ["modal-roster-section", "1px"]]
+    assert page.locator("#modal-depots-section .modal-section-title").all_text_contents() == [
+        "Briefing", "Fichiers partagés"]
+    assert page.locator("#rsvp-statut").text_content() == "Enregistré. Touchez à nouveau pour retirer."
+    assert page.locator("#rsvp-series-label").text_content() == "↻ « Présent » à toute la série"
+    # Une description vide : « Créé par » seul, sous son trait, sans trou.
+    vu = ecran(_occurrence("present", description=""), [BRIEFING])
+    page = vu.page
+    trait = page.locator("#modal-desc").bounding_box()
+    assert page.locator("#modal-creator").bounding_box()["y"] == pytest.approx(trait["y"] + trait["height"], abs=1)
+
+
+def test_mes_choix_s_ouvre_apres_une_premiere_reponse_et_se_resume(ecran):
+    vu = ecran(_occurrence(None, description=""), None)
+    page = vu.page
+    assert boite(page)[0] is False
+    repondre_a(page, "present")
+    expect(page.locator("#rsvp-prefs")).to_have_attribute("open", "")
+    resume = page.locator("#prefs-resume")
+    expect(resume).to_have_text("facultatif")
+    page.locator('#mission-chips [data-code="CAS"]').click()
+    expect(resume).to_have_text("CAS")
+    page.locator("#aircraft-add-btn").click()
+    menu = page.locator("#aircraft-dropdown")
+    expect(menu).to_be_visible()
+    # Le menu s'affiche entier, fiche courte comprise : il tient dans le corps de la fenêtre sans être coupé.
+    assert page.evaluate("""() => { const m = document.querySelector('#aircraft-dropdown'),
+        c = m.closest('.modal-body'); m.scrollIntoView({block: 'nearest'});
+        const r = m.getBoundingClientRect(), b = c.getBoundingClientRect();
+        return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }""")
+    page.locator('#rsvp-prefs > summary').click()
+    expect(menu).to_be_hidden()
+    assert boite(page) == (True, False)
+    page.locator('#rsvp-prefs > summary').click()
+    page.locator("#aircraft-add-btn").click()
+    page.locator('#aircraft-options [data-code="Mi-24P"]').click()
+    expect(resume).to_have_text("Mi-24P · CAS")
+    assert vu.ecritures[-1]["aircraft"] == ["Mi-24P"]
+    repondre_a(page, "absent")
+    expect(page.locator("#rsvp-prefs")).to_be_hidden()
+
+
+def test_mes_choix_reste_replie_quand_des_choix_existent(ecran):
+    vu = ecran(_occurrence("present", aircraft=["Mi-24P"], mission_types=["CAS"]), [])
+    page = vu.page
+    assert boite(page) == (True, False)
+    expect(page.locator("#prefs-resume")).to_have_text("Mi-24P · CAS")
+    repondre_a(page, "maybe")
+    expect(page.locator("#rsvp-statut")).to_have_text("Enregistré. Touchez à nouveau pour retirer.")
+    assert boite(page) == (True, False)
+    # Un PUT refusé rend l'état d'avant, boîte comprise : une réponse sans choix ne la laisse pas ouverte.
+    vu = ecran(_occurrence("present"), [])
+    page = vu.page
+    vu.refus = True
+    repondre_a(page, "maybe")
+    expect(page.locator(".toast.erreur")).to_be_visible()
+    assert boite(page) == (True, False)
+
+
+def test_mes_choix_garde_son_etat_au_rechargement_et_le_resume_est_du_texte(ecran):
+    vu = ecran(_occurrence("present", aircraft=[HOSTILE]), [])
+    page = vu.page
+    expect(page.locator("#prefs-resume")).to_have_text(HOSTILE)
+    assert page.locator("#prefs-resume img").count() == 0
+    page.locator("#rsvp-prefs > summary").click()
+    signal = {"type": "invalidate", "scope": "presences", "event_id": EVENEMENT, "occ_date": JOUR}
+    for ouverte, choix in ((True, "CAS"), (False, "CAP")):
+        vu.occurrence = _occurrence("present", mission_types=[choix])
+        page.evaluate("m => window.__flux.onmessage({data: JSON.stringify(m)})", signal)
+        expect(page.locator("#prefs-resume")).to_have_text(choix)
+        assert boite(page) == (True, ouverte)
+        page.locator("#rsvp-prefs > summary").click()
+
+
+def test_une_seule_rangee_pour_les_fichiers_et_la_colonne_du_menu_commune(ecran):
+    vu = ecran(_occurrence("present"), [BRIEFING, TRAVAIL])
+    page = vu.page
+    rangees = page.locator("#modal-depots-section .depots-ligne-travail")
+    expect(rangees).to_have_count(3)
+    assert [r.locator(".depots-nom").text_content() for r in rangees.all()] == [
+        "Kestrel", "Carte de la mission", "Travail de Raven"]
+    assert rangees.nth(1).locator(".depots-quand").text_content() == "Mission Map"
+    briefing, carte, travail = (rangees.nth(i).locator(".depots-actions a") for i in range(3))
+    assert [a.text_content() for a in (briefing, carte, travail)] == ["Ouvrir"] * 3
+    assert "btn-accent" in briefing.get_attribute("class")
+    assert "btn-accent" not in carte.get_attribute("class") + travail.get_attribute("class")
+    assert carte.get_attribute("href") == f"/outils/mission-map/?event={EVENEMENT}&occ={JOUR}"
+    assert carte.get_attribute("target") == "_blank"
+    assert carte.get_attribute("aria-label") == "Carte de la mission · Ouvrir dans Mission Map"
+    assert travail.get_attribute("href") == "/outils/mission-plan/?partage=d3"
+    # Seul le briefing a un ⋯ : la colonne se réserve pourtant dans les deux sections.
+    bords = ouvrirs(page)
+    assert len({droit for droit, _ in bords}) == 1 and bords[0][1] - bords[0][0] >= 44
+    # La note « Poster sur Discord » : 12 px entre la phrase et « Salon », et entre les champs.
+    rangees.nth(0).locator(".depots-plus > summary").click()
+    page.locator("[data-depot-prevenir]").click()
+    expect(page.locator(".rr-confirm")).to_be_visible()
+    assert page.locator(".rr-confirm .form-field").evaluate_all(
+        "f => f.map(x => [getComputedStyle(x).marginTop, getComputedStyle(x).marginBottom])") == [["12px", "0px"]] * 2
+    # Sans aucun ⋯, « Ouvrir » touche le bord droit.
+    vu = ecran(_occurrence("present"), [TRAVAIL])
+    assert all(droit == bord for droit, bord in ouvrirs(vu.page))
+
+
+def test_non_inscrit_puis_responsable_non_inscrit(ecran):
+    vu = ecran(_occurrence(None), None)
+    page = vu.page
+    expect(page.locator("#modal-depots-section")).to_be_hidden()
+    assert sections(page) == [["modal-rsvp-section", "0px"], ["modal-desc", "1px"], ["modal-creator", "0px"],
+                              ["modal-roster-section", "1px"]]
+    vu = ecran(_occurrence(None), [_depot(1, "briefing", AUTRE, "Raven", retirer=True)], lecteur=False)
+    page = vu.page
+    expect(page.locator("#modal-depots-section .depots-ligne-travail")).to_have_count(1)
+    assert page.locator("#modal-depots-section .depots-actions a").count() == 0
+    assert page.locator("#modal-depots-section .depots-plus").count() == 1
+    assert page.locator("#depots-liste").count() == 0
+
+
+def test_la_vue_de_l_administrateur_au_meme_gabarit(ecran):
+    cartes = [_depot(5, "paquet", AUTRE, "Raven", retirer=True), _depot(6, "calque", AUTRE, "Raven")]
+    vu = ecran(_occurrence("present"), [TRAVAIL, *cartes], admin=True)
+    page = vu.page
+    page.locator(".depots-admin > summary").click()
+    rangees = page.locator(".depots-admin-corps .depots-ligne-travail")
+    expect(rangees).to_have_count(2)
+    assert rangees.evaluate_all("l => l.map(x => getComputedStyle(x).borderTopWidth)") == ["0px", "0px"]
+    assert page.locator("#modal-depots-section.depots-bloc-menu").count() == 1
+
+
+def test_a_360_px_les_cibles_font_44_px_sans_debordement(ecran):
+    for langue in ("fr", "en"):
+        vu = ecran(_occurrence("present", aircraft=["Mi-24P", "Mi-8", "F-4E"], mission_types=["CAS", "INTERCEPT"]),
+                   [BRIEFING, TRAVAIL], largeur=360, langue=langue)
+        page = vu.page
+        assert page.evaluate("""() => [...document.querySelectorAll(
+                '#modal-overlay .modal-body :is(a, button, summary)')]
+            .filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5)
+            .map(e => e.className + ':' + e.textContent.trim())""") == []
+        corps = page.locator("#modal-overlay .modal-body")
+        assert corps.evaluate("e => e.scrollWidth - e.clientWidth") <= 0
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+        boutons = page.locator("#rsvp-control .rsvp-opt")
+        assert [round(b.bounding_box()["height"]) for b in boutons.all()] == [44] * 3
+        # L'icône à gauche du mot, les deux dans le bouton, sur une ligne.
+        assert boutons.evaluate_all("""l => l.every(b => { const i = b.querySelector('svg').getBoundingClientRect(),
+            m = b.querySelector(':scope > span').getBoundingClientRect(), r = b.getBoundingClientRect();
+            return i.width === 20 && i.right <= m.left && m.right <= r.right && i.left >= r.left
+                && b.scrollWidth <= b.clientWidth; })""")
+        resume = page.locator("#prefs-resume")
+        assert resume.evaluate("e => e.scrollWidth > e.clientWidth && e.getBoundingClientRect().height < 24")

@@ -1271,49 +1271,52 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
           <span id="rsvp-series-label" class="rsvp-series-label"></span>
           <button type="button" id="rsvp-series-btn" class="btn btn-ghost btn-sm" data-i18n="rsvp_series_apply">Appliquer</button>
         </div>
-      </div>
 
-      <!-- Correctif R3.1 : preferences RSVP deplacees ici (body scrollable)
-           depuis le footer fige -- cf. BRIEF_SONNET_ReadyRoom_Refonte_R3-1.
-           Lot 6 : preferences RSVP (appareils + types de mission),
-           affichees uniquement pour Mission/Entrainement -- cf. SPEC
-           Escadrilles_et_RSVP §B.5. Masque/rempli par renderRsvpPrefs(). -->
-      <div id="rsvp-prefs" class="rsvp-prefs hidden">
-        <div class="modal-section-title" data-i18n="my_choices">Mes choix — facultatif</div>
-        <div class="rsvp-prefs-field">
-          <label class="rsvp-prefs-label" data-i18n="pref_aircraft_label">Appareils souhaités</label>
-          <div id="aircraft-picker" class="chip-picker">
-            <div class="chip-picker-input">
-              <div id="aircraft-chips" class="chip-picker-chips"></div>
-              <button type="button" id="aircraft-add-btn" class="chip-picker-add-btn" data-i18n="pref_add" aria-haspopup="listbox">+ Ajouter</button>
+        <!-- Correctif R3.1 : preferences RSVP deplacees ici (body scrollable)
+             depuis le footer fige -- cf. BRIEF_SONNET_ReadyRoom_Refonte_R3-1.
+             Lot 6 : preferences RSVP (appareils + types de mission),
+             affichees uniquement pour Mission/Entrainement -- cf. SPEC
+             Escadrilles_et_RSVP §B.5. Masque/rempli par updatePrefsVisibility().
+             Lot « La fenêtre d'un évènement réorganisée » : une boîte repliable, son en-tête résume les choix. -->
+        <details id="rsvp-prefs" class="rsvp-prefs hidden">
+          <summary><span class="prefs-titre" data-i18n="my_choices">Mes choix</span><span id="prefs-resume" class="prefs-resume"></span></summary>
+          <div class="prefs-corps">
+            <div class="rsvp-prefs-field">
+              <label class="rsvp-prefs-label" data-i18n="pref_aircraft_label">Appareils souhaités</label>
+              <div id="aircraft-picker" class="chip-picker">
+                <div class="chip-picker-input">
+                  <div id="aircraft-chips" class="chip-picker-chips"></div>
+                  <button type="button" id="aircraft-add-btn" class="chip-picker-add-btn" data-i18n="pref_add" aria-haspopup="listbox">+ Ajouter</button>
+                </div>
+                <div id="aircraft-dropdown" class="chip-picker-dropdown hidden">
+                  <input type="text" id="aircraft-filter" class="chip-picker-filter" data-i18n-ph="pref_filter_ph" placeholder="Filtrer…" autocomplete="off">
+                  <div id="aircraft-options" class="chip-picker-options" role="listbox"></div>
+                </div>
+              </div>
             </div>
-            <div id="aircraft-dropdown" class="chip-picker-dropdown hidden">
-              <input type="text" id="aircraft-filter" class="chip-picker-filter" data-i18n-ph="pref_filter_ph" placeholder="Filtrer…" autocomplete="off">
-              <div id="aircraft-options" class="chip-picker-options" role="listbox"></div>
+            <div class="rsvp-prefs-field">
+              <label class="rsvp-prefs-label" data-i18n="pref_missions_label">Types de mission</label>
+              <div id="mission-chips" class="mission-toggle-chips"></div>
             </div>
           </div>
-        </div>
-        <div class="rsvp-prefs-field">
-          <label class="rsvp-prefs-label" data-i18n="pref_missions_label">Types de mission</label>
-          <div id="mission-chips" class="mission-toggle-chips"></div>
-        </div>
+        </details>
       </div>
 
       <div id="modal-desc" class="modal-desc"></div>
       <div id="modal-creator" class="modal-creator"></div>
 
+      <!-- Lot « Le dépôt par occurrence » : les fichiers que les inscrits ont partagés à cette occurrence, peuplés par
+           depotsDessiner(), qui écrit les deux sections et leurs titres ; caché tant qu'il n'y a rien à montrer ou que
+           le serveur refuse la liste (403). Lot « Le briefing PDF d'un évènement » : « Briefing » (une rangée par
+           pilote) puis « Fichiers partagés » (pour un lecteur, présent ou peut-être, « Carte de la mission », puis les
+           travaux) ; une section sans contenu n'existe pas. Lot « La fenêtre d'un évènement réorganisée » : une même
+           rangée pour tout fichier. Composants communs : `.depots-ligne`, `.roster-avatars`, `.btn-sm`. -->
+      <div id="modal-depots-section" class="hidden"></div>
+
       <div id="modal-roster-section">
         <div class="modal-section-title" data-i18n="roster">Roster</div>
         <div id="roster-groups" class="roster-groups"></div>
       </div>
-
-      <!-- Lot « Le dépôt par occurrence » : les fichiers que les inscrits ont partagés à cette occurrence, peuplés par
-           depotsDessiner(), qui écrit les deux sections et leurs titres ; caché tant qu'il n'y a rien à montrer ou que
-           le serveur refuse la liste (403). Lot « Le briefing PDF d'un évènement » : « Briefing » (une rangée par
-           pilote) puis « Fichiers partagés » (pour un lecteur, présent ou peut-être, « Carte de la mission », son seul
-           bouton vers Mission Map, puis « Travaux des Flight Leads », rr-fichiers-partages-deux-acces) ; une section
-           sans contenu n'existe pas. Composants communs : `.roster-groups`, `.roster-avatars`, `.btn-sm`. -->
-      <div id="modal-depots-section" class="hidden"></div>
     </div>
     <!-- Lot 4 (refonte) : footer figé -- portée de série et actions. La réponse
          est en tête du corps depuis v1.0074 (la fiche qui répond). -->

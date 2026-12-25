@@ -1674,16 +1674,16 @@ html[data-layout="wide"] .hebdo-fewevents .hebdo-cards{display:flex;}
 .modal-section-title{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--text-mute);font-family:var(--font-title);font-weight:600;margin-bottom:var(--sp-8);}
 .rsvp-control{display:flex;gap:var(--sp-8);}
 .rsvp-opt{
-  flex:1;display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);
-  padding:var(--sp-12) var(--sp-8);border:1px solid var(--border);border-radius:var(--radius);
+  flex:1;display:flex;align-items:center;justify-content:center;gap:var(--sp-8);
+  padding:var(--sp-8) var(--sp-4);border:1px solid var(--border);border-radius:var(--radius);
   background:var(--panel-raised);cursor:pointer;min-height:44px;color:var(--text-dim);
 }
-.rsvp-opt svg{width:24px;height:24px;}
+.rsvp-opt svg{width:20px;height:20px;}
 .rsvp-opt.sel-present{border-color:var(--rsvp-present);color:var(--rsvp-ink);background:var(--rsvp-present);}
 .rsvp-opt.sel-maybe{border-color:var(--rsvp-maybe);color:var(--rsvp-ink);background:var(--rsvp-maybe);}
 .rsvp-opt.sel-absent{border-color:var(--rsvp-absent);color:var(--danger-ink);background:var(--rsvp-absent);}
-.rsvp-opt span{font-size:var(--fs-xs);font-family:var(--font-title);font-weight:600;letter-spacing:.02em;}
-.roster-groups{display:flex;flex-direction:column;gap:var(--sp-12);margin-bottom:var(--sp-20);}
+.rsvp-opt span{font-size:var(--fs-sm);font-family:var(--font-title);font-weight:600;letter-spacing:.02em;}
+.roster-groups{display:flex;flex-direction:column;gap:var(--sp-12);}
 .roster-group-label{display:flex;align-items:center;gap:.4em;font-size:var(--fs-xs);font-family:var(--font-title);font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:var(--sp-8);}
 .roster-group-label svg{width:14px;height:14px;}
 /* Lot R3 §A4 : badge circulaire de comptage, remplace le "(N)" texte du
@@ -1719,7 +1719,10 @@ html[data-layout="wide"] .hebdo-fewevents .hebdo-cards{display:flex;}
 /* ===== RSVP preferences (Lot 6 : appareils + types de mission) =====
    Cf. SPEC_READY_ROOM_Escadrilles_et_RSVP_v1 §B.5. Affiche uniquement
    pour les evenements Mission/Entrainement (bascule JS via .hidden). */
-.rsvp-prefs{display:flex;flex-direction:column;gap:var(--sp-16);margin:var(--sp-4) 0 var(--sp-16);}
+.rsvp-prefs{margin-top:var(--sp-4);}
+.prefs-titre{flex:none;font-family:var(--font-title);font-weight:600;font-size:var(--fs-sm);color:var(--text);}
+.prefs-resume{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);color:var(--text-mute);}
+.prefs-corps{display:flex;flex-direction:column;gap:var(--sp-16);padding-top:var(--sp-8);}
 .rsvp-prefs-field{display:flex;flex-direction:column;gap:var(--sp-8);}
 .rsvp-prefs-label{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.06em;color:var(--text-mute);font-family:var(--font-title);font-weight:600;}
 
@@ -1797,7 +1800,7 @@ html[data-layout="wide"] .hebdo-fewevents .hebdo-cards{display:flex;}
 .recurrence-note select{background:var(--panel-raised);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:.2em .4em;margin-left:.3em;font-family:var(--font-mono);}
 /* v0.80 -- RSVP série : ligne secondaire, en cohérence visuelle avec
    .recurrence-note (même taille de police, même couleur atténuée). */
-.rsvp-series{display:flex;align-items:center;gap:.5em;font-size:var(--fs-xs);color:var(--text-mute);margin:var(--sp-8) 0 0;}
+.rsvp-series{display:flex;align-items:center;gap:.5em;font-size:var(--fs-xs);color:var(--text-mute);margin:var(--sp-4) 0 0;}
 .rsvp-series-label{flex:1;}
 /* Lot 4 (refonte) : formulaire création/édition regroupé en sections
    logiques (Général / Quand / Plateforme / Détails). Enveloppe visuelle
@@ -3498,9 +3501,10 @@ html[data-layout="intermediate"] #view-planche .agenda-scope-toggle{margin:var(-
 html[data-layout="compact"] #view-planche .agenda-day{padding-top:var(--sp-8);padding-bottom:var(--sp-8)}
 html[data-layout="compact"] #mr-compteur{order:3}
 html[data-layout="compact"] #view-planche #filter-chips{flex:1 1 0;min-width:0}
-#modal-rsvp-section{padding-bottom:var(--sp-16);margin-bottom:var(--sp-16);border-bottom:1px solid var(--border)}
-#rsvp-prefs{margin:0 0 var(--sp-16);padding-bottom:var(--sp-8);border-bottom:1px solid var(--border)}
-#rsvp-prefs > .modal-section-title{margin-bottom:var(--sp-8)}
+/* Lot « La fenêtre d'un évènement réorganisée » : un trait entre deux sections de la fiche, jamais au-dessus de la première. */
+.fiche-section,#modal-roster-section{margin-top:var(--sp-16);padding-top:var(--sp-16);border-top:1px solid var(--border)}
+.modal-body:has(> #modal-rsvp-section:not(.hidden)) > #modal-desc{margin:var(--sp-16) 0 var(--sp-8);padding-top:var(--sp-16);border-top:1px solid var(--border)}
+.modal-body:has(> #modal-rsvp-section:not(.hidden)) > :is(#modal-desc:empty,#modal-creator){margin-bottom:0}
 #modal-close{min-width:44px;min-height:44px;margin:-.5rem -.6rem 0 0}
 html[data-layout="compact"] #modal-overlay{padding:0;align-items:stretch;justify-content:stretch}
 html[data-layout="compact"] #modal-overlay .modal{max-width:none;width:100%;height:100dvh;max-height:none;border:none;border-radius:0}
@@ -4120,9 +4124,9 @@ button.cal-chip{font:inherit;font-size:var(--fs-xs);text-align:left;width:100%;m
 .cal-chip > span.mr-titre:not(.ico):not(.rec){order:2;flex:1 1 auto;min-width:0;white-space:normal;text-overflow:clip;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.2;}
 .cal-chip:focus-visible,.agenda-ev:focus-visible,.pl-ev:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
-.rsvp-statut{font-size:var(--fs-sm);color:var(--text-dim);margin:var(--sp-8) 0 0;}
+.rsvp-statut{font-size:var(--fs-xs);color:var(--text-mute);margin:var(--sp-8) 0 0;}
 .rsvp-statut:empty{display:none;}
-.roster-vide{font-size:var(--fs-md);color:var(--text-dim);margin:0 0 var(--sp-16);}
+.roster-vide{font-size:var(--fs-md);color:var(--text-dim);margin:0;}
 .form-field.invalide input,.form-field.invalide select{border-color:var(--rsvp-absent-tx);}
 .champ-erreur{font-size:var(--fs-sm);color:var(--rsvp-absent-tx);margin:var(--sp-4) 0 0;}
 .deposer-aide-vide{font-size:var(--fs-sm);color:var(--text-dim);margin:var(--sp-8) 0 0;}
@@ -4548,24 +4552,20 @@ html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hi
 html[data-layout="compact"] #modal-overlay #modal-secondary-close{display:none;}
 html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 
-/* La section « Fichiers partagés » de la fiche (rr-v1.3.0+40, rr-fichiers-partages-deux-acces) : la ligne « Carte de la
-   mission » dans un encadré ; « Travaux des Flight Leads », une rangée par travail (nom et moment | Ouvrir | ⋯), « Poster sur
-   Discord » et « Retirer » dans le menu ⋯. Cibles tactiles : .btn-sm porte déjà ses 44 px au tactile (rr-v2-paliers-tactile). */
-.depots-bloc{display:flex;flex-direction:column;gap:var(--sp-8);}
-.depots-bloc-titre{font-family:var(--font-title);font-size:var(--fs-md);font-weight:600;letter-spacing:.02em;color:var(--text);}
-.depots-ligne{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-8);row-gap:var(--sp-4);}
-.depots-ligne + .depots-ligne{padding-top:var(--sp-8);border-top:1px solid var(--border);}
-.depots-nom{grid-column:1;grid-row:1;min-width:0;}
-.depots-quand{grid-column:1 / -1;font-size:var(--fs-sm);}
+/* Les sections « Briefing » et « Fichiers partagés » de la fiche : une seule rangée pour tout fichier (nom et précision |
+   Ouvrir | ⋯), « Poster sur Discord » et « Retirer » dans le menu ⋯. Cibles tactiles : .btn-sm porte déjà ses 44 px au
+   tactile (rr-v2-paliers-tactile). */
+.depots-ligne{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-8);row-gap:var(--sp-4);padding:var(--sp-8) 0;}
+.fiche-section .depots-ligne:last-child{padding-bottom:0;}
+.depots-nom{grid-column:1;grid-row:1;min-width:0;font-size:var(--fs-md);}
+.depots-quand{grid-column:1 / -1;font-size:var(--fs-xs);}
 .depots-actions{grid-column:1 / -1;margin-top:var(--sp-4);}
 .depots-actions:empty{display:none;}
-.depots-ligne-carte .depots-actions{grid-column:2;grid-row:1;margin-top:0;}
 .depots-ligne .rr-confirm{grid-column:1 / -1;margin:var(--sp-8) 0 0;}
-/* La zone de la carte ressort (R1587, R1588) : un encadré, fond relevé et liseré ambre à gauche (le motif de .rr-confirm). */
-.depots-bloc-carte{padding:var(--sp-12);background:var(--panel-raised);border-left:3px solid var(--accent);border-radius:var(--radius);}
+.depots-ligne .rr-confirm .form-field{margin:var(--sp-12) 0 0;}
 /* Une rangée sur deux lignes : le nom puis le moment, à gauche ; l'action et le ⋯ sur toute sa hauteur. La colonne du ⋯
-   (44 px) est réservée dans tout le bloc dès qu'une ligne en a un (.depots-bloc-menu). */
-.depots-ligne-travail{grid-template-columns:minmax(0,1fr) auto auto;}
+   (44 px) est réservée dans les deux sections dès qu'une rangée en a un (.depots-bloc-menu) ; sans ⋯, « Ouvrir » touche le bord. */
+.depots-ligne-travail{grid-template-columns:minmax(0,1fr) auto;}
 .depots-ligne-travail .depots-nom{grid-column:1;grid-row:1;}
 .depots-ligne-travail .depots-quand{grid-column:1;grid-row:2;}
 .depots-ligne-travail .depots-actions{grid-column:2;grid-row:1 / span 2;margin-top:0;}
@@ -4579,12 +4579,13 @@ html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 .depots-menu{position:absolute;right:0;top:100%;z-index:5;display:flex;flex-direction:column;min-width:12rem;padding:var(--sp-4);background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);}
 .depots-menu-item{justify-content:flex-start;min-height:44px;border-color:transparent;background:transparent;text-align:left;}
 .depots-menu-item:hover{background:var(--panel);}
-/* La vue des admins (R1527, R1533) : une liste repliable après les deux blocs, fermée par défaut ; son en-tête, discret, porte le
-   triangle ambre des boîtes repliables de la charte (§ Commandement), qui tourne d'un quart à l'ouverture ; 44 px de haut partout. */
-.depots-admin > summary{display:flex;align-items:center;gap:var(--sp-12);min-height:44px;list-style:none;cursor:pointer;font-size:var(--fs-sm);color:var(--text-mute);}
-.depots-admin > summary::-webkit-details-marker{display:none;}
-.depots-admin > summary::before{content:'';flex:none;width:0;height:0;border-left:7px solid var(--accent);border-top:5px solid transparent;border-bottom:5px solid transparent;}
-.depots-admin[open] > summary::before{transform:rotate(90deg);}
+/* La vue des admins (R1527, R1533) : une liste repliable après les travaux, fermée par défaut ; son en-tête, discret, porte le
+   triangle ambre des boîtes repliables de la charte (§ Commandement), qui tourne d'un quart à l'ouverture ; 44 px de haut partout.
+   « Mes choix » a le même en-tête. */
+.depots-admin > summary,.rsvp-prefs > summary{display:flex;align-items:center;gap:var(--sp-12);min-height:44px;list-style:none;cursor:pointer;font-size:var(--fs-sm);color:var(--text-mute);}
+.depots-admin > summary::-webkit-details-marker,.rsvp-prefs > summary::-webkit-details-marker{display:none;}
+.depots-admin > summary::before,.rsvp-prefs > summary::before{content:'';flex:none;width:0;height:0;border-left:7px solid var(--accent);border-top:5px solid transparent;border-bottom:5px solid transparent;}
+.depots-admin[open] > summary::before,.rsvp-prefs[open] > summary::before{transform:rotate(90deg);}
 .depots-admin > summary:hover{color:var(--text);}
 .depots-admin-corps{margin-top:var(--sp-4);}
 

@@ -233,7 +233,8 @@ const I18N = {
     fuseau_chez_vous_jour:"soit {h} le {d} chez vous",
     to_answer:"À répondre",
     my_answer:"Ma réponse",
-    my_choices:"Mes choix — facultatif",
+    my_choices:"Mes choix",
+    prefs_facultatif:"facultatif",
     agenda_upcoming:"À venir",
     filters_show:"Afficher",
     upcoming_until:"jusqu'au {date}",
@@ -255,7 +256,7 @@ const I18N = {
     rsvp_present:"Présent",
     rsvp_maybe:"Peut-être",
     rsvp_absent:"Absent",
-    rsvp_series_label:"↻ Appliquer « {state} » à toute la série",
+    rsvp_series_label:"↻ « {state} » à toute la série",
     rsvp_series_apply:"Appliquer",
     rsvp_series_done:"Appliqué à {n} dates ✓",
     rsvp_series_none:"Aucune date à venir dans la série",
@@ -322,7 +323,7 @@ const I18N = {
     cc_role_neutre:"Rôle …{fin}",
     cc_appel_jamais:"Aucun appel pour l'instant.",
     cc_mbr_admin_no:"Non",
-    rsvp_statut_enregistre:"Réponse enregistrée. Touchez-la à nouveau pour la retirer.",
+    rsvp_statut_enregistre:"Enregistré. Touchez à nouveau pour retirer.",
     rsvp_statut_aucune:"Vous n'avez pas encore répondu.",
     rsvp_retiree:"Réponse retirée",
     roster_vide:"Personne n'a encore répondu.",
@@ -599,7 +600,7 @@ const I18N = {
     depots_admin_titre:"Paquets et calques ({n})",
     depots_retirer_paquet:"Retirer le paquet {nom}",
     depots_retirer_calque:"Retirer le calque {nom}",
-    depots_bloc_travaux:"Travaux des Flight Leads",
+    depots_travail_de:"Travail de {nom}",
     depots_ouvrir_court:"Ouvrir",
     depots_ouvrir_travail:"Ouvrir le travail de {nom} dans Mission Plan",
     depots_plus_travail:"Autres actions sur le travail de {nom}",
@@ -2053,7 +2054,8 @@ const I18N = {
     fuseau_chez_vous_jour:"{h} on {d} your time",
     to_answer:"To answer",
     my_answer:"My answer",
-    my_choices:"My choices — optional",
+    my_choices:"My choices",
+    prefs_facultatif:"optional",
     agenda_upcoming:"Upcoming",
     filters_show:"Show",
     upcoming_until:"until {date}",
@@ -2075,7 +2077,7 @@ const I18N = {
     rsvp_present:"Present",
     rsvp_maybe:"Maybe",
     rsvp_absent:"Absent",
-    rsvp_series_label:"↻ Apply “{state}” to the whole series",
+    rsvp_series_label:"↻ “{state}” for the whole series",
     rsvp_series_apply:"Apply",
     rsvp_series_done:"Applied to {n} dates ✓",
     rsvp_series_none:"No upcoming dates in the series",
@@ -2142,7 +2144,7 @@ const I18N = {
     cc_role_neutre:"Role …{fin}",
     cc_appel_jamais:"No roll call yet.",
     cc_mbr_admin_no:"No",
-    rsvp_statut_enregistre:"Answer saved. Tap it again to withdraw it.",
+    rsvp_statut_enregistre:"Saved. Tap again to withdraw.",
     rsvp_statut_aucune:"You haven't answered yet.",
     rsvp_retiree:"Answer withdrawn",
     roster_vide:"Nobody has answered yet.",
@@ -2418,7 +2420,7 @@ const I18N = {
     depots_admin_titre:"Packages and layers ({n})",
     depots_retirer_paquet:"Remove package {nom}",
     depots_retirer_calque:"Remove layer {nom}",
-    depots_bloc_travaux:"Flight Leads' work",
+    depots_travail_de:"{nom}'s work",
     depots_ouvrir_court:"Open",
     depots_ouvrir_travail:"Open {nom}'s work in Mission Plan",
     depots_plus_travail:"More actions on {nom}'s work",
@@ -6051,6 +6053,7 @@ async function openEventModal(eventId, occDate, opts){
   currentYourState = null;
   rsvpPrefsVisible = false;
   $("#rsvp-prefs").classList.add("hidden");
+  $("#rsvp-prefs").open = false;   // Lot « La fenêtre d'un évènement réorganisée » : « Mes choix » replié à chaque ouverture
   $("#aircraft-dropdown").classList.add("hidden");
   $("#recurrence-note").classList.add("hidden");
   $("#modal-edit-btn").classList.add("hidden");
@@ -6237,10 +6240,11 @@ function fmtTailleDepot(octets){
 }
 function depotsDessiner(liste){
   depotsFiche.liste = liste;
-  /* rr-fichiers-partages-deux-acces (R1586 à R1588) : deux accès bien séparés. (1) La ligne « Carte de la mission », dans
-     son encadré, et son seul bouton, pour les inscrits (lecteur). (2) « Travaux des Flight Leads » : une ligne par travail —
-     l'indicatif, le moment, « Ouvrir » (Mission Plan) ; « Poster sur Discord » (le sien) et « Retirer » (peut_retirer) dans
-     un menu ⋯. La vue repliable des paquets et calques reste pour le seul rôle admin (R1533), au même gabarit. */
+  /* Lot « La fenêtre d'un évènement réorganisée » : une seule rangée pour tout fichier — le nom, la précision dessous,
+     « Ouvrir » et le menu ⋯. « Briefing », puis « Fichiers partagés » : pour les inscrits (lecteur), la carte de la mission
+     (son « Ouvrir » mène à Mission Map), puis les travaux (Mission Plan) ; « Poster sur Discord » (le sien) et « Retirer »
+     (peut_retirer) dans le menu ⋯. La vue repliable des paquets et calques reste pour le seul rôle admin (R1533), au même
+     gabarit. */
   const briefings = liste.filter(d=>d.kind === "briefing");
   const travaux = liste.filter(d=>d.kind === "travail");
   const cartes = (ME && ME.is_admin === true) ? liste.filter(d=>d.kind === "paquet" || d.kind === "calque") : [];
@@ -6259,11 +6263,12 @@ function depotsDessiner(liste){
   const retirer = (d, aria)=> d.peut_retirer
     ? `<button type="button" class="btn btn-sm depots-menu-item" data-depot-retirer="${escapeAttr(d.id)}" data-depot-kind="${escapeAttr(d.kind)}" aria-label="${escapeAttr(aria)}">${escapeHtml(t("depots_retirer"))}</button>`
     : "";
-  const carte = `<div class="depots-bloc depots-bloc-carte"><div class="depots-ligne depots-ligne-carte">`
+  const carte = `<div class="depots-ligne depots-ligne-travail">`
     + `<strong class="depots-nom">${escapeHtml(t("depots_carte"))}</strong>`
+    + `<div class="muted depots-quand">Mission Map</div>`
     + `<div class="roster-avatars depots-actions">`
-    + `<a class="btn btn-sm btn-accent" href="/outils/mission-map/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("depots_ouvrir_carte"))}</a>`
-    + `</div></div></div>`;
+    + `<a class="btn btn-sm" href="/outils/mission-map/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeAttr(t("depots_carte") + " · " + t("depots_ouvrir_carte"))}">${escapeHtml(t("depots_ouvrir_court"))}</a>`
+    + `</div></div>`;
   const quand = d=> escFill(t("depots_quand"), {date: fmtLocalDate(d.le), heure: fmtLocalTime(d.le)});
   const poster = d=> d.mien
     ? `<button type="button" class="btn btn-sm depots-menu-item" data-depot-prevenir="${escapeAttr(d.id)}">${escapeHtml(t("depots_prevenir"))}</button>`
@@ -6272,7 +6277,7 @@ function depotsDessiner(liste){
   const ligne = d=>{
     const nom = callsign(d.par.nom);
     return `<div class="depots-ligne depots-ligne-travail">`
-      + `<strong class="depots-nom">${escapeHtml(nom)}</strong>`
+      + `<strong class="depots-nom">${escapeHtml(escFill(t("depots_travail_de"), {nom}))}</strong>`
       + `<div class="muted depots-quand">${escapeHtml(quand(d))}</div>`
       + `<div class="roster-avatars depots-actions">`
       + (depotsFiche.lecteur ? `<a class="btn btn-sm" href="/outils/mission-plan/?partage=${encodeURIComponent(d.id)}" aria-label="${escapeAttr(escFill(t("depots_ouvrir_travail"), {nom}))}">${escapeHtml(t("depots_ouvrir_court"))}</a>` : "")
@@ -6305,24 +6310,17 @@ function depotsDessiner(liste){
   const vueAdmin = cartes.length
     ? `<details class="depots-admin"${depotsFiche.adminOuvert ? " open" : ""}>`
       + `<summary>${escapeHtml(escFill(t("depots_admin_titre"), {n: cartes.length}))}</summary>`
-      + `<div class="depots-bloc depots-bloc-menu depots-admin-corps">${cartes.map(ligneCarte).join("")}</div></details>`
+      + `<div class="depots-admin-corps">${cartes.map(ligneCarte).join("")}</div></details>`
     : "";
-  // La colonne du ⋯ est réservée dans tout le bloc dès qu'une ligne en a un : les « Ouvrir » restent alignés.
-  const avecMenu = travaux.some(d=> d.peut_retirer || d.mien);
-  const travauxBloc = travaux.length
-    ? `<div class="depots-bloc${avecMenu ? " depots-bloc-menu" : ""}" role="group" aria-label="${escapeAttr(t("depots_bloc_travaux"))}">`
-      + `<div class="depots-bloc-titre" aria-hidden="true">${escapeHtml(t("depots_bloc_travaux"))}</div>`
-      + travaux.map(ligne).join("") + `</div>`
-    : "";
-  const briefingsBloc = briefings.length
-    ? `<div class="depots-bloc${briefings.some(d=> d.peut_retirer || d.mien) ? " depots-bloc-menu" : ""}">${briefings.map(ligneBriefing).join("")}</div>`
-    : "";
+  // La colonne du ⋯ est réservée pour les deux sections à la fois dès qu'une rangée en a un : les « Ouvrir » sont alignés.
+  zone.classList.toggle("depots-bloc-menu", briefings.concat(travaux, cartes)
+    .some(d=> d.peut_retirer || (d.mien && (d.kind === "briefing" || d.kind === "travail"))));
   // Une section sans contenu n'existe pas, son titre non plus.
   const section = (cle, id, contenu)=> contenu
-    ? `<div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div><div id="${id}" class="roster-groups">${contenu}</div>`
+    ? `<section class="fiche-section" id="${id}"><div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div>${contenu}</section>`
     : "";
-  zone.innerHTML = section("depots_section_briefing", "depots-briefings", briefingsBloc)
-    + section("depots_titre", "depots-liste", (depotsFiche.lecteur ? carte : "") + travauxBloc + vueAdmin);
+  zone.innerHTML = section("depots_section_briefing", "depots-briefings", briefings.map(ligneBriefing).join(""))
+    + section("depots_titre", "depots-liste", (depotsFiche.lecteur ? carte : "") + travaux.map(ligne).join("") + vueAdmin);
   const vue = zone.querySelector(".depots-admin");
   if(vue){ const fiche = depotsFiche; vue.addEventListener("toggle", ()=>{ fiche.adminOuvert = vue.open; }); }
   // Un seul menu ⋯ ouvert à la fois.
@@ -6482,15 +6480,19 @@ function renderRsvpControl(selectedState){
         // Lot « La Planche plus lisible » (A-28) : toucher la réponse choisie la retire.
         if(currentYourState === st){ await retirerReponseFiche(); return; }
         const avant = currentYourState, eventId = currentModalEventId, occDate = currentModalOccDate;
+        const ouvertAvant = $("#rsvp-prefs").open;
         currentYourState = st;
         renderRsvpControl(st); // optimiste : reflet immédiat dans le contrôle RSVP
         updatePrefsVisibility(); // Lot R3 §A3 : réévalue prefs visibles/masquées + peuple si nouvellement affichées
+        // Lot « La fenêtre d'un évènement réorganisée » : Présent ou Peut-être sans aucun choix, « Mes choix » s'ouvre seul.
+        if(rsvpPrefsVisible && !prefsAircraft.length && !prefsMissionTypes.length) $("#rsvp-prefs").open = true;
         const ok = await putPresence(st, {silent:true});   // la phrase d'état (#rsvp-statut) remplace le message bref
         // Un PUT refusé rend l'état d'avant (le contrôle, la phrase d'état et les préférences), si c'est encore la même fiche.
         if(!ok && currentModalEventId === eventId && currentModalOccDate === occDate){
           currentYourState = avant;
           renderRsvpControl(avant);
           updatePrefsVisibility();
+          $("#rsvp-prefs").open = ouvertAvant;
         }
       } finally {
         rsvpEnVol = false;
@@ -6607,6 +6609,7 @@ function updatePrefsVisibility(forcePopulate){
   if(!rsvpPrefsVisible){
     prefsAircraft = [];
     prefsMissionTypes = [];
+    $("#rsvp-prefs").open = false;
     return;
   }
   if(!wasVisible || forcePopulate){
@@ -6626,7 +6629,14 @@ function updatePrefsVisibility(forcePopulate){
   }
 }
 
+// Lot « La fenêtre d'un évènement réorganisée » : l'en-tête de « Mes choix » résume les choix, à chaque toucher.
+function prefsResumer(){
+  const choix = prefsAircraft.concat(prefsMissionTypes.map(missionLabel));
+  $("#prefs-resume").textContent = choix.length ? choix.join(" · ") : t("prefs_facultatif");
+}
+
 function renderAircraftChips(){
+  prefsResumer();
   const wrap = $("#aircraft-chips");
   wrap.innerHTML = prefsAircraft.map(code=>`
     <span class="chip-picker-chip">${escapeHtml(code)}<button type="button" class="chip-picker-chip-remove" aria-label="${escapeAttr(t("cc_rights_chip_remove"))}" data-code="${escapeAttr(code)}">×</button></span>
@@ -6813,6 +6823,7 @@ function resolveMapSelection(){
 }
 
 function renderMissionChips(){
+  prefsResumer();
   const wrap = $("#mission-chips");
   wrap.innerHTML = MISSION_TYPES.map(m=>{
     const sel = prefsMissionTypes.includes(m.code);
@@ -23343,6 +23354,10 @@ function wireStaticUI(){
     }
   });
   $("#aircraft-filter").addEventListener("input", ()=> renderAircraftOptions());
+  // Lot « La fenêtre d'un évènement réorganisée » : replier « Mes choix » ferme aussi le menu des appareils.
+  $("#rsvp-prefs").addEventListener("toggle", ()=>{
+    if(!$("#rsvp-prefs").open) $("#aircraft-dropdown").classList.add("hidden");
+  });
   document.addEventListener("click", (e)=>{
     const picker = $("#aircraft-picker");
     const dd = $("#aircraft-dropdown");
