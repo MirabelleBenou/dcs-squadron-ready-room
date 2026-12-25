@@ -31,6 +31,7 @@ from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, exists, extract, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -1563,6 +1564,77 @@ async def get_session_pistes(
     return Response(
         content=contenu, media_type="application/json", headers={"Content-Encoding": "gzip"}
     )
+
+
+# --- La route prévue (lot « La route prévue », rr-v2.0.1+17) ------------------------------
+#
+# La route qu'un pilote a préparée dans Mission Plan et partagée à l'évènement du jour, face à ses passages
+# (`routes_seance.py`). La lecture a les droits de `/carte` ; le choix à la main, ceux de la période d'un vol.
+
+
+class _ChoixDeRoute(BaseModel):
+    """`{"cle": "…"}`, ou `{"cle": null}` : aucune route. `cle` est obligatoire."""
+
+    cle: str | None = Field(..., max_length=200)
+
+
+@router.get("/sessions/{session_id}/routes")
+async def get_session_routes(
+    session_id: uuid.UUID,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    session = await _session_or_404(db, session_id)
+    return await routes_seance.lire(db, session, user)
+
+
+async def _vol_dont_choisir_la_route(db: AsyncSession, session_id: uuid.UUID, flight_id: uuid.UUID, user: dict):
+    """Les refus communs, dans l'ordre : la séance, le vol, le droit, la trajectoire. Rend (séance, vol)."""
+    session = await _session_or_404(db, session_id)
+    flight = await db.get(DebriefFlight, flight_id)
+    if flight is None or flight.session_id != session_id:
+        raise HTTPException(status_code=404, detail="Vol introuvable")
+    if est_invite(user) or not _peut_corriger_periode(
+        flight.pilote_profile_id, user["id"], await can_edit_session(db, user)
+    ):
+        raise HTTPException(status_code=403, detail="Choix réservé au pilote du vol, aux chefs et aux admins")
+    if not flight.object_id:
+        raise HTTPException(status_code=422, detail="Ce vol n'a pas de trajectoire")
+    return session, flight
+
+
+@router.put("/sessions/{session_id}/flights/{flight_id}/route")
+async def choisir_route_vol(
+    session_id: uuid.UUID,
+    flight_id: uuid.UUID,
+    body: _ChoixDeRoute,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Choisit à la main la route d'un vol, parmi celles que l'agissant voit. Ni journal du Commandement, ni
+    recalcul : le choix survit au recalcul."""
+    session, flight = await _vol_dont_choisir_la_route(db, session_id, flight_id, user)
+    if body.cle is not None:
+        vues = await routes_seance.lire(db, session, user)
+        if body.cle not in {r["cle"] for r in vues["routes"]}:
+            raise HTTPException(status_code=404, detail="Route introuvable")
+    await routes_seance.poser_choix(db, session.id, flight.object_id, body.cle, int(user["id"]))
+    await db.commit()
+    return await routes_seance.lire(db, session, user)
+
+
+@router.delete("/sessions/{session_id}/flights/{flight_id}/route")
+async def retirer_route_vol(
+    session_id: uuid.UUID,
+    flight_id: uuid.UUID,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rend la route d'un vol à l'automatique."""
+    session, flight = await _vol_dont_choisir_la_route(db, session_id, flight_id, user)
+    await routes_seance.retirer_choix(db, session.id, flight.object_id)
+    await db.commit()
+    return await routes_seance.lire(db, session, user)
 
 
 # --- PATCH /sessions/{id} (Lot 2.1 §4.5) --------------------------------------

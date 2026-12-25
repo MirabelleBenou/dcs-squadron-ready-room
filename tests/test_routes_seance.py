@@ -1,5 +1,5 @@
 """Lot « La route prévue » (`rr-v2.0.1+17`) -- les routes d'une séance côté base : la purge qui les garde, la fusion
-qui emporte les choix. Hors ligne -- ni base, ni réseau : la base en mémoire de `test_rrlog_ingestion.py`, qui
+qui emporte les choix, la lecture des routes d'une séance (évènement privé compris) et le choix à la main. Hors ligne -- ni base, ni réseau : la base en mémoire de `test_rrlog_ingestion.py`, qui
 apprend ici les `insert … on conflict`, les `and` / `or` et les lectures d'une ligne ; les routes s'appellent
 directement ; les fichiers vont dans `tmp_path`. Les données sont fictives.
 """
@@ -16,6 +16,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.sql import operators
 from sqlalchemy.sql.dml import Delete, Insert, Update
 from sqlalchemy.sql.elements import BindParameter, BooleanClauseList, Grouping
@@ -27,10 +29,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app import depots
 from app.config import settings
 from app.debrief import api as dapi
-from app.debrief import routes_seance
+from app.debrief import carte, engine, routes_prevues, routes_seance
+from app.debrief import pistes as pistes_mod
 from app.debrief.schemas import FusionnerPayload
-from app.debrief_models import DebriefFlight, DebriefSession, RouteChoix, RouteGardee
-from app.models import Depot, Event, Profile
+from app.debrief_models import (
+    DebriefEvent, DebriefFlight, DebriefSession, DebriefUpload, RouteChoix, RouteGardee,
+)
+from app.models import Depot, Event, OccurrenceOverride, Presence, Profile, RoleCapability
 from test_rrlog_ingestion import FausseBase, _valeur, banc, deposer  # noqa: F401 -- `banc` est une fixture pytest
 from test_rrlog_sources import ADMIN, _BaseLot, _base_lot, _modele, admin  # noqa: F401 -- `admin` est une fixture
 
@@ -223,7 +228,7 @@ def test_purge_garde_les_routes_d_un_jour_avec_seance(caplog):
     (gardee,) = db.lignes[RouteGardee]
     assert (gardee.depot_id, gardee.event_id, gardee.occ_date, gardee.profile_id) == (depot.id, ev.id, JOUR, PILOTE)
     assert gardee.depose_le == depot.updated_at
-    assert gardee.routes == routes_seance.routes_prevues.lire_travail(_travail())
+    assert gardee.routes == routes_prevues.lire_travail(_travail())
     assert gardee.routes[0]["cle"] == "v:f1" and briefing.id != gardee.depot_id and sans_seance.id != gardee.depot_id
     # La même transaction : la route s'écrit avant que le dépôt ne s'efface, puis une seule validation.
     assert db.journal == [("insert", "route_gardee"), ("delete", "depot"), ("commit",)]
@@ -329,3 +334,469 @@ def test_les_nouvelles_tables_tombent_avec_leur_parent():
     assert regle(RouteGardee, "event_id") == ("events.id", "CASCADE")
     assert not RouteGardee.__table__.columns["depot_id"].foreign_keys
     assert [c.name for c in RouteChoix.__table__.primary_key.columns] == ["session_id", "object_id"]
+
+
+# --- Une séance à lire -------------------------------------------------------------------------
+#
+# Une trajectoire en repère DCS (x nord, y est, mètres) sur la Syrie : un relevé toutes les 10 s, 1 km plus au nord à
+# chaque fois, de t = 100 à t = 300. La route a ses points à x = 0, 10 et 20 km.
+
+X_POINTS = (0, 10000, 20000)
+T_ROUTES = "20:00:00"
+
+
+def _lonlat(x, y=0.0):
+    lon, lat = carte.dcs_vers_lonlat("syria", float(x), float(y))
+    return lat, lon
+
+
+def _route_volee(vol="BISON", type_vol="Mi-24P", xs=X_POINTS, y=0.0, heure=T_ROUTES, route="SAMANDAG", fc="f1",
+                 theatre="syria") -> bytes:
+    points = [_point(f"P{i}", *_lonlat(x, y)) for i, x in enumerate(xs)]
+    if heure is not None:
+        points[0]["t"] = heure
+    return json.dumps({
+        "format": depots.FORMAT_TRAVAIL, "theatre": theatre,
+        "keys": {
+            "route_set_v1": json.dumps({"routes": [{"rid": "r1", "name": route, "points": points}]}),
+            "flight_set_v1": json.dumps({"flights": [
+                {"fcId": fc, "name": vol, "routeLink": {"rid": "r1"}, "units": [{"type": type_vol}]}]}),
+        },
+    }).encode("utf-8")
+
+
+def _releves(y=0.0, depart=100):
+    return {"t": [depart + 10 * i for i in range(21)], "x": [1000 * i for i in range(21)],
+            "y": [int(y)] * 21, "alt": [100] * 21}
+
+
+def _ecrire_pistes(session, objets: dict[str, tuple[str, list[dict]]]) -> Path:
+    chemin = engine._chemin_pistes(session.id)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    pistes_mod.ecrire(pistes_mod.Pistes(objets=[
+        {"id": oid, "categorie": categorie, "type": "Mi-24P", "coalition": "2", "morceaux": morceaux}
+        for oid, (categorie, morceaux) in objets.items()]), chemin)
+    return chemin
+
+
+def _vol(db, session, objet="101", *, type_vol="Mi-24P", pilote=PILOTE) -> DebriefFlight:
+    vol = DebriefFlight(id=uuid.uuid4(), session_id=session.id, object_id=objet, aircraft_type=type_vol,
+                        pilote_profile_id=pilote, identity_state="identifie", stats={})
+    db.add(vol)
+    return vol
+
+
+def _evt(db, session, genre, t, objet="101"):
+    db.add(DebriefEvent(id=uuid.uuid4(), session_id=session.id, type=genre, t=t, initiator_object_id=objet))
+
+
+def _scene(*, prive=False, horloge=72000.0, octets=None):
+    """Un évènement du jour, un travail déposé, une séance, un vol `101` qui suit la route, décollage et posé."""
+    ev = _evenement(prive)
+    db = _monde(ev)
+    session = _seance(db, horloge_mission_s=horloge)
+    depot = _depot(db, ev, octets or _route_volee())
+    vol = _vol(db, session)
+    _ecrire_pistes(session, {"101": ("helico", [_releves()])})
+    _evt(db, session, "takeoff", 102.0)
+    _evt(db, session, "land", 298.0)
+    return db, ev, session, depot, vol
+
+
+def _moi(profil=PILOTE, **plus):
+    return {"id": str(profil), "roles": [], **plus}
+
+
+INVITE = _moi(AUTRE, invite=True)
+
+
+def _lire(db, session, user=None) -> dict:
+    return asyncio.run(dapi.get_session_routes(session_id=session.id, user=user or _moi(), db=db))
+
+
+def _inscrire(db, ev, profil, etat="present", jour=JOUR):
+    db.add(Presence(id=uuid.uuid4(), event_id=ev.id, occ_date=jour, profile_id=profil, state=etat))
+
+
+@pytest.fixture(autouse=True)
+def administrateur(monkeypatch):
+    monkeypatch.setattr(settings, "ADMIN_IDS", str(ADM))
+
+
+# --- La lecture --------------------------------------------------------------------------------
+
+
+def test_lire_la_reponse_entiere():
+    db, ev, session, depot, vol = _scene()
+    r = _lire(db, session)
+    cle = f"{depot.id}/v:f1"
+    assert list(r) == ["id", "jour", "peut_choisir", "routes", "vols"]
+    assert (r["id"], r["jour"], r["peut_choisir"]) == (str(session.id), "2026-11-23", False)
+    (route,) = r["routes"]
+    assert list(route) == ["cle", "vol", "route", "types", "par", "points"]
+    assert (route["cle"], route["vol"], route["route"], route["types"], route["par"]) == (
+        cle, "BISON", "SAMANDAG", ["Mi-24P"], "Kestrel")
+    assert list(route["points"][0]) == ["nom", "lat", "lon", "alt", "ref", "t", "ecoule"]
+    assert [p["t"] for p in route["points"]] == [72000, 72164, 72328]
+    assert [p["ecoule"] for p in route["points"]] == [0, 164, 328]
+    entree = r["vols"][str(vol.id)]
+    assert list(entree) == ["cle", "origine", "peut_choisir", "mode", "depuis", "passages"]
+    assert (entree["cle"], entree["origine"], entree["peut_choisir"], entree["mode"], entree["depuis"]) == (
+        cle, "trace", True, "heure", None)
+    assert entree["passages"] == [
+        {"t": 102.0, "km": 0.0, "ecart": 102}, {"t": 200.0, "km": pytest.approx(0, abs=0.02), "ecart": 36},
+        {"t": 298.0, "km": 0.0, "ecart": -30},
+    ]
+    json.dumps(r, allow_nan=False)
+
+
+def test_lire_en_temps_ecoule_sans_horloge():
+    db, ev, session, depot, vol = _scene(horloge=None)
+    entree = _lire(db, session)["vols"][str(vol.id)]
+    assert (entree["mode"], entree["depuis"]) == ("ecoule", 0)
+    assert [p["ecart"] for p in entree["passages"]] == [0, -66, -132]
+
+
+def test_heure_prevue_ramenee_sur_24_h():
+    db, ev, session, depot, vol = _scene(octets=_route_volee(heure="23:59:00"))
+    assert [p["t"] for p in _lire(db, session)["routes"][0]["points"]] == [86340, 104, 268]
+
+
+def test_sans_decollage_ni_pose_les_passages_sont_au_plus_pres():
+    db, ev, session, depot, vol = _scene()
+    db.lignes[DebriefEvent].clear()
+    assert [p["t"] for p in _lire(db, session)["vols"][str(vol.id)]["passages"]] == [100.0, 200.0, 300.0]
+
+
+@pytest.mark.parametrize("categorie, passe", [("helico", False), ("avion", True)])
+def test_le_rayon_suit_la_categorie(categorie, passe):
+    db, ev, session, depot, vol = _scene()
+    _ecrire_pistes(session, {"101": (categorie, [_releves(y=3000)])})   # à 3 km à l'est de la route
+    entree = _lire(db, session)["vols"][str(vol.id)]
+    assert (entree["cle"] is not None) is passe
+
+
+def test_un_vol_sans_objet_ou_sans_trace_est_absent():
+    db, ev, session, depot, vol = _scene()
+    sans_objet = _vol(db, session, objet=None)
+    sans_trace = _vol(db, session, objet="999")
+    r = _lire(db, session)
+    assert list(r["vols"]) == [str(vol.id)] and str(sans_objet.id) not in r["vols"] and str(sans_trace.id) not in r["vols"]
+
+
+def test_un_vol_sans_route():
+    db, ev, session, depot, vol = _scene(octets=_route_volee(type_vol="F-16C"))
+    assert _lire(db, session)["vols"][str(vol.id)] == {
+        "cle": None, "origine": None, "peut_choisir": True, "mode": None, "depuis": None, "passages": []}
+
+
+def test_seules_les_routes_du_theatre_de_la_seance():
+    db, ev, session, depot, vol = _scene()
+    _depot(db, ev, _route_volee(theatre="Caucasus", vol="AIGLE"), profil=AUTRE)
+    _depot(db, ev, _route_volee(theatre="Iraq", vol="CORBEAU"), profil=ADM)
+    assert [r["vol"] for r in _lire(db, session)["routes"]] == ["BISON"]
+    session.jeu = {"theatre": "Caucasus"}
+    assert [r["vol"] for r in _lire(db, session)["routes"]] == ["AIGLE"]
+
+
+def test_routes_triees_et_copies_retirees():
+    db, ev, session, depot, vol = _scene()
+    recent = _depot(db, ev, _route_volee(vol="bi son", route="COPIE"), profil=AUTRE,
+                    depose_le=depot.updated_at + timedelta(hours=1))
+    _depot(db, ev, _route_volee(vol="AIGLE", y=500), profil=ADM)
+    r = _lire(db, session)
+    assert [(x["vol"], x["par"]) for x in r["routes"]] == [("AIGLE", "Chef"), ("bi son", "Ghost")]
+    # La clé d'un choix sur la copie retirée désigne celle qui reste.
+    _choix(db, session.id, "101", f"{depot.id}/v:f1")
+    entree = _lire(db, session)["vols"][str(vol.id)]
+    assert (entree["cle"], entree["origine"]) == (f"{recent.id}/v:f1", "main")
+
+
+@pytest.mark.parametrize("plus", [
+    {"jeu": None}, {"jeu": {}}, {"jeu": {"theatre": "Iraq"}}, {"pistes": None},
+    {"reference_time": None, "mission_date": None},
+])
+def test_rien_a_dire(plus):
+    db, ev, session, depot, vol = _scene()
+    for nom, valeur in plus.items():
+        setattr(session, nom, valeur)
+    r = _lire(db, session)
+    assert r["routes"] == [] and r["vols"] == {} and r["id"] == str(session.id)
+    assert r["jour"] == (None if "reference_time" in plus else "2026-11-23")
+
+
+@pytest.mark.parametrize("abimer", ["absent", "illisible", "texte"])
+def test_fichier_de_pistes_absent_ou_illisible(abimer, caplog):
+    db, ev, session, depot, vol = _scene()
+    chemin = engine._chemin_pistes(session.id)
+    if abimer == "absent":
+        chemin.unlink()
+    else:
+        chemin.write_bytes(b"rien" if abimer == "illisible" else gzip.compress(b"pas du JSON"))
+    r = _lire(db, session)
+    assert r["routes"] == [] and r["vols"] == {}
+
+
+def test_sans_travail_ni_route_gardee_rien_ne_se_lit(monkeypatch):
+    db, ev, session, depot, vol = _scene()
+    db.lignes[Depot].clear()
+    _depot_rrlog(db, session, [])
+
+    def jamais(*_a, **_k):
+        raise AssertionError("fichier lu sans aucune route")
+
+    monkeypatch.setattr(pistes_mod, "lire_fichier", jamais)
+    monkeypatch.setattr(routes_prevues, "groupes_du_rrlog", jamais)
+    r = _lire(db, session)
+    assert r["routes"] == [] and r["vols"] == {}
+
+
+@pytest.mark.parametrize("cas", ["annulee", "autre_jour", "sans_evenement"])
+def test_sans_occurrence_ce_jour_la_pas_de_route(cas):
+    db, ev, session, depot, vol = _scene()
+    if cas == "annulee":
+        db.add(OccurrenceOverride(id=uuid.uuid4(), event_id=ev.id, occ_date=JOUR, status="cancelled"))
+    elif cas == "autre_jour":
+        ev.start_at += timedelta(days=1)
+    else:
+        db.lignes[Event].clear()
+    assert _lire(db, session)["routes"] == []
+    # Une route gardée suit la même règle.
+    db.lignes[Depot].clear()
+    db.add(RouteGardee(depot_id=depot.id, event_id=ev.id, occ_date=JOUR, profile_id=PILOTE,
+                       depose_le=depot.updated_at, routes=routes_prevues.lire_travail(_route_volee())))
+    r = _lire(db, session)
+    assert r["routes"] == [] and r["vols"] == {}
+
+
+def test_la_reponse_est_la_meme_apres_la_purge():
+    db, ev, session, depot, vol = _scene()
+    _depot(db, ev, _route_volee(vol="AIGLE", y=400, heure=None), profil=AUTRE)
+    avant = json.dumps(_lire(db, session))
+    assert _purger(db) == (2, 0) and db.lignes[Depot] == [] and len(db.lignes[RouteGardee]) == 2
+    routes_seance._memoire_routes.clear()
+    assert json.dumps(_lire(db, session)) == avant
+
+
+def test_le_depot_l_emporte_sur_la_route_gardee():
+    db, ev, session, depot, vol = _scene()
+    db.add(RouteGardee(depot_id=depot.id, event_id=ev.id, occ_date=JOUR, profile_id=PILOTE,
+                       depose_le=depot.updated_at, routes=routes_prevues.lire_travail(_route_volee(vol="ANCIEN"))))
+    assert [r["vol"] for r in _lire(db, session)["routes"]] == ["BISON"]
+
+
+def test_un_travail_remplace_se_relit():
+    db, ev, session, depot, vol = _scene()
+    assert _lire(db, session)["routes"][0]["vol"] == "BISON"
+    neuf = _route_volee(vol="AIGLE")
+    depots._chemin(depot.id).write_bytes(gzip.compress(neuf))
+    depot.sha256 = hashlib.sha256(neuf).hexdigest()
+    assert _lire(db, session)["routes"][0]["vol"] == "AIGLE"
+
+
+# --- L'évènement privé --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("user, etat", [
+    (_moi(AUTRE), None), (_moi(AUTRE), "absent"), (_moi(ADM), None), (INVITE, None), (INVITE, "present"),
+])
+def test_prive_la_reponse_ne_dit_rien(user, etat):
+    db, ev, session, depot, vol = _scene(prive=True)
+    if etat:
+        _inscrire(db, ev, AUTRE, etat)
+    masque = _lire(db, session, user)
+    db.lignes[Depot].clear()
+    sans_route = _lire(db, session, user)
+    assert masque == sans_route and masque["routes"] == [] and masque["vols"] == {}
+
+
+@pytest.mark.parametrize("etat", ["present", "maybe"])
+def test_prive_les_inscrits_voient(etat):
+    db, ev, session, depot, vol = _scene(prive=True)
+    _inscrire(db, ev, AUTRE, etat)
+    _inscrire(db, ev, ADM, etat)
+    for user in (_moi(AUTRE), _moi(ADM)):
+        r = _lire(db, session, user)
+        assert len(r["routes"]) == 1 and r["vols"][str(vol.id)]["origine"] == "trace"
+
+
+def test_prive_a_cote_d_une_route_publique():
+    """La route du vol se choisit sur toutes, puis se masque : le vol se lit sans route, et rien ne le dit."""
+    db, ev, session, depot, vol = _scene(prive=True)
+    public = _evenement()
+    db.add(public)
+    autre = _depot(db, public, _route_volee(vol="AIGLE", y=500), profil=AUTRE)
+    r = _lire(db, session, _moi(AUTRE))
+    assert [x["cle"] for x in r["routes"]] == [f"{autre.id}/v:f1"]
+    assert r["vols"][str(vol.id)] == {
+        "cle": None, "origine": None, "peut_choisir": False, "mode": None, "depuis": None, "passages": []}
+    assert str(depot.id) not in json.dumps(r)
+    # Le choix à la main d'une route cachée se masque de même.
+    _choix(db, session.id, "101", f"{depot.id}/v:f1")
+    assert _lire(db, session, _moi(AUTRE))["vols"][str(vol.id)]["origine"] is None
+    _inscrire(db, ev, AUTRE)
+    assert _lire(db, session, _moi(AUTRE))["vols"][str(vol.id)]["origine"] == "main"
+
+
+# --- Le groupe DCS ------------------------------------------------------------------------------
+
+
+def _depot_rrlog(db, session, lignes, *, chemin=None, sha=None) -> DebriefUpload:
+    texte = "".join("\t".join(c) + "\n" for c in lignes).encode()
+    if chemin is None:
+        chemin = Path(settings.DEBRIEF_STORAGE_DIR) / f"{uuid.uuid4().hex}.rrlog.gz"
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        chemin.write_bytes(gzip.compress(texte))
+    upload = DebriefUpload(id=uuid.uuid4(), session_id=session.id, kind="rrlog", filename="a.rrlog",
+                           sha256=sha or hashlib.sha256(texte + str(session.id).encode()).hexdigest(),
+                           raw_stored_path=str(chemin))
+    db.add(upload)
+    return upload
+
+
+def _ligne_o(objet, groupe):
+    return ["O", "1.0", objet, "1000", "helico", "Mi-24P", "unité", "2", "2", groupe, "Joueur", "", "", ""]
+
+
+def test_le_groupe_du_journal_choisit():
+    db, ev, session, depot, vol = _scene()
+    autre = _depot(db, ev, _route_volee(vol="AIGLE", type_vol="F-16C", y=8000), profil=AUTRE)
+    _depot_rrlog(db, session, [_ligne_o("101", "ai gle")])
+    entree = _lire(db, session)["vols"][str(vol.id)]
+    assert (entree["cle"], entree["origine"]) == (f"{autre.id}/v:f1", "groupe")
+    assert [p["t"] for p in entree["passages"]] == [None, None, None]
+    assert [p["km"] for p in entree["passages"]] == [pytest.approx(8, abs=0.1)] * 3
+
+
+@pytest.mark.parametrize("chemin", ["/nulle/part.rrlog.gz", ""])
+def test_journal_absent_pas_de_groupe(chemin, caplog):
+    caplog.set_level(logging.WARNING, logger="app.debrief.routes_seance")
+    db, ev, session, depot, vol = _scene()
+    _depot_rrlog(db, session, [], chemin=chemin)
+    assert _lire(db, session)["vols"][str(vol.id)]["origine"] == "trace"
+    assert "ne se lit pas" in caplog.text
+
+
+def test_journal_illisible_pas_de_groupe(tmp_path):
+    db, ev, session, depot, vol = _scene()
+    abime = tmp_path / "abime.rrlog.gz"
+    abime.write_bytes(b"pas du gzip")
+    _depot_rrlog(db, session, [], chemin=abime)
+    assert _lire(db, session)["vols"][str(vol.id)]["origine"] == "trace"
+
+
+# --- Les mémoires et les requêtes ---------------------------------------------------------------
+
+
+def test_memoires_bornees():
+    memoire: dict = {}
+    for i in range(70):
+        routes_seance._retenir(memoire, str(i), i)
+    assert len(memoire) == 64 and "5" not in memoire and "6" in memoire and "69" in memoire
+
+
+def test_le_travail_ne_se_lit_qu_une_fois(monkeypatch):
+    db, ev, session, depot, vol = _scene()
+    _lire(db, session)
+    monkeypatch.setattr(depots, "_lire_fichier", lambda _i: pytest.fail("relu"))
+    assert len(_lire(db, session)["routes"]) == 1
+
+
+def test_un_nombre_fixe_de_requetes():
+    db, ev, session, depot, vol = _scene()
+    _lire(db, session)
+    un = len(db.requetes)
+    for i in range(20):
+        _vol(db, session, objet=str(200 + i), pilote=AUTRE)
+    _ecrire_pistes(session, {str(o): ("helico", [_releves()]) for o in ("101", *range(200, 220))})
+    db.requetes.clear()
+    assert len(_lire(db, session)["vols"]) == 21
+    assert len(db.requetes) == un
+
+
+# --- Qui choisit --------------------------------------------------------------------------------
+
+
+def test_peut_choisir():
+    db, ev, session, depot, vol = _scene()
+    db.add(RoleCapability(role_id="42", capability="session.edit"))
+    for user, racine, vol_ok in (
+        (_moi(PILOTE), False, True), (_moi(AUTRE), False, False), (_moi(ADM), True, True),
+        (_moi(AUTRE, roles=["42"]), True, True), (_moi(PILOTE, invite=True), False, False),
+    ):
+        r = _lire(db, session, user)
+        assert (r["peut_choisir"], r["vols"][str(vol.id)]["peut_choisir"]) == (racine, vol_ok), user
+
+
+def _mettre(db, session, vol, cle, user=None):
+    return asyncio.run(dapi.choisir_route_vol(
+        session_id=session.id, flight_id=vol.id, body=dapi._ChoixDeRoute(cle=cle), user=user or _moi(), db=db))
+
+
+def _retirer(db, session, vol, user=None):
+    return asyncio.run(dapi.retirer_route_vol(
+        session_id=session.id, flight_id=vol.id, user=user or _moi(), db=db))
+
+
+def test_choisir_puis_revenir_a_l_automatique():
+    db, ev, session, depot, vol = _scene()
+    autre = _depot(db, ev, _route_volee(vol="AIGLE", y=500, route="AUTRE"), profil=AUTRE)
+    cle = f"{autre.id}/v:f1"
+    r = _mettre(db, session, vol, cle)
+    assert (r["vols"][str(vol.id)]["cle"], r["vols"][str(vol.id)]["origine"]) == (cle, "main")
+    r = _mettre(db, session, vol, None, _moi(ADM))
+    assert r["vols"][str(vol.id)] == {
+        "cle": None, "origine": "main", "peut_choisir": True, "mode": None, "depuis": None, "passages": []}
+    (choix,) = db.lignes[RouteChoix]   # deux choix, une ligne
+    assert (choix.cle, choix.profile_id, choix.object_id) == (None, ADM, "101")
+    assert r == _lire(db, session, _moi(ADM))
+    for _ in range(2):   # sans choix, sans effet
+        r = _retirer(db, session, vol)
+        assert r["vols"][str(vol.id)]["origine"] == "trace" and db.lignes[RouteChoix] == []
+    assert db.commits == 4
+
+
+def test_une_cle_disparue_vaut_l_automatique():
+    db, ev, session, depot, vol = _scene()
+    _choix(db, session.id, "101", f"{uuid.uuid4()}/v:parti")
+    assert _lire(db, session)["vols"][str(vol.id)]["origine"] == "trace"
+
+
+def _refus(appel, statut, detail):
+    with pytest.raises(HTTPException) as e:
+        appel()
+    assert (e.value.status_code, e.value.detail) == (statut, detail)
+
+
+def test_les_refus_dans_l_ordre():
+    db, ev, session, depot, vol = _scene(prive=True)
+    ailleurs = _seance(db, jour=JOUR - timedelta(days=3))
+    etranger = _vol(db, ailleurs)
+    sans_objet = _vol(db, session, objet=None)
+    absente = DebriefSession(id=uuid.uuid4())
+    avant = list(db.journal)
+    mettre = lambda s, v, u: _mettre(db, s, v, "x/v:y", u)   # noqa: E731
+    retirer = lambda s, v, u: _retirer(db, s, v, u)          # noqa: E731
+    for jouer in (mettre, retirer):
+        _refus(lambda: jouer(absente, DebriefFlight(id=uuid.uuid4()), _moi(AUTRE)), 404, "Session introuvable")
+        _refus(lambda: jouer(session, DebriefFlight(id=uuid.uuid4()), _moi(AUTRE)), 404, "Vol introuvable")
+        _refus(lambda: jouer(session, etranger, _moi(AUTRE)), 404, "Vol introuvable")
+        for user in (_moi(AUTRE), _moi(PILOTE, invite=True)):
+            _refus(lambda: jouer(session, vol, user), 403, "Choix réservé au pilote du vol, aux chefs et aux admins")
+        _refus(lambda: jouer(session, sans_objet, _moi()), 422, "Ce vol n'a pas de trajectoire")
+    # La clé : absente des routes que CETTE personne voit (le pilote n'est pas inscrit à l'évènement privé).
+    for cle in (f"{depot.id}/v:f1", f"{depot.id}/v:inconnu"):
+        _refus(lambda: _mettre(db, session, vol, cle), 404, "Route introuvable")
+    assert db.journal == avant and db.lignes[RouteChoix] == []
+    # Aucune route : permis sans être inscrit ; et la réponse reste muette.
+    r = _mettre(db, session, vol, None)
+    assert r["routes"] == [] and r["vols"] == {}
+    _inscrire(db, ev, PILOTE)
+    assert _mettre(db, session, vol, f"{depot.id}/v:f1")["vols"][str(vol.id)]["origine"] == "main"
+
+
+def test_le_corps_du_choix():
+    assert dapi._ChoixDeRoute(cle=None).cle is None and dapi._ChoixDeRoute(cle="x" * 200).cle
+    for corps in ({}, {"cle": "x" * 201}, {"cle": 3}):
+        with pytest.raises(ValidationError):
+            dapi._ChoixDeRoute(**corps)

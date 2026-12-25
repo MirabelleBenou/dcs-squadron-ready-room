@@ -1,6 +1,10 @@
-"""Lot « La route prévue » (`rr-v2.0.1+17`) -- les routes d'une séance, côté base : lire les travaux partagés, les
-garder quand la purge les efface, porter le choix à la main d'un vol à travers une fusion. Le calcul, pur, est
-dans `routes_prevues.py`.
+"""Lot « La route prévue » (`rr-v2.0.1+17`) -- les routes d'une séance, côté base : lire les travaux partagés du
+jour, retrouver la route de chaque vol (`lire`), poser ou retirer un choix à la main, garder les routes quand la
+purge efface les travaux, porter les choix à travers une fusion. Le calcul, pur, est dans `routes_prevues.py`.
+
+Qui voit une route : quiconque voit la séance ; pour un évènement privé, ses seuls inscrits (`present`, `maybe`) --
+ni un administrateur non inscrit, ni un invité. La route d'un vol se choisit sur toutes les routes du jour, puis
+se masque : rien dans la réponse ne dit qu'une route a été masquée.
 
 Rien ici ne valide (`commit`) : l'appelant le fait. Les fichiers se lisent et les calculs se font hors de la
 boucle d'évènements (`asyncio.to_thread`).
@@ -9,17 +13,24 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import uuid
+import zlib
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import depots
-from app.debrief import routes_prevues
-from app.debrief_models import DebriefSession, RouteChoix, RouteGardee
-from app.models import Depot
+from app.capabilities import can_edit_session, est_invite
+from app.debrief import carte, engine, routes_prevues
+from app.debrief import pistes as pistes_mod
+from app.debrief_models import DebriefEvent, DebriefFlight, DebriefSession, RouteChoix, RouteGardee
+from app.events import _effective_occurrence
+from app.models import Depot, Event, Presence
 
 logger = logging.getLogger(__name__)
 
@@ -145,3 +156,261 @@ async def fusionner_choix(db: AsyncSession, source_id: uuid.UUID, gardee_id: uui
             .where(RouteChoix.session_id == source_id, RouteChoix.object_id.in_(a_deplacer))
             .values(session_id=gardee_id)
         )
+
+
+# --- Lire les routes d'une séance -----------------------------------------------------------
+
+RAYON_HELICO_KM, RAYON_AVION_KM = 2.0, 5.0
+
+
+async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str) -> tuple[list[dict], dict[str, str]]:
+    """Les routes candidates du jour sur ce théâtre, copies retirées, et l'équivalence des clés retirées. Chaque
+    route porte en plus `depose_le`, `profile_id` et `visible` (`user` peut-il la voir ?).
+
+    Les sources : les travaux déposés ce jour-là et les routes gardées du même jour, dont l'occurrence existe ;
+    pour un même dépôt, le dépôt l'emporte."""
+    travaux = (
+        await db.execute(select(Depot).where(Depot.kind == "travail", Depot.occ_date == jour))
+    ).scalars().all()
+    deposes = {d.id for d in travaux}
+    gardees = [
+        g for g in (await db.execute(select(RouteGardee).where(RouteGardee.occ_date == jour))).scalars().all()
+        if g.depot_id not in deposes
+    ]
+    if not travaux and not gardees:
+        return [], {}
+
+    ids = {x.event_id for x in (*travaux, *gardees)}
+    evenements = {
+        e.id: e for e in (await db.execute(select(Event).where(Event.id.in_(ids)))).scalars().all()
+    }
+    tenus = set()   # les évènements qui ont une occurrence ce jour-là
+    for event_id, evenement in evenements.items():
+        occurrence, _ = await _effective_occurrence(db, evenement, jour)
+        if occurrence is not None:
+            tenus.add(event_id)
+    prives = {event_id for event_id in tenus if evenements[event_id].prive}
+    inscrit: set = set()
+    if prives and not est_invite(user):
+        reponses = await db.execute(
+            select(Presence.event_id, Presence.state).where(
+                Presence.profile_id == int(user["id"]), Presence.occ_date == jour, Presence.event_id.in_(prives),
+            )
+        )
+        inscrit = {event_id for event_id, etat in reponses.all() if etat in ("present", "maybe")}
+
+    toutes: list[dict] = []
+
+    def ajouter(depot_id, event_id, profile_id, depose_le, routes) -> None:
+        visible = event_id not in prives or event_id in inscrit
+        toutes.extend(
+            r | {"cle": f"{depot_id}/{r['cle']}", "depose_le": depose_le, "profile_id": profile_id,
+                 "visible": visible}
+            for r in routes if r["theatre"] == theatre
+        )
+
+    for d in travaux:
+        if d.event_id in tenus:
+            ajouter(d.id, d.event_id, d.profile_id, d.updated_at, await _routes_du_travail(d.id, d.sha256))
+    for g in gardees:
+        if g.event_id in tenus:
+            ajouter(g.depot_id, g.event_id, g.profile_id, g.depose_le, g.routes)
+    return routes_prevues.retirer_copies(toutes)
+
+
+def _lire_pistes(session_id: str, chemin: Path):
+    """Le fichier des pistes, ou `None` s'il manque ou ne se lit pas (journalisé, comme `/pistes`)."""
+    if not chemin.exists():
+        return None
+    try:
+        return pistes_mod.lire_fichier(chemin)
+    except (OSError, EOFError, ValueError, zlib.error) as exc:
+        logger.warning("Route prévue : pistes illisibles pour la session %s : %r", session_id[:8], exc)
+        return None
+
+
+async def _groupes_de_la_session(db: AsyncSession, session_id: uuid.UUID) -> dict[str, str]:
+    """Le groupe DCS de chaque objet, lu dans les `.rrlog` de la séance (ses parties, dans l'ordre du dépôt)."""
+    groupes: dict[str, str] = {}
+    depots_rrlog = await engine._rrlogs_de_la_session(db, session_id)
+    for u in sorted(depots_rrlog, key=lambda u: (str(u.uploaded_at), u.sha256)):
+        lus = _memoire_groupes.get(u.sha256)
+        if lus is None:
+            try:
+                if not u.raw_stored_path:
+                    raise FileNotFoundError
+                lus = await asyncio.to_thread(routes_prevues.groupes_du_rrlog, u.raw_stored_path)
+            except (OSError, EOFError, zlib.error) as exc:
+                logger.warning("Route prévue : un journal du serveur DCS ne se lit pas (%s)", type(exc).__name__)
+                continue
+            _retenir(_memoire_groupes, u.sha256, lus)
+        for objet, groupe in lus.items():
+            groupes.setdefault(objet, groupe)
+    return groupes
+
+
+def _entier(secondes: float | None) -> int | None:
+    """À la seconde, 0,5 vers le haut."""
+    return None if secondes is None else math.floor(secondes + 0.5)
+
+
+def _point_servi(p: dict) -> dict:
+    t = _entier(p["t"])
+    return {
+        "nom": p["nom"], "lat": p["lat"], "lon": p["lon"], "alt": p["alt"], "ref": p["ref"],
+        "t": None if t is None else t % 86400, "ecoule": _entier(p["ecoule"]),
+    }
+
+
+def _calculer(theatre: str, horloge_s: float | None, objets: list[dict], vols: list[tuple], evenements: list[tuple],
+              choix: dict[str, str | None], groupes: dict[str, str], candidates: list[dict],
+              equivalences: dict[str, str]) -> dict[str, dict]:
+    """Par vol qui a une trace : sa route, puis ses passages et ses écarts, arrondis à la sortie. Synchrone et sans
+    base : l'appelant la passe à `asyncio.to_thread`. `vols` : `(id, object_id, type)`."""
+    par_objet = {o["id"]: o for o in objets}
+    par_cle = {r["cle"]: r for r in candidates}
+    decollages: dict[str, list[float]] = defaultdict(list)
+    poses: dict[str, list[float]] = defaultdict(list)
+    for genre, objet, t in evenements:
+        (decollages if genre == "takeoff" else poses)[objet].append(t)
+
+    rendus: dict[str, dict] = {}
+    for vol_id, objet, type_vol in vols:
+        suivi = par_objet.get(objet) if objet else None
+        if suivi is None:
+            continue
+        morceaux = []
+        for m in suivi["morceaux"]:
+            morceau = []
+            for t, x, y in zip(m["t"], m["x"], m["y"]):
+                lon, lat = carte.dcs_vers_lonlat(theatre, x, y)
+                morceau.append((t, lat, lon))
+            morceaux.append(morceau)
+        if not any(morceaux):
+            continue
+        trace = routes_prevues.Trace(morceaux)
+        rayon = RAYON_HELICO_KM if suivi["categorie"] == "helico" else RAYON_AVION_KM
+        lus: dict[str, list] = {}
+
+        def passes_de(route: dict) -> list:
+            if route["cle"] not in lus:
+                lus[route["cle"]] = routes_prevues.points_passes(
+                    trace, route["points"], rayon, decollages.get(objet, ()), poses.get(objet, ()))
+            return lus[route["cle"]]
+
+        fait = {"cle": choix[objet]} if objet in choix else None
+        cle, origine = routes_prevues.choisir(
+            candidates, equivalences, fait, groupes.get(objet), type_vol, passes_de)
+        if cle is not None and not par_cle[cle]["visible"]:
+            cle = origine = None
+        entree = {"cle": cle, "origine": origine, "mode": None, "depuis": None, "passages": []}
+        if cle is not None:
+            points = par_cle[cle]["points"]
+            passages = routes_prevues.completer(trace, points, passes_de(par_cle[cle]))
+            ecarts = routes_prevues.ecarts(points, passages, horloge_s)
+            entree["mode"], entree["depuis"] = ecarts["mode"], ecarts["depuis"]
+            entree["passages"] = [
+                {
+                    "t": None if p["t"] is None else round(p["t"], 1),
+                    "km": None if p["km"] is None else round(p["km"], 2),
+                    "ecart": _entier(e),
+                }
+                for p, e in zip(passages, ecarts["ecarts"])
+            ]
+        rendus[str(vol_id)] = entree
+    return rendus
+
+
+async def lire(db: AsyncSession, session: DebriefSession, user: dict) -> dict:
+    """La réponse de `GET /sessions/{id}/routes`, telle que `user` la voit. Sans jour, sans théâtre connu, sans
+    pistes lisibles ou sans aucune route qu'il voie : `routes` et `vols` vides. Un nombre fixe de requêtes, quel que
+    soit le nombre de vols (une par évènement du jour pour son occurrence)."""
+    from app.debrief.api import (   # à l'appel : `api` importe ce module en tête
+        _noms_membres_bulk, _peut_corriger_periode, jour_de_soiree,
+    )
+
+    editer = await can_edit_session(db, user)
+    jour = jour_de_soiree(session.reference_time, session.mission_date)
+    reponse = {
+        "id": str(session.id), "jour": jour.isoformat() if jour else None, "peut_choisir": editer,
+        "routes": [], "vols": {},
+    }
+    theatre = carte.theatre_connu((session.jeu or {}).get("theatre"))
+    if jour is None or theatre is None or session.pistes is None:
+        return reponse
+    candidates, equivalences = await _routes_du_jour(db, user, jour, theatre)
+    visibles = [r for r in candidates if r["visible"]]
+    if not visibles:
+        return reponse
+    pistes = await asyncio.to_thread(_lire_pistes, str(session.id), engine._chemin_pistes(session.id))
+    if pistes is None:
+        return reponse
+
+    vols = (
+        await db.execute(
+            select(DebriefFlight.id, DebriefFlight.object_id, DebriefFlight.aircraft_type,
+                   DebriefFlight.pilote_profile_id)
+            .where(DebriefFlight.session_id == session.id)
+        )
+    ).all()
+    evenements = (
+        await db.execute(
+            select(DebriefEvent.type, DebriefEvent.initiator_object_id, DebriefEvent.t)
+            .where(DebriefEvent.session_id == session.id, DebriefEvent.type.in_(("takeoff", "land")))
+        )
+    ).all()
+    choix = dict(
+        (
+            await db.execute(
+                select(RouteChoix.object_id, RouteChoix.cle).where(RouteChoix.session_id == session.id)
+            )
+        ).all()
+    )
+    groupes = await _groupes_de_la_session(db, session.id)
+    noms = await _noms_membres_bulk(db, {r["profile_id"] for r in visibles})
+
+    calcules = await asyncio.to_thread(
+        _calculer, theatre, session.horloge_mission_s, pistes.objets, [(v[0], v[1], v[2]) for v in vols],
+        [tuple(e) for e in evenements], choix, groupes, candidates, equivalences,
+    )
+    invite = est_invite(user)
+    for vol_id, _objet, _type, pilote in vols:
+        entree = calcules.get(str(vol_id))
+        if entree is not None:
+            reponse["vols"][str(vol_id)] = {
+                "cle": entree["cle"], "origine": entree["origine"],
+                "peut_choisir": not invite and _peut_corriger_periode(pilote, user["id"], editer),
+                "mode": entree["mode"], "depuis": entree["depuis"], "passages": entree["passages"],
+            }
+    reponse["routes"] = [
+        {
+            "cle": r["cle"], "vol": r["vol"], "route": r["route"], "types": list(r["types"]),
+            "par": noms.get(r["profile_id"]), "points": [_point_servi(p) for p in r["points"]],
+        }
+        for r in sorted(visibles, key=lambda r: (r["vol"], r["route"], r["cle"]))
+    ]
+    return reponse
+
+
+# --- Le choix à la main ---------------------------------------------------------------------
+
+
+async def poser_choix(db: AsyncSession, session_id: uuid.UUID, object_id: str, cle: str | None,
+                      profile_id: int) -> None:
+    """La route choisie pour l'objet d'une séance (`cle` à `None` : aucune). Une seule instruction : deux choix
+    simultanés font une ligne."""
+    await db.execute(
+        pg_insert(RouteChoix)
+        .values(session_id=session_id, object_id=object_id, cle=cle, profile_id=profile_id)
+        .on_conflict_do_update(
+            index_elements=[RouteChoix.session_id, RouteChoix.object_id],
+            set_={"cle": cle, "profile_id": profile_id, "updated_at": func.now()},
+        )
+    )
+
+
+async def retirer_choix(db: AsyncSession, session_id: uuid.UUID, object_id: str) -> None:
+    """Retour à l'automatique ; sans effet sans choix."""
+    await db.execute(
+        delete(RouteChoix).where(RouteChoix.session_id == session_id, RouteChoix.object_id == object_id)
+    )

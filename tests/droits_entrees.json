@@ -37,6 +37,11 @@
    "periode": "jour"
   }
  },
+ "PUT /api/debrief/sessions/{session_id}/flights/{flight_id}/route": {
+  "json": {
+   "cle": null
+  }
+ },
  "PUT /api/debrief/dossier/cartes": {
   "json": {
    "cartes": []
