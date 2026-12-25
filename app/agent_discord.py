@@ -496,10 +496,11 @@ def _verdict(t: dict, type_: str, ligne, ecoule: timedelta, maintenant: datetime
     return None
 
 
-async def _modifier_la_reponse(jeton: str, contenu: str, sans_mention: bool, composants: list | None = None) -> None:
+async def _modifier_la_reponse(jeton: str, contenu: str, sans_mention: bool, composants: list | None = None) -> bool:
     """Modifie la réponse éphémère (`PATCH …/messages/@original`). Un échec se journalise (une ligne, sans le jeton), sans
     nouvel essai, sans lever. L'import de `_bot_request` est local : `discord_rsvp` importe ce module. `composants` : la
-    liste complète des composants du message (panneau des missions) ; nul, ils ne se disent pas."""
+    liste complète des composants du message (panneau des missions) ; nul, ils ne se disent pas. Vrai si Discord a accepté
+    (2xx), faux sinon : seul le suivi du panneau le lit."""
     from app.discord_rsvp import _bot_request
 
     corps = {"content": contenu}
@@ -516,8 +517,11 @@ async def _modifier_la_reponse(jeton: str, contenu: str, sans_mention: bool, com
             logger.warning("Commande /rr-agent : pas de réponse de Discord à la modification du message.")
         elif not 200 <= reponse.status_code < 300:
             logger.warning("Commande /rr-agent : modification du message refusée (%s).", reponse.status_code)
+        else:
+            return True
     except Exception as exc:
         logger.warning("Commande /rr-agent : modification du message impossible (%s).", type(exc).__name__)
+    return False
 
 
 async def suivre(ordre_id: str, type_: str, jeton: str, langue_: str, nom: str | None = None) -> None:

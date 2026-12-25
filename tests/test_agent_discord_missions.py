@@ -458,7 +458,7 @@ def test_la_confirmation_selon_les_joueurs(banc, joueurs, phrase, preavis):
     une_instance(banc, joueurs=joueurs)
     rep = clic(banc.db, bouton(commande(banc.db), "Relancer"))
     attendu = ["**Relancer « Foothold Caucasus » ?**",
-               " ".join(p for p in ("Campagne Caucase.", "La mission repart de zéro.", phrase) if p)]
+               " ".join(p for p in ("**Campagne Caucase**.", "La mission repart de zéro.", phrase) if p)]
     if preavis:
         assert lignes(rep) == attendu + ["Préavis en jeu :"]
         assert [(b["label"], b["style"]) for b in boutons(rep)] == [("1 min", 1), ("5 min", 2), ("Aucun", 4), ("Retour", 2)]
@@ -474,20 +474,20 @@ def test_les_confirmations_d_arret_et_de_charge(banc):
     panneau = commande(banc.db)
     arret = clic(banc.db, bouton(panneau, "Arrêter"))
     assert lignes(arret)[:2] == ["**Arrêter « Foothold Caucasus » ?**",
-                                "Campagne Caucase. DCS reste ouvert, sans mission. 7 joueurs connectés."]
+                                "**Campagne Caucase**. DCS reste ouvert, sans mission. 7 joueurs connectés."]
     charge = choisir_mission(banc.db, panneau, "Kobuleti CAS")
     assert lignes(charge) == ["**Charger « Kobuleti CAS » ?**",
-                              "Campagne Caucase. La mission en cours s'arrête. 7 joueurs connectés.", "Préavis en jeu :"]
+                              "**Campagne Caucase**. La mission en cours s'arrête. 7 joueurs connectés.", "Préavis en jeu :"]
     en = clic(banc.db, bouton(commande(banc.db, "en-US"), "Stop"), locale="en-US")
     assert lignes(en) == ["**Stop “Foothold Caucasus”?**",
-                          "Campagne Caucase. DCS stays open, with no mission. 7 players connected.", "In-game notice:"]
+                          "**Campagne Caucase**. DCS stays open, with no mission. 7 players connected.", "In-game notice:"]
     assert libelles(en) == ["1 min", "5 min", "None", "Back"]
 
 
 def test_la_confirmation_mission_arretee(banc):
     une_instance(banc, "mission-arretee")
     rep = choisir_mission(banc.db, commande(banc.db), "Kobuleti CAS")
-    assert lignes(rep) == ["**Charger « Kobuleti CAS » ?**", "Campagne Caucase. Le serveur repart sur cette mission."]
+    assert lignes(rep) == ["**Charger « Kobuleti CAS » ?**", "**Campagne Caucase**. Le serveur repart sur cette mission."]
     assert [(b["label"], b["style"]) for b in boutons(rep)] == [("Charger", 1), ("Retour", 2)]
     rep = clic(banc.db, bouton(rep, "Charger"))
     [o] = banc.db.ordres
@@ -902,29 +902,43 @@ def test_le_jeton_d_interaction_n_est_ni_au_journal_ni_en_base(banc, caplog):
 
 @pytest.fixture
 def suivi(monkeypatch, banc):
-    """Le suivi sans attente réelle : l'attente avance l'horloge et joue l'étape suivante ; les `PATCH` s'enregistrent."""
+    """Le suivi sans attente réelle : l'attente avance l'horloge et joue l'étape suivante ; les `PATCH` s'enregistrent.
+    `reponses` : ce que Discord répond, dans l'ordre (une exception se lève) ; épuisée, 200. `trace` : les écritures,
+    l'attente entre deux essais (que rien ne réveille) et l'attente d'un résultat, dans l'ordre."""
     Session.ouvertes = 0
-    appels, attentes, etapes = [], [], []
+    appels, attentes, etapes, reponses, trace = [], [], [], [], []
 
     async def faux_bot(methode, chemin, *, json_body=None):
         forme_composants(json_body["components"])
         assert json_body["allowed_mentions"] == {"parse": []} and len(json_body["content"]) <= 2000
         appels.append((methode, chemin, json_body))
-        return SimpleNamespace(status_code=200, text="")
+        reponse = reponses.pop(0) if reponses else SimpleNamespace(status_code=200, text="")
+        trace.append("écrire")
+        if isinstance(reponse, Exception):
+            raise reponse
+        return reponse
 
     async def faux_attendre(secondes, depuis=None):
         assert Session.ouvertes == 0            # aucune connexion tenue pendant l'attente
-        assert 0 < secondes <= 10
+        assert secondes <= 10
         attentes.append(secondes)
-        banc.horloge["t"] += timedelta(seconds=secondes)
+        trace.append(("résultat", secondes))
+        banc.horloge["t"] += timedelta(seconds=max(secondes, 0))
         if etapes:
             etapes.pop(0)()
         return False
 
+    async def faux_dormir(secondes):
+        assert Session.ouvertes == 0
+        trace.append(("essai", secondes))
+        banc.horloge["t"] += timedelta(seconds=secondes)
+
     monkeypatch.setattr(discord_rsvp, "_bot_request", faux_bot)
     monkeypatch.setattr(agent_ordres, "attendre_rendu", faux_attendre)
+    monkeypatch.setattr(missions, "asyncio", SimpleNamespace(sleep=faux_dormir, current_task=asyncio.current_task))
     monkeypatch.setattr(missions, "AsyncSessionLocal", lambda: Session(banc.db))
-    return SimpleNamespace(appels=appels, attentes=attentes, etapes=etapes, banc=banc)
+    return SimpleNamespace(
+        appels=appels, attentes=attentes, etapes=etapes, reponses=reponses, trace=trace, banc=banc)
 
 
 def lancer(banc, preavis="1 min"):
@@ -995,8 +1009,7 @@ def test_le_suivi_sans_reponse_compte_le_preavis(suivi):
     assert suivi.banc.horloge["t"] - T0 == 14 * MIN
     suivi.appels.clear()
     o.preavis_s = 0
-    suivi.banc.horloge["t"] = T0
-    missions._SUIVIS[args[2]] = args[3]      # le même clic rejoué, sans préavis : 10 min après la remise
+    suivi.banc.horloge["t"] = T0      # le même clic rejoué, sans préavis : 10 min après la remise
     asyncio.run(SUIVRE(*args))
     assert suivi.appels[-1][2]["content"].split("\n")[1] == FR["dcs_sans_reponse"].replace("{ordre}", "Relancer")
     assert suivi.banc.horloge["t"] - T0 == 10 * MIN
@@ -1023,46 +1036,193 @@ def test_le_suivi_ordre_purge(suivi):
     _, args = lancer(suivi.banc)
     suivi.banc.db.ordres = []
     asyncio.run(SUIVRE(*args))
-    assert suivi.appels == [] and missions._SUIVIS == {}
-
-
-def test_un_suivi_perime_n_ecrit_plus(suivi):
-    o, premier = lancer(suivi.banc)
-    clic(suivi.banc.db, f"rra:p:1:{missions._empreinte('DCS.server1')}")        # un second clic, même message
-    second = suivi.banc.suivis[-1]
-    assert premier[3] is not second[3] and missions._SUIVIS == {"900": second[3]}
-    mettre(o, etat="fait", detail="mission relancée")()
-    asyncio.run(SUIVRE(*premier))
-    assert suivi.appels == [] and missions._SUIVIS == {"900": second[3]}
-    asyncio.run(SUIVRE(*second))
-    assert len(suivi.appels) == 1 and missions._SUIVIS == {}
-
-
-def test_un_clic_pendant_l_attente_arrete_le_suivi(suivi):
-    o, args = lancer(suivi.banc)
-
-    def clic_puis_resultat():
-        missions._SUIVIS.pop("900")
-        mettre(o, etat="fait")()
-
-    suivi.etapes[:] = [clic_puis_resultat]
-    asyncio.run(SUIVRE(*args))
     assert suivi.appels == []
 
 
+def _en_taches(monkeypatch):
+    """Le vrai suivi, lancé par le clic en tâche de fond."""
+    monkeypatch.setattr(missions, "suivre", SUIVRE)
+
+
+def _rafraichir():
+    return corps_clic(f"rra:p:1:{missions._empreinte('DCS.server1')}")
+
+
+def test_un_suivi_perime_est_annule(suivi, monkeypatch):
+    une_instance(suivi.banc)
+    _, confirmation = _confirmation(suivi.banc)
+    _en_taches(monkeypatch)
+    db = suivi.banc.db
+
+    async def scenario():
+        await missions.clic(db, corps_clic(bouton(confirmation, "1 min")))
+        premier = missions._SUIVIS["900"]
+        await missions.clic(db, _rafraichir())            # un second clic, même message : avant même son premier pas
+        second = missions._SUIVIS["900"]
+        assert premier is not second and premier.cancelling()
+        mettre(db.ordres[0], etat="fait", detail="mission relancée")()
+        await second
+        await asyncio.sleep(0)
+        assert premier.cancelled()
+
+    asyncio.run(scenario())
+    assert len(suivi.appels) == 1 and missions._SUIVIS == {}
+
+
+def test_deux_messages_ont_chacun_leur_suivi(suivi, monkeypatch):
+    une_instance(suivi.banc)
+    _, confirmation = _confirmation(suivi.banc)
+    _en_taches(monkeypatch)
+    db = suivi.banc.db
+
+    async def scenario():
+        await missions.clic(db, corps_clic(bouton(confirmation, "1 min")))
+        await missions.clic(db, corps_clic(f"rra:p:1:{missions._empreinte('DCS.server1')}", message="901"))
+        assert set(missions._SUIVIS) == {"900", "901"}
+        assert not any(t.cancelling() for t in missions._SUIVIS.values())
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("ou", ["attente d'un résultat", "modification"])
+def test_un_clic_arrete_le_suivi_la_ou_il_attend(suivi, monkeypatch, caplog, ou):
+    """Au milieu de sa modification (`_bot_request` qui attend une limite de débit) comme dans son attente : un clic
+    l'annule, rien ne s'écrit ensuite, rien ne se journalise, la mémoire se vide."""
+    caplog.set_level(logging.DEBUG)
+    une_instance(suivi.banc)
+    _, confirmation = _confirmation(suivi.banc)
+    _en_taches(monkeypatch)
+    db, ecrits = suivi.banc.db, []
+
+    async def scenario():
+        entree, liberer = asyncio.Event(), asyncio.Event()
+
+        async def bloque():
+            entree.set()
+            await liberer.wait()
+
+        async def bot_lent(methode, chemin, *, json_body=None):
+            if ou == "modification":
+                await bloque()
+            ecrits.append(json_body["content"])
+            return SimpleNamespace(status_code=200, text="")
+
+        async def attente_longue(secondes, depuis=None):
+            await bloque()
+
+        monkeypatch.setattr(discord_rsvp, "_bot_request", bot_lent)
+        if ou != "modification":
+            monkeypatch.setattr(agent_ordres, "attendre_rendu", attente_longue)
+        await missions.clic(db, corps_clic(bouton(confirmation, "1 min")))
+        tache = missions._SUIVIS["900"]
+        if ou == "modification":
+            mettre(db.ordres[0], etat="remis", remis_le=T0, etape="chargement")()
+        await asyncio.wait_for(entree.wait(), 5)
+        mettre(db.ordres[0], etat="fait", detail="mission relancée")()
+        caplog.clear()
+        await missions.clic(db, _rafraichir())            # l'ordre est fini : aucun suivi neuf
+        liberer.set()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert tache.cancelled()
+
+    asyncio.run(scenario())
+    assert ecrits == [] and missions._SUIVIS == {} and logs_app(caplog) == ""
+
+
 def test_un_clic_entre_la_lecture_et_l_ecriture(suivi, monkeypatch):
-    o, args = lancer(suivi.banc)
-    mettre(o, etat="fait")()
+    une_instance(suivi.banc)
+    _, confirmation = _confirmation(suivi.banc)
+    _en_taches(monkeypatch)
+    db = suivi.banc.db
     vrai = missions._ou_en_est
 
     async def puis_un_clic(*a):
         lu = await vrai(*a)
-        missions._SUIVIS.pop("900")
+        missions._arreter_le_suivi("900")
         return lu
 
     monkeypatch.setattr(missions, "_ou_en_est", puis_un_clic)
+
+    async def scenario():
+        await missions.clic(db, corps_clic(bouton(confirmation, "1 min")))
+        tache = missions._SUIVIS["900"]
+        mettre(db.ordres[0], etat="fait")()
+        await asyncio.wait([tache])
+
+    asyncio.run(scenario())
+    assert suivi.appels == [] and missions._SUIVIS == {}
+
+
+# --- Une modification refusée par Discord : elle se réessaie ------------------------------------------------------------------
+
+
+def _refusee(code=500):
+    return SimpleNamespace(status_code=code, text="")
+
+
+@pytest.mark.parametrize("reponse, attendu", [
+    (_refusee(200), True), (_refusee(204), True), (_refusee(404), False), (_refusee(429), False), (None, False),
+    (RuntimeError("réseau"), False),
+])
+def test_modifier_la_reponse_dit_si_discord_a_accepte(monkeypatch, reponse, attendu):
+    async def faux_bot(methode, chemin, *, json_body=None):
+        if isinstance(reponse, Exception):
+            raise reponse
+        return reponse
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", faux_bot)
+    assert asyncio.run(agent_discord._modifier_la_reponse(JETON_INTERACTION, "x", True)) is attendu
+
+
+def test_un_echec_puis_un_succes_a_l_etape_puis_au_resultat(suivi):
+    o, args = lancer(suivi.banc)
+    suivi.etapes[:] = [mettre(o, etat="remis", remis_le=T0, etape="preavis"), lambda: None,
+                       mettre(o, etat="fait", detail="mission relancée")]
+    suivi.reponses[:] = [_refusee(), _refusee(200), _refusee(), _refusee(200)]
     asyncio.run(SUIVRE(*args))
-    assert suivi.appels == []
+    etape, resultat = "Relancer : préavis 1 min.", "Relancer : fait. Mission relancée."
+    assert [c[2]["content"].split("\n")[1] for c in suivi.appels] == [etape, etape, resultat, resultat]
+    # Après un échec : 2 s que rien n'abrège, puis le reste du tour.
+    assert suivi.trace == [
+        ("résultat", 10), "écrire", ("essai", 2), ("résultat", 8), "écrire", ("résultat", 10),
+        "écrire", ("essai", 2), ("résultat", 8), "écrire"]
+    assert (missions.SUIVI_ESSAIS, missions.SUIVI_ENTRE_ESSAIS) == (3, 2)
+
+
+@pytest.mark.parametrize("echec", [_refusee(), None, RuntimeError("réseau")])
+def test_trois_echecs_de_suite_le_suivi_s_arrete(suivi, caplog, echec):
+    o, args = lancer(suivi.banc)
+    mettre(o, etat="fait", detail="mission relancée")()
+    suivi.reponses[:] = [echec] * 5
+    asyncio.run(SUIVRE(*args))
+    assert len(suivi.appels) == 3 and suivi.trace.count(("essai", 2)) == 2
+    assert "suivi abandonné, message non modifié (essais : 3)." in logs_app(caplog)
+    assert JETON_INTERACTION not in logs_app(caplog)
+
+
+def test_les_echecs_se_comptent_de_suite(suivi):
+    o, args = lancer(suivi.banc)
+    suivi.etapes[:] = [mettre(o, etat="remis", remis_le=T0, etape="preavis"), lambda: None, lambda: None,
+                       mettre(o, etat="fait")]
+    suivi.reponses[:] = [_refusee(), _refusee(), _refusee(200), _refusee(), _refusee(), _refusee(200)]
+    asyncio.run(SUIVRE(*args))
+    assert len(suivi.appels) == 6 and suivi.appels[-1][2]["content"].endswith("Relancer : fait.")
+
+
+def test_apres_14_minutes_un_seul_essai(suivi, caplog):
+    o, args = lancer(suivi.banc, "5 min")
+    mettre(o, etat="remis", remis_le=T0, etape="preavis")()
+    suivi.reponses[:] = [_refusee(200), _refusee(), _refusee()]
+
+    def au_bout():
+        suivi.banc.horloge["t"] = T0 + 14 * MIN
+
+    suivi.etapes[:] = [au_bout]
+    asyncio.run(SUIVRE(*args))
+    assert [c[2]["content"].split("\n")[1] for c in suivi.appels] == [
+        "Relancer : préavis 5 min.", FR["dcs_sans_resultat"].replace("{ordre}", "Relancer")]
+    assert ("essai", 2) not in suivi.trace and "(essais : 1)." in logs_app(caplog)
 
 
 def test_le_suivi_apres_un_refus_ne_le_retire_qu_a_l_etape_neuve(suivi):
@@ -1145,3 +1305,118 @@ def test_une_etape_de_l_agent_reveille_le_suivi(banc):
     finally:
         agent_ordres.signaler_rendu = vrai
         app.dependency_overrides.clear()
+
+
+# --- L'ordre des gestes : verrou, lecture, écriture, commit, signal -------------------------------------------------------------
+
+
+def _espionner(banc, monkeypatch):
+    """Note, dans l'ordre : le verrou, la lecture de l'état, l'ajout d'un ordre (ou l'annulation d'un ordre posé), le
+    commit et les signaux."""
+    notes, db = [], banc.db
+
+    def noter(objet, nom, mot, si=lambda *a: True):
+        vrai = getattr(objet, nom)
+
+        if asyncio.iscoroutinefunction(vrai):
+            async def espion(*a, **k):
+                if si(*a):
+                    notes.append(mot)
+                return await vrai(*a, **k)
+        else:
+            def espion(*a, **k):
+                if si(*a):
+                    notes.append(mot)
+                return vrai(*a, **k)
+        monkeypatch.setattr(objet, nom, espion)
+
+    noter(missions.agent_mod, "verrouiller_emission", "verrou")
+    noter(missions.agent_etat, "vue", "lecture")
+    noter(db, "add", "ajout", lambda objet: isinstance(objet, AgentOrdre))
+    noter(agent_ordres, "annuler_le_pose", "annulation")
+    noter(db, "commit", "commit")
+    noter(agent_ordres, "signaler", "signal")
+    noter(agent_ordres, "signaler_rendu", "signal de résultat")
+    return notes
+
+
+@pytest.mark.parametrize("cas, attendu", [
+    ("pose", ["verrou", "lecture", "ajout", "commit", "signal", "lecture"]),
+    ("annulation d'un ordre posé", ["verrou", "lecture", "annulation", "commit", "signal de résultat"]),
+    ("annulation d'un ordre remis", ["verrou", "lecture", "ajout", "commit", "signal", "lecture"]),
+])
+def test_l_ordre_des_gestes(banc, monkeypatch, cas, attendu):
+    une_instance(banc)
+    _, confirmation = _confirmation(banc)
+    if cas == "pose":
+        notes = _espionner(banc, monkeypatch)
+        clic(banc.db, bouton(confirmation, "1 min"))
+    else:
+        vue = clic(banc.db, bouton(confirmation, "1 min"))
+        if cas.endswith("remis"):
+            mettre(banc.db.ordres[0], etat="remis", remis_le=T0, etape="preavis")()
+        notes = _espionner(banc, monkeypatch)
+        clic(banc.db, bouton(vue, "Annuler l'ordre"))
+    assert notes == attendu
+
+
+# --- Après le commit, l'ordre est parti : plus d'« erreur » --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cas, etat, ligne", [
+    ("Pause", "en-cours", "Pause : en attente de l'agent."),
+    ("Reprendre", "en-pause", "Reprendre : en attente de l'agent."),
+    ("Relancer", "en-cours", "Relancer : en attente de l'agent."),
+    ("Arrêter", "en-cours", "Arrêter : en attente de l'agent."),
+    ("Charger", "en-cours", "Charger « Kobuleti CAS » : en attente de l'agent."),
+    ("annuler un ordre posé", "en-cours", "Relancer : annulé."),
+    ("annuler un ordre remis", "en-cours", "Annulation demandée."),
+])
+def test_une_relecture_en_echec_apres_le_commit(banc, monkeypatch, caplog, cas, etat, ligne):
+    une_instance(banc, etat)
+    if cas.startswith("annuler"):
+        _, confirmation = _confirmation(banc)
+        vue = clic(banc.db, bouton(confirmation, "1 min"))
+        if cas.endswith("remis"):
+            mettre(banc.db.ordres[0], etat="remis", remis_le=T0, etape="preavis")()
+        dernier = bouton(vue, "Annuler l'ordre")
+    elif cas in ("Pause", "Reprendre"):
+        dernier = bouton(commande(banc.db), cas)
+    else:
+        _, confirmation = _confirmation(banc, cas)
+        dernier = bouton(confirmation, "1 min")
+    banc.suivis.clear()
+    commits, rollbacks = banc.db.commits, banc.db.rollbacks
+    vrai_lire = missions._lire
+
+    async def lire_puis_casser(db):
+        if banc.db.commits > commits:
+            raise RuntimeError("base partie " + JETON_INTERACTION)
+        return await vrai_lire(db)
+
+    monkeypatch.setattr(missions, "_lire", lire_puis_casser)
+    rep = clic(banc.db, dernier)
+    assert contenu(rep).split("\n")[-1] == ligne and banc.db.commits == commits + 1
+    assert FR["dcs_erreur"] not in contenu(rep)
+    assert JETON_INTERACTION not in logs_app(caplog)
+    if cas == "annuler un ordre posé":      # rien ne se relit après ce commit-là
+        assert libelles(rep) == ["Retour au panneau"] and banc.db.rollbacks == rollbacks
+        return
+    assert contenu(rep) == ligne and libelles(rep) == ["Actualiser"] and banc.db.rollbacks == rollbacks + 1
+    assert "base partie" in logs_app(caplog)
+    assert [s[0] for s in banc.suivis] == [banc.db.ordres[0].id]      # l'ordre actif est suivi
+    monkeypatch.setattr(missions, "_lire", vrai_lire)
+    assert lignes(clic(banc.db, bouton(rep, "Actualiser")))[0] == "**Campagne Caucase**"
+
+
+# --- Le nom de l'instance dans la confirmation --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("nom", ["# Alpha", "- x"])
+def test_le_nom_de_l_instance_est_en_gras_dans_la_confirmation(banc, nom):
+    serveur(banc.db, 1, [inst(nom=nom)], nom="Un")
+    _, confirmation = _confirmation(banc)
+    assert lignes(confirmation)[1].startswith(f"**{agent_discord._echappe(nom)}**. ")
+    serveur(banc.db, 2, [], nom="Bravo")
+    _, confirmation = _confirmation(banc)
+    assert lignes(confirmation)[1].startswith(f"**{agent_discord._echappe(nom)}** · Un. ")

@@ -14,6 +14,8 @@ Le jeton d'interaction ne va qu'à la tâche de suivi : jamais en base, au journ
 """
 from __future__ import annotations
 
+import asyncio
+import functools
 import hashlib
 import logging
 import re
@@ -39,8 +41,11 @@ LIBELLE_MAX = 100
 OPTIONS_MAX = 25
 MENUS_INSTANCES_MAX = 5
 MENUS_MISSIONS_MAX = 4
-# Le suivi : l'attente d'un résultat, par tranches ; il s'arrête à `agent_discord.SUIVI_MAX` après le clic.
+# Le suivi : l'attente d'un résultat, par tranches ; il s'arrête à `agent_discord.SUIVI_MAX` après le clic. Une
+# modification refusée se réessaie : trois échecs de suite au plus, au moins 2 s entre deux essais.
 SUIVI_ATTENTE = 10
+SUIVI_ESSAIS = 3
+SUIVI_ENTRE_ESSAIS = 2
 
 # Les styles de bouton de Discord : bleu, gris, rouge.
 _BLEU, _GRIS, _ROUGE = 1, 2, 4
@@ -88,8 +93,8 @@ DETAILS = {
     "jeton révoqué": "dcs_m_srv_d_jeton_revoque",
 }
 
-# Un suivi au plus par message : `message.id` -> la marque du suivi qui a encore le droit d'écrire.
-_SUIVIS: dict[str, object] = {}
+# Un suivi au plus par message : `message.id` -> sa tâche, qu'un nouveau clic sur le message annule.
+_SUIVIS: dict[str, asyncio.Task] = {}
 
 
 @dataclass
@@ -512,10 +517,8 @@ async def _confirmer(db: AsyncSession, t: dict, langue_: str, geste: _Geste) -> 
         joueurs = t["dcs_m_srv_p_un_joueur"]
     else:
         joueurs = agent_discord._remplir(t["dcs_m_srv_p_n_joueurs"], n=str(n))
-    nom = agent_discord._echappe(instance["nom"])
-    nom_serveur = monde.nom_serveur(geste.serveur_id)
-    if nom_serveur is not None:
-        nom += " · " + agent_discord._echappe(nom_serveur)
+    # Le nom en gras : une instance nommée « # Alpha » ou « - x » ne devient ni un titre ni une liste.
+    nom = _titre(monde, geste.serveur_id, instance["nom"])
     lignes = [f"**{question}**", " ".join(p for p in (nom + ".", effet, joueurs) if p)]
 
     ident = f"{geste.serveur_id}:{geste.instance}"
@@ -542,7 +545,23 @@ async def _consigner(db: AsyncSession, user_id: str, serveur, type_: str, *preci
         journal.consigner(db, {"id": user_id}, "agent.ordre.pose", objet=objet, toujours=True)
 
 
-async def _poser(db: AsyncSession, t: dict, langue_: str, member: dict, user: dict, geste: _Geste) -> _Vue:
+async def _relire_apres_commit(
+    db: AsyncSession, t: dict, langue_: str, jeton_interaction, serveur_id: int, empreinte: str, ligne: str,
+    ordre_id: str | None,
+) -> _Vue:
+    """Le panneau relu après un commit. L'ordre est parti : une relecture qui échoue se journalise, et la réponse dit
+    `ligne` avec « Actualiser » seul ; `ordre_id`, l'ordre encore actif, est suivi."""
+    try:
+        return await _a_nouveau(db, t, langue_, serveur_id, empreinte)
+    except Exception:
+        await _journaliser(db, jeton_interaction)
+        actualiser = _bouton(t["dcs_m_actualiser"], f"{PREFIXE}p:{serveur_id}:{empreinte}")
+        return _Vue(ligne, [_rangee(actualiser)], ordre=ordre_id, sans_tete=ligne)
+
+
+async def _poser(
+    db: AsyncSession, t: dict, langue_: str, member: dict, user: dict, geste: _Geste, jeton_interaction
+) -> _Vue:
     """La pose, comme `post_agent_ordre` : verrou, vérifications, `poser`, journal, commit, signal."""
     await agent_mod.verrouiller_emission(db)
     monde = await _lire(db)
@@ -565,14 +584,18 @@ async def _poser(db: AsyncSession, t: dict, langue_: str, member: dict, user: di
 
     cible = next(s for s in monde.serveurs if s.id == geste.serveur_id)
     user_id = str(user["id"])
-    await agent_ordres.poser(
+    ordre = await agent_ordres.poser(
         db, geste.type, serveur_id=cible.id, par_id=user_id, par_nom=agent_discord._nom(member, user),
         source="discord", **colonnes,
     )
     await _consigner(db, user_id, cible, geste.type, colonnes["instance_nom"], colonnes["mission_nom"])
+    ordre_id = ordre.id
+    ligne = agent_discord._remplir(t["dcs_m_attente"], ordre=_nom_ordre(t, geste.type, colonnes["mission_nom"]))
     await db.commit()
     agent_ordres.signaler()
-    return await _a_nouveau(db, t, langue_, geste.serveur_id, geste.instance)
+    return await _relire_apres_commit(
+        db, t, langue_, jeton_interaction, geste.serveur_id, geste.instance, ligne, ordre_id
+    )
 
 
 async def _a_nouveau(db: AsyncSession, t: dict, langue_: str, serveur_id: int, empreinte: str) -> _Vue:
@@ -583,7 +606,8 @@ async def _a_nouveau(db: AsyncSession, t: dict, langue_: str, serveur_id: int, e
 
 
 async def _annuler(
-    db: AsyncSession, t: dict, langue_: str, member: dict, user: dict, serveur_id: int, empreinte: str, ordre_id: str
+    db: AsyncSession, t: dict, langue_: str, member: dict, user: dict, serveur_id: int, empreinte: str, ordre_id: str,
+    jeton_interaction,
 ) -> _Vue:
     """L'annulation de l'ordre que la personne a vu, comme `post_agent_ordre`."""
     await agent_mod.verrouiller_emission(db)
@@ -605,11 +629,11 @@ async def _annuler(
     user_id = str(user["id"])
     if colonnes is None:      # annulé par l'App seule : rien à poser
         verdict = agent_discord._remplir(t["dcs_m_annule"], ordre=_nom_ordre(t, vise.type, vise.mission_nom))
-        nom = vise.instance_nom or cle
+        vue = _vue_resultat(t, _titre(monde, serveur_id, vise.instance_nom or cle), serveur_id, empreinte, verdict)
         await _consigner(db, user_id, cible, agent_ordres.TYPE_ANNULER, vise.instance_nom)
         await db.commit()
         agent_ordres.signaler_rendu()     # après le commit, comme un résultat rendu
-        return _vue_resultat(t, _titre(monde, serveur_id, nom), serveur_id, empreinte, verdict)
+        return vue
     await agent_ordres.poser(
         db, agent_ordres.TYPE_ANNULER, serveur_id=serveur_id, par_id=user_id,
         par_nom=agent_discord._nom(member, user), source="discord", **colonnes,
@@ -617,9 +641,11 @@ async def _annuler(
     await _consigner(
         db, user_id, cible, agent_ordres.TYPE_ANNULER, colonnes.get("instance_nom"), colonnes.get("mission_nom")
     )
+    vise_id = vise.id
     await db.commit()
     agent_ordres.signaler()
-    return await _a_nouveau(db, t, langue_, serveur_id, empreinte)
+    ligne = t["dcs_m_srv_p_annulation"] + "."
+    return await _relire_apres_commit(db, t, langue_, jeton_interaction, serveur_id, empreinte, ligne, vise_id)
 
 
 def _vue_resultat(t: dict, titre: str, serveur_id: int, empreinte: str, verdict: str) -> _Vue:
@@ -694,23 +720,24 @@ async def _traiter_clic(db: AsyncSession, body: dict, t: dict, langue_: str) -> 
     if action == "p":
         return await _a_nouveau(db, t, langue_, lu["serveur"], lu["instance"])
     if action == "x":
-        return await _annuler(db, t, langue_, member, user, lu["serveur"], lu["instance"], lu["ordre"])
+        return await _annuler(
+            db, t, langue_, member, user, lu["serveur"], lu["instance"], lu["ordre"], body.get("token")
+        )
     geste = _Geste(
         type=_GESTES[lu["code"]], serveur_id=lu["serveur"], instance=lu["instance"], vue=lu["vue"],
         depuis_ms=lu["depuis_ms"], depuis=lu["depuis"], mission=lu.get("mission") or "", preavis=lu.get("preavis") or "",
     )
     if action == "o" or (action == "g" and geste.type not in _A_CONFIRMER):
-        return await _poser(db, t, langue_, member, user, geste)
+        return await _poser(db, t, langue_, member, user, geste, body.get("token"))
     return await _confirmer(db, t, langue_, geste)
 
 
 # --- Les deux entrées -------------------------------------------------------------------------------------------------------
 
 
-async def _erreur(db: AsyncSession, body: dict, t: dict) -> dict:
-    """Une exception imprévue : journalisée sans le jeton d'interaction, la transaction annulée, l'éphémère neuf."""
+async def _journaliser(db: AsyncSession, jeton) -> None:
+    """L'exception en cours, au journal sans le jeton d'interaction ; la transaction annulée."""
     trace = traceback.format_exc()
-    jeton = body.get("token")
     if isinstance(jeton, str) and jeton:
         trace = trace.replace(jeton, "***")
     logger.error("Commande /rr-agent missions : erreur imprévue\n%s", trace)
@@ -718,7 +745,25 @@ async def _erreur(db: AsyncSession, body: dict, t: dict) -> dict:
         await db.rollback()
     except Exception as exc:
         logger.error("Commande /rr-agent missions : annulation de la transaction impossible (%s).", type(exc).__name__)
+
+
+async def _erreur(db: AsyncSession, body: dict, t: dict) -> dict:
+    """Une exception imprévue avant tout commit : journalisée, puis l'éphémère neuf."""
+    await _journaliser(db, body.get("token"))
     return _reponse(4, _Vue(t["dcs_erreur"]))
+
+
+def _arreter_le_suivi(message_id: str | None) -> None:
+    """Annule le suivi de ce message, s'il y en a un : son attente, une limite de débit comprise, s'arrête là."""
+    tache = _SUIVIS.pop(message_id, None)
+    if tache is not None:
+        tache.cancel()
+
+
+def _oublier(message_id: str, tache: asyncio.Task) -> None:
+    """Un suivi fini quitte la mémoire."""
+    if _SUIVIS.get(message_id) is tache:
+        del _SUIVIS[message_id]
 
 
 async def commande(db: AsyncSession, body: dict) -> dict:
@@ -737,20 +782,21 @@ async def commande(db: AsyncSession, body: dict) -> dict:
 
 async def clic(db: AsyncSession, body: dict) -> dict:
     """Un clic sur le panneau (`custom_id` en `rra:`) : modifie le message, et suit l'ordre actif qu'il montre. Ne lève
-    jamais. Tout clic périme le suivi d'avant sur ce message."""
+    jamais. Tout clic annule, dès son arrivée, le suivi d'avant sur ce message."""
     langue_ = langue.langue_discord(body.get("locale"))
     t = langue.textes(langue_)
     try:
         message = body.get("message")
         message_id = str(message["id"]) if isinstance(message, dict) and message.get("id") else None
-        _SUIVIS.pop(message_id, None)
+        _arreter_le_suivi(message_id)
         vue = await _traiter_clic(db, body, t, langue_)
-        _SUIVIS.pop(message_id, None)
+        _arreter_le_suivi(message_id)      # un autre clic a pu en lancer un entre-temps
         jeton = body.get("token")
         if vue.ordre is not None and message_id is not None and isinstance(jeton, str) and jeton:
-            marque = _SUIVIS[message_id] = object()
             base = _Vue(vue.sans_tete, vue.composants)
-            taches.lancer(suivre(vue.ordre, jeton, message_id, marque, langue_, base, agent_ordres._maintenant()))
+            tache = taches.lancer(suivre(vue.ordre, jeton, langue_, base, agent_ordres._maintenant()))
+            _SUIVIS[message_id] = tache
+            tache.add_done_callback(functools.partial(_oublier, message_id))
         return _reponse(7, vue)
     except Exception:
         return await _erreur(db, body, t)
@@ -795,33 +841,43 @@ async def _ou_en_est(db: AsyncSession, t: dict, ordre_id: str, fini: bool) -> tu
     return _Vue(vue.contenu, vue.composants), False
 
 
-async def suivre(
-    ordre_id: str, jeton: str, message_id: str, marque: object, langue_: str, base: _Vue, debut: datetime
-) -> None:
+async def suivre(ordre_id: str, jeton: str, langue_: str, base: _Vue, debut: datetime) -> None:
     """Le suivi d'un ordre : modifie le message à chaque étape neuve puis au résultat, jusqu'à `SUIVI_MAX` après le clic.
-    S'arrête, sans plus rien écrire, dès qu'un autre clic porte sur le même message. Ne lève jamais."""
+    Une vue ne se tient pour écrite, et le suivi ne finit, que si Discord l'a acceptée ; sinon il relit et réessaie
+    (`SUIVI_ESSAIS` échecs de suite au plus ; après `SUIVI_MAX`, un seul essai). Un autre clic sur le message annule la
+    tâche (`clic`). Ne lève jamais."""
     try:
         t = langue.textes(langue_)
         dernier = (base.contenu, base.composants)
-        while _SUIVIS.get(message_id) is marque:
+        echecs = 0
+        while True:
             depuis = agent_ordres.generation_rendu()
             ecoule = agent_ordres._maintenant() - debut
+            tard = ecoule >= agent_discord.SUIVI_MAX
             async with AsyncSessionLocal() as db:      # une session neuve, fermée avant l'attente
-                lu = await _ou_en_est(db, t, ordre_id, ecoule >= agent_discord.SUIVI_MAX)
+                lu = await _ou_en_est(db, t, ordre_id, tard)
             if lu is None:
                 return
             vue, fini = lu
-            if (vue.contenu, vue.composants) != dernier:
-                if _SUIVIS.get(message_id) is not marque:      # juste avant d'écrire
-                    return
-                await agent_discord._modifier_la_reponse(jeton, vue.contenu, True, vue.composants)
-                dernier = (vue.contenu, vue.composants)
-            if fini:
+            if (vue.contenu, vue.composants) == dernier:
+                echecs = 0
+            elif asyncio.current_task().cancelling():      # juste avant d'écrire
                 return
-            reste = (agent_discord.SUIVI_MAX - ecoule).total_seconds()
-            await agent_ordres.attendre_rendu(min(SUIVI_ATTENTE, reste), depuis)
+            elif await agent_discord._modifier_la_reponse(jeton, vue.contenu, True, vue.composants):
+                dernier, echecs = (vue.contenu, vue.composants), 0
+            else:
+                echecs += 1
+                if tard or echecs >= SUIVI_ESSAIS:
+                    logger.warning(
+                        "Commande /rr-agent missions : suivi abandonné, message non modifié (essais : %d).", echecs
+                    )
+                    return
+            if fini and not echecs:
+                return
+            pause = min(SUIVI_ATTENTE, (agent_discord.SUIVI_MAX - ecoule).total_seconds())
+            if echecs:      # au moins `SUIVI_ENTRE_ESSAIS` avant l'essai suivant, même si un réveil arrive
+                await asyncio.sleep(SUIVI_ENTRE_ESSAIS)
+                pause -= SUIVI_ENTRE_ESSAIS
+            await agent_ordres.attendre_rendu(pause, depuis)
     except Exception as exc:
         logger.warning("Commande /rr-agent missions : suivi interrompu (%s).", type(exc).__name__)
-    finally:
-        if _SUIVIS.get(message_id) is marque:
-            del _SUIVIS[message_id]
