@@ -1189,6 +1189,7 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
             await db.rollback()
             return _refus(404, "Ordre inconnu ou déjà rendu.")
         await db.commit()
+        agent_ordres.signaler_rendu()   # lot « Piloter les missions depuis Discord » : le suivi relit l'étape neuve
         return JSONResponse({"ok": True})
     rendu = await agent_ordres.rendre(
         db, ordre_id, statut,

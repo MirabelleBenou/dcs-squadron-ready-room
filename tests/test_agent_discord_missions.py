@@ -5,6 +5,7 @@
 3. les gestes : ce qui a changé entre deux clics (rien de posé), le double clic, l'ordre égal à celui du Centre,
    l'annulation des deux sortes ;
 4. les textes repris du Centre ; la forme de chaque message ; le jeton d'interaction nulle part ;
+5. le suivi : chaque étape, chaque fin, le suivi périmé.
 
 Hors ligne : la base est celle de `test_agent_discord` ; la base réelle (verrou, courses) se joue au rapport.
 """
@@ -31,7 +32,7 @@ from app.db import get_db
 from app.main import app
 from app.models import AgentOrdre
 from test_agent_discord import (
-    CLIENT_ID, JETON_INTERACTION, MEMBRE_ID, ROLE_AUTRE, ROLE_PILOTE_AGENT, Base, logs_app,
+    CLIENT_ID, JETON_INTERACTION, MEMBRE_ID, ROLE_AUTRE, ROLE_PILOTE_AGENT, Base, Session, logs_app,
 )
 from test_agent_ordres import ADMIN, T0, TestClient, cookie_de_session, donner_un_jeton, serveur_dcs
 
@@ -42,6 +43,7 @@ SEC = timedelta(seconds=1)
 TOUS = ",".join(agent_ordres.TYPES)
 MISSION = "Foothold Caucasus"
 LISTE = [("m-1", MISSION), ("m-2", "Kobuleti CAS"), ("m-3", "Range Caucasus")]
+SUIVRE = missions.suivre      # le vrai suivi : la fixture `banc` le remplace par un double qui note ses arguments
 
 
 # --- Le banc ----------------------------------------------------------------------------------------------------------------
@@ -55,7 +57,15 @@ def banc(monkeypatch):
     horloge = {"t": T0}
     monkeypatch.setattr(agent_ordres, "_maintenant", lambda: horloge["t"])
     db = Base()
-    yield SimpleNamespace(db=db, horloge=horloge)
+    suivis = []
+
+    async def faux_suivi(*args):
+        suivis.append(args)
+
+    monkeypatch.setattr(missions, "suivre", faux_suivi)
+    missions._SUIVIS.clear()
+    yield SimpleNamespace(db=db, horloge=horloge, suivis=suivis)
+    missions._SUIVIS.clear()
 
 
 def inst(cle="DCS.server1", etat="en-cours", *, nom="Campagne Caucase", mission=MISSION, joueurs=7, depuis=-134 * MIN,
@@ -284,10 +294,11 @@ def test_le_droit_perdu_entre_deux_clics_a_chaque_action(banc):
     gestes += [(i, None) for i in tous_les_ids(ordre)]
     assert len(banc.db.ordres) == 1 and any(i.startswith("rra:x:") for i, _ in gestes)
     banc.db.capacites = set()
+    banc.suivis.clear()
     for custom_id, values in gestes:
         rep = clic(banc.db, custom_id, values)
         assert contenu(rep) == FR["dcs_refus_droit"] and rep["data"]["components"] == [], custom_id
-    assert [o.etat for o in banc.db.ordres] == ["pose"]
+    assert [o.etat for o in banc.db.ordres] == ["pose"] and banc.suivis == [] and missions._SUIVIS == {}
 
 
 # --- 2 · les vues ---------------------------------------------------------------------------------------------------------------
@@ -314,7 +325,7 @@ def test_une_instance_ouvre_le_panneau(banc):
     [menu] = menus(rep)
     assert menu["placeholder"] == "Charger une mission"
     assert [o["label"] for o in menu["options"]] == ["Kobuleti CAS", "Range Caucasus"]      # sans la mission qui tourne
-    assert banc.db.commits == 0 and banc.db.ordres == []
+    assert banc.suivis == [] and banc.db.commits == 0 and banc.db.ordres == []
     rep = commande(banc.db, "en-US")
     assert lignes(rep)[1] == "Running · Foothold Caucasus · 2 h 14 · 7 players"
     assert libelles(rep) == ["Pause", "Restart", "Stop", "Refresh"] and menus(rep)[0]["placeholder"] == "Load a mission"
@@ -522,7 +533,7 @@ def test_la_mission_change_entre_la_confirmation_et_le_preavis(banc, changement,
     for libelle in ("1 min", "5 min", "Aucun"):
         rep = clic(banc.db, bouton(confirmation, libelle))
         assert lignes(rep)[0] == "La mission a changé."
-    assert banc.db.ordres == [] and banc.db.commits == 0 and banc.db.journal == []
+    assert banc.db.ordres == [] and banc.db.commits == 0 and banc.db.journal == [] and banc.suivis == []
 
 
 @pytest.mark.parametrize("geste", ["Pause", "Relancer"])
@@ -681,6 +692,7 @@ def test_l_annulation_d_un_ordre_remis_pose_mission_annuler(banc):
         ("mission-annuler", "pose", o.id, "discord")]
     assert agent_ordres.generation() == signaux + 1
     assert lignes(rep)[1] == "Relancer : préavis 1 min. Annulation demandée." and "Annuler l'ordre" not in libelles(rep)
+    assert banc.suivis[-1][0] == o.id
     encore = clic(banc.db, bouton(vue, "Annuler l'ordre"))
     assert lignes(encore)[0] == "Annulation déjà demandée." and len(banc.db.ordres) == 2
 
@@ -733,7 +745,9 @@ def test_l_ordre_d_un_autre_prend_la_place_du_panneau(banc):
         instance_nom="Campagne Caucase", mission="m-2", mission_nom="Kobuleti CAS", preavis_s=0))
     rep = commande(banc.db)
     assert lignes(rep) == ["**Campagne Caucase**", "Charger « Kobuleti CAS » : en attente de l'agent."]
-    assert menus(rep) == []
+    assert menus(rep) == [] and banc.suivis == []           # la commande tapée ne lance pas de suivi
+    clic(banc.db, bouton(rep, "Actualiser"))
+    assert [s[0] for s in banc.suivis] == ["3f1c0b1e-0000-4000-8000-000000000001"]
 
 
 def test_un_refus_s_affiche_en_premiere_ligne(banc):
@@ -866,7 +880,7 @@ def test_une_exception_imprevue(banc, monkeypatch, caplog):
     rep = asyncio.run(missions.clic(banc.db, corps_clic(bouton(panneau, "Pause"))))
     assert rep == {"type": 4, "data": {"flags": 64, "content": FR["dcs_erreur"], "components": [],
                                        "allowed_mentions": {"parse": []}}}
-    assert banc.db.rollbacks == 1 and banc.db.ordres == []
+    assert banc.db.rollbacks == 1 and banc.db.ordres == [] and banc.suivis == []
     monkeypatch.setattr(missions, "_lire", casse)
     assert contenu(commande(banc.db, "en-US")) == EN["dcs_erreur"]
     assert "base cassée" in logs_app(caplog) and JETON_INTERACTION not in logs_app(caplog)
@@ -877,6 +891,240 @@ def test_le_jeton_d_interaction_n_est_ni_au_journal_ni_en_base(banc, caplog):
     une_instance(banc)
     banc.db.profils[int(MEMBRE_ID)] = SimpleNamespace()
     vue = clic(banc.db, bouton(commande(banc.db), "Pause"))
+    assert banc.suivis[0][1] == JETON_INTERACTION
     for objet in banc.db.ordres + banc.db.journal:
         assert JETON_INTERACTION not in repr(vars(objet))
     assert JETON_INTERACTION not in logs_app(caplog) and JETON_INTERACTION not in json.dumps(vue)
+
+
+# --- 5 · le suivi ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def suivi(monkeypatch, banc):
+    """Le suivi sans attente réelle : l'attente avance l'horloge et joue l'étape suivante ; les `PATCH` s'enregistrent."""
+    Session.ouvertes = 0
+    appels, attentes, etapes = [], [], []
+
+    async def faux_bot(methode, chemin, *, json_body=None):
+        forme_composants(json_body["components"])
+        assert json_body["allowed_mentions"] == {"parse": []} and len(json_body["content"]) <= 2000
+        appels.append((methode, chemin, json_body))
+        return SimpleNamespace(status_code=200, text="")
+
+    async def faux_attendre(secondes, depuis=None):
+        assert Session.ouvertes == 0            # aucune connexion tenue pendant l'attente
+        assert 0 < secondes <= 10
+        attentes.append(secondes)
+        banc.horloge["t"] += timedelta(seconds=secondes)
+        if etapes:
+            etapes.pop(0)()
+        return False
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", faux_bot)
+    monkeypatch.setattr(agent_ordres, "attendre_rendu", faux_attendre)
+    monkeypatch.setattr(missions, "AsyncSessionLocal", lambda: Session(banc.db))
+    return SimpleNamespace(appels=appels, attentes=attentes, etapes=etapes, banc=banc)
+
+
+def lancer(banc, preavis="1 min"):
+    """Une relance posée depuis Discord ; rend l'ordre et les arguments du suivi que le clic a lancé."""
+    une_instance(banc)
+    _, confirmation = _confirmation(banc)
+    clic(banc.db, bouton(confirmation, preavis))
+    return banc.db.ordres[0], banc.suivis[-1]
+
+
+def mettre(o, **plus):
+    def etape():
+        for cle, v in plus.items():
+            setattr(o, cle, v)
+    return etape
+
+
+def test_le_suivi_modifie_a_chaque_etape_puis_au_resultat(suivi):
+    o, args = lancer(suivi.banc)
+    suivi.etapes[:] = [
+        lambda: None,
+        mettre(o, etat="remis", remis_le=T0, etape="preavis"),
+        lambda: None,
+        mettre(o, etape="chargement"),
+        mettre(o, etat="fait", detail="mission relancée", rendu_le=T0),
+    ]
+    asyncio.run(SUIVRE(*args))
+    assert [c[2]["content"].split("\n")[1] for c in suivi.appels] == [
+        "Relancer : préavis 1 min.", "Relancer : chargement.", "Relancer : fait. Mission relancée."]
+    assert [libelles({"data": c[2]}) for c in suivi.appels] == [
+        ["Annuler l'ordre", "Actualiser"], ["Actualiser"], ["Retour au panneau"]]
+    assert {(c[0], c[1]) for c in suivi.appels} == {
+        ("PATCH", f"/webhooks/{CLIENT_ID}/{JETON_INTERACTION}/messages/@original")}
+    assert set(suivi.attentes) == {10} and missions._SUIVIS == {}
+
+
+@pytest.mark.parametrize("plus, verdict", [
+    ({"etat": "fait", "detail": "mission relancée"}, "Relancer : fait. Mission relancée."),
+    ({"etat": "refuse", "detail": "la mission a changé"}, "Relancer : refusé. La mission a changé."),
+    ({"etat": "echec", "detail": "DCS n'a pas répondu"}, "Relancer : échec. DCS n'a pas répondu."),
+    ({"etat": "echec", "detail": "disque_plein"}, "Relancer : échec. disque\\_plein"),
+    ({"etat": "refuse", "detail": "annulé"}, "Relancer : annulé."),
+])
+def test_le_suivi_les_resultats(suivi, plus, verdict):
+    o, args = lancer(suivi.banc)
+    suivi.etapes[:] = [mettre(o, **plus)]
+    asyncio.run(SUIVRE(*args))
+    [(_, _, corps_)] = suivi.appels
+    assert corps_["content"] == "**Campagne Caucase**\n" + verdict
+    assert libelles({"data": corps_}) == ["Retour au panneau"]
+
+
+def test_le_suivi_expire_a_deux_minutes(suivi):
+    _, args = lancer(suivi.banc)
+    asyncio.run(SUIVRE(*args))
+    assert [c[2]["content"].split("\n")[1] for c in suivi.appels] == [
+        "Relancer : non récupéré sous 2 min. L'agent n'a pas appelé."]
+    assert suivi.banc.horloge["t"] - T0 == 2 * MIN and missions._SUIVIS == {}
+
+
+def test_le_suivi_sans_reponse_compte_le_preavis(suivi):
+    o, args = lancer(suivi.banc, "5 min")
+    mettre(o, etat="remis", remis_le=T0, etape="preavis")()
+    asyncio.run(SUIVRE(*args))
+    # Sans réponse à 10 min après la remise plus le préavis : 15 min, au-delà des 14 du jeton.
+    assert [c[2]["content"].split("\n")[1] for c in suivi.appels][-1] == FR["dcs_sans_resultat"].replace("{ordre}", "Relancer")
+    assert libelles({"data": suivi.appels[-1][2]}) == ["Actualiser"]
+    assert suivi.banc.horloge["t"] - T0 == 14 * MIN
+    suivi.appels.clear()
+    o.preavis_s = 0
+    suivi.banc.horloge["t"] = T0
+    missions._SUIVIS[args[2]] = args[3]      # le même clic rejoué, sans préavis : 10 min après la remise
+    asyncio.run(SUIVRE(*args))
+    assert suivi.appels[-1][2]["content"].split("\n")[1] == FR["dcs_sans_reponse"].replace("{ordre}", "Relancer")
+    assert suivi.banc.horloge["t"] - T0 == 10 * MIN
+
+
+def test_le_suivi_ordre_purge(suivi):
+    _, args = lancer(suivi.banc)
+    suivi.banc.db.ordres = []
+    asyncio.run(SUIVRE(*args))
+    assert suivi.appels == [] and missions._SUIVIS == {}
+
+
+def test_un_suivi_perime_n_ecrit_plus(suivi):
+    o, premier = lancer(suivi.banc)
+    clic(suivi.banc.db, f"rra:p:1:{missions._empreinte('DCS.server1')}")        # un second clic, même message
+    second = suivi.banc.suivis[-1]
+    assert premier[3] is not second[3] and missions._SUIVIS == {"900": second[3]}
+    mettre(o, etat="fait", detail="mission relancée")()
+    asyncio.run(SUIVRE(*premier))
+    assert suivi.appels == [] and missions._SUIVIS == {"900": second[3]}
+    asyncio.run(SUIVRE(*second))
+    assert len(suivi.appels) == 1 and missions._SUIVIS == {}
+
+
+def test_un_clic_pendant_l_attente_arrete_le_suivi(suivi):
+    o, args = lancer(suivi.banc)
+
+    def clic_puis_resultat():
+        missions._SUIVIS.pop("900")
+        mettre(o, etat="fait")()
+
+    suivi.etapes[:] = [clic_puis_resultat]
+    asyncio.run(SUIVRE(*args))
+    assert suivi.appels == []
+
+
+def test_un_clic_entre_la_lecture_et_l_ecriture(suivi, monkeypatch):
+    o, args = lancer(suivi.banc)
+    mettre(o, etat="fait")()
+    vrai = missions._ou_en_est
+
+    async def puis_un_clic(*a):
+        lu = await vrai(*a)
+        missions._SUIVIS.pop("900")
+        return lu
+
+    monkeypatch.setattr(missions, "_ou_en_est", puis_un_clic)
+    asyncio.run(SUIVRE(*args))
+    assert suivi.appels == []
+
+
+def test_le_suivi_apres_un_refus_ne_le_retire_qu_a_l_etape_neuve(suivi):
+    o, _ = lancer(suivi.banc)
+    clic(suivi.banc.db, f"rra:gpa:1:{missions._empreinte('DCS.server1')}:{missions._empreinte(MISSION)}:")
+    args = suivi.banc.suivis[-1]
+    suivi.etapes[:] = [lambda: None, mettre(o, etat="remis", remis_le=T0, etape="chargement"),
+                       mettre(o, etat="fait")]
+    asyncio.run(SUIVRE(*args))
+    assert [c[2]["content"].split("\n")[1] for c in suivi.appels] == ["Relancer : chargement.", "Relancer : fait."]
+
+
+def test_le_suivi_nomme_le_serveur_et_survit_a_son_retrait(suivi):
+    serveur(suivi.banc.db, 1, [inst()], nom="Alpha")
+    serveur(suivi.banc.db, 2, [], nom="Bravo")
+    clic(suivi.banc.db, bouton(commande(suivi.banc.db), "Pause"))
+    o = suivi.banc.db.ordres[0]
+    suivi.etapes[:] = [mettre(o, etat="remis", remis_le=T0),
+                       lambda: (setattr(suivi.banc.db.serveurs[0], "retire_le", T0), mettre(o, etat="refuse",
+                                                                                            detail="Serveur retiré.")())]
+    asyncio.run(SUIVRE(*suivi.banc.suivis[-1]))
+    assert [c[2]["content"] for c in suivi.appels] == [
+        "**Campagne Caucase** · Alpha\nPause : en cours.", "**Campagne Caucase**\nPause : refusé. Serveur retiré."]
+
+
+def test_le_suivi_ne_leve_jamais(suivi, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    _, args = lancer(suivi.banc)
+
+    async def casse(*a):
+        raise RuntimeError("boum " + JETON_INTERACTION)
+
+    monkeypatch.setattr(missions, "_ou_en_est", casse)
+    asyncio.run(SUIVRE(*args))
+    assert "suivi interrompu (RuntimeError)" in logs_app(caplog) and JETON_INTERACTION not in logs_app(caplog)
+    assert missions._SUIVIS == {}
+
+
+def test_le_suivi_est_une_tache_gardee(banc, monkeypatch):
+    from app import taches
+
+    une_instance(banc)
+    panneau = commande(banc.db)
+    vus = []
+
+    async def lent(*args):
+        vus.append(len(taches._TACHES))
+
+    monkeypatch.setattr(missions, "suivre", lent)
+
+    async def scenario():
+        await missions.clic(banc.db, corps_clic(bouton(panneau, "Pause")))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+    assert vus == [1]
+
+
+def test_une_etape_de_l_agent_reveille_le_suivi(banc):
+    """`rendre_un_ordre` signale après le commit d'une étape."""
+    jeton = donner_un_jeton(banc.db)
+    banc.db.ordres.append(AgentOrdre(id="o-1", serveur_id=1, type="mission-relancer", etat="remis", emis_le=T0,
+                                     remis_le=T0, par_nom="Kestrel", source="discord"))
+    signaux = []
+    vrai = agent_ordres.signaler_rendu
+
+    async def _db():
+        return banc.db
+
+    app.dependency_overrides[get_db] = _db
+    agent_ordres.signaler_rendu = lambda: signaux.append(banc.db.commits)
+    try:
+        client = TestClient(app, follow_redirects=False)
+        entetes = {"Authorization": f"Bearer {jeton}"}
+        r = client.post("/api/agent/ordres/o-1", json={"statut": "en-cours", "detail": "préavis"}, headers=entetes)
+        assert r.status_code == 200 and signaux == [1]
+        r = client.post("/api/agent/ordres/inconnu", json={"statut": "en-cours"}, headers=entetes)
+        assert r.status_code == 404 and signaux == [1]
+    finally:
+        agent_ordres.signaler_rendu = vrai
+        app.dependency_overrides.clear()

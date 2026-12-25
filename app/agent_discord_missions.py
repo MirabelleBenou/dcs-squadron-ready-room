@@ -10,7 +10,7 @@ Rien ne vit en mémoire entre deux clics : le `custom_id` porte l'action, le ser
 pour un geste qui agit, ce que la personne a vu (l'empreinte de la mission, son `depuis`, l'empreinte de la mission à charger,
 le préavis) ; une annulation porte l'identifiant de l'ordre qu'elle vise. Ni nom ni `cle` en clair.
 
-Le jeton d'interaction ne va jamais en base, au journal ni dans un log.
+Le jeton d'interaction ne va qu'à la tâche de suivi : jamais en base, au journal ni dans un log.
 """
 from __future__ import annotations
 
@@ -25,9 +25,10 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent as agent_mod
-from app import agent_discord, agent_etat, agent_missions, agent_ordres, langue
+from app import agent_discord, agent_etat, agent_missions, agent_ordres, langue, taches
 from app.capabilities import AGENT_PILOT, has_capability
 from app.command import journal
+from app.db import AsyncSessionLocal
 from app.models import AgentOrdre, Profile
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,8 @@ LIBELLE_MAX = 100
 OPTIONS_MAX = 25
 MENUS_INSTANCES_MAX = 5
 MENUS_MISSIONS_MAX = 4
+# Le suivi : l'attente d'un résultat, par tranches ; il s'arrête à `agent_discord.SUIVI_MAX` après le clic.
+SUIVI_ATTENTE = 10
 
 # Les styles de bouton de Discord : bleu, gris, rouge.
 _BLEU, _GRIS, _ROUGE = 1, 2, 4
@@ -84,6 +87,10 @@ DETAILS = {
     "jeton remplacé": "dcs_m_srv_d_jeton_remplace",
     "jeton révoqué": "dcs_m_srv_d_jeton_revoque",
 }
+
+# Un suivi au plus par message : `message.id` -> la marque du suivi qui a encore le droit d'écrire.
+_SUIVIS: dict[str, object] = {}
+
 
 @dataclass
 class _Vue:
@@ -729,11 +736,92 @@ async def commande(db: AsyncSession, body: dict) -> dict:
 
 
 async def clic(db: AsyncSession, body: dict) -> dict:
-    """Un clic sur le panneau (`custom_id` en `rra:`) : modifie le message. Ne lève jamais."""
+    """Un clic sur le panneau (`custom_id` en `rra:`) : modifie le message, et suit l'ordre actif qu'il montre. Ne lève
+    jamais. Tout clic périme le suivi d'avant sur ce message."""
     langue_ = langue.langue_discord(body.get("locale"))
     t = langue.textes(langue_)
     try:
+        message = body.get("message")
+        message_id = str(message["id"]) if isinstance(message, dict) and message.get("id") else None
+        _SUIVIS.pop(message_id, None)
         vue = await _traiter_clic(db, body, t, langue_)
+        _SUIVIS.pop(message_id, None)
+        jeton = body.get("token")
+        if vue.ordre is not None and message_id is not None and isinstance(jeton, str) and jeton:
+            marque = _SUIVIS[message_id] = object()
+            base = _Vue(vue.sans_tete, vue.composants)
+            taches.lancer(suivre(vue.ordre, jeton, message_id, marque, langue_, base, agent_ordres._maintenant()))
         return _reponse(7, vue)
     except Exception:
         return await _erreur(db, body, t)
+
+
+# --- Le suivi -----------------------------------------------------------------------------------------------------------------
+
+
+def _verdict(t: dict, ordre: AgentOrdre, maintenant: datetime) -> str | None:
+    """Le verdict d'un ordre fini, ou `None` tant qu'il est actif (`etat_affiche`, préavis compris)."""
+    etat = agent_ordres.etat_affiche(ordre, maintenant)
+    nom = _nom_ordre(t, ordre.type, ordre.mission_nom)
+    if etat == "refuse" and _norme(ordre.detail or "") == "annulé":
+        cle = "dcs_m_annule"
+    else:
+        cle = {"fait": "dcs_fait", "refuse": "dcs_refuse", "echec": "dcs_echec", "expire": "dcs_m_expire",
+               "sans_reponse": "dcs_sans_reponse"}.get(etat)
+    if cle is None:
+        return None
+    return agent_discord._remplir(t[cle], resultat=_detail(t, ordre.detail), ordre=nom)
+
+
+async def _ou_en_est(db: AsyncSession, t: dict, ordre_id: str, fini: bool) -> tuple[_Vue, bool] | None:
+    """Ce que le message doit montrer de cet ordre, et « c'est fini » ; `None` quand la file ne le garde plus. `fini` : le
+    jeton de Discord touche à sa fin."""
+    ordre = await db.get(AgentOrdre, ordre_id)
+    if ordre is None:
+        return None
+    monde = await _lire(db)
+    empreinte = _empreinte(ordre.instance)
+    trouve = monde.trouver(ordre.serveur_id, empreinte)
+    instance = trouve[1] if trouve else None
+    titre = _titre(monde, ordre.serveur_id, instance["nom"] if instance else ordre.instance_nom or ordre.instance)
+    verdict = _verdict(t, ordre, monde.maintenant)
+    if verdict is not None:
+        return _vue_resultat(t, titre, ordre.serveur_id, empreinte, verdict), True
+    if fini:
+        texte = agent_discord._remplir(t["dcs_sans_resultat"], ordre=_nom_ordre(t, ordre.type, ordre.mission_nom))
+        bouton = _bouton(t["dcs_m_actualiser"], f"{PREFIXE}p:{ordre.serveur_id}:{empreinte}")
+        return _Vue(f"{titre}\n{texte}", [_rangee(bouton)]), True
+    vue = await _vue_ordre(db, t, monde, ordre, ordre.serveur_id, instance)
+    return _Vue(vue.contenu, vue.composants), False
+
+
+async def suivre(
+    ordre_id: str, jeton: str, message_id: str, marque: object, langue_: str, base: _Vue, debut: datetime
+) -> None:
+    """Le suivi d'un ordre : modifie le message à chaque étape neuve puis au résultat, jusqu'à `SUIVI_MAX` après le clic.
+    S'arrête, sans plus rien écrire, dès qu'un autre clic porte sur le même message. Ne lève jamais."""
+    try:
+        t = langue.textes(langue_)
+        dernier = (base.contenu, base.composants)
+        while _SUIVIS.get(message_id) is marque:
+            depuis = agent_ordres.generation_rendu()
+            ecoule = agent_ordres._maintenant() - debut
+            async with AsyncSessionLocal() as db:      # une session neuve, fermée avant l'attente
+                lu = await _ou_en_est(db, t, ordre_id, ecoule >= agent_discord.SUIVI_MAX)
+            if lu is None:
+                return
+            vue, fini = lu
+            if (vue.contenu, vue.composants) != dernier:
+                if _SUIVIS.get(message_id) is not marque:      # juste avant d'écrire
+                    return
+                await agent_discord._modifier_la_reponse(jeton, vue.contenu, True, vue.composants)
+                dernier = (vue.contenu, vue.composants)
+            if fini:
+                return
+            reste = (agent_discord.SUIVI_MAX - ecoule).total_seconds()
+            await agent_ordres.attendre_rendu(min(SUIVI_ATTENTE, reste), depuis)
+    except Exception as exc:
+        logger.warning("Commande /rr-agent missions : suivi interrompu (%s).", type(exc).__name__)
+    finally:
+        if _SUIVIS.get(message_id) is marque:
+            del _SUIVIS[message_id]
