@@ -27,6 +27,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - Command Center, DCS Server tab: pick an instance to pause, resume, restart or stop its mission, or to load another one from the server's list. Requires agent RRA-V1.11.0, with "Control the server from the Ready Room" ticked.
 - With players connected, a notice shows in the game first: 1 minute by default, 5 minutes or none. The order can be cancelled during the notice.
 - On a large screen, the tab uses the full width.
+- On Discord, `/rr-agent missions` opens the same controls in a message visible to the requester only: buttons to pause, resume, restart or stop, a menu to load a mission. The message follows the order through to its result.
 
 **Operations map: two satellite views**
 - "DCS sat" (our captures of the game, Syria for now) and "Real sat" (Esri's imagery, on every theatre) sit next to "Map". "DCS sat" is greyed out where there is no capture.

@@ -877,7 +877,7 @@ def test_une_exception_imprevue(banc, monkeypatch, caplog):
         raise RuntimeError("base cassée " + JETON_INTERACTION)
 
     monkeypatch.setattr(agent_ordres, "poser", casse)
-    rep = asyncio.run(missions.clic(banc.db, corps_clic(bouton(panneau, "Pause"))))
+    rep = forme(asyncio.run(missions.clic(banc.db, corps_clic(bouton(panneau, "Pause")))))
     assert rep == {"type": 4, "data": {"flags": 64, "content": FR["dcs_erreur"], "components": [],
                                        "allowed_mentions": {"parse": []}}}
     assert banc.db.rollbacks == 1 and banc.db.ordres == [] and banc.suivis == []
@@ -1000,6 +1000,23 @@ def test_le_suivi_sans_reponse_compte_le_preavis(suivi):
     asyncio.run(SUIVRE(*args))
     assert suivi.appels[-1][2]["content"].split("\n")[1] == FR["dcs_sans_reponse"].replace("{ordre}", "Relancer")
     assert suivi.banc.horloge["t"] - T0 == 10 * MIN
+
+
+def test_le_suivi_dit_l_annulation_demandee(suivi):
+    """Une annulation posée d'ailleurs (le Centre) : le suivi la dit, puis dit l'ordre annulé."""
+    o, args = lancer(suivi.banc)
+    annulation = AgentOrdre(id="a-1", serveur_id=1, type="mission-annuler", etat="pose", emis_le=T0, par_nom="Kestrel",
+                            source="centre", instance="DCS.server1", annule=o.id)
+
+    def demander():
+        mettre(o, etat="remis", remis_le=T0, etape="preavis")()
+        suivi.banc.db.ordres.append(annulation)
+
+    suivi.etapes[:] = [demander, mettre(o, etat="refuse", detail="annulé")]
+    asyncio.run(SUIVRE(*args))
+    assert [c[2]["content"].split("\n")[1] for c in suivi.appels] == [
+        "Relancer : préavis 1 min. Annulation demandée.", "Relancer : annulé."]
+    assert libelles({"data": suivi.appels[0][2]}) == ["Actualiser"]
 
 
 def test_le_suivi_ordre_purge(suivi):
