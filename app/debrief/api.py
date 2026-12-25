@@ -49,6 +49,7 @@ from app.debrief import pistes as pistes_mod
 from app.debrief import rattachement
 from app.debrief import report_facts
 from app.debrief import revision
+from app.debrief import routes_seance
 from app.debrief.acmi import AcmiParseError, parse_acmi
 from app.debrief.debriefer import DebrieferParseError, parse_debrief_log
 from app.debrief.display import beautify_mission_title
@@ -4637,6 +4638,8 @@ async def fusionner_sessions(
         await db.flush()
         await _recopier_identifications(db, source.id, gardee.id)
         await engine.recompute_session(db, gardee.id)
+        # Lot « La route prévue » : les choix de route de la source rejoignent la mission gardée.
+        await routes_seance.fusionner_choix(db, source.id, gardee.id)
         dossier_source = await _supprimer_session(db, source)
         avant, apres = rattachement.etats_fusionner(titre_source, len(fichiers))
         journal.consigner(

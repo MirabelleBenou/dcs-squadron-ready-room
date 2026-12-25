@@ -121,6 +121,7 @@ import app.depots as depots
 import app.discord_droits as discord_droits
 from app import discord_rsvp, events, taches
 from app.config import settings
+from app.debrief_models import DebriefSession, RouteGardee
 from app.models import Depot, DepotMessage, Event, OccurrenceMessage, Presence, Profile, RoleCapability, Squadron, SquadronMembership
 from test_acces_invite import INVITE
 from test_discord_droits import (
@@ -276,7 +277,14 @@ class _Base:
             pid = next(v for v in valeurs if isinstance(v, int))
             etat = self.reponses.get((ev, jour, pid))
             return _Resultat([etat] if etat else [])
+        # Lot « La route prévue » : la purge lit les travaux échus, les séances et les routes gardées (ici : ni séance
+        # ni route gardée ; `test_routes_seance.py` les joue).
+        if entite in (DebriefSession, RouteGardee):
+            return _Resultat([])
         assert entite is Depot, entite
+        if desc[0]["name"] == "Depot" and any(isinstance(v, list) for v in valeurs):
+            ids = next(v for v in valeurs if isinstance(v, list))
+            return _Resultat(d for d in self.depots.values() if d.id in ids and d.kind == "travail")
         if desc[0]["name"] == "count":   # `_compter_multiples` : les paquets et calques d'une occurrence
             p = _params(stmt)
             return _Resultat([sum(

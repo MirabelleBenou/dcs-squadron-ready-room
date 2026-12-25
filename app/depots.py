@@ -1016,16 +1016,24 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
     """Efface les lignes dont `occ_date` précède de plus de 30 jours `aujourd_hui` (un dépôt à J−30 est
     gardé, à J−31 effacé) avec leurs fichiers, puis les fichiers sans ligne (la cascade d'un évènement
     supprimé ne les voit pas), enfin les temporaires de `_tmp/` de plus de 24 h. Rend (lignes effacées, fichiers sans ligne
-    effacés) ; ne journalise qu'un compte, jamais un nom."""
+    effacés) ; ne journalise qu'un compte, jamais un nom.
+    Lot « La route prévue » (`rr-v2.0.1+17`) : les routes d'un travail échu dont le jour a une séance se gardent dans la
+    même transaction que son effacement ; une route gardée dont le jour n'a plus de séance s'efface."""
+    from app.debrief import routes_seance   # à l'appel : `routes_seance` importe ce module en tête
+
     limite = aujourd_hui - timedelta(days=JOURS_DE_GARDE)
     echus = list(
         (await db.execute(select(Depot.id).where(Depot.occ_date < limite))).scalars().all()
     )
     paires: list[tuple[str, str]] = []
     if echus:
+        # Lot « La route prévue » : les routes se gardent avant le `delete`, dans la même transaction.
+        await routes_seance.garder_routes(db, echus)
         # Les messages Discord des travaux échus se lisent avant le `delete` : la cascade les emporte.
         paires = await _paires_des_messages(db, echus)
         await db.execute(delete(Depot).where(Depot.id.in_(echus)))
+    routes_effacees = await routes_seance.effacer_routes_sans_seance(db)
+    if echus or routes_effacees:
         await db.commit()
     non_effaces = sum(1 for depot_id in echus if not _effacer_fichier(depot_id))
     a_effacer = len(paires) if settings.bot_token_present else 0   # ce que la purge soumet vraiment à Discord
@@ -1049,7 +1057,8 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
     temporaires = _purger_temporaires()
     logger.info(
         "Purge des dépôts : %d ligne(s) échue(s) effacée(s), %d fichier(s) sans ligne effacé(s), "
-        "%d temporaire(s) périmé(s) effacé(s), %d fichier(s) non effacé(s), %d message(s) Discord soumis à l'effacement",
-        len(echus), sans_ligne, temporaires, non_effaces, a_effacer,
+        "%d temporaire(s) périmé(s) effacé(s), %d fichier(s) non effacé(s), %d message(s) Discord soumis à l'effacement, "
+        "%d route(s) gardée(s) effacée(s) faute de séance",
+        len(echus), sans_ligne, temporaires, non_effaces, a_effacer, routes_effacees,
     )
     return len(echus), sans_ligne

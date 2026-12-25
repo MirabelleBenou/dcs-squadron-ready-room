@@ -706,3 +706,40 @@ class DebriefReportRun(Base):
     lance_par_profile_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("profiles.id"), nullable=True
     )
+
+
+class RouteGardee(Base):
+    """Lot « La route prévue » (`rr-v2.0.1+17`, migration 0073) -- les routes d'un travail partagé que la purge des
+    dépôts a effacé, gardées tant que leur jour a une séance. Rangée par jour et non par séance : une fusion de
+    séances n'y touche pas. `depot_id` : celui du dépôt disparu (aucune clé étrangère) ; `depose_le` : son
+    `updated_at` ; `routes` : la sortie de `routes_prevues.lire_travail`, rien d'autre du travail."""
+
+    __tablename__ = "route_gardee"
+    __table_args__ = (Index("ix_route_gardee_occ_date", "occ_date"),)
+
+    depot_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    occ_date: Mapped[date] = mapped_column(Date, nullable=False)
+    profile_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("profiles.id"), nullable=False)
+    depose_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    routes: Mapped[list] = mapped_column(JSONB, nullable=False)
+
+
+class RouteChoix(Base):
+    """Lot « La route prévue » (`rr-v2.0.1+17`, migration 0073) -- la route choisie à la main pour le vol d'un objet
+    d'une séance ; `cle` à `NULL` : aucune route. Sans ligne, le choix est automatique. Par objet et non par vol :
+    le choix survit à un recalcul, qui n'y touche pas."""
+
+    __tablename__ = "route_choix"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("debrief_session.id", ondelete="CASCADE"), primary_key=True
+    )
+    object_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    cle: Mapped[str | None] = mapped_column(Text, nullable=True)
+    profile_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("profiles.id"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
