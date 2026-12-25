@@ -101,7 +101,7 @@ def test_demo_mur_route_par_route(monkeypatch):
         assert reponse.json() == MUR_DEMO, (methode, chemin)
         eprouvees += 1
     # Toutes : les chemins machine, `/auth/logout` et `/auth/lien` compris (le mur invité, lui, en laisse 67).
-    assert eprouvees == 86      # +1 : `POST /api/agent/missions` (lot « Piloter les missions ») ; +1 : `POST /api/agent/diagnostic` (lot « Le diagnostic de l'agent ») ; +4 : les routes des serveurs DCS et du calque (lot « Plusieurs serveurs DCS ») ; +1 : `POST /api/agent/etat` (lot « L'état du serveur DCS ») ; +2 : les routes d'ordres de l'agent (`POST /api/agent/ordres/{id}`, `POST /api/command/agent/ordres`) ; +1 : `PUT /api/command/rights/agent-pilot` ; +3 : `POST`, `PUT` et `DELETE /api/agenda` (lot « Mon agenda »)
+    assert eprouvees == 88      # +1 : `POST /api/agent/missions` (lot « Piloter les missions ») ; +1 : `POST /api/agent/diagnostic` (lot « Le diagnostic de l'agent ») ; +4 : les routes des serveurs DCS et du calque (lot « Plusieurs serveurs DCS ») ; +1 : `POST /api/agent/etat` (lot « L'état du serveur DCS ») ; +2 : les routes d'ordres de l'agent (`POST /api/agent/ordres/{id}`, `POST /api/command/agent/ordres`) ; +1 : `PUT /api/command/rights/agent-pilot` ; +3 : `POST`, `PUT` et `DELETE /api/agenda` (lot « Mon agenda ») ; +2 : `PUT` et `DELETE …/flights/{flight_id}/route` (lot « La route prévue »)
 
 
 def test_demo_mur_avec_cookie_membre(monkeypatch):
