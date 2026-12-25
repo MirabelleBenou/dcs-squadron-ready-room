@@ -75,7 +75,7 @@ def ecran(navigateur):
     `depots` à `None` : la liste est refusée, 403) ; `.refus` fait refuser le prochain `PUT` ; `.ecritures` les note."""
     contextes, erreurs = [], []
 
-    def ouvrir(occurrence, depots=(), *, lecteur=True, admin=False, largeur=390, langue="fr"):
+    def ouvrir(occurrence, depots=(), *, lecteur=True, admin=False, largeur=390, hauteur=844, langue="fr"):
         moi = {"id": MOI, "name": "Kestrel", "avatar_hash": None, "lang": langue, "squadron": None,
                "capabilities": [], "is_admin": admin, "name_prefixes": [], "command_rank": None, "invite": None,
                "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None,
@@ -123,7 +123,7 @@ def ecran(navigateur):
                 return rendre(fixes[chemin])
             return rendre({"detail": "Introuvable."}, 404)
 
-        contexte = navigateur.new_context(viewport={"width": largeur, "height": 844}, has_touch=largeur < 1024,
+        contexte = navigateur.new_context(viewport={"width": largeur, "height": hauteur}, has_touch=largeur < 1024,
                                           locale="fr-FR" if langue == "fr" else "en-GB")
         contextes.append(contexte)
         page = contexte.new_page()
@@ -187,7 +187,7 @@ def test_ordre_des_sections_et_un_trait_entre_elles(ecran):
 
 
 def test_mes_choix_s_ouvre_apres_une_premiere_reponse_et_se_resume(ecran):
-    vu = ecran(_occurrence(None, description=""), None)
+    vu = ecran(_occurrence(None, description=""), None, hauteur=600)
     page = vu.page
     assert boite(page)[0] is False
     repondre_a(page, "present")
@@ -199,10 +199,9 @@ def test_mes_choix_s_ouvre_apres_une_premiere_reponse_et_se_resume(ecran):
     page.locator("#aircraft-add-btn").click()
     menu = page.locator("#aircraft-dropdown")
     expect(menu).to_be_visible()
-    # Le menu s'affiche entier, fiche courte comprise : il tient dans le corps de la fenêtre sans être coupé.
+    # Le menu s'affiche entier, fiche courte comprise : la fenêtre défile au besoin, rien n'en est coupé.
     assert page.evaluate("""() => { const m = document.querySelector('#aircraft-dropdown'),
-        c = m.closest('.modal-body'); m.scrollIntoView({block: 'nearest'});
-        const r = m.getBoundingClientRect(), b = c.getBoundingClientRect();
+        r = m.getBoundingClientRect(), b = m.closest('.modal-body').getBoundingClientRect();
         return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }""")
     page.locator('#rsvp-prefs > summary').click()
     expect(menu).to_be_hidden()

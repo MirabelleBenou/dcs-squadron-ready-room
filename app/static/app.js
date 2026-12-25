@@ -23351,6 +23351,7 @@ function wireStaticUI(){
       $("#aircraft-filter").value = "";
       renderAircraftOptions();
       $("#aircraft-filter").focus();
+      dd.scrollIntoView({block:"nearest"});   // Lot « La fenêtre d'un évènement réorganisée » : le menu entier, fiche courte comprise
     }
   });
   $("#aircraft-filter").addEventListener("input", ()=> renderAircraftOptions());

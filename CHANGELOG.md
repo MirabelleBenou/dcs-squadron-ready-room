@@ -18,6 +18,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - A pilot marked present can send a briefing from Mission Plan's Briefing Generator to the event sheet. Everyone signed up as present or maybe opens it there, in a new tab.
 - "Post on Discord" attaches the PDF to the bot's message: anyone in the channel can open it. The bot needs the "Attach Files" permission; channels where it lacks it are not offered.
 
+**Event sheet: a clearer layout**
+- One order for everyone: your answer, the description, the briefings, the shared files, then the roster. On a phone, the briefing shows as soon as the sheet opens.
+- "My choices" folds into one line that sums them up; it opens by itself after a first answer.
+- Every shared file now uses the same line, the mission map included.
+
 **DCS server: control the missions**
 - Command Center, DCS Server tab: pick an instance to pause, resume, restart or stop its mission, or to load another one from the server's list. Requires agent RRA-V1.11.0, with "Control the server from the Ready Room" ticked.
 - With players connected, a notice shows in the game first: 1 minute by default, 5 minutes or none. The order can be cancelled during the notice.
