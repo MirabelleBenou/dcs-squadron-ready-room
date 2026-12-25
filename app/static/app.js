@@ -13206,7 +13206,7 @@ function renderCarte(garderVue){
       <div class="carte-bas">
         <div id="carte-profil" class="carte-profil"${CARTE_PLEIN.profil ? "" : " hidden"}></div>
         <p class="note" id="carte-fond-note" hidden>${escapeHtml(t("carte_fond_absent"))}</p>
-        <p class="note" id="carte-reel-note" role="status"${carteEtat.reelMuet ? ">" + escapeHtml(t("carte_reel_absent")) : " hidden>"}</p>
+        <p class="${carteEtat.reelMuet ? "note" : "sr-only"}" id="carte-reel-note" role="status">${carteEtat.reelMuet ? escapeHtml(t("carte_reel_absent")) : ""}</p>
         <div class="carte-bande">${carteQuandHtml()}${carteProfilBoutonHtml()}</div>
       </div>
     </div>
@@ -13737,7 +13737,7 @@ function carteAppliquerCouches(){
   vis("ops-reperes", e.couches.reperes);
   // Lot « La zone de frappe au débrief » : la photo satellite suit la vue choisie et la case « Fond » ; l'imagerie réelle de même.
   (carte.getStyle().layers || []).filter(l=> l.id.startsWith("ops-sat-")).forEach(l=> vis(l.id, carteImageVisible("sat")));
-  vis("ops-reel", carteImageVisible("reel"));
+  vis("ops-reel", !!carte.carteChargee && carteImageVisible("reel"));   // après le `load` seulement : voir `carteCouches`
   if(carte.carteReelSuivre) carte.carteReelSuivre();   // Lot « rr-carte-deux-satellites » : l'attente de la première tuile suit ce qui est montré
 }
 
@@ -13974,11 +13974,13 @@ function carteCouches(){
         "icon-offset":["case", ["==", ["get", "ia"], 1], ["literal", [-CARTE_RAFALE_DECAL, -CARTE_RAFALE_DECAL]], ["literal", [0, 0]]]}},
   ];
   // Les images des satellites (le F10 du jeu, l'imagerie réelle) : en tête, sous toutes les couches de l'App, au-dessus du fond vectoriel, chacune
-  // suivie de son relief et de son voile ; aucun `minzoom` de couche. « carte » n'a pas d'image : son fond est la pile du style.
+  // suivie de son relief et de son voile ; aucun `minzoom` de couche. « carte » n'a pas d'image : son fond est la pile du style. L'imagerie réelle naît
+  // masquée, même choisie : le `load` de MapLibre attend les tuiles des couches montrées, et Esri ne doit pas retenir la carte (`carteAppliquerCouches`
+  // la montre au `load`).
   const sat = carteSat();
   const images = {sat: sat ? sat.passages.map(p=> ["ops-sat-" + p.nom, "sat_" + p.nom]) : [], reel:[["ops-reel", "ops_reel"]]};
   couches.unshift(...CARTE_VUES.filter(v=> (images[v] || []).length).flatMap(v=> [
-    ...images[v].map(([id, source])=> ({id, type:"raster", source, layout:{visibility:carteImageVisible(v) ? "visible" : "none"},
+    ...images[v].map(([id, source])=> ({id, type:"raster", source, layout:{visibility:v !== "reel" && carteImageVisible(v) ? "visible" : "none"},
       paint:{"raster-fade-duration":0}})),
     ...carteFondCouches(v)]));
   couches.push(
@@ -14138,43 +14140,53 @@ function carteChoisirVue(vue, muet = false){
   carteEtat.reelMuet = muet;
   $$("#carte-mount [data-carte-vue]").forEach(x=> x.setAttribute("aria-pressed", String(x.dataset.carteVue === carteVueEffective())));
   const note = $("#carte-reel-note");
-  if(note){ note.hidden = !muet; note.textContent = muet ? t("carte_reel_absent") : ""; }
+  // La région reste dans la page (sinon sa note ne serait pas annoncée) : vide, elle ne prend aucune place (`sr-only`).
+  if(note){ note.className = muet ? "note" : "sr-only"; note.textContent = muet ? t("carte_reel_absent") : ""; }
   carteAppliquerCouches();
   carteFondLegende();   // le curseur d'intensité change de valeur avec la vue
 }
-// « Sat réel » montré et aucune tuile reçue au bout de 5 s : la carte revient à « Carte ». Une attente par carte : une tuile reçue l'arrête pour de bon ;
-// quitter la vue, décocher « Fond de carte » ou retirer la carte l'arrête aussi ; une carte neuve sur « Sat réel » la reprend.
+// « Sat réel » montré et aucune tuile reçue au bout de 5 s : la carte revient à « Carte ». Une attente par carte : elle part quand la couche est montrée
+// (`carteAppliquerCouches`, après le `load`) ; une tuile reçue l'arrête pour de bon ; quitter la vue, décocher « Fond de carte » ou retirer la carte
+// l'arrête aussi ; une carte neuve sur « Sat réel » la reprend. Échue dans un onglet masqué (rien ne s'y dessine), elle repart entière au retour.
 function carteReelSurveiller(carte){
-  let attente = 0, recue = false;
-  const cesser = ()=>{ clearTimeout(attente); attente = 0; };
+  let attente = 0, recue = false, echue = false;
+  const cesser = ()=>{ clearTimeout(attente); attente = 0; echue = false; };
   const echoir = ()=>{
     attente = 0;
     // Une carte remplacée, ou masquée par un autre module, ne reçoit rien : la revoir la redessine, et l'attente reprend.
     if(carteMap !== carte || !carte.getContainer().getClientRects().length || !carteImageVisible("reel")) return;
+    if(document.hidden){ echue = true; return; }
     carteChoisirVue("carte", true);
   };
   carte.carteReelSuivre = ()=>{
-    if(recue || !carteImageVisible("reel")) cesser();
-    else if(!attente) attente = setTimeout(echoir, CARTE_REEL_ATTENTE_MS);
+    if(recue || !carte.carteChargee || !carteImageVisible("reel")) cesser();
+    else if(!attente && !echue) attente = setTimeout(echoir, CARTE_REEL_ATTENTE_MS);
   };
+  const revenir = ()=>{
+    if(document.hidden || !echue) return;
+    echue = false;
+    carte.carteReelSuivre();
+  };
+  document.addEventListener("visibilitychange", revenir);
   carte.on("sourcedata", (e)=>{
     if(e.sourceId === "ops_reel" && e.tile && e.tile.state === "loaded"){ recue = true; cesser(); }
   });
-  carte.on("remove", cesser);
-  carte.carteReelSuivre();
+  carte.on("remove", ()=>{ cesser(); document.removeEventListener("visibilitychange", revenir); });
 }
 
 // Les gestes de la carte : le compte des amas et les noms des aérodromes (en HTML, sans police distante), le clic.
 function carteBrancher(ml, carte){
   // Lot « carte-ecran-ajustements » : les crédits restent repliés en un bouton « i » (MapLibre les ouvre par défaut sur une carte large) ;
   // lot « La zone de frappe au débrief » : à tous les paliers, le crédit du satellite s'ajoutant à ceux du fond.
-  const replierCredits = ()=>{
-    const a = carte.getContainer().querySelector(".maplibregl-ctrl-attrib");
-    if(a) a.classList.remove("maplibregl-compact-show");
-  };
-  replierCredits();
-  carte.once("load", replierCredits);
-  carte.once("idle", replierCredits);
+  // Lot « rr-carte-deux-satellites » : MapLibre les déplie au moment où son bouton paraît -- au premier crédit, qui peut venir d'un choix de vue (« Sat
+  // réel » sur la grille de repli). On les replie à ce moment-là seulement : ouverts par le pilote, ils le restent.
+  const credits = carte.getContainer().querySelector(".maplibregl-ctrl-attrib");
+  if(credits){
+    credits.classList.remove("maplibregl-compact-show");
+    new MutationObserver((avant)=>{
+      if(avant.some(m=> !String(m.oldValue).split(" ").includes("maplibregl-compact"))) credits.classList.remove("maplibregl-compact-show");
+    }).observe(credits, {attributeFilter:["class"], attributeOldValue:true});
+  }
   // Lot « La zone de frappe au débrief » : le sélecteur des fonds. Lot « La carte en plein cadre » : il prend la tête de la colonne des commandes,
   // sous l'étiquette, à tous les paliers (plus un contrôle de MapLibre). Lot « rr-carte-deux-satellites » : sur tous les théâtres, « Sat DCS »
   // grisée sans capture.
@@ -14195,7 +14207,8 @@ function carteBrancher(ml, carte){
   }
   carteReelSurveiller(carte);
   carte.on("load", ()=>{
-    carteAppliquerCouches();
+    carte.carteChargee = true;
+    carteAppliquerCouches();   // montre l'imagerie réelle si « Sat réel » est choisi, et son attente part
     carteIndicatifsPoser();
     const marques = carteMarqueurs;
     // `posees` : les marques qu'on vient de poser (la lecture) ; sans elles, celles que la carte a chargées (son repos).
@@ -14239,6 +14252,8 @@ function carteBrancher(ml, carte){
     carte.on("idle", ()=> majMarques());
     carte.carteReposer = majMarques;
     carteEtiquettesBrancher(carte);   // Lot « Les camps, les lettres et les étiquettes » : après `majMarques`, qui repose les marqueurs à chaque repos
+    // Lot « rr-carte-deux-satellites » : avec « Sat réel », le repos attend Esri ; les amas et les noms se posent dès maintenant.
+    if(carteImageVisible("reel")){ majMarques(); carteEtiquettesResoudre(); }
   });
   // Un clic ouvre la fiche de ce qu'il touche : une marque (ou une épave) l'emporte sur une piste au même point.
   const sensibles = ["ops-chutes", "epaves", "amas", "ops-marques", "aeros", "ops-impacts", "ops-objets", "ops-humains"];   // la priorité vient de l'ordre des couches

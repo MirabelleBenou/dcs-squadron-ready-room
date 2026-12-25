@@ -4230,14 +4230,14 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .cart
 #view-carte .carte-haut{position:absolute;z-index:4;top:var(--sp-12);left:var(--sp-12);right:calc(var(--carte-droite, 0px) + var(--sp-12));
   display:flex;align-items:flex-start;gap:var(--sp-8);pointer-events:none;}
 #view-carte .carte-gauche{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-8);min-width:0;max-width:min(32rem,100%);}
-#view-carte .carte-haut > :not(.carte-gauche),#view-carte .carte-gauche > *{pointer-events:auto;}   /* le vide de la colonne laisse passer le geste à la carte */
+#view-carte .carte-haut > :not(.carte-gauche),#view-carte .carte-gauche > *,#view-carte .carte-commandes > *{pointer-events:auto;}   /* le vide de la colonne laisse passer le geste à la carte */
 #view-carte .carte-etiquette{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:var(--sp-12);max-width:100%;padding:var(--sp-8) var(--sp-12) var(--sp-8);color:var(--ink);}
 #view-carte .carte-etiquette-titre{grid-column:1;grid-row:1;margin:0;font-family:var(--font-label);font-weight:600;font-size:var(--fs-sm);letter-spacing:.12em;text-transform:uppercase;color:var(--ink);}
 #view-carte .carte-etiquette-titre:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
 #view-carte .carte-etiquette-date{grid-column:2;grid-row:1;font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-stamp-tx);}
 #view-carte .carte-etiquette-nom{grid-column:1 / -1;grid-row:2;font-family:var(--font-display);font-weight:700;font-size:var(--fs-xl);line-height:1.15;color:var(--ink);overflow-wrap:anywhere;}
 #view-carte .carte-etiquette-meta{grid-column:1 / -1;grid-row:3;margin-top:var(--sp-4);font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);}
-#view-carte .carte-commandes{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-8);}
+#view-carte .carte-commandes{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-8);pointer-events:none;}   /* large comme le sélecteur : son vide aussi */
 /* Chargement, erreur, séance sans théâtre : l'étiquette seule sur le fond de la vue, le cadre d'état dessous. */
 #view-carte .carte-zone-vide{background:var(--paper);}
 #view-carte .carte-plein-etat{width:100%;max-width:40rem;padding:var(--sp-16);}   /* Lot « Les camps, les lettres et les étiquettes » : dans le flux de `.carte-gauche`, sous l'étiquette */
@@ -4260,7 +4260,9 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .cart
 #view-carte .carte-cmd:hover,#view-carte .carte-vue button:hover,#view-carte .carte-panneau-btn:hover,#view-carte .maplibregl-ctrl-attrib-button:hover{
   position:relative;z-index:1;border-color:var(--accent);background-color:var(--panel-raised);}
 #view-carte .carte-cmd:active,#view-carte .carte-vue button:active,#view-carte .carte-panneau-btn:active{transform:translateY(1px);}
-#view-carte .carte-cmd:disabled,#view-carte .carte-vue button:disabled{opacity:.4;cursor:not-allowed;transform:none;border-color:var(--border);}
+#view-carte .carte-cmd:disabled{opacity:.4;cursor:not-allowed;transform:none;border-color:var(--border);}
+/* « Sat DCS » sans capture reste opaque (translucide, la carte se lirait à travers) : seul son texte s'éteint. */
+#view-carte .carte-vue button:disabled{color:color-mix(in srgb,var(--text-mute) 65%,var(--panel-raised));cursor:not-allowed;transform:none;border-color:var(--border);}
 #view-carte .carte-cmd:focus-visible,#view-carte .carte-vue button:focus-visible,#view-carte .carte-panneau-btn:focus-visible,
 #view-carte .maplibregl-ctrl-attrib-button:focus-visible{position:relative;z-index:2;outline:2px solid var(--ink-stamp-tx);outline-offset:2px;box-shadow:none;}
 #view-carte .carte-cmd .ico,#view-carte .carte-panneau-btn .ico,#view-carte .maplibregl-ctrl-attrib-button .ico{

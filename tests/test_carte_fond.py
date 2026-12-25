@@ -269,6 +269,13 @@ def _note(page):
     return page.locator("#carte-reel-note")
 
 
+def _annonce(page):
+    """La note de « Sat réel » : la région annoncée est toujours là, vide et sans place tant qu'il n'y a rien à dire."""
+    texte, classe, role = _note(page).evaluate("n => [n.textContent, n.className, n.getAttribute('role')]")
+    assert role == "status" and classe == ("note" if texte else "sr-only"), (texte, classe, role)
+    return texte
+
+
 def _credits(page):
     return page.locator(".maplibregl-ctrl-attrib-inner").text_content()
 
@@ -289,7 +296,8 @@ def _recevoir_reel(page):
 def _redessinee(page):
     """Horloge arrêtée : de petits pas jusqu'à la carte neuve (son attente part avec elle)."""
     for _ in range(100):
-        if page.evaluate("() => window.__carte !== window.__avant && !!window.__carte.getLayer('ops-reel')"):
+        if page.evaluate("() => window.__carte !== window.__avant && !!window.__carte.getLayer('ops-reel') "
+                         "&& window.__carte.getLayoutProperty('ops-reel', 'visibility') === 'visible'"):   # montrée au `load`
             return
         page.clock.run_for(20)
         page.wait_for_timeout(20)
@@ -329,9 +337,14 @@ def test_sat_dcs_grisee_sans_la_capture_du_theatre(ouvrir) -> None:
     page = ouvrir(capture=False)
     bouton = page.locator('[data-carte-vue="sat"]')
     assert bouton.is_disabled() and bouton.get_attribute("title") == "Sat DCS — absent de ce théâtre"
-    assert bouton.evaluate("b => getComputedStyle(b).opacity") == "0.4"
+    # Grisée mais opaque : un fond plein (la carte ne se lit pas à travers), seul le texte s'éteint, plus que celui d'un bouton au repos.
+    habit = "b => { const s = getComputedStyle(b); return [s.opacity, s.backgroundColor, s.color]; }"
+    opacite, fond_bouton, encre = bouton.evaluate(habit)
+    autre = page.locator('[data-carte-vue="reel"]').evaluate(habit)
+    assert opacite == "1" and fond_bouton.startswith("rgb(") and fond_bouton == autre[1] and encre != autre[2]
     assert page.locator("[data-carte-vue]").count() == 3 and _pressee(page) == "carte"
     assert page.locator('[data-carte-vue="reel"]').is_enabled() and "ops-sat-large" not in _ordre(page)
+    assert page.locator('[data-carte-cmd="ensemble"]').evaluate("b => getComputedStyle(b).opacity") == "1"
     avec = ouvrir()
     assert avec.locator('[data-carte-vue="sat"]').is_enabled() and avec.locator('[data-carte-vue="sat"]').get_attribute("title") is None
 
@@ -365,31 +378,39 @@ def test_esri_muet_puis_en_erreur_la_carte_revient_et_le_dit(ouvrir) -> None:
     for mode in ("muet", "erreur"):
         page.imagerie["mode"] = mode
         _vue(page, "reel")
-        assert _note(page).is_hidden()                                                      # la note part au choix
+        assert _annonce(page) == ""                                                         # la note part au choix
         page.clock.run_for(4800)
-        assert _pressee(page) == "reel" and _note(page).is_hidden()
+        assert _pressee(page) == "reel" and _annonce(page) == ""
         page.clock.run_for(300)
         assert _pressee(page) == "carte" and _visibles(page, "ops-reel") == [False]
-        assert _note(page).is_visible() and _note(page).get_attribute("role") == "status"
-        assert _note(page).inner_text() == "« Sat réel » ne répond pas : retour au fond « Carte »."
+        assert _note(page).is_visible()
+        assert _annonce(page) == "« Sat réel » ne répond pas : retour au fond « Carte »."
     assert page.esri and page.evaluate("() => window.__avant === window.__carte")            # ni fond de repli, ni carte refaite
     assert page.locator("#view-carte .rr-etat-erreur").count() == 0
     avant = len(page.esri)
     page.imagerie["mode"] = "tuile"                                                         # Esri revient : « Sat réel » se retouche
-    _vue(page, "reel")
+    page.clock.resume()                                                                     # la tuile arrive en temps réel : on l'attend
+    _recevoir_reel(page)
     page.clock.run_for(5200)
-    assert _pressee(page) == "reel" and _note(page).is_hidden() and len(page.esri) > avant
+    assert _pressee(page) == "reel" and _annonce(page) == "" and len(page.esri) > avant
 
 
 def test_une_tuile_recue_suffit(ouvrir) -> None:
     page = ouvrir(horloge=True)
     _recevoir_reel(page)
+    _geler(page)
+    page.imagerie["mode"] = "muet"                                                          # plus rien ne vient d'Esri
+    _case(page, "fond").uncheck()
+    _case(page, "fond").check()                                                             # la couche remontrée : pas de nouvelle attente
+    page.clock.run_for(5200)
+    assert _visibles(page, "ops-reel") == [True] and _pressee(page) == "reel" and _annonce(page) == ""
+    page.clock.resume()
     page.imagerie["mode"] = "erreur"
     avant = len(page.esri)
     page.evaluate("() => window.__carte.jumpTo({center: [window.__carte.getCenter().lng + 1, window.__carte.getCenter().lat]})")   # d'autres tuiles
     page.wait_for_function("() => window.__carte.areTilesLoaded()")
     page.clock.run_for(6000)
-    assert len(page.esri) > avant and _pressee(page) == "reel" and _note(page).is_hidden()
+    assert len(page.esri) > avant and _pressee(page) == "reel" and _annonce(page) == ""
 
 
 def test_l_attente_s_arrete_quand_on_quitte_la_vue(ouvrir) -> None:
@@ -400,29 +421,29 @@ def test_l_attente_s_arrete_quand_on_quitte_la_vue(ouvrir) -> None:
     page.clock.run_for(3000)
     _vue(page, "carte")
     page.clock.run_for(6000)
-    assert _note(page).is_hidden()
+    assert _annonce(page) == ""
     _vue(page, "reel")
     _case(page, "fond").uncheck()                                                           # « Fond de carte » décoché
     page.clock.run_for(6000)
-    assert _pressee(page) == "reel" and _note(page).is_hidden() and _visibles(page, "ops-reel") == [False]
+    assert _pressee(page) == "reel" and _annonce(page) == "" and _visibles(page, "ops-reel") == [False]
     _case(page, "fond").check()
     page.clock.run_for(3000)
     etat = page.evaluate("() => { window.__avant = window.__carte; return history.state; }")
     page.locator('[data-module-nav="debrief"] button[data-nav="pilotes"]').click()           # la carte quittée
     page.wait_for_selector("#view-carte", state="hidden")
     page.clock.run_for(6000)
-    assert _note(page).get_attribute("hidden") is not None
+    assert _annonce(page) == ""
     page.evaluate("s => { history.pushState(s, '', '#debrief/carte/S1'); dispatchEvent(new PopStateEvent('popstate', {state: s})); }", etat)
     _redessinee(page)                                                                       # un redessin sur « Sat réel »
-    assert _pressee(page) == "reel" and _note(page).is_hidden()
+    assert _pressee(page) == "reel" and _annonce(page) == ""
     page.clock.run_for(4000)
     page.evaluate("() => { window.__avant = window.__carte; }")
     page.emulate_media(color_scheme="dark")                                                  # un autre redessin : l'attente repart
     _redessinee(page)
     page.clock.run_for(4000)
-    assert _pressee(page) == "reel" and _note(page).is_hidden()
+    assert _pressee(page) == "reel" and _annonce(page) == ""
     page.clock.run_for(1200)
-    assert _pressee(page) == "carte" and _note(page).is_visible()
+    assert _pressee(page) == "carte" and _annonce(page) != ""
 
 
 def test_sat_reel_sur_la_grille_de_repli(ouvrir) -> None:
@@ -436,3 +457,92 @@ def test_sat_reel_sur_la_grille_de_repli(ouvrir) -> None:
     assert ordre.index("grille") < ordre.index("ops-reel") < ordre.index("ops-armes")
     _case(page, "fond").uncheck()
     assert _visibles(page, "ops-reel", "grille") == [False, True]
+
+
+def test_le_vide_de_la_colonne_des_commandes_laisse_passer_le_geste(ouvrir) -> None:
+    page = ouvrir()
+    vide, dessous = page.evaluate("""() => {
+        const g = document.querySelector('#view-carte .carte-cmd-groupe').getBoundingClientRect();
+        const v = document.querySelector('#view-carte .carte-vue').getBoundingClientRect();
+        return [v.right - g.right, document.elementFromPoint((g.right + v.right) / 2, g.top + g.height / 2).className]; }""")
+    assert vide > 40 and "maplibregl-canvas" in dessous, (vide, dessous)
+    assert page.evaluate("""() => [...document.querySelectorAll('#view-carte .carte-commandes button')].map(b => {
+        const r = b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })""") == [True] * 5
+
+
+def test_un_redessin_sur_sat_reel_pose_les_noms_sans_attendre_esri(ouvrir) -> None:
+    page = ouvrir(horloge=True)
+    assert page.evaluate("() => window.__naissance['ops-reel']") == "none"
+    _geler(page)
+    page.imagerie["mode"] = "muet"
+    _vue(page, "reel")
+    page.evaluate("() => { window.__avant = window.__carte; }")
+    page.emulate_media(color_scheme="dark")                                                  # un redessin sur « Sat réel »
+    _redessinee(page)
+    assert page.evaluate("() => window.__naissance['ops-reel']") == "none"                   # née masquée, montrée au `load`
+    page.clock.run_for(100)                                                                  # la couche montrée demande ses tuiles
+    page.wait_for_timeout(300)
+    assert page.esri and not page.evaluate("() => window.__carte.areTilesLoaded()")          # Esri n'a rien rendu
+    assert page.locator(".carte-aero-lab").count() and page.locator(".carte-indicatif").count()
+    assert _pressee(page) == "reel" and _annonce(page) == ""
+    page.clock.run_for(5200)
+    assert _pressee(page) == "carte" and _annonce(page) != ""
+
+
+def test_la_note_de_sat_reel_a_sa_region_des_le_dessin(ouvrir) -> None:
+    page = ouvrir(horloge=True)
+    assert _annonce(page) == ""
+    page.evaluate("() => { window.__note = document.querySelector('#carte-reel-note'); }")
+    hauteur = "() => document.querySelector('#view-carte .carte-bas').getBoundingClientRect().height"
+    avec = page.evaluate(hauteur)
+    sans = page.evaluate("""() => { const n = window.__note, p = n.parentElement, s = n.nextSibling; n.remove();
+        const h = p.getBoundingClientRect().height; p.insertBefore(n, s); return h; }""")
+    assert avec == sans, (avec, sans)                                                       # vide, elle ne prend pas de place
+    _geler(page)
+    page.imagerie["mode"] = "muet"
+    _vue(page, "reel")
+    page.clock.run_for(5200)
+    assert _annonce(page) != "" and page.evaluate("() => window.__note === document.querySelector('#carte-reel-note')")
+    page.imagerie["mode"] = "tuile"
+    _vue(page, "reel")
+    assert _annonce(page) == ""
+
+
+def test_dans_un_onglet_masque_l_attente_repart_au_retour(ouvrir) -> None:
+    page = ouvrir(horloge=True)
+    page.evaluate("""() => { window.__masque = false;
+        Object.defineProperty(document, 'hidden', {configurable: true, get: () => window.__masque}); }""")
+    masquer = lambda oui: page.evaluate("m => { window.__masque = m; document.dispatchEvent(new Event('visibilitychange')); }", oui)
+    _geler(page)
+    page.imagerie["mode"] = "muet"
+    _vue(page, "reel")
+    page.clock.run_for(2000)
+    masquer(True)
+    page.clock.run_for(20000)
+    assert _pressee(page) == "reel" and _annonce(page) == ""
+    masquer(False)
+    page.clock.run_for(4800)
+    assert _pressee(page) == "reel" and _annonce(page) == ""                                # entière : 5 s après le retour
+    page.clock.run_for(300)
+    assert _pressee(page) == "carte" and _annonce(page) != ""
+
+
+def test_le_choix_d_une_vue_n_ouvre_jamais_les_credits(ouvrir) -> None:
+    page = ouvrir(relief=None, capture=False, fond=False)                                   # la grille de repli : aucun crédit
+    page.set_viewport_size({"width": 360, "height": 780})
+    page.reload()
+    page.wait_for_function("() => window.__carte && window.__carte.getLayer('ops-rafales') && window.__carte.loaded()")
+    boite = page.locator(".maplibregl-ctrl-attrib")
+    ouverts = lambda: "maplibregl-compact-show" in boite.get_attribute("class").split()
+    assert _credits(page) == "" and not ouverts()
+    _recevoir_reel(page)
+    page.wait_for_function("() => document.querySelector('.maplibregl-ctrl-attrib-inner').textContent.includes('Esri')")
+    bouton = boite.locator(".maplibregl-ctrl-attrib-button")
+    assert bouton.is_visible() and not ouverts() and not boite.locator(".maplibregl-ctrl-attrib-inner").is_visible()
+    bouton.click()                                                                          # ouverts par le pilote : ils le restent
+    assert ouverts()
+    for vue in ("carte", "reel"):
+        _vue(page, vue)
+        page.wait_for_timeout(300)
+    assert _credits(page) != "" and ouverts()
