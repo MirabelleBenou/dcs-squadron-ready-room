@@ -4883,6 +4883,8 @@ function setLang(lang){
   renderGuestStrip();
   renderInvitesChamp();
   renderAll();
+  // Lot « La fenêtre d'un évènement réorganisée » : fiche ouverte, les puces de « Mes choix » et son résumé se retraduisent.
+  if(!$("#rsvp-prefs").classList.contains("hidden")) renderMissionChips();
   afficherCompteur();   // Lot v1.0074 : le compteur se retraduit sans relire (aucune requête)
   // Lot D2③ : contenu dynamique (rendu depuis l'état, pas via data-i18n) --
   // re-rendu si déjà chargé/ouvert. Les cartes de confirmation déjà
@@ -6243,7 +6245,7 @@ function depotsDessiner(liste){
   /* Lot « La fenêtre d'un évènement réorganisée » : une seule rangée pour tout fichier — le nom, la précision dessous,
      « Ouvrir » et le menu ⋯. « Briefing », puis « Fichiers partagés » : pour les inscrits (lecteur), la carte de la mission
      (son « Ouvrir » mène à Mission Map), puis les travaux (Mission Plan) ; « Poster sur Discord » (le sien) et « Retirer »
-     (peut_retirer) dans le menu ⋯. La vue repliable des paquets et calques reste pour le seul rôle admin (R1533), au même
+     (peut_retirer) dans le menu ⋯. La vue repliable des paquets et calques reste pour le seul rôle admin, au même
      gabarit. */
   const briefings = liste.filter(d=>d.kind === "briefing");
   const travaux = liste.filter(d=>d.kind === "travail");
@@ -6263,7 +6265,7 @@ function depotsDessiner(liste){
   const retirer = (d, aria)=> d.peut_retirer
     ? `<button type="button" class="btn btn-sm depots-menu-item" data-depot-retirer="${escapeAttr(d.id)}" data-depot-kind="${escapeAttr(d.kind)}" aria-label="${escapeAttr(aria)}">${escapeHtml(t("depots_retirer"))}</button>`
     : "";
-  const carte = `<div class="depots-ligne depots-ligne-travail">`
+  const carte = `<div class="depots-ligne">`
     + `<strong class="depots-nom">${escapeHtml(t("depots_carte"))}</strong>`
     + `<div class="muted depots-quand">Mission Map</div>`
     + `<div class="roster-avatars depots-actions">`
@@ -6276,7 +6278,7 @@ function depotsDessiner(liste){
   // Une rangée (travail ou, chez l'admin, paquet et calque) : le nom et le moment | l'action | le ⋯.
   const ligne = d=>{
     const nom = callsign(d.par.nom);
-    return `<div class="depots-ligne depots-ligne-travail">`
+    return `<div class="depots-ligne">`
       + `<strong class="depots-nom">${escapeHtml(escFill(t("depots_travail_de"), {nom}))}</strong>`
       + `<div class="muted depots-quand">${escapeHtml(quand(d))}</div>`
       + `<div class="roster-avatars depots-actions">`
@@ -6289,7 +6291,7 @@ function depotsDessiner(liste){
   // rend le PDF dans un nouvel onglet, et le nom du fichier ne s'affiche pas.
   const ligneBriefing = d=>{
     const nom = callsign(d.par.nom);
-    return `<div class="depots-ligne depots-ligne-travail">`
+    return `<div class="depots-ligne">`
       + `<strong class="depots-nom">${escapeHtml(nom)}</strong>`
       + `<div class="muted depots-quand">${escapeHtml(quand(d))}</div>`
       + `<div class="roster-avatars depots-actions">`
@@ -6300,7 +6302,7 @@ function depotsDessiner(liste){
   };
   const ligneCarte = d=>{
     const nom = t("depots_type_" + d.kind) + " · " + d.nom;
-    return `<div class="depots-ligne depots-ligne-travail">`
+    return `<div class="depots-ligne">`
       + `<strong class="depots-nom">${escapeHtml(nom)}</strong>`
       + `<div class="muted depots-quand">${escapeHtml(callsign(d.par.nom) + " · " + quand(d))}</div>`
       + `<div class="roster-avatars depots-actions"></div>`
@@ -6310,11 +6312,12 @@ function depotsDessiner(liste){
   const vueAdmin = cartes.length
     ? `<details class="depots-admin"${depotsFiche.adminOuvert ? " open" : ""}>`
       + `<summary>${escapeHtml(escFill(t("depots_admin_titre"), {n: cartes.length}))}</summary>`
-      + `<div class="depots-admin-corps">${cartes.map(ligneCarte).join("")}</div></details>`
+      + `<div class="depots-admin-corps${cartes.some(d=> d.peut_retirer) ? " depots-bloc-menu" : ""}">`
+      + `${cartes.map(ligneCarte).join("")}</div></details>`
     : "";
-  // La colonne du ⋯ est réservée pour les deux sections à la fois dès qu'une rangée en a un : les « Ouvrir » sont alignés.
-  zone.classList.toggle("depots-bloc-menu", briefings.concat(travaux, cartes)
-    .some(d=> d.peut_retirer || (d.mien && (d.kind === "briefing" || d.kind === "travail"))));
+  // La colonne du ⋯ est réservée pour les deux sections à la fois dès qu'un briefing ou un travail en a un : les
+  // « Ouvrir » sont alignés. La liste repliable de l'administrateur réserve la sienne sur son propre corps.
+  zone.classList.toggle("depots-bloc-menu", briefings.concat(travaux).some(d=> d.peut_retirer || d.mien));
   // Une section sans contenu n'existe pas, son titre non plus.
   const section = (cle, id, contenu)=> contenu
     ? `<section class="fiche-section" id="${id}"><div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div>${contenu}</section>`

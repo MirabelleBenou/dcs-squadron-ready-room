@@ -247,10 +247,21 @@ def test_mes_choix_garde_son_etat_au_rechargement_et_le_resume_est_du_texte(ecra
         page.locator("#rsvp-prefs > summary").click()
 
 
+def test_la_langue_changee_fiche_ouverte_retraduit_mes_choix(ecran):
+    for choix, avant, apres in ((["ESCORTE"], "Escorte", "Escort"), ([], "facultatif", "optional")):
+        vu = ecran(_occurrence("present", mission_types=choix), [])
+        page = vu.page
+        expect(page.locator("#prefs-resume")).to_have_text(avant)
+        page.evaluate("""() => document.querySelector('.lang-toggle button[data-lang="en"]').click()""")
+        expect(page.locator("#prefs-resume")).to_have_text(apres)
+        expect(page.locator('#mission-chips [data-code="ESCORTE"]')).to_have_text("Escort")
+        assert boite(page) == (True, False)
+
+
 def test_une_seule_rangee_pour_les_fichiers_et_la_colonne_du_menu_commune(ecran):
     vu = ecran(_occurrence("present"), [BRIEFING, TRAVAIL])
     page = vu.page
-    rangees = page.locator("#modal-depots-section .depots-ligne-travail")
+    rangees = page.locator("#modal-depots-section .depots-ligne")
     expect(rangees).to_have_count(3)
     assert [r.locator(".depots-nom").text_content() for r in rangees.all()] == [
         "Kestrel", "Carte de la mission", "Travail de Raven"]
@@ -285,7 +296,7 @@ def test_non_inscrit_puis_responsable_non_inscrit(ecran):
                               ["modal-roster-section", "1px"]]
     vu = ecran(_occurrence(None), [_depot(1, "briefing", AUTRE, "Raven", retirer=True)], lecteur=False)
     page = vu.page
-    expect(page.locator("#modal-depots-section .depots-ligne-travail")).to_have_count(1)
+    expect(page.locator("#modal-depots-section .depots-ligne")).to_have_count(1)
     assert page.locator("#modal-depots-section .depots-actions a").count() == 0
     assert page.locator("#modal-depots-section .depots-plus").count() == 1
     assert page.locator("#depots-liste").count() == 0
@@ -296,10 +307,19 @@ def test_la_vue_de_l_administrateur_au_meme_gabarit(ecran):
     vu = ecran(_occurrence("present"), [TRAVAIL, *cartes], admin=True)
     page = vu.page
     page.locator(".depots-admin > summary").click()
-    rangees = page.locator(".depots-admin-corps .depots-ligne-travail")
+    rangees = page.locator(".depots-admin-corps .depots-ligne")
     expect(rangees).to_have_count(2)
     assert rangees.evaluate_all("l => l.map(x => getComputedStyle(x).borderTopWidth)") == ["0px", "0px"]
-    assert page.locator("#modal-depots-section.depots-bloc-menu").count() == 1
+    # La liste repliable réserve sa colonne du ⋯ sur son propre corps : les deux sections n'en ont pas, et « Ouvrir »
+    # touche le bord droit, avec un travail comme avec la seule carte.
+    assert page.locator(".depots-admin-corps.depots-bloc-menu").count() == 1
+    assert page.locator("#modal-depots-section.depots-bloc-menu").count() == 0
+    assert all(droit == bord for droit, bord in ouvrirs(page))
+    vu = ecran(_occurrence("present"), [cartes[0]], admin=True)
+    page = vu.page
+    expect(page.locator(".depots-admin")).to_have_count(1)
+    bords = ouvrirs(page)
+    assert len(bords) == 1 and bords[0][0] == bords[0][1]
 
 
 def test_a_360_px_les_cibles_font_44_px_sans_debordement(ecran):

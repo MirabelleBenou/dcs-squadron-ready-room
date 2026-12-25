@@ -4548,7 +4548,7 @@ html[data-layout="compact"] #modal-overlay #scope-select{display:block;width:100
 html[data-layout="compact"] #modal-overlay .modal-actions{flex:0 0 auto;flex-wrap:nowrap;padding:0;gap:var(--sp-8);}
 html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hidden) .modal-actions{flex:1 1 auto;}
 html[data-layout="compact"] #modal-overlay .modal-actions > .rr-principal{flex:0 0 auto;order:0;}
-html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hidden) .modal-actions > .rr-principal{flex:1 1 auto;}
+html[data-layout="compact"] #modal-overlay .modal-footer:has(#recurrence-note.hidden) .modal-actions > .rr-principal{flex:1 1 auto;justify-content:center;}
 html[data-layout="compact"] #modal-overlay #modal-secondary-close{display:none;}
 html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 
@@ -4558,18 +4558,14 @@ html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 .depots-ligne{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-8);row-gap:var(--sp-4);padding:var(--sp-8) 0;}
 .fiche-section .depots-ligne:last-child{padding-bottom:0;}
 .depots-nom{grid-column:1;grid-row:1;min-width:0;font-size:var(--fs-md);}
-.depots-quand{grid-column:1 / -1;font-size:var(--fs-xs);}
-.depots-actions{grid-column:1 / -1;margin-top:var(--sp-4);}
+.depots-quand{grid-column:1;grid-row:2;font-size:var(--fs-xs);}
+.depots-actions{grid-column:2;grid-row:1 / span 2;}
 .depots-actions:empty{display:none;}
 .depots-ligne .rr-confirm{grid-column:1 / -1;margin:var(--sp-8) 0 0;}
 .depots-ligne .rr-confirm .form-field{margin:var(--sp-12) 0 0;}
 /* Une rangée sur deux lignes : le nom puis le moment, à gauche ; l'action et le ⋯ sur toute sa hauteur. La colonne du ⋯
    (44 px) est réservée dans les deux sections dès qu'une rangée en a un (.depots-bloc-menu) ; sans ⋯, « Ouvrir » touche le bord. */
-.depots-ligne-travail{grid-template-columns:minmax(0,1fr) auto;}
-.depots-ligne-travail .depots-nom{grid-column:1;grid-row:1;}
-.depots-ligne-travail .depots-quand{grid-column:1;grid-row:2;}
-.depots-ligne-travail .depots-actions{grid-column:2;grid-row:1 / span 2;margin-top:0;}
-.depots-bloc-menu .depots-ligne-travail{grid-template-columns:minmax(0,1fr) auto 44px;}
+.depots-bloc-menu .depots-ligne{grid-template-columns:minmax(0,1fr) auto 44px;}
 /* Le menu ⋯ (un <details>) : 44 × 44, ouvert sous le ⋯, aligné à droite ; un seul ouvert à la fois (app.js). */
 .depots-plus{grid-column:3;grid-row:1 / span 2;position:relative;}
 .depots-plus > summary{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;list-style:none;cursor:pointer;border-radius:var(--radius);color:var(--text-mute);font-size:var(--fs-lg);line-height:1;}
@@ -4579,7 +4575,7 @@ html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 .depots-menu{position:absolute;right:0;top:100%;z-index:5;display:flex;flex-direction:column;min-width:12rem;padding:var(--sp-4);background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);}
 .depots-menu-item{justify-content:flex-start;min-height:44px;border-color:transparent;background:transparent;text-align:left;}
 .depots-menu-item:hover{background:var(--panel);}
-/* La vue des admins (R1527, R1533) : une liste repliable après les travaux, fermée par défaut ; son en-tête, discret, porte le
+/* La vue des admins : une liste repliable après les travaux, fermée par défaut ; son en-tête, discret, porte le
    triangle ambre des boîtes repliables de la charte (§ Commandement), qui tourne d'un quart à l'ouverture ; 44 px de haut partout.
    « Mes choix » a le même en-tête. */
 .depots-admin > summary,.rsvp-prefs > summary{display:flex;align-items:center;gap:var(--sp-12);min-height:44px;list-style:none;cursor:pointer;font-size:var(--fs-sm);color:var(--text-mute);}
