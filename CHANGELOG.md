@@ -28,6 +28,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - With players connected, a notice shows in the game first: 1 minute by default, 5 minutes or none. The order can be cancelled during the notice.
 - On a large screen, the tab uses the full width.
 
+**Operations map: two satellite views**
+- "DCS sat" (our captures of the game, Syria for now) and "Real sat" (Esri's imagery, on every theatre) sit next to "Map". "DCS sat" is greyed out where there is no capture.
+- The real imagery goes from Esri to the pilot's browser, only once "Real sat" is chosen. If Esri does not respond, the map goes back to "Map" and says so.
+
 **Operations map: terrain relief**
 - "Relief", in the legend, lays the terrain shading read in DCS over the map and the satellite photo (Syria, GermanyCW and Caucasus).
 
