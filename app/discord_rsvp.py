@@ -37,7 +37,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_discord, connexion_secours, discord_notify, taches
+from app import agent_discord, agent_discord_missions, connexion_secours, discord_notify, taches
 from app import squadron as squadron_module
 from app.auth import _app_access_role_ids
 from app.capabilities import has_capability
@@ -1220,6 +1220,11 @@ async def discord_interactions(request: Request, db: AsyncSession = Depends(get_
         return {"type": 1}
 
     if body.get("type") == 3:
+        # Lot « Piloter les missions depuis Discord » : les clics du panneau `/rr-agent missions`, reconnus à leur préfixe.
+        data = body.get("data")
+        custom_id = data.get("custom_id") if isinstance(data, dict) else None
+        if isinstance(custom_id, str) and custom_id.startswith(agent_discord_missions.PREFIXE):
+            return await agent_discord_missions.clic(db, body)
         return await _handle_rsvp_click(db, body)
 
     # Lot « La connexion de secours » (R325) : la commande `/readyroom`

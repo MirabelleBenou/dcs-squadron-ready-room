@@ -121,16 +121,17 @@ async def _un_seul_serveur():
 def test_commande_dcs_et_enregistrement(monkeypatch):
     c = agent_discord.commande_dcs()
     assert (c["name"], c["type"]) == ("rr-agent", 1)
-    assert c["description"] == "DCS server: status, agent orders" and c["description_localizations"] == {"fr": "Serveur DCS : état, ordres à l'agent"}
-    assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "statut"), (1, "rrlog"), (1, "maj"), (1, "version")]
+    assert c["description"] == "DCS server: status, missions, agent orders" and c["description_localizations"] == {"fr": "Serveur DCS : état, missions, ordres à l'agent"}
+    assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "statut"), (1, "missions"), (1, "rrlog"), (1, "maj"), (1, "version")]
     assert agent_discord.SOUS_COMMANDES == {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
     # Discord ne propose ni le diagnostic ni les ordres de mission.
     assert set(agent_discord.SOUS_COMMANDES.values()) == (
         set(agent_ordres.TYPES) - {"diagnostic"} - set(agent_ordres.TYPES_MISSION))
     assert [o["description"] for o in c["options"]] == [
-        "DCS server status", "Send .rrlog files", "Check for updates", "Read the agent version"]
+        "DCS server status", "Control the server's missions", "Send .rrlog files", "Check for updates", "Read the agent version"]
     assert [o["description_localizations"]["fr"] for o in c["options"]] == [
-        "État du serveur DCS", "Envoyer les .rrlog", "Vérifier les mises à jour", "Lire la version de l'agent"]
+        "État du serveur DCS", "Piloter les missions du serveur", "Envoyer les .rrlog", "Vérifier les mises à jour",
+        "Lire la version de l'agent"]
     assert all(set(o) == {"type", "name", "description", "description_localizations"} for o in c["options"])
     assert set(c) == {"name", "type", "description", "description_localizations", "options"}   # ni permissions, ni autre option
 
@@ -806,8 +807,8 @@ def test_la_commande_a_un_et_a_deux_serveurs():
     assert un == agent_discord.commande_dcs(False) and not any("options" in o for o in un["options"])
     option = {"type": 3, "name": "serveur", "description": "Target DCS server",
               "description_localizations": {"fr": "Serveur DCS visé"}, "required": True, "autocomplete": True}
-    assert [o.get("options") for o in deux_["options"]] == [None, [option], [option], [option]]
-    assert deux_["options"][0] == un["options"][0]            # `statut` n'a jamais d'option
+    assert [o.get("options") for o in deux_["options"]] == [None, None, [option], [option], [option]]
+    assert deux_["options"][:2] == un["options"][:2]          # ni `statut` ni `missions` n'ont d'option
     assert [{k: v for k, v in o.items() if k != "options"} for o in deux_["options"]] == un["options"]
     assert {k: v for k, v in deux_.items() if k != "options"} == {k: v for k, v in un.items() if k != "options"}
 

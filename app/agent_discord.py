@@ -9,6 +9,8 @@ La réponse est immédiate et éphémère (visible du seul demandeur) ; le suivi
 dernier état reçu des instances ; elle ne pose aucun ordre, n'a aucun suivi et est ouverte à qui a accès à l'application.)
 (Lot « Plusieurs serveurs DCS : Discord » : à partir de deux serveurs, les ordres portent l'option `serveur`, complétée à la
 frappe (interaction de type 4, `completer`), le serveur se nomme dans les réponses, et `statut` en fait un bloc chacun.)
+(Lot « Piloter les missions depuis Discord » : `missions`, déclarée après `statut`, ouvre le panneau de
+`app.agent_discord_missions`, qui porte aussi ses clics et leur suivi.)
 
 Le jeton d'interaction ne vit qu'en mémoire : il passe de `traiter` à `suivre`, jamais en base, jamais au journal ni dans un
 log (le chemin du webhook est masqué par `discord_rsvp._masquer` dans les logs de `_bot_request`).
@@ -49,6 +51,8 @@ NOM_COMMANDE = "rr-agent"
 SOUS_COMMANDES = {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
 # Lot « L'état du serveur DCS » : `statut` ne pose aucun ordre, elle n'est pas dans la table.
 SOUS_STATUT = "statut"
+# Lot « Piloter les missions depuis Discord » : `missions` ouvre un panneau (`agent_discord_missions`), sans option.
+SOUS_MISSIONS = "missions"
 # Lot « Plusieurs serveurs DCS : Discord » : le nom de l'option des ordres ; la limite de choix que Discord accepte.
 OPTION_SERVEUR = "serveur"
 CHOIX_MAX = 25
@@ -64,20 +68,21 @@ def _cle_ordre(type_: str) -> str:
 
 
 def commande_dcs(plusieurs: bool = False) -> dict:
-    """La définition de la commande, telle que Discord la reçoit : `/rr-agent` et ses quatre sous-commandes (`statut`
-    d'abord), décrites en anglais (par défaut) et en français (localisation).
+    """La définition de la commande, telle que Discord la reçoit : `/rr-agent` et ses cinq sous-commandes (`statut`
+    d'abord, puis `missions`), décrites en anglais (par défaut) et en français (localisation).
     Lot « Plusieurs serveurs DCS : Discord » : `plusieurs` (deux serveurs au moins) ajoute à chaque ordre, jamais à
-    `statut`, l'option obligatoire `serveur`, complétée à la frappe."""
+    `statut` ni à `missions`, l'option obligatoire `serveur`, complétée à la frappe."""
     en, fr = langue.TEXTES["en"], langue.TEXTES["fr"]
     sous_commandes = []
-    for sous, cle in [(SOUS_STATUT, "dcs_statut_desc")] + [(sous, _cle_ordre(type_)) for sous, type_ in SOUS_COMMANDES.items()]:
+    sans_option = [(SOUS_STATUT, "dcs_statut_desc"), (SOUS_MISSIONS, "dcs_m_desc")]
+    for sous, cle in sans_option + [(sous, _cle_ordre(type_)) for sous, type_ in SOUS_COMMANDES.items()]:
         definition = {
             "type": 1,
             "name": sous,
             "description": en[cle],
             "description_localizations": {"fr": fr[cle]},
         }
-        if plusieurs and sous != SOUS_STATUT:
+        if plusieurs and sous not in (SOUS_STATUT, SOUS_MISSIONS):
             definition["options"] = [{
                 "type": 3,
                 "name": OPTION_SERVEUR,
@@ -176,6 +181,19 @@ def _compte(valeur: int, total: int) -> str:
     return f"{valeur} / {total}" if total else str(valeur)
 
 
+def _details_instance(t: dict, langue_: str, i: dict, *, nommer=_echappe, duree: bool = True) -> str:
+    """La ligne de détails d'une instance : son état, sa mission, sa durée, ses joueurs, ce qui est connu. Le menu du
+    panneau des missions la prend sans durée et sans échappement (`nommer`)."""
+    morceaux = [t[_ETATS_INSTANCE[i["etat"]]]]
+    if i["mission"]:
+        morceaux.append(nommer(i["mission"]))
+    if duree and i["duree_s"] is not None:
+        morceaux.append(_duree(t, i["duree_s"]))
+    if i["joueurs"] is not None:
+        morceaux.append(_joueurs(t, langue_, i["joueurs"]))
+    return " · ".join(morceaux)
+
+
 def _lignes_serveur(t: dict, langue_: str, serveur: dict) -> list[tuple[str, bool]]:
     """Les lignes d'un serveur, chacune avec « est une ligne d'instance » : l'état, les comptes, puis les instances."""
     if serveur["etat"] == "non-transmis":
@@ -198,14 +216,8 @@ def _lignes_serveur(t: dict, langue_: str, serveur: dict) -> list[tuple[str, boo
     if not serveur["instances"]:
         lignes.append((t["dcs_statut_aucune"], False))
     for i in serveur["instances"]:
-        morceaux = [t[_ETATS_INSTANCE[i["etat"]]]]
-        if i["mission"]:
-            morceaux.append(_echappe(i["mission"]))
-        if i["duree_s"] is not None:
-            morceaux.append(_duree(t, i["duree_s"]))
-        if i["joueurs"] is not None:
-            morceaux.append(_joueurs(t, langue_, i["joueurs"]))
-        lignes.append((_remplir(t["dcs_statut_instance"], nom=_echappe(i["nom"]), details=" · ".join(morceaux)), True))
+        details = _details_instance(t, langue_, i)
+        lignes.append((_remplir(t["dcs_statut_instance"], nom=_echappe(i["nom"]), details=details), True))
     return lignes
 
 
@@ -364,6 +376,9 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
 
     member = body.get("member")
     sous = _sous_commande(body)
+    if sous == SOUS_MISSIONS:      # le panneau : son droit, ses réponses et ses erreurs sont à lui
+        from app import agent_discord_missions      # local : ce module-là lit celui-ci
+        return await agent_discord_missions.commande(db, body)
     type_ = SOUS_COMMANDES.get(sous) if isinstance(sous, str) else None
     if not member or (type_ is None and sous != SOUS_STATUT):
         # Message privé (la commande ne vaut que dans le serveur) ou sous-commande inconnue.
@@ -481,14 +496,17 @@ def _verdict(t: dict, type_: str, ligne, ecoule: timedelta, maintenant: datetime
     return None
 
 
-async def _modifier_la_reponse(jeton: str, contenu: str, sans_mention: bool) -> None:
+async def _modifier_la_reponse(jeton: str, contenu: str, sans_mention: bool, composants: list | None = None) -> None:
     """Modifie la réponse éphémère (`PATCH …/messages/@original`). Un échec se journalise (une ligne, sans le jeton), sans
-    nouvel essai, sans lever. L'import de `_bot_request` est local : `discord_rsvp` importe ce module."""
+    nouvel essai, sans lever. L'import de `_bot_request` est local : `discord_rsvp` importe ce module. `composants` : la
+    liste complète des composants du message (panneau des missions) ; nul, ils ne se disent pas."""
     from app.discord_rsvp import _bot_request
 
     corps = {"content": contenu}
     if sans_mention:
         corps["allowed_mentions"] = {"parse": []}
+    if composants is not None:
+        corps["components"] = composants
     try:
         reponse = await _bot_request(
             "PATCH", f"/webhooks/{settings.DISCORD_CLIENT_ID}/{jeton}/messages/@original",

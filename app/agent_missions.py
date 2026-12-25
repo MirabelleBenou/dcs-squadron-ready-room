@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent_etat, agent_ordres, langue
-from app.models import AgentEtat, AgentJeton, AgentMissions, AgentOrdre
+from app.models import AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentServeur
 
 FORMAT = 1
 MISSIONS_MAX = 100
@@ -280,6 +280,18 @@ async def annuler(
     if any(o.type == agent_ordres.TYPE_ANNULER and o.annule == vise.id for o in actifs):
         raise _refus(409, "Annulation déjà demandée.")
     return vise, {"instance": vise.instance, "instance_nom": vise.instance_nom, "annule": vise.id}
+
+
+# --- Le journal d'un ordre ----------------------------------------------------------------------------------------------------
+
+
+async def objet_de_l_ordre(db: AsyncSession, serveur: AgentServeur, type_: str, *precisions: str | None) -> str:
+    """L'objet du journal d'`agent.ordre.pose` : le type, puis l'instance et la mission d'un ordre de mission, puis le serveur
+    comme pour tout geste (`objet_du_geste`). Le Centre et le panneau Discord le composent ici."""
+    from app.agent import objet_du_geste      # local : `app.agent` importe ce module
+
+    objet = " · ".join([type_, *[p for p in precisions if p is not None]])
+    return await objet_du_geste(db, serveur, objet)
 
 
 # --- Ce que lit le Centre ---------------------------------------------------------------------------------------------------

@@ -3839,12 +3839,9 @@ async def post_agent_ordre(
 async def _consigner_l_ordre(
     db: AsyncSession, user: dict, cible: AgentServeur, type_: str, *precisions: str | None
 ) -> None:
-    """`agent.ordre.pose` : le type, puis l'instance et la mission d'un ordre de mission (lot « Piloter les missions »), puis
-    le serveur comme pour tout geste (`objet_du_geste`)."""
-    objet = " · ".join([type_, *[p for p in precisions if p is not None]])
-    journal.consigner(
-        db, user, "agent.ordre.pose", objet=await agent_mod.objet_du_geste(db, cible, objet), toujours=True
-    )
+    """`agent.ordre.pose`, avec l'objet d'`agent_missions.objet_de_l_ordre` (le même que depuis Discord)."""
+    objet = await agent_missions.objet_de_l_ordre(db, cible, type_, *precisions)
+    journal.consigner(db, user, "agent.ordre.pose", objet=objet, toujours=True)
 
 
 async def _ordres_du_centre(db: AsyncSession) -> dict:
