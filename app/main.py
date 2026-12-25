@@ -386,10 +386,11 @@ async def root(request: Request, user: dict | None = Depends(get_current_user_op
     if user is not None:
         # Lot « rr-tuiles-adresse-publique » : le navigateur lit les fonds de la carte d'opérations
         # au service de tuiles partagé ; son origine, recalculée à chaque requête, entre dans `connect-src`.
+        # Lot « rr-carte-deux-satellites » : puis celle de l'imagerie réelle de la carte, pour ce membre connecté seulement.
         origine = tuiles_dcs.origine_partagee(settings.TILES_SHARED)
         return defense.poser_politique(
             HTMLResponse(_INDEX_HTML), request, _EMPREINTES_INDEX,
-            connect=(origine,) if origine else (),
+            connect=(*((origine,) if origine else ()), defense.ORIGINE_IMAGERIE),
         )
     # Lot « rr-public-pages-bilingues » : `?lang=fr|en` pose le cookie du choix et revient à `/`.
     choix = request.query_params.get("lang")

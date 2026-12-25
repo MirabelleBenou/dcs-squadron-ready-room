@@ -95,6 +95,10 @@ class EnTetesCommuns:
 
 # --- R2 : la politique de contenu des pages de l'App -------------------------
 
+# Lot « rr-carte-deux-satellites » : le serveur d'imagerie d'Esri, que le navigateur d'un membre interroge quand il choisit « Sat réel » sur la carte
+# d'opérations (`CARTE_IMAGERIE` dans `app.js`). Seule `connect-src` de l'App d'un membre connecté s'y ouvre : les tuiles se lisent par `fetch`.
+ORIGINE_IMAGERIE = "https://server.arcgisonline.com"
+
 _SCRIPT_EN_LIGNE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.DOTALL | re.IGNORECASE)
 
 
@@ -119,8 +123,8 @@ def politique_contenu(empreintes: Iterable[str], local: bool, connect: Iterable[
     Lot « rr-tuiles-adresse-publique » : chaque origine de `connect` s'écrit après
     `connect-src 'self'`, séparée par une espace (le service de tuiles partagé, dont
     la carte d'opérations lit les fonds). Sans `connect`, la chaîne est celle d'avant,
-    à l'octet. Les origines viennent de `tuiles_dcs.origine_partagee` : jamais une
-    valeur de réglage brute."""
+    à l'octet. Les origines viennent de `tuiles_dcs.origine_partagee` (jamais une
+    valeur de réglage brute) ou de la constante `ORIGINE_IMAGERIE`."""
     scripts = " ".join(["'self'", *empreintes])
     connexions = " ".join(["'self'", *connect])
     valeur = (

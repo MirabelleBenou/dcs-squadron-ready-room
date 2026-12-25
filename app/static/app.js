@@ -524,7 +524,10 @@ const I18N = {
     carte_ouvrir_vol:"Ouvrir le vol",
     carte_voir:"Voir sur la carte",
     carte_vue_carte:"Carte",
-    carte_vue_sat:"Sat",
+    carte_vue_sat:"Sat DCS",
+    carte_vue_reel:"Sat réel",
+    carte_vue_sat_absent:"Sat DCS — absent de ce théâtre",
+    carte_reel_absent:"« Sat réel » ne répond pas : retour au fond « Carte ».",
     carte_impacts:"Impacts",
     carte_impact:"Impact",
     carte_impact_piste:"Sur la piste {piste}, {aerodrome}.",
@@ -543,6 +546,7 @@ const I18N = {
     carte_genre_decor:"objet du décor",
     carte_genre_decor_n:"objets du décor",
     carte_credit_sat:"Imagerie : DCS World (vue F10)",
+    carte_credit_reel:"Imagerie : Esri, Maxar, Earthstar Geographics, and the GIS User Community",
     carte_credit_relief:"Relief : DCS World, Eagle Dynamics SA (usage non commercial)",
     carte_legende_filtres:"Légende et filtres",
     carte_vue_ensemble:"Vue d'ensemble",
@@ -2345,7 +2349,10 @@ const I18N = {
     carte_ouvrir_vol:"Open the flight",
     carte_voir:"See on the map",
     carte_vue_carte:"Map",
-    carte_vue_sat:"Sat",
+    carte_vue_sat:"DCS sat",
+    carte_vue_reel:"Real sat",
+    carte_vue_sat_absent:"DCS sat — not available for this theatre",
+    carte_reel_absent:"\"Real sat\" is not responding: back to the \"Map\" background.",
     carte_impacts:"Impacts",
     carte_impact:"Impact",
     carte_impact_piste:"On runway {piste}, {aerodrome}.",
@@ -2364,6 +2371,7 @@ const I18N = {
     carte_genre_decor:"scenery object",
     carte_genre_decor_n:"scenery objects",
     carte_credit_sat:"Imagery: DCS World (F10 view)",
+    carte_credit_reel:"Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
     carte_credit_relief:"Relief: DCS World, Eagle Dynamics SA (non-commercial use)",
     carte_legende_filtres:"Legend and filters",
     carte_vue_ensemble:"Overview",
@@ -12387,10 +12395,11 @@ function carteEtatNeuf(){
   // Lot « Les camps, les lettres et les étiquettes » : `couches.etiquettes` (étiquettes complètes à la demande) et `volsMasques` (les vols
   // décochés dans la section « Vols humains » de la légende).
   const fond = carteFondLire();   // Lot « rr-carte-relief » : le relief et l'intensité du fond gardés sur l'appareil
-  return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false, relief:fond.relief}, intensite:{carte:fond.carte, sat:fond.sat},
+  return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false, relief:fond.relief}, intensite:Object.fromEntries(CARTE_VUES.map(v=> [v, fond[v]])),
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes", volsMasques:[],
     cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, rafales:true, touches:true, impacts:true, objets:true, destructions:true, chutes:true, aeros:true},
-    t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", rafale:null, vue:null};   // vue : null | "sat" | "carte" (le fond choisi)
+    t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", rafale:null, vue:null, reelMuet:false};   // vue : null ou une des `CARTE_VUES` (le fond choisi)
+  // `reelMuet` : « Sat réel » est resté sans réponse, la note le dit jusqu'au prochain choix de vue.
   // `rafale` : le groupe de rafales dont la fiche est ouverte, `{s, t0}` (son tireur et l'heure de sa première rafale).
 }
 // La relecture de la même session : les choix d'avant, pour ce que les nouvelles données contiennent encore.
@@ -12400,6 +12409,7 @@ function carteGarderChoix(avant){
   e.humains = avant.humains;
   e.ia = avant.ia;
   e.vue = avant.vue;
+  e.reelMuet = avant.reelMuet;
   e.intensite = Object.assign({}, avant.intensite);
   e.volsMasques = avant.volsMasques.filter(v=> carteLettres().has(v));   // les vols décochés qui existent encore dans la séance
   if((CARTE.escadrilles || []).some(q=> String(q.id) === String(avant.esc))) e.esc = avant.esc;
@@ -12591,37 +12601,45 @@ async function carteReliefLire(theatre){
 }
 function carteRelief(){ return CARTE ? CARTE_RELIEF.get(CARTE.theatre) || null : null; }
 function carteSat(){ return CARTE ? CARTE_SAT.get(CARTE.theatre) || null : null; }
-// La vue effective : « sat » seulement si le théâtre a son satellite et que « Sat » est choisi (la carte s'ouvre sur « Carte ») ; la photo ne se montre que
-// si « Fond » est coché.
-function carteVueEffective(){ return carteSat() && carteEtat && carteEtat.vue === "sat" ? "sat" : "carte"; }
-function carteSatVisible(){ return carteVueEffective() === "sat" && !!carteEtat && !!carteEtat.couches.fond; }
+// La vue effective : la vue choisie (la carte s'ouvre sur « Carte ») ; « sat » seulement si le théâtre a sa capture. Une image (la capture, l'imagerie)
+// ne se montre que si « Fond » est coché.
+function carteVueEffective(){
+  const vue = carteEtat && carteEtat.vue;
+  return CARTE_VUES.includes(vue) && (vue !== "sat" || carteSat()) ? vue : "carte";
+}
+function carteImageVisible(vue){ return carteVueEffective() === vue && !!carteEtat && !!carteEtat.couches.fond; }
 
 /* ---------- Le relief et l'intensité du fond ---------- */
 // Lot « rr-carte-relief » et « rr-carte-intensite-fond » : deux réglages gardés sur l'appareil ; une valeur hors forme reprend celle d'office.
 const CARTE_FOND_CLE = "rr_carte_fond_v1";
+// Lot « rr-carte-deux-satellites » : les vues de la carte, dans l'ordre du sélecteur -- « carte » (le fond vectoriel), « sat » (la capture du jeu) et
+// « reel » (l'imagerie d'Esri, que le navigateur du pilote lui demande : son origine est dans la politique de contenu, `ORIGINE_IMAGERIE`).
+const CARTE_VUES = ["carte", "sat", "reel"];
+const CARTE_IMAGERIE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";   // y avant x
+const CARTE_REEL_ATTENTE_MS = 5000;   // sans aucune tuile au bout de ce délai, la carte revient à « Carte »
 function carteFondLire(){
   let o = null;
   try { o = JSON.parse(localStorage.getItem(CARTE_FOND_CLE)); } catch(e){ o = null; }   // stockage indisponible ou abîmé : en silence
   const valeur = (v)=> Number.isInteger(v) && v >= 20 && v <= 100 && v % 5 === 0 ? v : 100;
-  return {relief: o && typeof o.relief === "boolean" ? o.relief : true, carte: valeur(o && o.carte), sat: valeur(o && o.sat)};
+  return Object.assign({relief: o && typeof o.relief === "boolean" ? o.relief : true},
+    Object.fromEntries(CARTE_VUES.map(v=> [v, valeur(o && o[v])])));
 }
 function carteFondGarder(){
-  const i = carteEtat.intensite;
-  try { localStorage.setItem(CARTE_FOND_CLE, JSON.stringify({relief:carteEtat.couches.relief, carte:i.carte, sat:i.sat})); }
+  try { localStorage.setItem(CARTE_FOND_CLE, JSON.stringify(Object.assign({relief:carteEtat.couches.relief}, carteEtat.intensite))); }
   catch(e){ /* stockage indisponible : en silence */ }
 }
 // Ce que montrent les couches du relief et des voiles : chacune dans sa vue, si « Fond de carte » est coché ; un voile à 100 % est masqué.
 function carteFondVisibles(){
   const fond = !!(carteEtat && carteEtat.couches.fond), vue = carteVueEffective();
   const relief = fond && !!carteRelief() && carteEtat.couches.relief;
-  return {"ops-relief-carte": relief && vue === "carte", "ops-relief-sat": relief && vue === "sat",
-    "ops-voile-carte": fond && vue === "carte" && carteEtat.intensite.carte < 100, "ops-voile-sat": fond && vue === "sat" && carteEtat.intensite.sat < 100};
+  return Object.fromEntries(CARTE_VUES.flatMap(v=> [["ops-relief-" + v, relief && vue === v],
+    ["ops-voile-" + v, fond && vue === v && carteEtat.intensite[v] < 100]]));
 }
-// L'ombrage du style (`relief`) se cache sous le nôtre : sur la photo, dans les deux thèmes (hors d'elle, il y en aurait deux) ; sur « Carte »
-// en clair seulement -- en sombre, le nôtre, inversé, s'ajoute au sien.
+// L'ombrage du style (`relief`) se cache sous le nôtre : sur une image (les deux satellites), dans les deux thèmes (hors d'elle, il y en aurait deux) ;
+// sur « Carte » en clair seulement -- en sombre, le nôtre, inversé, s'ajoute au sien.
 function carteReliefStyleCache(){
   const on = carteFondVisibles();
-  return on["ops-relief-sat"] || (on["ops-relief-carte"] && !carteSombre());
+  return CARTE_VUES.some(v=> on["ops-relief-" + v] && (v !== "carte" || !carteSombre()));
 }
 function carteVoileOpacite(vue){ return (100 - (carteEtat ? carteEtat.intensite[vue] : 100)) / 100; }
 // Le relief puis le voile d'une vue, dans cet ordre.
@@ -12641,7 +12659,7 @@ function carteVoiler(){
   const carte = carteMap;
   if(!carte || !carte.getStyle()) return;
   const on = carteFondVisibles();
-  ["carte", "sat"].forEach(vue=>{
+  CARTE_VUES.forEach(vue=>{
     const id = "ops-voile-" + vue;
     if(!carte.getLayer(id)) return;
     carte.setPaintProperty(id, "background-opacity", carteVoileOpacite(vue));
@@ -12658,7 +12676,7 @@ function carteFondLegende(){
   if(caseRelief){ caseRelief.closest(".carte-leg").hidden = !relief; caseRelief.disabled = coupe; }
   const boite = $("#carte-mount .carte-intensite");
   if(!boite) return;
-  boite.hidden = !(carteAvecFond || carteSat() || relief);
+  boite.hidden = !(carteAvecFond || carteSat() || carteVueEffective() === "reel" || relief);
   const v = carteEtat.intensite[carteVueEffective()], curseur = boite.querySelector("input");
   curseur.value = v;
   curseur.disabled = coupe;
@@ -13159,7 +13177,7 @@ function renderCarte(garderVue){
   const ouvert = cartePanneauOuvert();
   vue.classList.toggle("carte-panneau-ouvert", ouvert);
   // Lot « La carte en plein cadre » : l'étiquette est là dès le chargement, avec le titre h1 de la vue ; `cmd` : la colonne des commandes
-  // de la carte (zoom, boussole, « Carte / Sat »), que `carteCreer` remplit, et, au téléphone, le bouton du tiroir.
+  // de la carte (zoom, boussole, les fonds), que `carteCreer` remplit, et, au téléphone, le bouton du tiroir.
   // `etat` : le cadre d'état (erreur, séance sans théâtre), dans le flux sous l'étiquette, à la place de la colonne des commandes.
   const haut = (cmd, etat = "")=> `<div class="carte-haut"><div class="carte-gauche">${carteEtiquetteHtml()}${cmd ? `<div class="carte-commandes"></div>` : ""}${etat}</div>${cmd && compact
     ? `<button type="button" class="btn btn-sm carte-tiroir-btn" data-carte-tiroir aria-expanded="${vue.classList.contains("carte-tiroir-ouvert") ? "true" : "false"}">${escapeHtml(t("carte_legende_filtres"))}</button>` : ""}</div>`;
@@ -13188,6 +13206,7 @@ function renderCarte(garderVue){
       <div class="carte-bas">
         <div id="carte-profil" class="carte-profil"${CARTE_PLEIN.profil ? "" : " hidden"}></div>
         <p class="note" id="carte-fond-note" hidden>${escapeHtml(t("carte_fond_absent"))}</p>
+        <p class="note" id="carte-reel-note" role="status"${carteEtat.reelMuet ? ">" + escapeHtml(t("carte_reel_absent")) : " hidden>"}</p>
         <div class="carte-bande">${carteQuandHtml()}${carteProfilBoutonHtml()}</div>
       </div>
     </div>
@@ -13710,12 +13729,14 @@ function carteAppliquerCouches(){
     .filter(id=> !id.startsWith("ops-") && !["aeros", "amas", "epaves", "papier"].includes(id))
     .forEach(id=> vis(id, (id.startsWith("grille") ? e.couches.grille : e.couches.fond) && carteVisFond.get(id) !== false
       && !(id === "relief" && carteReliefStyleCache())));
-  ["ops-relief-carte", "ops-relief-sat"].forEach(id=> vis(id, duFond[id]));
+  CARTE_VUES.forEach(v=> vis("ops-relief-" + v, duFond["ops-relief-" + v]));
   carteVoiler();
   vis("ops-grille", e.couches.grille && carteAvecFond && !e.couches.fond);
   vis("ops-reperes", e.couches.reperes);
-  // Lot « La zone de frappe au débrief » : la photo satellite suit la vue choisie et la case « Fond ».
-  (carte.getStyle().layers || []).filter(l=> l.id.startsWith("ops-sat-")).forEach(l=> vis(l.id, carteSatVisible()));
+  // Lot « La zone de frappe au débrief » : la photo satellite suit la vue choisie et la case « Fond » ; l'imagerie réelle de même.
+  (carte.getStyle().layers || []).filter(l=> l.id.startsWith("ops-sat-")).forEach(l=> vis(l.id, carteImageVisible("sat")));
+  vis("ops-reel", carteImageVisible("reel"));
+  if(carte.carteReelSuivre) carte.carteReelSuivre();   // Lot « rr-carte-deux-satellites » : l'attente de la première tuile suit ce qui est montré
 }
 
 // Les marqueurs HTML se retirent avant la carte qui les porte.
@@ -13878,6 +13899,9 @@ function carteSources(){
       tileSize:p.nom === "aerodromes" ? 64 : 128, minzoom:p.minNativeZoom, maxzoom:p.maxNativeZoom, bounds:[ouest, sud, est, nord],
       attribution:t("carte_credit_sat")};
   });
+  // Lot « rr-carte-deux-satellites » : l'imagerie réelle. La source est toujours là ; tant que sa couche est masquée, MapLibre ne lui demande aucune
+  // tuile -- rien ne part chez Esri avant le choix de « Sat réel ».
+  sources.ops_reel = {type:"raster", tiles:[CARTE_IMAGERIE], tileSize:256, maxzoom:18, attribution:t("carte_credit_reel")};
   // Lot « rr-carte-relief » : l'ombrage, sous le même dossier que son `relief.json`.
   const relief = carteRelief();
   if(relief){
@@ -13947,10 +13971,14 @@ function carteCouches(){
         // la marque d'une rafale d'IA se décale de sa pièce, que l'épave ne la cache pas ; son trait part de la pièce
         "icon-offset":["case", ["==", ["get", "ia"], 1], ["literal", [-CARTE_RAFALE_DECAL, -CARTE_RAFALE_DECAL]], ["literal", [0, 0]]]}},
   ];
-  // Le satellite F10 : en tête, sous toutes les couches de l'App, au-dessus du fond vectoriel ; aucun `minzoom` de couche.
+  // Les images des satellites (le F10 du jeu, l'imagerie réelle) : en tête, sous toutes les couches de l'App, au-dessus du fond vectoriel, chacune
+  // suivie de son relief et de son voile ; aucun `minzoom` de couche. « carte » n'a pas d'image : son fond est la pile du style.
   const sat = carteSat();
-  if(sat) couches.unshift(...sat.passages.map(p=> ({id:"ops-sat-" + p.nom, type:"raster", source:"sat_" + p.nom,
-    layout:{visibility:carteSatVisible() ? "visible" : "none"}, paint:{"raster-fade-duration":0}})), ...carteFondCouches("sat"));
+  const images = {sat: sat ? sat.passages.map(p=> ["ops-sat-" + p.nom, "sat_" + p.nom]) : [], reel:[["ops-reel", "ops_reel"]]};
+  couches.unshift(...CARTE_VUES.filter(v=> (images[v] || []).length).flatMap(v=> [
+    ...images[v].map(([id, source])=> ({id, type:"raster", source, layout:{visibility:carteImageVisible(v) ? "visible" : "none"},
+      paint:{"raster-fade-duration":0}})),
+    ...carteFondCouches(v)]));
   couches.push(
     {id:"amas", type:"circle", source:"epaves", filter:["has", "point_count"],
       paint:{"circle-color":carteCouleur("--ink"), "circle-radius":["step", ["get", "point_count"], 11, 10, 14, 30, 18],
@@ -14016,7 +14044,7 @@ async function carteDemarrer(cadrage){
 }
 
 // Lot « La carte en plein cadre » : les commandes de la carte (vue d'ensemble, boussole) à l'habit des boutons de l'App, en cibles de 44 px,
-// dans la colonne sous l'étiquette ; elles remplacent le contrôle de navigation de MapLibre. `carteBrancher` y ajoute « Carte / Sat ».
+// dans la colonne sous l'étiquette ; elles remplacent le contrôle de navigation de MapLibre. `carteBrancher` y ajoute le sélecteur des fonds.
 // Pas de boutons + et − (K15) : on zoome à la molette, au pincement, au double-clic ou double-toucher et au clavier, gestes de MapLibre.
 function carteCommandesPoser(carte){
   const boite = $("#carte-mount .carte-commandes");
@@ -14101,6 +14129,39 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   carteBrancher(ml, carte);
 }
 
+// Lot « rr-carte-deux-satellites » : montrer un fond -- le choix du pilote, ou le retour à « Carte » quand l'imagerie ne répond pas (`muet`). La note
+// de ce silence s'en va au choix suivant.
+function carteChoisirVue(vue, muet = false){
+  carteEtat.vue = vue;
+  carteEtat.reelMuet = muet;
+  $$("#carte-mount [data-carte-vue]").forEach(x=> x.setAttribute("aria-pressed", String(x.dataset.carteVue === carteVueEffective())));
+  const note = $("#carte-reel-note");
+  if(note){ note.hidden = !muet; note.textContent = muet ? t("carte_reel_absent") : ""; }
+  carteAppliquerCouches();
+  carteFondLegende();   // le curseur d'intensité change de valeur avec la vue
+}
+// « Sat réel » montré et aucune tuile reçue au bout de 5 s : la carte revient à « Carte ». Une attente par carte : une tuile reçue l'arrête pour de bon ;
+// quitter la vue, décocher « Fond de carte » ou retirer la carte l'arrête aussi ; une carte neuve sur « Sat réel » la reprend.
+function carteReelSurveiller(carte){
+  let attente = 0, recue = false;
+  const cesser = ()=>{ clearTimeout(attente); attente = 0; };
+  const echoir = ()=>{
+    attente = 0;
+    // Une carte remplacée, ou masquée par un autre module, ne reçoit rien : la revoir la redessine, et l'attente reprend.
+    if(carteMap !== carte || !carte.getContainer().getClientRects().length || !carteImageVisible("reel")) return;
+    carteChoisirVue("carte", true);
+  };
+  carte.carteReelSuivre = ()=>{
+    if(recue || !carteImageVisible("reel")) cesser();
+    else if(!attente) attente = setTimeout(echoir, CARTE_REEL_ATTENTE_MS);
+  };
+  carte.on("sourcedata", (e)=>{
+    if(e.sourceId === "ops_reel" && e.tile && e.tile.state === "loaded"){ recue = true; cesser(); }
+  });
+  carte.on("remove", cesser);
+  carte.carteReelSuivre();
+}
+
 // Les gestes de la carte : le compte des amas et les noms des aérodromes (en HTML, sans police distante), le clic.
 function carteBrancher(ml, carte){
   // Lot « carte-ecran-ajustements » : les crédits restent repliés en un bouton « i » (MapLibre les ouvre par défaut sur une carte large) ;
@@ -14112,24 +14173,25 @@ function carteBrancher(ml, carte){
   replierCredits();
   carte.once("load", replierCredits);
   carte.once("idle", replierCredits);
-  // Lot « La zone de frappe au débrief » : le sélecteur « Carte / Satellite » (seulement si le théâtre a son satellite). Lot « La carte en
-  // plein cadre » : il prend la tête de la colonne des commandes, sous l'étiquette, à tous les paliers (plus un contrôle de MapLibre).
+  // Lot « La zone de frappe au débrief » : le sélecteur des fonds. Lot « La carte en plein cadre » : il prend la tête de la colonne des commandes,
+  // sous l'étiquette, à tous les paliers (plus un contrôle de MapLibre). Lot « rr-carte-deux-satellites » : sur tous les théâtres, « Sat DCS »
+  // grisée sans capture.
   const colonne = $("#carte-mount .carte-commandes");
-  if(carteSat() && colonne){
+  if(colonne){
     const el = document.createElement("div");
     el.className = "carte-vue";
-    el.innerHTML = ["carte", "sat"].map(v=>
-      `<button type="button" data-carte-vue="${v}" aria-pressed="${carteVueEffective() === v}">${escapeHtml(t("carte_vue_" + v))}</button>`).join("");
+    el.innerHTML = CARTE_VUES.map(v=>{
+      const grise = v === "sat" && !carteSat() ? ` disabled title="${escapeAttr(t("carte_vue_sat_absent"))}"` : "";
+      return `<button type="button" data-carte-vue="${v}" aria-pressed="${carteVueEffective() === v}"${grise}>${escapeHtml(t("carte_vue_" + v))}</button>`;
+    }).join("");
     el.addEventListener("click", (e)=>{
       const b = e.target.closest("[data-carte-vue]");
-      if(!b || !carteEtat) return;
-      carteEtat.vue = b.dataset.carteVue;
-      el.querySelectorAll("button").forEach(x=> x.setAttribute("aria-pressed", String(x.dataset.carteVue === carteVueEffective())));
-      carteAppliquerCouches();
-      carteFondLegende();   // le curseur d'intensité change de valeur avec la vue
+      if(!b || b.disabled || !carteEtat) return;
+      carteChoisirVue(b.dataset.carteVue);
     });
     colonne.prepend(el);
   }
+  carteReelSurveiller(carte);
   carte.on("load", ()=>{
     carteAppliquerCouches();
     carteIndicatifsPoser();

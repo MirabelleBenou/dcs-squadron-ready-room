@@ -2,7 +2,10 @@
 vrai navigateur, à 1280 px.
 
 Les doubles de `test_carte_lecture.py`, plus un fond factice, un `tuiles.json`, un `relief.json` et des tuiles d'un pixel. Le relief n'est
-servi que sous l'identifiant du jeu (`relief/GermanyCW/`), comme au service : la même adresse en minuscules rend 404."""
+servi que sous l'identifiant du jeu (`relief/GermanyCW/`), comme au service : la même adresse en minuscules rend 404.
+
+Lot « rr-carte-deux-satellites » : les trois vues. La page est servie avec la politique de contenu de l'App et son `Referrer-Policy` ;
+le serveur d'Esri n'est jamais joint : ses demandes sont notées puis servies ici (une tuile, rien du tout, ou une erreur)."""
 from __future__ import annotations
 
 import json
@@ -10,12 +13,14 @@ import mimetypes
 import re
 import struct
 import zlib
+from datetime import datetime
 from urllib.parse import unquote, urlsplit
 
 import pytest
 
+from app import defense
 from app.debrief import carte
-from app.main import _INDEX_HTML
+from app.main import _EMPREINTES_INDEX, _INDEX_HTML
 from test_carte_lecture import ORIGINE, RELAIS, STATIQUE, _reponses, navigateur  # noqa: F401 -- `navigateur` : la fixture
 
 RELIEF = {"format": "dcs-relief-tiles-v1", "theatre": "GermanyCW", "edition": "essai-1", "minZoom": 6, "maxNativeZoom": 11,
@@ -31,6 +36,13 @@ FOND = {"version": 8, "sources": {"f": {"type": "geojson", "data": _VIDE}}, "lay
     {"id": "frontieres", "type": "line", "source": "f"},
     {"id": "grille", "type": "line", "source": "f"},
     {"id": "grille-bis", "type": "line", "source": "f"}]}
+
+
+ESRI = "server.arcgisonline.com"
+TUILE_ESRI = re.compile(r"https://server\.arcgisonline\.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/(\d+)/(\d+)/(\d+)")
+# Les en-têtes de la page d'un membre connecté, comme l'App les pose (hôte local : l'essai est en `http`).
+EN_TETES = {"Content-Security-Policy": defense.politique_contenu(_EMPREINTES_INDEX, True, (defense.ORIGINE_IMAGERIE,)),
+            "Referrer-Policy": "same-origin"}
 
 
 def _png() -> bytes:
@@ -59,18 +71,25 @@ def ouvrir(navigateur):  # noqa: F811
              "/api/debrief/sessions/S1/carte": reponse, "/api/debrief/sessions/S1/pistes": pistes}
     contextes, erreurs, image = [], [], _png()
 
-    def _ouvrir(relief=RELIEF, theme="light"):
-        demandes = []
+    def _ouvrir(relief=RELIEF, theme="light", capture=True, fond=True, horloge=False):
+        demandes, esri, imagerie = [], [], {"mode": "tuile"}
 
         def repondre(route):
             url = urlsplit(route.request.url)
             chemin = url.path
+            if url.hostname == ESRI:
+                esri.append((route.request.url, route.request.all_headers()))
+                if imagerie["mode"] == "tuile":
+                    return route.fulfill(status=200, content_type="image/png", body=image, headers={"Access-Control-Allow-Origin": "*"})
+                if imagerie["mode"] == "erreur":
+                    return route.fulfill(status=500, body="", headers={"Access-Control-Allow-Origin": "*"})
+                return None                                                             # muet : la demande reste sans réponse
             json_ = lambda corps: route.fulfill(status=200, content_type="application/json", body=json.dumps(corps))
             if chemin.startswith("/tuiles/"):
                 demandes.append(chemin + ("?" + url.query if url.query else ""))
-                if chemin in ("/tuiles/fonds/germanycw/style-clair.json", "/tuiles/fonds/germanycw/style-sombre.json"):
+                if fond and chemin in ("/tuiles/fonds/germanycw/style-clair.json", "/tuiles/fonds/germanycw/style-sombre.json"):
                     return json_(FOND)
-                if chemin == "/tuiles/sat-germanycw/tuiles.json":
+                if capture and chemin == "/tuiles/sat-germanycw/tuiles.json":
                     return json_(SAT)
                 if chemin == "/tuiles/relief/GermanyCW/relief.json" and relief is not None:
                     return json_(relief)
@@ -78,7 +97,7 @@ def ouvrir(navigateur):  # noqa: F811
                     return route.fulfill(status=200, content_type="image/png", body=image)
                 return route.fulfill(status=404, body="")
             if chemin == "/":
-                return route.fulfill(status=200, content_type="text/html; charset=utf-8", body=_INDEX_HTML)
+                return route.fulfill(status=200, content_type="text/html; charset=utf-8", body=_INDEX_HTML, headers=EN_TETES)
             if chemin.endswith("/maplibre-gl.mjs") and url.query != "reel":
                 return route.fulfill(status=200, content_type="text/javascript", body=RELAIS_NAISSANCE)
             if chemin.startswith("/static/"):
@@ -98,10 +117,13 @@ def ouvrir(navigateur):  # noqa: F811
         page.on("pageerror", lambda e: erreurs.append(str(e)))
         # Le navigateur note lui-même chaque 404 : seules les erreurs de l'App comptent.
         page.on("console", lambda m: erreurs.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
+        contexte.add_cookies([{"name": "temoin", "value": "1", "url": "https://" + ESRI + "/", "sameSite": "None", "secure": True}])
+        if horloge:
+            page.clock.install(time=datetime(2026, 10, 5, 12, 0))
         page.route("**/*", repondre)
         page.goto(ORIGINE + "/#debrief/carte/S1")
         _prete(page)
-        page.demandes = demandes
+        page.demandes, page.esri, page.imagerie = demandes, esri, imagerie
         return page
 
     yield _ouvrir
@@ -230,3 +252,186 @@ def test_sans_fond_de_carte_relief_et_voile_masques_et_reglages_desactives(ouvri
     _case(page, "fond").check()
     assert _visibles(page, "ops-relief-carte", "ops-voile-carte") == [True, True]
     assert _case(page, "relief").is_enabled() and page.locator("#carte-intensite").is_enabled()
+
+
+# --- Lot « rr-carte-deux-satellites » : « Carte », « Sat DCS », « Sat réel » ------
+
+
+def _vue(page, vue):
+    page.locator(f'[data-carte-vue="{vue}"]').click()
+
+
+def _pressee(page):
+    return page.locator('[data-carte-vue][aria-pressed="true"]').get_attribute("data-carte-vue")
+
+
+def _note(page):
+    return page.locator("#carte-reel-note")
+
+
+def _credits(page):
+    return page.locator(".maplibregl-ctrl-attrib-inner").text_content()
+
+
+def _geler(page):
+    """L'horloge de la page arrêtée : le temps n'avance plus que par `run_for`."""
+    page.clock.pause_at(datetime(2026, 10, 5, 13, 0))
+
+
+def _recevoir_reel(page):
+    """Choisir « Sat réel » et attendre qu'une de ses tuiles soit dessinée."""
+    page.evaluate("""() => { window.__recues = 0; window.__carte.on('sourcedata', e => {
+        if(e.sourceId === 'ops_reel' && e.tile && e.tile.state === 'loaded') window.__recues++; }); }""")
+    _vue(page, "reel")
+    page.wait_for_function("() => window.__recues > 0 && window.__carte.areTilesLoaded()")
+
+
+def _redessinee(page):
+    """Horloge arrêtée : de petits pas jusqu'à la carte neuve (son attente part avec elle)."""
+    for _ in range(100):
+        if page.evaluate("() => window.__carte !== window.__avant && !!window.__carte.getLayer('ops-reel')"):
+            return
+        page.clock.run_for(20)
+        page.wait_for_timeout(20)
+    pytest.fail("la carte n'a pas été redessinée")
+
+
+def test_rien_chez_esri_avant_le_choix_puis_des_tuiles_sans_rien_de_l_app(ouvrir) -> None:
+    page = ouvrir()
+    for vue in ("reel", "sat", "carte"):
+        page.locator(f'[data-carte-vue="{vue}"]').hover()
+    page.wait_for_load_state("networkidle")
+    assert page.esri == [] and "Esri" not in _credits(page) and _visibles(page, "ops-reel") == [False]
+    assert page.locator("[data-carte-vue]").all_inner_texts() == ["Carte", "Sat DCS", "Sat réel"]
+    ordre = _ordre(page)
+    rang = ordre.index
+    assert ordre[rang("ops-sat-large"):rang("ops-sat-large") + 6] == ["ops-sat-large", "ops-relief-sat", "ops-voile-sat",
+                                                                   "ops-reel", "ops-relief-reel", "ops-voile-reel"]
+    assert rang("grille-bis") < rang("ops-sat-large") and rang("ops-voile-reel") < rang("ops-armes")
+    source = page.evaluate("() => window.__carte.getStyle().sources.ops_reel")
+    assert (source["tileSize"], source["maxzoom"]) == (256, 18)
+    _recevoir_reel(page)
+    assert _pressee(page) == "reel" and _visibles(page, "ops-reel", "ops-sat-large") == [True, False]
+    assert page.esri
+    for adresse, en_tetes in page.esri:
+        z, y, x = (int(n) for n in TUILE_ESRI.fullmatch(adresse).groups())                  # ni paramètre ni autre chemin
+        assert 0.3 < y / 2 ** z < 0.4 and 0.47 < x / 2 ** z < 0.57, adresse                 # y avant x : l'Allemagne
+        assert "referer" not in en_tetes and "cookie" not in en_tetes, en_tetes
+    page.wait_for_function("() => document.querySelector('.maplibregl-ctrl-attrib-inner').textContent.includes('Esri')")
+    assert "Imagerie : Esri, Maxar, Earthstar Geographics, and the GIS User Community" in _credits(page)
+    assert "DCS World (vue F10)" not in _credits(page)
+    _vue(page, "carte")
+    page.wait_for_function("() => !document.querySelector('.maplibregl-ctrl-attrib-inner').textContent.includes('Esri')")
+
+
+def test_sat_dcs_grisee_sans_la_capture_du_theatre(ouvrir) -> None:
+    page = ouvrir(capture=False)
+    bouton = page.locator('[data-carte-vue="sat"]')
+    assert bouton.is_disabled() and bouton.get_attribute("title") == "Sat DCS — absent de ce théâtre"
+    assert bouton.evaluate("b => getComputedStyle(b).opacity") == "0.4"
+    assert page.locator("[data-carte-vue]").count() == 3 and _pressee(page) == "carte"
+    assert page.locator('[data-carte-vue="reel"]').is_enabled() and "ops-sat-large" not in _ordre(page)
+    avec = ouvrir()
+    assert avec.locator('[data-carte-vue="sat"]').is_enabled() and avec.locator('[data-carte-vue="sat"]').get_attribute("title") is None
+
+
+def test_chaque_vue_garde_son_intensite_et_les_satellites_leur_relief(ouvrir) -> None:
+    page = ouvrir()
+    garde = lambda: json.loads(page.evaluate("() => localStorage.getItem('rr_carte_fond_v1')"))
+    page.evaluate("""() => localStorage.setItem('rr_carte_fond_v1', '{"relief": true, "carte": 80, "sat": 45}')""")   # sans la clé « reel »
+    page.reload()
+    _prete(page)
+    _vue(page, "reel")
+    assert _intensite(page)[0] == "100" and _visibles(page, "ops-relief-reel", "ops-voile-reel", "relief") == [True, False, False]
+    assert _visibles(page, "ops-relief-carte", "ops-relief-sat") == [False, False]
+    page.locator("#carte-intensite").fill("60")
+    assert _opacite(page, "reel") == pytest.approx(0.4) and _visibles(page, "ops-voile-reel") == [True]
+    assert garde() == {"relief": True, "carte": 80, "sat": 45, "reel": 60}
+    _vue(page, "sat")
+    assert _intensite(page)[0] == "45" and _visibles(page, "ops-voile-sat", "ops-voile-reel") == [True, False]
+    page.evaluate("""() => localStorage.setItem('rr_carte_fond_v1', '{"reel": 37}')""")          # hors forme : 100
+    page.reload()
+    _prete(page)
+    assert _pressee(page) == "carte"                                                        # la carte s'ouvre toujours sur « Carte »
+    _vue(page, "reel")
+    assert _intensite(page)[0] == "100"
+
+
+def test_esri_muet_puis_en_erreur_la_carte_revient_et_le_dit(ouvrir) -> None:
+    page = ouvrir(horloge=True)
+    page.evaluate("() => { window.__avant = window.__carte; }")
+    _geler(page)
+    for mode in ("muet", "erreur"):
+        page.imagerie["mode"] = mode
+        _vue(page, "reel")
+        assert _note(page).is_hidden()                                                      # la note part au choix
+        page.clock.run_for(4800)
+        assert _pressee(page) == "reel" and _note(page).is_hidden()
+        page.clock.run_for(300)
+        assert _pressee(page) == "carte" and _visibles(page, "ops-reel") == [False]
+        assert _note(page).is_visible() and _note(page).get_attribute("role") == "status"
+        assert _note(page).inner_text() == "« Sat réel » ne répond pas : retour au fond « Carte »."
+    assert page.esri and page.evaluate("() => window.__avant === window.__carte")            # ni fond de repli, ni carte refaite
+    assert page.locator("#view-carte .rr-etat-erreur").count() == 0
+    avant = len(page.esri)
+    page.imagerie["mode"] = "tuile"                                                         # Esri revient : « Sat réel » se retouche
+    _vue(page, "reel")
+    page.clock.run_for(5200)
+    assert _pressee(page) == "reel" and _note(page).is_hidden() and len(page.esri) > avant
+
+
+def test_une_tuile_recue_suffit(ouvrir) -> None:
+    page = ouvrir(horloge=True)
+    _recevoir_reel(page)
+    page.imagerie["mode"] = "erreur"
+    avant = len(page.esri)
+    page.evaluate("() => window.__carte.jumpTo({center: [window.__carte.getCenter().lng + 1, window.__carte.getCenter().lat]})")   # d'autres tuiles
+    page.wait_for_function("() => window.__carte.areTilesLoaded()")
+    page.clock.run_for(6000)
+    assert len(page.esri) > avant and _pressee(page) == "reel" and _note(page).is_hidden()
+
+
+def test_l_attente_s_arrete_quand_on_quitte_la_vue(ouvrir) -> None:
+    page = ouvrir(horloge=True)
+    page.imagerie["mode"] = "muet"
+    _geler(page)
+    _vue(page, "reel")
+    page.clock.run_for(3000)
+    _vue(page, "carte")
+    page.clock.run_for(6000)
+    assert _note(page).is_hidden()
+    _vue(page, "reel")
+    _case(page, "fond").uncheck()                                                           # « Fond de carte » décoché
+    page.clock.run_for(6000)
+    assert _pressee(page) == "reel" and _note(page).is_hidden() and _visibles(page, "ops-reel") == [False]
+    _case(page, "fond").check()
+    page.clock.run_for(3000)
+    etat = page.evaluate("() => { window.__avant = window.__carte; return history.state; }")
+    page.locator('[data-module-nav="debrief"] button[data-nav="pilotes"]').click()           # la carte quittée
+    page.wait_for_selector("#view-carte", state="hidden")
+    page.clock.run_for(6000)
+    assert _note(page).get_attribute("hidden") is not None
+    page.evaluate("s => { history.pushState(s, '', '#debrief/carte/S1'); dispatchEvent(new PopStateEvent('popstate', {state: s})); }", etat)
+    _redessinee(page)                                                                       # un redessin sur « Sat réel »
+    assert _pressee(page) == "reel" and _note(page).is_hidden()
+    page.clock.run_for(4000)
+    page.evaluate("() => { window.__avant = window.__carte; }")
+    page.emulate_media(color_scheme="dark")                                                  # un autre redessin : l'attente repart
+    _redessinee(page)
+    page.clock.run_for(4000)
+    assert _pressee(page) == "reel" and _note(page).is_hidden()
+    page.clock.run_for(1200)
+    assert _pressee(page) == "carte" and _note(page).is_visible()
+
+
+def test_sat_reel_sur_la_grille_de_repli(ouvrir) -> None:
+    page = ouvrir(relief=None, capture=False, fond=False)
+    assert page.locator("#carte-fond-note").is_visible() and page.locator(".carte-intensite").is_hidden()
+    assert page.esri == []
+    _recevoir_reel(page)
+    assert page.esri and _visibles(page, "ops-reel", "papier") == [True, True]
+    assert page.locator(".carte-intensite").is_visible()
+    ordre = _ordre(page)
+    assert ordre.index("grille") < ordre.index("ops-reel") < ordre.index("ops-armes")
+    _case(page, "fond").uncheck()
+    assert _visibles(page, "ops-reel", "grille") == [False, True]

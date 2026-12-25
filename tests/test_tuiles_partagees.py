@@ -1,7 +1,7 @@
 """Lot « rr-tuiles-adresse-publique » -- le service de tuiles partagé (`TILES_SHARED`) est lu en
 premier par le miroir `/outils/tuiles/dcs/{cle}/{z}/{x}/{y}.png`, et son adresse est un réglage.
 
-Neuf tests, un par règle du cadrage. Même patron que `tests/test_tuiles_dcs.py` : le `TestClient`
+Neuf tests, un par règle du cadrage (plus celui de l'imagerie réelle, lot « rr-carte-deux-satellites »). Même patron que `tests/test_tuiles_dcs.py` : le `TestClient`
 de FastAPI sur `app.main.app`, la garde remplacée par `dependency_overrides` (vidé après chaque
 test), `TILES_DIR` et `TILES_CACHE_DIR` sur des `tmp_path`. Le service partagé et Olympus sont
 deux services simulés derrière un seul `httpx.MockTransport` (aiguillé par l'hôte) qui comptent
@@ -14,12 +14,14 @@ import asyncio
 import base64
 import json
 import os
+import re
 import stat
 import sys
 import time
 import warnings
 from email.utils import formatdate
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -427,6 +429,16 @@ def _connect(csp: str) -> str:
     return next(d for d in csp.split("; ") if d.startswith("connect-src"))
 
 
+_ESRI = "https://server.arcgisonline.com"
+
+
+def test_l_adresse_de_l_imagerie_et_la_politique_de_contenu_tiennent_ensemble() -> None:
+    source = (Path(main.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+    adresses = re.findall(r'const CARTE_IMAGERIE = "([^"]+)";', source)
+    assert adresses == [_ESRI + "/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"]
+    assert defense.ORIGINE_IMAGERIE == _ESRI == "https://" + urlsplit(adresses[0]).netloc
+
+
 def test_csp_shell_partagee(monkeypatch):
     async def _identite():
         return ("Example Air Wing", "/static/assets/img/emblem-default.png", "Example Air Wing")
@@ -437,23 +449,28 @@ def test_csp_shell_partagee(monkeypatch):
     try:
         app.dependency_overrides[get_current_user_optional] = _MEMBRE
         csp = _csp(client)
-        assert _connect(csp) == "connect-src 'self' https://tuiles.example.org"
+        # Lot « rr-carte-deux-satellites » : l'origine de l'imagerie réelle suit celle du service partagé, et reste seule sans lui.
+        assert _connect(csp) == f"connect-src 'self' https://tuiles.example.org {_ESRI}"
         # Le réglage changé : la requête suivante suit (port gardé, chemin et barre ôtés).
         monkeypatch.setattr(settings, "TILES_SHARED", "https://autre.example.org:8443/a/b/")
-        assert _connect(_csp(client)) == "connect-src 'self' https://autre.example.org:8443"
+        assert _connect(_csp(client)) == f"connect-src 'self' https://autre.example.org:8443 {_ESRI}"
         # Une valeur illisible : rien n'est ajouté.
         monkeypatch.setattr(settings, "TILES_SHARED", "https://x.example.org;script-src *")
-        assert _connect(_csp(client)) == "connect-src 'self'"
-        # Vide : `connect-src 'self'` seul, et le reste de la chaîne ne bouge pas.
+        assert _connect(_csp(client)) == f"connect-src 'self' {_ESRI}"
+        # Vide : `'self'` et l'imagerie seuls, et le reste de la chaîne ne bouge pas.
         monkeypatch.setattr(settings, "TILES_SHARED", "")
         vide = _csp(client)
-        assert _connect(vide) == "connect-src 'self'"
+        assert _connect(vide) == f"connect-src 'self' {_ESRI}"
         monkeypatch.setattr(settings, "TILES_SHARED", "https://tuiles.example.org/tuiles")
         avec = _csp(client)
         assert avec.replace("connect-src 'self' https://tuiles.example.org", "connect-src 'self'") == vide
-        # La page de connexion : inchangée, `connect-src 'self'` seul même avec le réglage.
+        # Le reste de la chaîne : à l'octet celle d'une page sans aucune origine ajoutée ; aucun joker.
+        assert vide == defense.politique_contenu(main._EMPREINTES_INDEX, False).replace("connect-src 'self'", f"connect-src 'self' {_ESRI}")
+        # La page de connexion : inchangée, `connect-src 'self'` seul même avec le réglage ; `/auth/lien` de même.
         app.dependency_overrides[get_current_user_optional] = lambda: None
-        assert _connect(_csp(client)) == "connect-src 'self'"
+        assert _csp(client) == defense.politique_contenu(main._EMPREINTES_LOGIN, False)
+        lien = client.get("/auth/lien").headers["content-security-policy"]
+        assert lien == defense.politique_contenu(main._EMPREINTES_LIEN, False)
     finally:
         app.dependency_overrides.clear()
     # `origine_partagee` : ôte le chemin et la barre, garde le port, refuse le reste.

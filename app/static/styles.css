@@ -4260,19 +4260,19 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #view-carte .cart
 #view-carte .carte-cmd:hover,#view-carte .carte-vue button:hover,#view-carte .carte-panneau-btn:hover,#view-carte .maplibregl-ctrl-attrib-button:hover{
   position:relative;z-index:1;border-color:var(--accent);background-color:var(--panel-raised);}
 #view-carte .carte-cmd:active,#view-carte .carte-vue button:active,#view-carte .carte-panneau-btn:active{transform:translateY(1px);}
-#view-carte .carte-cmd:disabled{opacity:.4;cursor:not-allowed;transform:none;border-color:var(--border);}
+#view-carte .carte-cmd:disabled,#view-carte .carte-vue button:disabled{opacity:.4;cursor:not-allowed;transform:none;border-color:var(--border);}
 #view-carte .carte-cmd:focus-visible,#view-carte .carte-vue button:focus-visible,#view-carte .carte-panneau-btn:focus-visible,
 #view-carte .maplibregl-ctrl-attrib-button:focus-visible{position:relative;z-index:2;outline:2px solid var(--ink-stamp-tx);outline-offset:2px;box-shadow:none;}
 #view-carte .carte-cmd .ico,#view-carte .carte-panneau-btn .ico,#view-carte .maplibregl-ctrl-attrib-button .ico{
   width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;}
 #view-carte .carte-cmd-aiguille{transform-box:view-box;transform-origin:12px 12px;}
 
-/* Le sélecteur « Carte / Sat » : la famille des bascules de la barre (.view-toggle) — deux segments collés, le choisi en ambre. */
+/* Le sélecteur des fonds (« Carte », « Sat DCS », « Sat réel ») : la famille des bascules de la barre (.view-toggle) — trois segments collés, le choisi en ambre. */
 #view-carte .carte-vue{display:flex;}
-#view-carte .carte-vue button{width:auto;padding:0 var(--sp-12);font-weight:700;font-size:var(--fs-xs);color:var(--text-dim);}
-#view-carte .carte-vue button:first-child{border-top-right-radius:0;border-bottom-right-radius:0;}
+#view-carte .carte-vue button{flex:none;width:auto;padding:0 var(--sp-12);font-weight:700;font-size:var(--fs-xs);color:var(--text-dim);white-space:nowrap;}
+#view-carte .carte-vue button:not(:last-child){border-top-right-radius:0;border-bottom-right-radius:0;}
 #view-carte .carte-vue button + button{margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0;border-top:1px solid var(--border);border-left:1px solid var(--border);}
-#view-carte .carte-vue button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+#view-carte .carte-vue button[aria-pressed="true"]{position:relative;z-index:1;background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
 
 /* L'échelle : en bas à gauche, au-dessus du bandeau ; fond opaque, texte au plancher de 12 px. */
 #view-carte .maplibregl-ctrl-bottom-left{bottom:var(--carte-bas, 0px);}
