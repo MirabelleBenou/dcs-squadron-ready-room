@@ -4319,15 +4319,15 @@ html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn
 #view-carte .carte-profil-svg .carte-profil-avenir{fill:none;stroke:var(--ink);stroke-opacity:.22;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;}
 #view-carte .carte-profil-svg .carte-profil-passe{fill:none;stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;}
 #view-carte .carte-profil-svg .carte-profil-curseur{stroke:var(--sev-hit);stroke-width:1.5;vector-effect:non-scaling-stroke;}
-#view-carte .carte-profil-bulle{position:absolute;--bulle-ecart:.4rem;transform:translate(var(--bulle-ecart),-130%);padding:.05rem var(--sp-4);background:var(--paper);border:1px solid var(--ink);
+#view-carte .carte-profil-bulle{position:absolute;transform:translate(.4rem,-130%);padding:.05rem var(--sp-4);background:var(--paper);border:1px solid var(--ink);
   font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--ink);white-space:nowrap;pointer-events:none;}
 #view-carte .carte-profil-bulle.milieu{transform:translate(-50%,-130%);}
-#view-carte .carte-profil-bulle.fin{transform:translate(calc(-100% - var(--bulle-ecart)),-130%);}
+#view-carte .carte-profil-bulle.fin{transform:translate(calc(-100% - .4rem),-130%);}
 #view-carte .carte-profil-temps{position:relative;}
 #view-carte .carte-profil-temps span{position:absolute;top:.15rem;transform:translateX(-50%);font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);white-space:nowrap;}
 html[data-layout="compact"] #view-carte .carte-profil-corps{grid-template-rows:76px 1.2rem;grid-template-columns:2.9rem minmax(0,1fr) 3.4rem;}
-/* Au téléphone la bulle serre le curseur : à 360 px de large, « 15 240 m · 50 000 ft » reste dans la trace aux trois places. */
-html[data-layout="compact"] #view-carte .carte-profil-bulle{--bulle-ecart:.15rem;}
+/* Au téléphone la bulle serre ses lettres : à 360 px de large, « 15,240 m · 50,000 ft » reste dans la trace aux trois places. */
+html[data-layout="compact"] #view-carte .carte-profil-bulle{letter-spacing:-.05em;}
 html[data-layout="compact"] #view-carte .carte-jouer{width:44px;height:44px;}
 html[data-layout="compact"] #view-carte .carte-vitesse{min-height:44px;}
 

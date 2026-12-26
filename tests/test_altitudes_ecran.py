@@ -29,9 +29,16 @@ class _Serveur(Serveur):
     """Les lectures de la carte, et la fiche du vol `V1` dont `stats` porte les altitudes."""
 
     stats: dict = {}
+    langue = "fr"
 
     def repondre(self, route):
         chemin = urlsplit(route.request.url).path
+        if chemin == "/api/me" and self.langue == "en":
+            moi = {"id": "111", "name": "Kestrel", "avatar_hash": None, "lang": "en", "squadron": None,
+                   "capabilities": ["debrief.access"], "is_admin": False, "name_prefixes": [], "command_rank": None, "invite": None,
+                   "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None, "tag": "Ready Room",
+                            "emblem_sha": None}, "fuseau": "Europe/Paris", "tuiles_partagees": "", "escadrilles_amies": []}
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps(moi))
         if chemin == "/api/debrief/sessions/S1/flights/V1":
             corps = {**_fiche("V1", 0), "stats": self.stats}
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(corps))
@@ -83,8 +90,9 @@ def test_la_synthese_avec_et_sans_hauteur_sol(ouvrir) -> None:
         assert _altitudes(ouvrir(serveur, "vol/S1/V1")) == attendu, stats
 
 
-def _profil(ouvrir, metres, taille=LARGE):
+def _profil(ouvrir, metres, taille=LARGE, langue="fr"):
     serveur = _Serveur()
+    serveur.langue = langue
     serveur.a_l_altitude(metres)
     page = ouvrir(serveur, "carte/S1", taille)
     _attendre_carte(page)
@@ -114,22 +122,23 @@ def test_le_profil_son_maximum_et_ses_deux_echelles(ouvrir) -> None:
 
 
 def test_la_bulle_change_de_cote_et_reste_dans_la_trace(ouvrir) -> None:
-    # La bulle la plus large (« 15 240 m · 50 000 ft »), à 360 px ; la séance dure 800 s.
-    page = _profil(ouvrir, 15240, ETROIT)
-    for t, place in ((40, "droite"), (265, "droite"), (270, "centre"), (400, "centre"), (530, "centre"), (540, "gauche"),
-                     (800, "gauche")):
-        _curseur(page, t)
-        bulle = page.locator(".carte-profil-bulle").bounding_box()
-        trace = page.locator(".carte-profil-trace").bounding_box()
-        curseur = trace["x"] + trace["width"] * t / 800
-        assert bulle["x"] >= trace["x"] and bulle["x"] + bulle["width"] <= trace["x"] + trace["width"], (t, bulle, trace)
-        assert bulle["height"] < 24, t       # une seule ligne
-        if place == "droite":
-            assert bulle["x"] > curseur, t
-        elif place == "gauche":
-            assert bulle["x"] + bulle["width"] < curseur, t
-        else:
-            assert bulle["x"] + bulle["width"] / 2 == pytest.approx(curseur, abs=1), t
+    # La bulle la plus large (« 15,240 m · 50,000 ft », plus large en anglais qu'en français), à 360 px ; la séance dure 800 s.
+    for langue in ("fr", "en"):
+        page = _profil(ouvrir, 15240, ETROIT, langue)
+        for t, place in ((40, "droite"), (266, "droite"), (267, "centre"), (400, "centre"), (533, "centre"), (534, "gauche"),
+                         (800, "gauche")):
+            _curseur(page, t)
+            bulle = page.locator(".carte-profil-bulle").bounding_box()
+            trace = page.locator(".carte-profil-trace").bounding_box()
+            curseur = trace["x"] + trace["width"] * t / 800
+            assert bulle["x"] >= trace["x"] and bulle["x"] + bulle["width"] <= trace["x"] + trace["width"], (langue, t, bulle, trace)
+            assert bulle["height"] < 24, (langue, t)       # une seule ligne
+            if place == "droite":
+                assert bulle["x"] > curseur, (langue, t)
+            elif place == "gauche":
+                assert bulle["x"] + bulle["width"] < curseur, (langue, t)
+            else:
+                assert bulle["x"] + bulle["width"] / 2 == pytest.approx(curseur, abs=1), (langue, t)
 
 
 def test_la_fiche_d_une_epave(ouvrir) -> None:
