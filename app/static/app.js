@@ -4164,13 +4164,13 @@ function presenceGaugeHtml(counts){
   const present = counts?.present||0, maybe = counts?.maybe||0, absent = counts?.absent||0;
   if(present+maybe+absent === 0) return "";
   return `<div class="hgauge">
-      <div class="hgauge-bar" title="✓ ${present} · ~ ${maybe} · ✕ ${absent}">
+      <div class="hgauge-bar" title="✓&nbsp;${present} · ~&nbsp;${maybe} · ✕&nbsp;${absent}">
         ${present ? `<span class="pgb present" style="flex:${present}"></span>` : ""}
         ${maybe ? `<span class="pgb maybe" style="flex:${maybe}"></span>` : ""}
         ${absent ? `<span class="pgb absent" style="flex:${absent}"></span>` : ""}
       </div>
       <div class="hgauge-nums">
-        <b class="pg-present">${present} ✓</b> · <span class="pg-maybe">${maybe} ~</span> · <span class="pg-absent">${absent} ✗</span>
+        <b class="pg-present">${present}&nbsp;✓</b> · <span class="pg-maybe">${maybe}&nbsp;~</span> · <span class="pg-absent">${absent}&nbsp;✗</span>
       </div>
     </div>`;
 }
@@ -5536,9 +5536,9 @@ function carteAVenir(o){
     rsvp = `<div class="pl-rsvp" role="group" aria-label="${escapeAttr(t("my_answer"))}">${boutons}</div>`;
   }
   return `<div class="pl-ev${o.type==="jeulibre" ? " jeulibre" : ""}${etat==="todo" ? " pl-todo" : ""}" data-k="${escapeAttr(occKey(o.event_id, o.occ_date))}" style="--chip-color:var(${TYPE_VAR[o.type]})" tabindex="0">`
-    + `<div class="pl-ev-l1">${estInviteEcran() ? "" : maPastille(o)}<span class="pl-ev-heure">${fmtParisTime(o.start_at_utc)}</span><span class="pl-ev-type">${TYPE_ICON[o.type]}${texteHtml}</span>${newDot(o)}</div>`
+    + `<div class="pl-ev-l1">${estInviteEcran() ? "" : maPastille(o)}<span class="pl-ev-heure">${fmtParisTime(o.start_at_utc)}</span><span class="pl-ev-type">${TYPE_ICON[o.type]}${texteHtml}</span>${newTag(o)}</div>`
     + `<div class="pl-ev-titre" title="${escapeAttr(o.title)}">${escapeHtml(o.title)}${o.recurring ? ` <span class="pl-rec">↻</span>` : ""}</div>`
-    + `<div class="pl-ev-escadre"><span class="p">${pc.present||0} ✓</span> · <span class="m">${pc.maybe||0} ~</span> · <span class="a">${pc.absent||0} ✗</span></div>`
+    + `<div class="pl-ev-escadre"><span class="p">${pc.present||0}&nbsp;✓</span> · <span class="m">${pc.maybe||0}&nbsp;~</span> · <span class="a">${pc.absent||0}&nbsp;✗</span></div>`
     + rsvp
     + `</div>`;
 }
@@ -5667,7 +5667,7 @@ function renderDayBlock(dateStr){
       ev.innerHTML = `<div class="agenda-ev-title">${maPastille(occ)}<span class="ico" ${rrNomIcone(typeLabel(occ.type))}>${TYPE_ICON[occ.type]}</span>`
         + `<span>${escapeHtml(occ.title)}</span>${occ.recurring?' <span style="opacity:.7">↻</span>':''}`
         + `${typeof newTag==="function"?newTag(occ):""}${priveTag(occ)}</div>`
-        + `<div class="agenda-ev-meta"><span class="ev-time">${fmtParisTime(occ.start_at_utc)}</span> · <b>${occ.presence_counts.present} ✓</b> · <i>${occ.presence_counts.maybe} ~</i></div>`;
+        + `<div class="agenda-ev-meta"><span class="ev-time">${fmtParisTime(occ.start_at_utc)}</span> · <b>${occ.presence_counts.present}&nbsp;✓</b> · <i>${occ.presence_counts.maybe}&nbsp;~</i></div>`;
       // Lot « La Planche plus lisible » (A-01) : la carte reste un div, mais s'ouvre au clavier (Entrée, Espace).
       ev.setAttribute("role","button"); ev.tabIndex=0;
       ev.setAttribute("aria-label", `${occ.title}, ${fmtParisTime(occ.start_at_utc)}`);
@@ -5726,7 +5726,9 @@ function renderMonthGrid(){
       occs.slice(0, CAL_CHIP_CAP).forEach(occ=>{
         // Lot « La Planche plus lisible » (A-01) : l'étiquette est un vrai bouton, Entrée et Espace l'ouvrent nativement.
         const chip=document.createElement("button"); chip.type="button"; chip.className="cal-chip"+(occ.type==="jeulibre"?" jeulibre":"")+(monEtat(occ)==="todo"?" mr-todo":"");
-        chip.setAttribute("aria-label", `${occ.title}, ${fmtParisTime(occ.start_at_utc)}`);
+        // Lot « La Planification plus lisible » : le nom dit aussi « nouveau » (le point ambre ne se voit pas à l'oreille).
+        chip.setAttribute("aria-label", `${occ.title}, ${fmtParisTime(occ.start_at_utc)}${isNewOcc(occ) ? ", " + t('new_tag') : ""}`);
+        chip.title = occ.title;
         chip.dataset.k = occKey(occ.event_id, occ.occ_date);   // Lot « La Planification en grand écran » (v1.0077) : repère de l'évènement ouvert (marquerOuverte)
         chip.style.setProperty("--chip-color", `var(${TYPE_VAR[occ.type]})`);
         // Lot « Ma réponse sur la Planche » : ma pastille, l'heure locale, le titre, le point NOUVEAU ; plus d'icône de type au mois.
@@ -5750,7 +5752,7 @@ function renderMonthGrid(){
         if(totalPresent+totalMaybe+totalAbsent > 0){
           const gauge = document.createElement("div"); gauge.className="cal-presence";
           // Lot « Les finitions de l'édition » (v1.0103, ARU-23) : les absents au compteur du jour, sans `title`.
-          gauge.innerHTML = `<span class="cp-present">${totalPresent} ✓</span> · <span class="cp-maybe">${totalMaybe} ~</span> · <span class="cp-absent">${totalAbsent} ✗</span>`;
+          gauge.innerHTML = `<span class="cp-present">${totalPresent}&nbsp;✓</span> · <span class="cp-maybe">${totalMaybe}&nbsp;~</span> · <span class="cp-absent">${totalAbsent}&nbsp;✗</span>`;
           chipsWrap.appendChild(gauge);
         }
       }
@@ -6087,7 +6089,7 @@ function renderHebdoSection(container, titleKey, week){
     cardEl.innerHTML = `
       <div class="hebdo-card-head">
         <span class="ico" ${rrNomIcone(typeLabel(occ.type))}>${TYPE_ICON[occ.type]}</span>
-        <span class="hebdo-card-title">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}${priveTag(occ)}</span>
+        <span class="hebdo-card-title" title="${escapeAttr(occ.title)}">${escapeHtml(occ.title)}${occ.recurring?" ↻":""}${newTag(occ)}${priveTag(occ)}</span>
         ${presenceGaugeHtml(cCard)}
       </div>
       <div class="hebdo-card-sub">${metaStr}</div>
@@ -6216,7 +6218,7 @@ async function refreshOpenDetail(){
 // Lot R3 §A2 : pastille résumé de présence (N ✓ · N ~), sous la datetime.
 // (Lot « La Planche plus lisible » : une fonction, pour que le retrait d'une réponse la redessine comme l'ouverture.)
 function renderPresenceSummary(roster){
-  $("#modal-presence-summary").innerHTML = `<span class="modal-presence-pill"><span style="color:var(--rsvp-present)">${roster.present.length} ✓</span> · <span style="color:var(--rsvp-maybe)">${roster.maybe.length} ~</span></span>`;
+  $("#modal-presence-summary").innerHTML = `<span class="modal-presence-pill"><span style="color:var(--rsvp-present)">${roster.present.length}&nbsp;✓</span> · <span style="color:var(--rsvp-maybe)">${roster.maybe.length}&nbsp;~</span></span>`;
 }
 
 function renderModalView(occ){
@@ -6984,7 +6986,9 @@ function renderRoster(roster){
         ${prefsHtml}
       </div>`;
     }).join("");
-    block.innerHTML = `<div class="roster-group-label" style="color:var(--rsvp-${st})"><span>${pip(st)}</span>${t('rsvp_'+st)}<span class="roster-group-count" style="--roster-count-color:var(--rsvp-${st})">${list.length}</span></div>
+    // Lot « La Planification plus lisible » : « absent » s'écrit avec sa couleur de texte, l'autre est une couleur de fond.
+    const teinte = `var(--rsvp-${st}${st==="absent" ? "-tx" : ""})`;
+    block.innerHTML = `<div class="roster-group-label" style="color:${teinte}"><span>${pip(st)}</span>${t('rsvp_'+st)}<span class="roster-group-count" style="--roster-count-color:${teinte}">${list.length}</span></div>
       <div class="roster-avatars">${entries}</div>`;
     wrap.appendChild(block);
   });
@@ -7079,7 +7083,7 @@ function dayEventCardFallback(occ){
         <span style="margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);">${fmtParisTime(occ.start_at_utc)}</span>
       </div>
       ${sub? `<div class="day-event-sub">${jeuCarteHtml(occ)}</div>` : ""}
-      <div class="day-event-sub"><b style="color:var(--rsvp-present)">${counts.present} ✓</b> · <i style="color:var(--rsvp-maybe)">${counts.maybe} ~</i></div>
+      <div class="day-event-sub"><b style="color:var(--rsvp-present)">${counts.present}&nbsp;✓</b> · <i style="color:var(--rsvp-maybe)">${counts.maybe}&nbsp;~</i></div>
     </div>`;
 }
 
