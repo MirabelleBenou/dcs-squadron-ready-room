@@ -426,9 +426,9 @@ def _options(page):
     return page.evaluate("() => [...document.querySelector('#carte-route-choix').options].map(o => (o.selected ? '> ' : '') + o.textContent)")
 
 
-def _choisir(page, texte):
+def _choisir(page, texte, rang=0):
     page.locator("#carte-route-choix-lb").click()
-    page.locator(".rr-liste li", has_text=texte).first.click()
+    page.locator(".rr-liste li", has_text=texte).nth(rang).click()
 
 
 def test_la_liste_et_ses_ecritures(ouvrir) -> None:
@@ -436,6 +436,7 @@ def test_la_liste_et_ses_ecritures(ouvrir) -> None:
     serveur.routes = _routes(droit=True)
     serveur.routes["routes"].append(_route("d3/v:c", "BISON", copy.deepcopy(DROITE), route="M2"))
     serveur.routes["routes"].append(_route("d4/r:d", "ignoré", copy.deepcopy(DROITE), route="LIBRE", par=None))
+    serveur.routes["routes"].append(_route("d5/r:e", "ignoré", copy.deepcopy(DROITE), route="LIBRE", par=None))   # le même texte
     serveur.routes["routes"][0]["route"] = "M1"
     page = ouvrir(serveur)
     page.locator(".carte-onglets").wait_for()
@@ -444,7 +445,8 @@ def test_la_liste_et_ses_ecritures(ouvrir) -> None:
     bouton = page.locator("#carte-route-choix-lb")
     assert bouton.inner_text().upper() == "AUTO · VOL BISON · M1 · TRAVAIL DE HUNTER"
     assert _options(page) == ["> Auto · Vol BISON · M1 · travail de Hunter", "Vol BISON · M1 · travail de Hunter",
-                              "Vol SHARK · travail de Rover", "Vol BISON · M2 · travail de Hunter", "Route LIBRE", "Aucune route"]
+                              "Vol SHARK · travail de Rover", "Vol BISON · M2 · travail de Hunter", "Route LIBRE", "Route LIBRE",
+                              "Aucune route"]
     assert bouton.get_attribute("aria-labelledby").split() == ["carte-route-choix-etiquette", "carte-route-choix-lb"]
 
     def ecrire(texte, info):
@@ -480,6 +482,15 @@ def test_la_liste_et_ses_ecritures(ouvrir) -> None:
     bouton.click()
     _curseur(page, 310)
     assert page.locator(".rr-liste").count() == 1 and page.evaluate("() => document.activeElement.classList.contains('rr-liste')")
+    # Deux routes au même texte : la seconde se choisit bien elle.
+    page.keyboard.press("Escape")
+    serveur.ecriture = (200, copy.deepcopy(serveur.routes))
+    serveur.ecriture[1]["vols"]["F1"] = _info("d5/r:e", [_passage(60, 0, 1)] * 3, droit=True, origine="main")
+    serveur.demandes.clear()
+    _choisir(page, "Route LIBRE", 1)
+    page.wait_for_function("() => document.querySelector('#carte-route-choix-lb').textContent === 'Route LIBRE'")
+    assert json.loads(serveur.demandes[0][2]) == {"cle": "d5/r:e"}
+    assert _options(page).index("> Route LIBRE") == 5
 
 
 def test_un_refus_le_dit_et_relit(ouvrir) -> None:
