@@ -177,6 +177,23 @@ CASES = """() => [...document.querySelectorAll('#cal-grid .cal-day:not(.outside)
 })"""
 
 
+def test_au_grand_ecran_aucune_etiquette_n_est_tranchee(ecran):
+    for annee_mois, semaines in (("2026-12", 5), ("2027-05", 6)):
+        occs = mois(annee_mois)
+        attendu = {n: sum(o["occ_date"] == f"{annee_mois}-{n:02d}" for o in occs) for n in range(1, 29)}
+        for largeur, hauteur in ((1600, 900), (1920, 1080)):
+            page = ecran(occs, largeur=largeur, hauteur=hauteur, jour=annee_mois + "-15").page
+            page.wait_for_selector("#cal-grid .cal-chip")
+            assert page.locator("#cal-grid .cal-day").count() == semaines * 7
+            for case, n in zip(page.evaluate(CASES), range(1, 29)):
+                repere = (annee_mois, largeur, n, case)
+                assert case["dehors"] == [] and case["coupes"] == [], repere
+                assert len(case["plus"]) <= 1, repere
+                assert case["montrees"] >= 1, repere
+                assert case["montrees"] + sum(int(x) for x in case["plus"]) == attendu[n], repere
+                assert case["titres"] == TITRES[:len(case["titres"])], repere
+
+
 def flux(page, portee="events"):
     """Le signal du flux temps réel : l'écran relit."""
     page.evaluate("p => window.__flux.onmessage({data: JSON.stringify({type: 'invalidate', scope: p})})", portee)

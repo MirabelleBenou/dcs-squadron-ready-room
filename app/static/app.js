@@ -5790,6 +5790,14 @@ function renderMonthGrid(){
         chip.addEventListener("click", (e)=>{ e.stopPropagation(); openEventModal(occ.event_id, occ.occ_date); });
         chipsWrap.appendChild(chip);
       });
+      // Lot « La Planification plus lisible » : la CSS du grand écran choisit la densité de la case sur sa hauteur et son
+      // nombre d'évènements ; `data-r1` à `data-r3` disent combien restent hors de vue avec une, deux ou trois étiquettes.
+      if(occs.length) cellDiv.dataset.n = Math.min(occs.length, CAL_CHIP_CAP + 1);
+      if(occs.length > 1){
+        const replie = document.createElement("span"); replie.className="cal-replie";
+        [1, 2, CAL_CHIP_CAP].forEach(k=>{ replie.dataset["r" + k] = occs.length > k ? `+${occs.length - k}` : ""; });
+        num.appendChild(replie);
+      }
       if(occs.length > CAL_CHIP_CAP){
         // Pas de stopPropagation ici : un clic sur "+N" doit laisser la case
         // ouvrir la synthèse du jour, comme le reste de la case (Lot V §A2).

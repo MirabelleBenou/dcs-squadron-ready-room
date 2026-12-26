@@ -1308,6 +1308,7 @@ html[data-layout="wide"] #add-event-btn{order:4;}
   display:inline-flex;align-items:center;justify-content:center;
   min-width:1.55em;height:1.55em;border-radius:50%;
   background:var(--accent);color:var(--accent-ink);font-weight:700;padding:0 .15em;
+  margin-block:var(--cal-pastille,0);
 }
 .cal-chips{display:flex;flex-direction:column;gap:var(--sp-4);flex:1;}
 .cal-chip{
@@ -1328,8 +1329,11 @@ html[data-layout="wide"] #add-event-btn{order:4;}
    reste. Pas de stopPropagation en JS -> le clic ouvre la synthèse jour. */
 .cal-more{
   font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);
-  padding:.1em .35em;cursor:pointer;
+  padding:.1em .35em;cursor:pointer;display:var(--cal-plus,block);
 }
+/* Lot « La Planification plus lisible » : « +N » à droite du numéro du jour, quand la case replie (grand écran). */
+.cal-replie{display:var(--cal-replie,none);margin-left:auto;font:400 var(--fs-xs)/1 var(--font-mono);color:var(--text-mute);}
+.cal-replie::after{content:attr(data-r3);}
 
 /* ===== Jauge de présence MOIS (present/maybe) — compteurs colorés,
    conforme maquette (Correctif R6.1 : R6 avait inversé mois/hebdo).
@@ -3628,17 +3632,36 @@ html[data-layout="wide"] #filter-chips .chip-filter .ico{color:var(--chip-color)
 html[data-layout="wide"] #filter-chips .chip-filter.on .ico{opacity:1;}
 html[data-layout="wide"] .pl-count{display:inline;font:400 var(--fs-xs)/1 var(--font-mono);color:var(--text-mute);margin-left:.1em;}
 html[data-layout="wide"] #cal-grid,html[data-layout="wide"] #week-strip{grid-area:grid;}
-html[data-layout="wide"] #cal-grid{grid-template-rows:auto;grid-auto-rows:minmax(0,1fr);min-height:0;gap:var(--sp-8);padding-bottom:var(--sp-12);}
+html[data-layout="wide"] #cal-grid{grid-template-rows:auto;grid-auto-rows:minmax(4.5rem,1fr);min-height:0;overflow-y:auto;gap:var(--sp-8);padding-bottom:var(--sp-12);}
 html[data-layout="wide"] #week-strip{min-height:0;overflow:auto;align-self:start;padding-bottom:var(--sp-12);}
-html[data-layout="wide"] #cal-grid .cal-day{min-height:0;overflow:hidden;padding:var(--sp-8) var(--sp-8);gap:var(--sp-4);}
+html[data-layout="wide"] #cal-grid .cal-day{min-height:0;overflow:hidden;padding:var(--sp-8) var(--sp-8);gap:var(--sp-4);container-type:size;--cal-pastille:-1px;}
 html[data-layout="wide"] #cal-grid .cal-chips{gap:var(--sp-4);min-height:0;}
-html[data-layout="wide"] #cal-grid .cal-chip{font-size:var(--fs-sm);line-height:1.25;padding:.22em .4em .22em var(--sp-8);gap:.4em;min-height:1.75rem;}
+html[data-layout="wide"] #cal-grid .cal-chip{font-size:var(--fs-sm);line-height:1.25;padding:.22em .4em .22em var(--sp-8);gap:.4em;min-height:1.75rem;flex-shrink:0;flex-wrap:var(--cal-ligne,wrap);}
 html[data-layout="wide"] #cal-grid .cal-chip .mr-titre{flex:1;font-family:var(--font-title);font-weight:500;letter-spacing:.01em;}
 html[data-layout="wide"] #cal-grid .cal-chip .mr-time{font-size:var(--fs-xs);}
 html[data-layout="wide"] #cal-grid .cal-chip.pl-open{outline:2px solid var(--accent);outline-offset:-1px;}
-html[data-layout="wide"] #cal-grid .cal-presence{font-size:var(--fs-xs);padding-top:var(--sp-4);}
+html[data-layout="wide"] #cal-grid .cal-presence{font-size:var(--fs-xs);padding-top:var(--sp-4);display:var(--cal-pres,block);}
 html[data-layout="wide"][data-pl-seul] #cal-grid .cal-chip{opacity:.28;}
 html[data-layout="wide"][data-pl-seul] #cal-grid .cal-chip.mr-todo{opacity:1;}
+/* Lot « La Planification plus lisible » (grand écran) : une étiquette ne rétrécit jamais ; la case choisit sa densité
+   selon sa propre hauteur (`data-n` : ses évènements, 4 au-delà de trois). Elle renonce dans cet ordre : le titre sur
+   deux lignes, puis la ligne des présences, puis les étiquettes qui ne tiennent pas (« +N » au numéro du jour).
+   Les seuils sont les hauteurs de la case avec des titres sur deux lignes (étiquette de 3,8 rem) ou sur une (1,75 rem). */
+@container (max-height:7.05rem){ html[data-layout="wide"] #cal-grid .cal-day[data-n="1"] > *{--cal-ligne:nowrap;--cal-min:0;--cal-bloc:block;--cal-plus:none;--cal-replie:inline;} }
+@container (max-height:11.05rem){ html[data-layout="wide"] #cal-grid .cal-day[data-n="2"] > *{--cal-ligne:nowrap;--cal-min:0;--cal-bloc:block;--cal-plus:none;--cal-replie:inline;} }
+@container (max-height:15.05rem){ html[data-layout="wide"] #cal-grid .cal-day[data-n="3"] > *{--cal-ligne:nowrap;--cal-min:0;--cal-bloc:block;--cal-plus:none;--cal-replie:inline;} }
+@container (max-height:16.6rem){ html[data-layout="wide"] #cal-grid .cal-day[data-n="4"] > *{--cal-ligne:nowrap;--cal-min:0;--cal-bloc:block;--cal-plus:none;--cal-replie:inline;} }
+@container (max-height:4.96rem){ html[data-layout="wide"] #cal-grid .cal-day[data-n="1"] > *{--cal-pres:none;} }
+@container (max-height:6.96rem){ html[data-layout="wide"] #cal-grid .cal-day[data-n="2"] > *{--cal-pres:none;} }
+@container (max-height:8.96rem){ html[data-layout="wide"] #cal-grid .cal-day[data-n="3"] > *,html[data-layout="wide"] #cal-grid .cal-day[data-n="4"] > *{--cal-pres:none;} }
+@container (max-height:7.27rem){
+  html[data-layout="wide"] #cal-grid .cal-chip:nth-child(n+3){display:none;}
+  html[data-layout="wide"] #cal-grid .cal-replie::after{content:attr(data-r2);}
+}
+@container (max-height:5.27rem){
+  html[data-layout="wide"] #cal-grid .cal-chip:nth-child(n+2){display:none;}
+  html[data-layout="wide"] #cal-grid .cal-replie::after{content:attr(data-r1);}
+}
 html[data-layout="wide"] .pl-aside{anchor-name:--pl-aside;grid-area:aside;display:flex;flex-direction:column;min-height:0;margin-bottom:var(--sp-12);background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
 .pl-aside-head{padding:var(--sp-16) var(--sp-16) var(--sp-12);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:var(--sp-8);}
 .pl-aside-titre{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-8);}
@@ -4622,7 +4645,7 @@ html[data-layout="wide"] #view-planche .pl-aside.sheet .pl-aside-head{border-bot
 html[data-layout="wide"] #view-planche .pl-aside.sheet .pl-aside-titre h3{font-family:var(--font-display);font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink);}
 /* Au grand écran, le titre d'une étiquette ne se coupe plus dans un mot : trop long pour la ligne de l'heure, il passe
    à la ligne suivante, sur toute la largeur de l'étiquette (« Entraînement » entier). */
-html[data-layout="wide"] #cal-grid .cal-chip > span.mr-titre:not(.ico):not(.rec){min-width:min-content;}
+html[data-layout="wide"] #cal-grid .cal-chip > span.mr-titre:not(.ico):not(.rec){min-width:var(--cal-min,min-content);display:var(--cal-bloc,-webkit-box);white-space:var(--cal-ligne,normal);text-overflow:ellipsis;}
 
 /* rr-v1.3.0+36 — sur la feuille, --panel est un voile : les cellules collantes du Tableau hebdo (en-têtes, colonne des
    pilotes) reprennent le papier, opaque, pour que rien ne se lise au travers quand le tableau défile de côté. */
