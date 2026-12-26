@@ -4104,6 +4104,21 @@ html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{displ
   background:var(--panel-raised);border-top:3px double var(--ink);box-shadow:0 -6px 18px rgba(0,0,0,.3);}
 #view-carte .carte-tiroir-tete{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:var(--sp-4) 0 var(--sp-8);background:var(--panel-raised);}
 
+/* Lot « La route prévue » (rr-v2.0.1+18) : la route de Mission Plan sous la trajectoire. Ses deux couleurs sont les mêmes dans les deux
+   thèmes, posées ici une fois ; la carte les lit de là (`carteCouleur`). Les repères ne prennent aucun geste. */
+#view-carte{--carte-route-encre:#28221a;--carte-route-creme:#f4ecd8;}
+#view-carte .carte-rp{width:0;height:0;pointer-events:none;}
+#view-carte .carte-rp-n{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;border-radius:50%;
+  background:var(--carte-route-encre);color:var(--carte-route-creme);border:1.5px solid var(--carte-route-creme);font-family:var(--font-mono);font-weight:600;font-size:var(--fs-xs);line-height:1;}
+#view-carte .carte-rp > .carte-rp-n{position:absolute;transform:translate(-50%,-50%);}
+#view-carte .manque .carte-rp-n{background:var(--carte-route-creme);color:var(--carte-route-encre);border:2px dashed var(--carte-route-encre);}
+#view-carte .carte-rp-lab{position:absolute;left:14px;top:-11px;display:flex;flex-direction:column;padding:0 var(--sp-4);background:var(--paper);color:var(--ink);
+  border:1px solid var(--ink);white-space:nowrap;font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.3;}
+#view-carte .carte-rp.gauche .carte-rp-lab{left:auto;right:14px;}
+#view-carte .carte-rp-nom{font-family:var(--font-label);font-weight:600;letter-spacing:.05em;}
+#view-carte .carte-rp-p{color:var(--text-dim);}
+#view-carte .carte-rp.mini .carte-rp-lab{flex-direction:row;gap:var(--sp-8);top:-9px;}
+
 /* Lot « carte-ecran-ajustements » (RR-V1.2.0+10) : au téléphone, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte.
    Lot « La carte en plein cadre » : le bouton du tiroir est à droite de l'étiquette, sur la même ligne. */
 html[data-layout="compact"] #view-carte .carte-tiroir-btn{flex:none;margin-left:auto;min-height:44px;padding:0 var(--sp-16);}

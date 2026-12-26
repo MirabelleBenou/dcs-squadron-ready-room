@@ -514,6 +514,34 @@ const I18N = {
     carte_lire:"Lire",
     carte_pause:"Pause",
     carte_vitesse:"Vitesse de lecture",
+    // Lot « La route prévue » (`rr-v2.0.1+18`).
+    carte_route:"Route prévue",
+    carte_route_onglet:"Route",
+    carte_route_onglet_alt:"Altitude",
+    carte_route_vide:"Choisissez un pilote (« Pilote affiché ») pour voir sa route prévue.",
+    carte_route_aucune:"Aucune route de Mission Plan ne correspond à ce vol.",
+    carte_route_sans:"Aucune route choisie pour ce vol.",
+    carte_route_vol:"Vol {nom}",
+    carte_route_nom:"Route {nom}",
+    carte_route_sans_nom:"Route sans nom",
+    carte_route_de:"travail de {nom}",
+    carte_route_choix:"Route de ce vol",
+    carte_route_auto:"Automatique",
+    carte_route_auto_de:"Auto · {route}",
+    carte_route_auto_aucune:"Auto · aucune route",
+    carte_route_non:"Aucune route",
+    carte_route_masquer:"Masquer",
+    carte_route_afficher:"Afficher",
+    carte_route_point:"Point",
+    carte_route_prevu:"Prévu",
+    carte_route_reel:"Réel",
+    carte_route_ecart:"Écart",
+    carte_route_proche:"Au plus près",
+    carte_route_manque:"non passé",
+    carte_route_decollage:"décollage",
+    carte_route_pose:"posé",
+    carte_route_depuis:"temps depuis {point}",
+    carte_route_echec:"Route non enregistrée",
     carte_profil:"Profil d'altitude",
     carte_profil_vide:"Choisissez un pilote (« Pilote affiché ») pour voir son profil d'altitude.",
     carte_alt_max:"max {m} m",
@@ -2339,6 +2367,34 @@ const I18N = {
     carte_lire:"Play",
     carte_pause:"Pause",
     carte_vitesse:"Playback speed",
+    // Lot « La route prévue » (`rr-v2.0.1+18`).
+    carte_route:"Planned route",
+    carte_route_onglet:"Route",
+    carte_route_onglet_alt:"Altitude",
+    carte_route_vide:"Pick a pilot (“Pilot shown”) to see their planned route.",
+    carte_route_aucune:"No Mission Plan route matches this flight.",
+    carte_route_sans:"No route chosen for this flight.",
+    carte_route_vol:"Flight {nom}",
+    carte_route_nom:"Route {nom}",
+    carte_route_sans_nom:"Unnamed route",
+    carte_route_de:"{nom}'s work",
+    carte_route_choix:"This flight's route",
+    carte_route_auto:"Automatic",
+    carte_route_auto_de:"Auto · {route}",
+    carte_route_auto_aucune:"Auto · no route",
+    carte_route_non:"No route",
+    carte_route_masquer:"Hide",
+    carte_route_afficher:"Show",
+    carte_route_point:"Point",
+    carte_route_prevu:"Planned",
+    carte_route_reel:"Actual",
+    carte_route_ecart:"Difference",
+    carte_route_proche:"Closest",
+    carte_route_manque:"not passed",
+    carte_route_decollage:"take-off",
+    carte_route_pose:"landing",
+    carte_route_depuis:"time since {point}",
+    carte_route_echec:"Route not saved",
     carte_profil:"Altitude profile",
     carte_profil_vide:"Pick a pilot (“Pilot shown”) to see their altitude profile.",
     carte_alt_max:"max {m} m",
@@ -12298,6 +12354,11 @@ let carteLayoutDessine = "";      // le palier du dernier dessin : un changement
 // le panneau (null = le défaut du palier : ouvert au large et au wide, replié à l'intermédiaire ; gardé d'une séance à l'autre),
 // le tiroir du profil (fermé au changement de séance) et le pilote du dernier dessin du profil (un pilote neuf choisi ouvre le tiroir).
 const CARTE_PLEIN = {panneau:null, profil:false, profilPilote:""};
+// Lot « La route prévue » (`rr-v2.0.1+18`) : la dernière réponse de `/routes` de la séance (`null` : rien de lu), son texte, et la lecture
+// (ou l'écriture) la plus récente, qui l'emporte.
+let CARTE_ROUTES = null;
+let CARTE_ROUTES_TEXTE = "";
+let carteRouteLecture = 0;
 let carteObsPieces = null;        // l'observateur de taille des pièces posées : il tient la marge de la carte
 // Les icônes des commandes de la carte : trait 1,75, bouts ronds, currentColor (charte §6) ; la CSS pose le trait.
 const CARTE_ICO = {
@@ -12345,6 +12406,9 @@ async function ensureCarteLoaded(id){
     carteEtat = null;
     CARTE_PLEIN.profil = false;   // le tiroir du profil se ferme au changement de séance (le panneau garde son état)
     CARTE_PLEIN.profilPilote = "";
+    CARTE_ROUTES = null;   // Lot « La route prévue » : les routes partent avec la séance
+    CARTE_ROUTES_TEXTE = "";
+    carteRouteLecture++;
   }
   const vue = $("#view-carte");
   if(vue) vue.classList.remove("carte-tiroir-ouvert");
@@ -12359,6 +12423,7 @@ async function ensureCarteLoaded(id){
   try {
     const donnees = await apiFetch(`/api/debrief/sessions/${id}/carte`);
     if(CARTE_ID !== id || lecture !== carteLecture) return;
+    if(donnees.theatre) carteRoutesLire(id);   // Lot « La route prévue » : en même temps que les pistes, sans que la carte l'attende
     let pistesNeuves = false;
     if(donnees.theatre && CARTE_PISTES_ID !== id){
       let pistes = null;
@@ -12395,7 +12460,7 @@ function carteEtatNeuf(){
   // Lot « Les camps, les lettres et les étiquettes » : `couches.etiquettes` (étiquettes complètes à la demande) et `volsMasques` (les vols
   // décochés dans la section « Vols humains » de la légende).
   const fond = carteFondLire();   // Lot « rr-carte-relief » : le relief et l'intensité du fond gardés sur l'appareil
-  return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false, relief:fond.relief}, intensite:Object.fromEntries(CARTE_VUES.map(v=> [v, fond[v]])),
+  return {couches:{fond:true, grille:true, armes:true, reperes:true, etiquettes:false, relief:fond.relief, route:carteRouteCaseLire()}, intensite:Object.fromEntries(CARTE_VUES.map(v=> [v, fond[v]])),
     camps:{blue:true, red:true, neutral:true}, humains:true, ia:true, esc:"", pilote:"", iaChoix:"toutes", volsMasques:[],
     cats:{avion:true, helico:true, sol:true, mer:true}, evts:{tirs:true, rafales:true, touches:true, impacts:true, objets:true, destructions:true, chutes:true, aeros:true},
     t:CARTE_DERIVE.tmax, tmax:CARTE_DERIVE.tmax, surligne:"", rafale:null, vue:null, reelMuet:false};   // vue : null ou une des `CARTE_VUES` (le fond choisi)
@@ -13005,6 +13070,189 @@ function carteJeuJouer(){
   CARTE_JEU.raf = requestAnimationFrame(carteJeuBoucle);
 }
 
+/* ---------- La route prévue ---------- */
+// Lot « La route prévue » (`rr-v2.0.1+18`) : la route qu'un pilote a préparée dans Mission Plan, sous la trajectoire volée. Le serveur fait
+// tous les calculs (`/routes`) ; l'écran choisit le vol, écrit les heures et dessine. `couches.route` (la case et le bouton « Masquer ») est
+// gardé sur l'appareil ; absent ou hors forme : montrée.
+const CARTE_ROUTE_CLE = "rr_carte_route_v1";
+const CARTE_ROUTE_BOUCLE_KM = 2;   // départ et arrivée plus proches : un seul repère, celui du départ
+function carteRouteCaseLire(){
+  try { return localStorage.getItem(CARTE_ROUTE_CLE) !== "0"; } catch(e){ return true; }   // stockage refusé : en silence
+}
+function carteRouteCaseGarder(){
+  try { localStorage.setItem(CARTE_ROUTE_CLE, carteEtat.couches.route ? "1" : "0"); } catch(e){ /* stockage indisponible : en silence */ }
+}
+
+// La réponse a-t-elle la forme attendue ? Une réponse hors forme est ignorée.
+function carteRoutesValides(d){
+  const objet = (x)=> !!x && typeof x === "object" && !Array.isArray(x);
+  const nombre = (x)=> x === null || x === undefined || Number.isFinite(x);
+  return objet(d) && Array.isArray(d.routes) && objet(d.vols)
+    && d.routes.every(r=> objet(r) && typeof r.cle === "string" && Array.isArray(r.points) && r.points.length > 0
+      && r.points.every(p=> objet(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) && nombre(p.t) && nombre(p.ecoule)))
+    && Object.values(d.vols).every(v=> objet(v) && (v.cle === null || typeof v.cle === "string") && Array.isArray(v.passages)
+      && v.passages.every(q=> objet(q) && nombre(q.t) && nombre(q.km) && nombre(q.ecart)));
+}
+// Un échec, un refus ou une réponse hors forme : rien ne change, sans message. La réponse d'une autre séance, ou dépassée par une lecture
+// (ou une écriture) plus récente, est ignorée.
+async function carteRoutesLire(id){
+  const lecture = ++carteRouteLecture;
+  let d;
+  try { d = await apiFetch(`/api/debrief/sessions/${id}/routes`); } catch(e){ return; }
+  if(CARTE_ID !== id || lecture !== carteRouteLecture) return;
+  carteRoutesRecevoir(d);
+}
+function carteRoutesRecevoir(d){
+  if(!carteRoutesValides(d)) return;
+  const texte = JSON.stringify(d);
+  if(texte === CARTE_ROUTES_TEXTE) return;   // la même réponse ne redessine rien
+  const avant = carteRoutesPresentes();
+  CARTE_ROUTES = d;
+  CARTE_ROUTES_TEXTE = texte;
+  if(avant || carteRoutesPresentes()) carteRoutesPoser();
+}
+function carteRoutesPresentes(){ return !!CARTE_ROUTES && CARTE_ROUTES.routes.length > 0; }
+// Les routes se posent sur la carte déjà là : ni carte refaite, ni cadrage, ni liste fermée.
+function carteRoutesPoser(){
+  if(!carteEtat || !CARTE_DERIVE || !$("#carte-mount .carte-bande")) return;   // la carte n'est pas encore écrite : `renderCarte` les prendra
+  carteRafraichirMarques();
+  carteEtiquettesResoudre();
+}
+
+// Le vol dont la route se montre : le vol en cours du pilote affiché ; avant son premier vol, celui-ci.
+function carteRouteCourante(){
+  if(!carteRoutesPresentes() || !carteEtat || !carteEtat.pilote || !CARTE_DERIVE) return null;
+  const g = CARTE_DERIVE.pilotes.find(p=> p.cle === carteEtat.pilote);
+  if(!g) return null;
+  let vol = carteVolEnCours(g);
+  if(!vol){
+    const debut = (v)=> (carteVolsObjets().get(v) || {debut:Infinity}).debut;
+    vol = [...g.vols].reduce((a, b)=> debut(b) < debut(a) ? b : a);
+  }
+  const info = CARTE_ROUTES.vols[vol] || null;   // absent : le vol n'a pas de trajectoire
+  return {g, vol, info, route:carteRouteDe(info)};
+}
+function carteRouteDe(info){ return (info && info.cle && CARTE_ROUTES.routes.find(r=> r.cle === info.cle)) || null; }
+// La route se dessine si la case est cochée et si ce vol s'affiche.
+function carteRouteDessinee(){
+  const x = carteRouteCourante();
+  if(!x || !x.route || !carteEtat.couches.route) return null;
+  const v = carteVolSession(x.vol);
+  return carteVolAffiche(x.vol, v ? v.camp : "neutral") ? x : null;
+}
+// Le cadrage sur le pilote affiché prend aussi les points de la route dessinée.
+function carteRouteBornes(b){
+  const x = carteEtat.pilote ? carteRouteDessinee() : null;
+  if(!x) return b;
+  const xs = x.route.points.map(p=> p.lon), ys = x.route.points.map(p=> p.lat);
+  return [[Math.min(b[0][0], ...xs), Math.min(b[0][1], ...ys)], [Math.max(b[1][0], ...xs), Math.max(b[1][1], ...ys)]];
+}
+function carteGeoRoute(){
+  const x = carteRouteDessinee();
+  return {type:"FeatureCollection", features:x && x.route.points.length > 1
+    ? [{type:"Feature", properties:{}, geometry:{type:"LineString", coordinates:x.route.points.map(p=> [p.lon, p.lat])}}] : []};
+}
+
+/* Les heures, les mêmes pour l'étiquette d'un point et pour le tableau. */
+const carteDeux = (n)=> String(n).padStart(2, "0");
+function carteRouteHorloge(s){
+  const n = ((Math.round(s) % 86400) + 86400) % 86400;
+  return `${carteDeux(Math.floor(n / 3600))}:${carteDeux(Math.floor(n / 60) % 60)}:${carteDeux(n % 60)}`;
+}
+function carteRouteDuree(s){
+  const r = Math.round(s), a = Math.abs(r);
+  return `${r < 0 ? "−" : ""}${Math.floor(a / 3600)}:${carteDeux(Math.floor(a / 60) % 60)}:${carteDeux(a % 60)}`;
+}
+function carteRouteEcart(s){
+  const r = Math.round(s), a = Math.abs(r), h = Math.floor(a / 3600), m = Math.floor(a / 60) % 60;
+  return `${r < 0 ? "−" : r > 0 ? "+" : ""}${h ? `${h}:${carteDeux(m)}` : m}:${carteDeux(a % 60)}`;
+}
+function carteRouteDistance(km){
+  if(km < 0.05) return "< 100 m";
+  if(km < 0.95) return Math.round(km * 10) * 100 + " m";
+  return km.toLocaleString(currentLang, {minimumFractionDigits:1, maximumFractionDigits:1}) + " km";
+}
+// Point par point : `{passe, t, km, prevu, reel, ecart}`, les trois derniers en texte ou `null` quand ils ne se savent pas. Mode `heure` :
+// l'horloge de la mission ; mode `ecoule` : le temps depuis le point `depuis` ; sans mode : le prévu, et le temps de la séance, sans écart.
+function carteRouteHeures(points, info){
+  const su = Number.isFinite;
+  const passages = points.map((p, i)=> info.passages[i] || {t:null, km:null, ecart:null});
+  const depart = info.mode === "ecoule" ? points[info.depuis] : null, passeDepart = depart ? passages[info.depuis] : null;
+  let horloge = null;   // l'heure de la mission à t = 0, pour un point passé sans heure prévue
+  if(info.mode === "heure"){
+    const i = points.findIndex((p, k)=> su(p.t) && su(passages[k].t) && su(passages[k].ecart));
+    if(i >= 0) horloge = points[i].t + passages[i].ecart - passages[i].t;
+  }
+  return points.map((p, i)=>{
+    const q = passages[i], passe = su(q.t), ecart = info.mode && su(q.ecart) ? q.ecart : null;
+    let prevu = null, reel = null;
+    if(info.mode === "ecoule"){
+      const attendu = su(p.ecoule) && depart && su(depart.ecoule) ? p.ecoule - depart.ecoule : null;
+      if(attendu != null) prevu = carteRouteDuree(attendu);
+      if(passe && passeDepart && su(passeDepart.t)) reel = carteRouteDuree(attendu != null && ecart != null ? attendu + ecart : q.t - passeDepart.t);
+    } else {
+      if(su(p.t)) prevu = carteRouteHorloge(p.t);
+      if(!passe) reel = null;
+      else if(info.mode !== "heure") reel = carteHeure(q.t);
+      else if(su(p.t) && ecart != null) reel = carteRouteHorloge(p.t + ecart);   // prévu + écart : les trois lignes tombent juste
+      else if(horloge != null) reel = carteRouteHorloge(horloge + q.t);
+    }
+    return {passe, t:q.t, km:su(q.km) ? q.km : null, prevu, reel, ecart:ecart == null ? null : carteRouteEcart(ecart)};
+  });
+}
+
+/* Les repères : un disque par point, à son rang, et son étiquette. */
+let carteRouteMarques = [];
+let carteRouteSigne = "";   // ce que disent les repères posés : ils ne se refont que si cela change
+function carteRouteRetirerReperes(){
+  carteRouteMarques.forEach(m=> m.remove());
+  carteRouteMarques = [];
+  carteRouteSigne = "";
+}
+function carteRouteKm(a, b){
+  const k = Math.PI / 180;
+  return Math.hypot((b.lon - a.lon) * Math.cos((a.lat + b.lat) / 2 * k), b.lat - a.lat) * k * 6371;
+}
+function carteRouteReperes(x){
+  const points = x.route.points, heures = carteRouteHeures(points, x.info), dernier = points.length - 1;
+  const complet = carteEtiquettesCompletes(), t0 = carteEtat.t;
+  const boucle = carteRouteKm(points[0], points[dernier]) < CARTE_ROUTE_BOUCLE_KM;
+  const manque = `<span class="carte-rp-r">${escapeHtml(t("carte_route_manque"))}</span>`;
+  return points.map((p, i)=>{
+    if(boucle && i === dernier) return null;
+    const h = heures[i], atteint = h.passe && h.t <= t0;
+    let lab = p.nom ? `<span class="carte-rp-nom" translate="no">${escapeHtml(carteCoupe(p.nom))}</span>` : "";
+    if(complet && h.prevu) lab += `<span class="carte-rp-p">${escapeHtml(h.prevu)}</span>`;
+    if(!h.passe) lab += manque;
+    else if(atteint){
+      const parts = [complet && h.reel ? escapeHtml(h.reel) : "", h.ecart ? `<b>${escapeHtml(h.ecart)}</b>` : ""].filter(Boolean);
+      if(parts.length) lab += `<span class="carte-rp-r">${parts.join(" ")}</span>`;
+    }
+    // L'étiquette se pose du côté opposé à la route.
+    const a = points[Math.max(0, i - 1)], b = points[Math.min(dernier, i + 1)];
+    const cote = p.lon < (a.lon + b.lon) / 2 ? "gauche" : "droite";
+    return {lon:p.lon, lat:p.lat, classe:`carte-rp${h.passe ? "" : " manque"}${complet ? "" : " mini"}${cote === "gauche" ? " gauche" : ""}`,
+      html:`<span class="carte-rp-n">${i}</span>` + (lab ? `<span class="carte-rp-lab" data-cote="${cote}">${lab}</span>` : "")};
+  }).filter(Boolean);
+}
+// Le trait et les repères suivent le filtre, le curseur et le pilote ; le redessin léger de la lecture n'y touche pas.
+function carteRouteSurCarte(){
+  if(!carteMap || !carteML) return;
+  const x = carteRouteDessinee(), reperes = x ? carteRouteReperes(x) : [];
+  const source = carteMap.getSource("ops_route");
+  const signe = x ? JSON.stringify([!!source, x.vol, x.route.points, reperes]) : JSON.stringify([!!source]);
+  if(signe === carteRouteSigne) return;
+  carteRouteRetirerReperes();
+  carteRouteSigne = signe;
+  if(source) source.setData(carteGeoRoute());
+  reperes.forEach(r=>{
+    const el = document.createElement("div");
+    el.className = r.classe;
+    el.innerHTML = r.html;
+    carteRouteMarques.push(new carteML.Marker({element:el, anchor:"center"}).setLngLat([r.lon, r.lat]).addTo(carteMap));
+  });
+}
+
 /* ---------- Le profil d'altitude du pilote affiché ---------- */
 // L'altitude des morceaux de `/pistes`, au-dessus de la mer, en mètres ; le passé en encre, l'avenir pâli, un curseur
 // à l'heure de la fenêtre. Sans pilote choisi, une ligne d'aide.
@@ -13455,9 +13703,9 @@ function carteBornes(){
     const humain = !!(e.esc || e.pilote);
     const unique = e.iaChoix !== "toutes" && e.iaChoix !== "aucune";
     const b = (humain || unique) && bornes(o=> (humain && carteGenre(o) === "choisi") || (unique && o.id === e.iaChoix));
-    if(b) return b;
+    if(b) return carteRouteBornes(b);
     const tout = bornes(()=> true);
-    if(tout) return tout;
+    if(tout) return carteRouteBornes(tout);
   }
   const pts = [...CARTE.epaves.map(p=> [p.lon, p.lat]), ...CARTE.aerodromes.map(a=> [a.lon, a.lat])];
   if(!pts.length) return CARTE_EMPRISES[CARTE.theatre];
@@ -13711,6 +13959,7 @@ function carteRafraichirMarques(){
   if(carteMap.getSource("impacts")) carteMap.getSource("impacts").setData(carteGeoImpacts());
   if(carteMap.getSource("objets")) carteMap.getSource("objets").setData(carteGeoObjets());
   carteAppliquerCouches();
+  carteRouteSurCarte();   // Lot « La route prévue » : avant les indicatifs, qui restent au-dessus
   carteIndicatifsPoser();
   // Pendant la lecture, la carte n'est jamais au repos (`idle`) : ce que son repos fait se fait ici, dans la même tâche, qu'aucune
   // étiquette cachée ne clignote. Les « ×N » se lisent des marques qu'on vient de poser : aucun ne reste sans la sienne.
@@ -13747,6 +13996,7 @@ function carteRetirerMarqueurs(){
   carteIndicatifs = [];
   carteMarqueurs.forEach(m=> m.remove());
   carteMarqueurs.length = 0;
+  carteRouteRetirerReperes();   // Lot « La route prévue »
 }
 // Lot « Les têtes et les étiquettes » : les mobiles de chaque vol humain (hors armes) et l'heure de son premier point -- celle de sa trace,
 // à défaut son `t_start` --, lus une fois par lecture des données (le cache suit CARTE_DERIVE, comme celui des lettres).
@@ -13855,14 +14105,23 @@ function carteIndicatifsPoser(){
 function carteEtiquettesResoudre(){
   const box = $("#carte-carte");
   if(!box) return;
-  const els = [...box.querySelectorAll(".carte-indicatif, .carte-aero-lab")].map(el=>{
+  // Lot « La route prévue » : les étiquettes des points (0,5) passent juste après le vol choisi, avant les « ×N ».
+  const els = [...box.querySelectorAll(".carte-indicatif, .carte-aero-lab, .carte-rp-lab")].map(el=>{
     el.style.visibility = "";
-    const prio = el.classList.contains("carte-indicatif") ? +el.dataset.prio : el.textContent.startsWith("×") ? 1 : 3;
+    const route = el.classList.contains("carte-rp-lab");
+    if(route) el.parentElement.classList.toggle("gauche", el.dataset.cote === "gauche");   // chaque passe repart du côté d'origine
+    const prio = route ? 0.5 : el.classList.contains("carte-indicatif") ? +el.dataset.prio : el.textContent.startsWith("×") ? 1 : 3;
     return {el, prio, n:prio === 1 ? +el.textContent.slice(1) : 0, r:el.getBoundingClientRect()};
   }).sort((a, b)=> (a.prio - b.prio) || (b.n - a.n));   // à priorité égale, le plus grand « ×N » l'emporte
   const poses = [], m = 2;
   els.forEach(x=>{
-    const g = poses.some(p=> x.r.left < p.right + m && p.left < x.r.right + m && x.r.top < p.bottom + m && p.top < x.r.bottom + m);
+    const gene = ()=> poses.some(p=> x.r.left < p.right + m && p.left < x.r.right + m && x.r.top < p.bottom + m && p.top < x.r.bottom + m);
+    let g = gene();
+    if(g && x.prio === 0.5){   // l'autre côté du point, avant de se taire ; le disque reste
+      x.el.parentElement.classList.toggle("gauche");
+      x.r = x.el.getBoundingClientRect();
+      g = gene();
+    }
     if(g){ x.el.style.visibility = "hidden"; x.el.dataset.tue = "1"; } else { delete x.el.dataset.tue; poses.push(x.r); }
   });
 }
@@ -13878,6 +14137,7 @@ function carteEtiquettesBrancher(carte){
 function carteSources(){
   const g = carteGeoPistes(), m = carteGeoMarques();
   const sources = {
+    ops_route:{type:"geojson", data:carteGeoRoute()},   // Lot « La route prévue »
     pistes:{type:"geojson", data:g.lignes},
     reperes:{type:"geojson", data:g.reperes},
     traits:{type:"geojson", data:m.traits},
@@ -13921,6 +14181,11 @@ function carteCouches(){
   const motifs = ["match", ["get", "motif"], ...CARTE_MOTIFS.flatMap((m, i)=> [i, ["literal", m]]), ["literal", [1, 0]]];
   const couches = [
     {id:"ops-grille", type:"line", source:"ops_grille", layout:{visibility:"none"}, paint:{"line-color":carteCouleur("--gridline"), "line-width":1}},
+    // Lot « La route prévue » : un trait d'encre sur un liseré crème, sous toutes les trajectoires, les mêmes dans les deux thèmes.
+    {id:"ops-route-halo", type:"line", source:"ops_route", layout:{"line-cap":"round", "line-join":"round"},
+      paint:{"line-color":carteCouleur("--carte-route-creme"), "line-width":7}},
+    {id:"ops-route", type:"line", source:"ops_route", layout:{"line-cap":"round", "line-join":"round"},
+      paint:{"line-color":carteCouleur("--carte-route-encre"), "line-width":3}},
     {id:"ops-armes", type:"line", source:"pistes", filter:["==", ["get", "genre"], "arme"],
       paint:{"line-color":camp, "line-width":1, "line-opacity":0.55, "line-dasharray":[1, 2]}},
     {id:"ops-ia", type:"line", source:"pistes", filter:["==", ["get", "genre"], "ia"], layout:{"line-cap":"butt"},
@@ -14209,6 +14474,7 @@ function carteBrancher(ml, carte){
   carte.on("load", ()=>{
     carte.carteChargee = true;
     carteAppliquerCouches();   // montre l'imagerie réelle si « Sat réel » est choisi, et son attente part
+    carteRouteSurCarte();
     carteIndicatifsPoser();
     const marques = carteMarqueurs;
     // `posees` : les marques qu'on vient de poser (la lecture) ; sans elles, celles que la carte a chargées (son repos).
