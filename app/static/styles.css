@@ -2216,7 +2216,7 @@ html[data-layout="compact"] #view-missions .scard .sm{flex:1 1 100%;order:2;}
 html[data-layout="compact"] #view-missions .scard .st2{font-size:var(--fs-base);}
 html[data-layout="compact"] #view-missions .scard .sx .mt{font-size:var(--fs-xs);}
 html[data-layout="compact"] #view-missions .scard .ss{flex:1 1 100%;order:3;flex-direction:row;align-items:center;
-             justify-content:flex-start;gap:var(--sp-8);}
+             justify-content:flex-start;gap:var(--sp-8);flex-wrap:wrap;}
 html[data-layout="compact"] #view-missions .dm .dp{font-size:var(--fs-xs);}
 
 /* ===================================================================
@@ -2315,6 +2315,7 @@ html[data-layout="compact"] #view-session .mbr{font-size:var(--fs-xs);}
 @media (pointer: coarse){
   #view-session .vol-lien{position:relative;}
   #view-session .vol-lien::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px;}
+  #view-session .rost-wrap{padding-bottom:var(--sp-8);}   /* la zone du dernier nom tient dans le cadre, qui ne défile pas */
 }
 
 /* Chevron de dépli de groupe : mobilier neuf, sans contrepartie
@@ -2339,7 +2340,7 @@ html[data-layout="intermediate"] #view-session .rost-cards{display:flex;}
 #view-session .rost-cards .hc{border:1.5px solid var(--ink);background:var(--veil);
   padding:var(--sp-8) var(--sp-8);margin-bottom:var(--sp-8);border-radius:2px;}
 #view-session .rost-cards .hc.sub{border-style:dashed;margin-top:-.35rem;}
-#view-session .rost-cards .hrow{display:flex;align-items:baseline;gap:var(--sp-8);
+#view-session .rost-cards .hrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-8);
   padding:.1rem 0;font-size:var(--fs-sm);font-family:var(--font-mono);}
 #view-session .rost-cards .hrow .hl{flex:0 0 5.4rem;font-family:var(--font-label);
   font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);}
