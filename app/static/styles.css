@@ -2904,12 +2904,13 @@ html[data-layout="compact"] #modal-atterrissage .btn-sm{font-size:var(--fs-xs); 
 #modal-atterrissage .report-toggle{flex-wrap:wrap; margin-bottom:var(--sp-12);}
 #modal-atterrissage .report-toggle .btn{white-space:normal; max-width:100%; overflow-wrap:anywhere; text-align:left;}
 #modal-atterrissage .att-faits{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:var(--sp-4);}
-#modal-atterrissage .att-fait{display:grid; grid-template-rows:subgrid; grid-row:span 2; padding:var(--sp-4) var(--sp-12); border-left:1px solid var(--paper-form-rule);}
+#modal-atterrissage .att-fait{display:grid; grid-template-rows:subgrid; grid-row:span 2; row-gap:var(--sp-4); padding:var(--sp-4) var(--sp-12); border-left:1px solid var(--paper-form-rule);}
 #modal-atterrissage .att-fait:first-child{border-left:0; padding-left:0;}
 #modal-atterrissage .att-val{font-family:var(--font-display); font-weight:700; font-size:var(--fs-xl); line-height:1.2; color:var(--ink);}
 #modal-atterrissage .att-val small{font-size:var(--fs-md);}
 #modal-atterrissage .att-sous{display:block; font-family:var(--font-mono); font-weight:400; font-size:var(--fs-xs); line-height:1.5; color:var(--text-mute);}
 #modal-atterrissage .att-lib{font-family:var(--font-label); font-size:var(--fs-xs); letter-spacing:.06em; text-transform:uppercase; color:var(--text-mute);}
+#modal-atterrissage .att-u{text-transform:none;}
 html[data-layout="compact"] #modal-atterrissage .att-faits{grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:var(--sp-12);}
 html[data-layout="compact"] #modal-atterrissage .att-fait:nth-child(odd){border-left:0; padding-left:0;}
 #modal-atterrissage .att-graphe{margin:var(--sp-16) 0 0;}

@@ -11233,9 +11233,9 @@ function wireFlightMount(){
   mount.addEventListener("click", (e)=>{
     const retryBtn = e.target.closest("[data-flight-retry]");
     if(retryBtn){ ensureFlightLoaded(CURRENT_FLIGHT_ID); return; }
-    // Lot « La carte d'opérations, v1 » : la carte de la session, « Pilote affiché » sur le pilote de ce vol.
     // Lot « Le profil d'atterrissage » : la fenêtre des atterrissages de ce vol.
     if(e.target.closest("[data-att-ouvrir]")){ openModalAtterrissage(); return; }
+    // Lot « La carte d'opérations, v1 » : la carte de la session, « Pilote affiché » sur le pilote de ce vol.
     const voirCarte = e.target.closest("[data-voir-carte]");
     if(voirCarte){ carteVoirVol = voirCarte.dataset.voirCarte; goDebrief("carte"); return; }
     // "Corriger" (situations 2/3) : bascule vers le panneau d'édition,
@@ -11957,12 +11957,15 @@ function attNombre(v, decimales){
   return (Number(v.toFixed(d)) || 0).toLocaleString(currentLang==="fr" ? "fr-FR" : "en-US", {minimumFractionDigits:d, maximumFractionDigits:d});
 }
 function attUnite(n, unite){ return `${n}&nbsp;<small>${unite}</small>`; }
+// Un titre ou un libellé en capitales : ses unités gardent leur casse. S'applique au texte déjà échappé.
+function attCasse(cle){ return cle.replace(/(?<!\p{L})(km\/h|kt|ft|m|s)(?!\p{L})/gu, '<span class="att-u">$1</span>'); }
+// Le lieu que DCS donne ; à défaut l'aérodrome de la piste ; « Hors aérodrome » sans l'un ni l'autre.
 function attLieuHtml(a){
-  return a.lieu ? `<span translate="no">${escapeHtml(a.lieu)}</span>` : escapeHtml(t("att_campagne"));
+  const lieu = a.lieu || (a.piste && a.piste.aerodrome);
+  return lieu ? `<span translate="no">${escapeHtml(lieu)}</span>` : escapeHtml(t("att_campagne"));
 }
 function attTitreHtml(a){
-  // Sans lieu, « Hors aérodrome » seul : une piste ne s'ajoute qu'à un lieu.
-  const piste = (a.lieu && a.piste) ? ` · ${escapeHtml(ccSumFill("att_piste", {nom: a.piste.nom}))}` : "";
+  const piste = a.piste ? ` · ${escapeHtml(ccSumFill("att_piste", {nom: a.piste.nom}))}` : "";
   return attLieuHtml(a) + piste;
 }
 // Le pilote, l'appareil et l'heure, écrits comme la fiche les écrit (un vol anonyme : son nom dit déjà l'appareil).
@@ -11972,7 +11975,7 @@ function attSujetHtml(f, a){
 }
 function attFait(valeur, sous, libelle){
   const lignes = (valeur == null ? [] : sous || []).map(s=> `<span class="att-sous">${s}</span>`).join("");
-  return `<div class="att-fait"><div class="att-val">${valeur == null ? "–" : valeur}${lignes}</div><div class="att-lib">${escapeHtml(libelle)}</div></div>`;
+  return `<div class="att-fait"><div class="att-val">${valeur == null ? "–" : valeur}${lignes}</div><div class="att-lib">${attCasse(escapeHtml(libelle))}</div></div>`;
 }
 // Les quatre faits, selon l'appareil et la piste.
 function attFaitsHtml(a){
@@ -12044,7 +12047,7 @@ function attGraphesHtml(a){
     + (dans(toucher) ? marque(trait, Y(toucher), true) : "");
   const echelle = (valeurs, Y, texte, droite)=> `<div class="att-ech${droite ? " att-dr" : ""}">${valeurs.map(v=> `<span style="top:${Y(v).toFixed(2)}%">${escapeHtml(texte(v))}</span>`).join("")}</div>`;
   const figure = (id, cle, hauteur, gauche, droite, traces, poses)=> `<figure class="att-graphe" aria-labelledby="att-g-${id}">
-      <figcaption id="att-g-${id}">${escapeHtml(t(cle))}</figcaption>
+      <figcaption id="att-g-${id}">${attCasse(escapeHtml(t(cle)))}</figcaption>
       <div class="att-grille" aria-hidden="true" style="height:${hauteur}px">${gauche}<div class="att-trace"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">${traces}</svg>${poses}</div>${droite}</div>
     </figure>`;
   const horizontales = (valeurs, Y)=> valeurs.map(v=> `<line x1="0" x2="1000" y1="${Y(v).toFixed(2)}" y2="${Y(v).toFixed(2)}" class="att-gr"/>`).join("");

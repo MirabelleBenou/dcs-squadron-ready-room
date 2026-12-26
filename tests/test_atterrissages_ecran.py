@@ -216,11 +216,19 @@ def test_les_quatre_faits_selon_l_appareil_et_la_piste(ecran):
         ["Sous 20 km/h", "10 s", ["avant le toucher"]],
         ["Descente, 10 derniers m", "–", []]]
     expect(page.locator("#att-titre")).to_have_text("Hors aérodrome")
+    # Titres et libellés sont en capitales, leurs unités non.
+    choix.nth(0).click()
+    assert page.locator("#att-corps figcaption").all_inner_texts()[:2] == [
+        "HAUTEUR AU-DESSUS DU TOUCHER (m · ft)", "VITESSE SOL (km/h · kt)"]
+    assert page.locator("#att-corps .att-lib").last.inner_text() == "DESCENTE, 20 DERNIÈRES s"
+    choix.nth(3).click()
+    assert page.locator("#att-corps .att-lib").all_inner_texts()[1:] == [
+        "À 500 m DU TOUCHER", "SOUS 20 km/h", "DESCENTE, 10 DERNIERS m"]
 
 
 def test_deux_atterrissages_le_choix_et_la_langue(ecran):
     liste = [_atterrissage(helico=True, lieu="FARP Samandag", piste=False),
-             _atterrissage(helico=True, t=1900.0, seuil=-40)]
+             _atterrissage(helico=True, t=1900.0, seuil=-40, lieu=None)]   # sans lieu, sur une piste
     vu = ecran(liste, taille=TELEPHONE, langue="en")
     page = vu.page
     ouvrir_fenetre(page)
@@ -233,12 +241,25 @@ def test_deux_atterrissages_le_choix_et_la_langue(ecran):
     boutons.nth(1).click()
     expect(boutons.nth(1)).to_have_attribute("aria-pressed", "true")
     expect(boutons.nth(1)).to_be_focused()
-    expect(page.locator("#att-titre")).to_have_text("Çukurova · runway 03L")
+    expect(page.locator("#att-titre")).to_have_text("Cukurova · runway 03L")    # l'aérodrome de la piste
+    expect(boutons.nth(1)).to_contain_text("Cukurova")
     assert faits(page)[0] == ["Touchdown speed", "113 km/h", ["61 kt"]]
+    # Au compact, un libellé se tient près de sa valeur : au plus 4 px sous la plus haute d'un rang.
+    ecarts = page.evaluate("""() => [...document.querySelectorAll('#att-corps .att-fait')].map(f =>
+        f.querySelector('.att-lib').getBoundingClientRect().top - f.querySelector('.att-val').getBoundingClientRect().bottom)""")
+    assert min(ecarts[:2]) <= 4.5 and min(ecarts[2:]) <= 4.5, ecarts
     for bouton in [boutons.first, boutons.nth(1), page.locator("#modal-atterrissage .modal-close")]:
         assert bouton.bounding_box()["height"] >= 44
     assert page.locator("#att-corps").evaluate("e => e.scrollWidth - e.clientWidth") <= 0
     assert vu.lectures == [VOL]                                # une lecture pour les deux
+    # La langue change, fenêtre ouverte : tout se retraduit, le choix reste, rien n'est relu.
+    page.evaluate("""() => document.querySelector('.lang-toggle [data-lang="fr"]').click()""")
+    expect(page.locator("#att-titre")).to_have_text("Cukurova · piste 03L")
+    expect(page.get_by_role("group", name="Atterrissage affiché").locator("button").nth(1)).to_have_attribute(
+        "aria-pressed", "true")
+    assert faits(page)[0] == ["Vitesse au toucher", "113 km/h", ["61 kt"]]
+    assert page.locator("#att-corps figcaption").first.inner_text() == "HAUTEUR AU-DESSUS DU TOUCHER (m · ft)"
+    assert vu.lectures == [VOL]
 
 
 def test_un_echec_puis_reessayer_et_la_liste_vide(ecran):
@@ -282,6 +303,36 @@ def test_la_reponse_d_un_autre_vol_est_ignoree(ecran):
                                body=json.dumps({"atterrissages": [_atterrissage()]}))
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     expect(page.locator("#att-titre")).to_have_text("Kutaisi · piste 03L")
+
+
+def test_fermee_puis_rouverte_l_ancienne_reponse_est_ignoree(ecran):
+    vu = ecran([_atterrissage()])
+    page = vu.page
+    vu.retenir = True
+    ouvrir_fenetre(page)
+    expect(page.locator("#att-corps")).to_have_attribute("aria-busy", "true")
+    page.keyboard.press("Escape")
+    expect(page.locator("#modal-atterrissage")).to_be_hidden()
+    vu.retenir = False
+    ouvrir_fenetre(page)                          # le même vol : une lecture neuve
+    expect(page.locator("#att-titre")).to_have_text("Çukurova · piste 03L")
+    with page.expect_response(lambda r: f"/flights/{VOL}/atterrissages" in r.url):
+        vu.retenues[0].fulfill(status=200, content_type="application/json",
+                               body=json.dumps({"atterrissages": [_atterrissage(lieu="Ancienne")]}))
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    expect(page.locator("#att-titre")).to_have_text("Çukurova · piste 03L")
+    assert vu.lectures == [VOL, VOL]
+
+
+def test_la_pente_de_3_degres_pour_un_avion_hors_navire_seulement(ecran):
+    page = ecran([_atterrissage(), _atterrissage(helico=True, t=1400.0),
+                  _atterrissage(piste=False, navire=True, lieu="Porte-avions", t=1900.0)]).page
+    ouvrir_fenetre(page)
+    hauteur = page.locator('#att-corps figure[aria-labelledby="att-g-h"]')
+    pente = [hauteur.locator(".att-ref"), hauteur.get_by_text("pente 3°")]
+    for i, attendue in enumerate((1, 0, 0)):
+        page.locator("#att-corps [data-att-choix]").nth(i).click()
+        assert [p.count() for p in pente] == [attendue, attendue], i
 
 
 def test_retour_echap_voile_croix_et_focus(ecran):
