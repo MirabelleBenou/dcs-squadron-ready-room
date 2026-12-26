@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Phone and tablet: no more empty scrolling**
+- A page that fits on the screen no longer scrolls: its height follows what the browser's bars leave visible.
+- On a tablet held upright, the Board no longer keeps an empty strip under the last event.
+
 **Event sheet: PDF briefings**
 - A pilot marked present can send a briefing from Mission Plan's Briefing Generator to the event sheet. Everyone signed up as present or maybe opens it there, in a new tab.
 - "Post on Discord" attaches the PDF to the bot's message: anyone in the channel can open it. The bot needs the "Attach Files" permission; channels where it lacks it are not offered.
