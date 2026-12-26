@@ -953,6 +953,35 @@ const I18N = {
     flight_stat_bilan:"Bilan (K−D)",
     flight_summary_title:"Synthèse du vol",
     flight_timeline_title:"Journal du vol",
+    // Lot « Le profil d'atterrissage » (rr-v2.0.1+20) : le bouton de la fiche du vol et sa fenêtre.
+    att_bouton:"Profil d'atterrissage",
+    att_piste:"piste {nom}",
+    att_campagne:"Hors aérodrome",
+    att_choix:"Atterrissage affiché",
+    att_vitesse:"Vitesse au toucher",
+    att_apres_seuil:"Toucher après le seuil",
+    att_avant_seuil:"Toucher avant le seuil",
+    att_piste_de:"piste de {m} m",
+    att_ecart:"Écart à l'axe",
+    att_axe:"dans l'axe",
+    att_gauche:"à gauche",
+    att_droite:"à droite",
+    att_a:"À {m} m du toucher",
+    att_haut:"m de haut",
+    att_lent:"Sous 20 km/h",
+    att_avant:"avant le toucher",
+    att_descente_20s:"Descente, 20 dernières s",
+    att_descente_10m:"Descente, 10 derniers m",
+    att_g_hauteur:"Hauteur au-dessus du toucher (m · ft)",
+    att_g_vitesse:"Vitesse sol (km/h · kt)",
+    att_g_axe:"Écart à l'axe de la piste (m)",
+    att_pente:"pente 3°",
+    att_seuil:"seuil",
+    att_axe_court:"axe",
+    att_cote_g:"G",
+    att_cote_d:"D",
+    att_toucher:"toucher",
+    att_aucun:"Aucun profil d'atterrissage pour ce vol.",
     flight_timeline_empty:"Aucun événement horodaté pour ce vol.",
     flight_tag_phase:"phase",
     flight_tag_kill:"kill",
@@ -2800,6 +2829,35 @@ const I18N = {
     flight_stat_bilan:"Score (K−D)",
     flight_summary_title:"Flight summary",
     flight_timeline_title:"Flight log",
+    // Lot « Le profil d'atterrissage » (rr-v2.0.1+20) : le bouton de la fiche du vol et sa fenêtre.
+    att_bouton:"Landing profile",
+    att_piste:"runway {nom}",
+    att_campagne:"Off-airfield",
+    att_choix:"Landing shown",
+    att_vitesse:"Touchdown speed",
+    att_apres_seuil:"Touchdown past threshold",
+    att_avant_seuil:"Touchdown before threshold",
+    att_piste_de:"{m} m runway",
+    att_ecart:"Offset from centreline",
+    att_axe:"on the centreline",
+    att_gauche:"to the left",
+    att_droite:"to the right",
+    att_a:"{m} m before touchdown",
+    att_haut:"m high",
+    att_lent:"Below 20 km/h",
+    att_avant:"before touchdown",
+    att_descente_20s:"Descent, last 20 s",
+    att_descente_10m:"Descent, last 10 m",
+    att_g_hauteur:"Height above touchdown (m · ft)",
+    att_g_vitesse:"Ground speed (km/h · kt)",
+    att_g_axe:"Offset from runway centreline (m)",
+    att_pente:"3° slope",
+    att_seuil:"threshold",
+    att_axe_court:"centre",
+    att_cote_g:"L",
+    att_cote_d:"R",
+    att_toucher:"touchdown",
+    att_aucun:"No landing profile for this flight.",
     flight_timeline_empty:"No timestamped events for this flight.",
     flight_tag_phase:"phase",
     flight_tag_kill:"kill",
@@ -4957,6 +5015,7 @@ function setLang(lang){
   if(DEBRIEF_SESSIONS) renderMissions();
   if(!$("#modal-deposer").classList.contains("hidden")) renderDeposerFileList();
   if(!$("#modal-report").classList.contains("hidden")) renderModalReport();
+  if(!$("#modal-atterrissage").classList.contains("hidden")) renderModalAtterrissage();   // lot « Le profil d'atterrissage »
   if(!$("#modal-agenda").classList.contains("hidden")){   // lot « Mon agenda » : la fenêtre ouverte se retraduit
     if(rrConfirmCourante) rrConfirmCourante(false);   // une confirmation ouverte se résout à « Annuler » avant le redessin
     renderModalAgenda();
@@ -10954,7 +11013,7 @@ function flightViewHtml(f){
   </div>
 
   <div class="framed" data-decor="timeline">
-    <div class="sec ink">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_timeline_title"))}</div>
+    <div class="sec ink${f.atterrissages > 0 ? " att-sec" : ""}">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_timeline_title"))}${f.atterrissages > 0 ? `<button type="button" class="btn btn-sm" data-att-ouvrir>${escapeHtml(t("att_bouton"))}</button>` : ""}</div>
     ${flightTimelineHtml(f)}
     ${decorumPhotoHtml(f, "flight", "rr-photo-bas")}
   </div>
@@ -11175,6 +11234,8 @@ function wireFlightMount(){
     const retryBtn = e.target.closest("[data-flight-retry]");
     if(retryBtn){ ensureFlightLoaded(CURRENT_FLIGHT_ID); return; }
     // Lot « La carte d'opérations, v1 » : la carte de la session, « Pilote affiché » sur le pilote de ce vol.
+    // Lot « Le profil d'atterrissage » : la fenêtre des atterrissages de ce vol.
+    if(e.target.closest("[data-att-ouvrir]")){ openModalAtterrissage(); return; }
     const voirCarte = e.target.closest("[data-voir-carte]");
     if(voirCarte){ carteVoirVol = voirCarte.dataset.voirCarte; goDebrief("carte"); return; }
     // "Corriger" (situations 2/3) : bascule vers le panneau d'édition,
@@ -11881,6 +11942,245 @@ function wireModalReport(){
   $("#report-narrative-btn").addEventListener("click", ()=>{ reportMode = "narrative"; renderModalReport(); });
   $("#report-raw-btn").addEventListener("click", ()=>{ reportMode = "raw"; renderModalReport(); });
   $("#report-generate-btn").addEventListener("click", onReportGenerateClick);
+}
+
+/* ================= Lot « Le profil d'atterrissage » (rr-v2.0.1+20) : la fenêtre #modal-atterrissage =================
+   Sœur de #modal-report, même forme d'imprimé. Les points et les faits viennent du serveur (mètres, km/h) ; l'écran
+   convertit en pieds et en nœuds et dessine. Des faits, jamais de note. */
+const ATT_PIEDS = 3.28084, ATT_NOEUD = 1.852;
+// Les données d'un vol servent tant que le vol affiché (l'objet `CURRENT_FLIGHT`) ne change pas ni ne se relit ; `tour`
+// écarte la réponse d'un autre vol ou d'une fenêtre fermée.
+const ATT = {vol:null, etat:"idle", liste:[], choix:0, erreur:undefined, tour:0};
+
+function attNombre(v, decimales){
+  const d = decimales || 0;
+  return (Number(v.toFixed(d)) || 0).toLocaleString(currentLang==="fr" ? "fr-FR" : "en-US", {minimumFractionDigits:d, maximumFractionDigits:d});
+}
+function attUnite(n, unite){ return `${n}&nbsp;<small>${unite}</small>`; }
+function attLieuHtml(a){
+  return a.lieu ? `<span translate="no">${escapeHtml(a.lieu)}</span>` : escapeHtml(t("att_campagne"));
+}
+function attTitreHtml(a){
+  // Sans lieu, « Hors aérodrome » seul : une piste ne s'ajoute qu'à un lieu.
+  const piste = (a.lieu && a.piste) ? ` · ${escapeHtml(ccSumFill("att_piste", {nom: a.piste.nom}))}` : "";
+  return attLieuHtml(a) + piste;
+}
+// Le pilote, l'appareil et l'heure, écrits comme la fiche les écrit (un vol anonyme : son nom dit déjà l'appareil).
+function attSujetHtml(f, a){
+  const appareil = f.identity_state === "anonyme" ? "" : ` · ${acTypeHtml(f.aircraft_type)}`;
+  return `<span translate="no">${escapeHtml(flightHeaderName(f))}</span>${appareil} · ${escapeHtml(fmtInstant(flightRefTime(), a.t))}`;
+}
+function attFait(valeur, sous, libelle){
+  const lignes = (valeur == null ? [] : sous || []).map(s=> `<span class="att-sous">${s}</span>`).join("");
+  return `<div class="att-fait"><div class="att-val">${valeur == null ? "–" : valeur}${lignes}</div><div class="att-lib">${escapeHtml(libelle)}</div></div>`;
+}
+// Les quatre faits, selon l'appareil et la piste.
+function attFaitsHtml(a){
+  const F = a.faits;
+  const vitesse = ()=> attFait(attUnite(attNombre(F.vitesse), "km/h"), [`${attNombre(F.vitesse / ATT_NOEUD)}&nbsp;kt`], t("att_vitesse"));
+  const distance = d=> {
+    const r = F.reperes.find(x=> x.d === d);
+    return attFait(r ? attUnite(attNombre(r.h), escapeHtml(t("att_haut"))) : null,
+      r ? [`${attNombre(r.h * ATT_PIEDS)}&nbsp;ft`, `${attNombre(r.v)}&nbsp;km/h · ${attNombre(r.v / ATT_NOEUD)}&nbsp;kt`] : [],
+      ccSumFill("att_a", {m: attNombre(d)}));
+  };
+  const seuil = ()=> {
+    const s = a.piste.seuil;
+    return attFait(attUnite(attNombre(Math.abs(Math.round(s / 10) * 10)), "m"),
+      [escapeHtml(ccSumFill("att_piste_de", {m: attNombre(a.piste.longueur)}))], t(s < 0 ? "att_avant_seuil" : "att_apres_seuil"));
+  };
+  const ecart = ()=> {
+    const e = F.ecart;
+    const cote = e == null ? "" : t(Math.abs(e) < 3 ? "att_axe" : (e < 0 ? "att_gauche" : "att_droite"));
+    return attFait(e == null ? null : attUnite(attNombre(Math.abs(e)), "m"), [escapeHtml(cote)], t("att_ecart"));
+  };
+  const lent = ()=> attFait(F.lent == null ? null : attUnite(attNombre(F.lent), "s"), [escapeHtml(t("att_avant"))], t("att_lent"));
+  const descente = ()=> attFait(F.descente == null ? null : attUnite(attNombre(F.descente, 1), "m/s"),
+    F.descente == null ? [] : [`${attNombre(Math.round(F.descente * ATT_PIEDS * 6) * 10)}&nbsp;ft/min`],
+    t(a.helico ? "att_descente_10m" : "att_descente_20s"));
+  const faits = a.helico
+    ? [vitesse(), distance(500), a.piste ? ecart() : lent(), descente()]
+    : (a.piste ? [vitesse(), seuil(), ecart(), descente()] : [vitesse(), distance(2000), distance(1000), descente()]);
+  return `<div class="att-faits">${faits.join("")}</div>`;
+}
+
+// La place d'une étiquette posée dans un graphique : le premier candidat `{x, y, droite, haut}` (en % du cadre) dont la
+// boîte reste dans le cadre et ne touche aucun segment des `traits`. Les tailles sont celles du cadre le plus étroit (le
+// téléphone de 360 px) : ailleurs la boîte n'en prend que moins.
+function attPlacer(candidats, caracteres, hauteur, traits){
+  const lw = (caracteres * 7.3 + 8) / 225 * 100, lh = 18 / hauteur * 100;
+  const boite = c=> ({x0: c.droite ? c.x + 2 : c.x - 2 - lw, y0: c.haut ? c.y - lh - 1 : c.y + 1});
+  const libre = c=> {
+    const {x0, y0} = boite(c);
+    if(x0 < 0 || x0 + lw > 100 || y0 < 0 || y0 + lh > 100) return false;
+    return !traits.some(([x1, y1, x2, y2])=> {
+      for(let i = 0; i <= 40; i++){
+        const x = x1 + (x2 - x1) * i / 40, y = y1 + (y2 - y1) * i / 40;
+        if(x > x0 && x < x0 + lw && y > y0 && y < y0 + lh) return true;
+      }
+      return false;
+    });
+  };
+  return candidats.find(libre) || null;
+}
+function attEtiquetteHtml(c, texte){
+  if(!c) return "";
+  return `<b class="att-lb" style="left:${c.x.toFixed(2)}%;top:${c.y.toFixed(2)}%;transform:translate(${c.droite ? "4px" : "calc(-100% - 4px)"},${c.haut ? "calc(-100% - 2px)" : "2px"})">${escapeHtml(texte)}</b>`;
+}
+
+// Les graphiques : la hauteur, la vitesse sol, l'écart à l'axe (avec une piste seulement), sur la même échelle de distance.
+function attGraphesHtml(a){
+  const P = a.points, avant = a.portee, apres = a.apres;   // un point : [distance, hauteur, vitesse, écart]
+  const X = d=> (d + avant) / (avant + apres) * 100;
+  const gradD = [];
+  for(let d = -avant; d <= 0; d += (a.helico ? 250 : 500)) gradD.push(d);
+  const verticales = gradD.map(d=> `<line x1="${(X(d) * 10).toFixed(1)}" x2="${(X(d) * 10).toFixed(1)}" y1="0" y2="100" class="${d ? "att-gr" : "att-to"}"/>`).join("");
+  const chemin = (k, Y)=> P.map((p, i)=> (i ? "L" : "M") + (X(p[0]) * 10).toFixed(1) + " " + Y(p[k]).toFixed(2)).join(" ");
+  const segments = (k, Y)=> P.slice(1).map((p, i)=> [X(P[i][0]), Y(P[i][k]), X(p[0]), Y(p[k])]);
+  const trait = X(0), verticale = [trait, 0, trait, 100];
+  // Un petit point par relevé (les points posés aux bornes de la fenêtre n'en sont pas) ; le toucher, plus gros.
+  const marque = (x, y, gros)=> `<i class="att-p${gros ? " att-t" : ""}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"></i>`;
+  const marques = (k, Y, toucher, dans)=> P.filter(p=> p[0] > -avant && p[0] < apres && dans(p[k])).map(p=> marque(X(p[0]), Y(p[k]), false)).join("")
+    + (dans(toucher) ? marque(trait, Y(toucher), true) : "");
+  const echelle = (valeurs, Y, texte, droite)=> `<div class="att-ech${droite ? " att-dr" : ""}">${valeurs.map(v=> `<span style="top:${Y(v).toFixed(2)}%">${escapeHtml(texte(v))}</span>`).join("")}</div>`;
+  const figure = (id, cle, hauteur, gauche, droite, traces, poses)=> `<figure class="att-graphe" aria-labelledby="att-g-${id}">
+      <figcaption id="att-g-${id}">${escapeHtml(t(cle))}</figcaption>
+      <div class="att-grille" aria-hidden="true" style="height:${hauteur}px">${gauche}<div class="att-trace"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">${traces}</svg>${poses}</div>${droite}</div>
+    </figure>`;
+  const horizontales = (valeurs, Y)=> valeurs.map(v=> `<line x1="0" x2="1000" y1="${Y(v).toFixed(2)}" y2="${Y(v).toFixed(2)}" class="att-gr"/>`).join("");
+  const suite = (haut, pas)=> Array.from({length: Math.round(haut / pas) + 1}, (_, i)=> i * pas);
+
+  // 1. la hauteur : le plus petit pas qui donne cinq intervalles au plus ; une hauteur nulle, un axe de 10 m.
+  const hmax = Math.max(0, ...P.map(p=> p[1]));
+  const pasH = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find(p=> Math.ceil(hmax / p) <= 5) || 10000;
+  const hautH = Math.max(1, Math.ceil(hmax / pasH)) * pasH, gradH = suite(hautH, pasH);
+  const YH = h=> 100 - h / hautH * 100;
+  let pente = "", etiquettePente = "";
+  if(!a.helico && !a.navire){   // la pente de 3° : au sol 300 m avant le toucher
+    const tan = Math.tan(3 * Math.PI / 180), sol = -300, debut = Math.max(-avant, sol - hautH / tan);
+    const trace = [X(debut), YH((sol - debut) * tan), X(sol), YH(0)];
+    pente = `<line x1="${(trace[0] * 10).toFixed(1)}" y1="${trace[1].toFixed(2)}" x2="${(trace[2] * 10).toFixed(1)}" y2="${trace[3].toFixed(2)}" class="att-ref"/>`;
+    const candidats = [];
+    [.5, .65, .35, .8, .2].forEach(r=> {
+      const d = debut + (sol - debut) * r, x = X(d), y = YH((sol - d) * tan);
+      candidats.push({x, y, droite:true, haut:true}, {x, y, droite:false, haut:false});
+    });
+    etiquettePente = attEtiquetteHtml(attPlacer(candidats, t("att_pente").length, 160, [...segments(1, YH), verticale]), t("att_pente"));
+  }
+  const g1 = figure("h", "att_g_hauteur", 160,
+    echelle(gradH, YH, v=> attNombre(v)), echelle(gradH, YH, v=> attNombre(v * ATT_PIEDS), true),
+    `${horizontales(gradH.slice(1), YH)}${verticales}${pente}<path d="${chemin(1, YH)}" class="att-l"/>`,
+    marques(1, YH, 0, ()=> true) + etiquettePente);
+
+  // 2. la vitesse sol : de 0 au premier multiple du pas qui couvre le maximum, quatre intervalles au plus.
+  const vmax = Math.max(0, ...P.map(p=> p[2]));
+  const pasV = [50, 100, 200, 500].find(p=> Math.ceil(vmax / p) <= 4) || 1000;
+  const hautV = Math.max(1, Math.ceil(vmax / pasV)) * pasV, gradV = suite(hautV, pasV);
+  const YV = v=> 100 - v / hautV * 100;
+  const g2 = figure("v", "att_g_vitesse", 90,
+    echelle(gradV, YV, v=> attNombre(v)), echelle(gradV, YV, v=> attNombre(v / ATT_NOEUD), true),
+    `${horizontales(gradV.slice(1), YV)}${verticales}<path d="${chemin(2, YV)}" class="att-l"/>`,
+    marques(2, YV, a.faits.vitesse, ()=> true));
+
+  // 3. l'écart à l'axe : le multiple de 20 m qui couvre la courbe, de 60 à 200 m ; gauche en haut.
+  let g3 = "";
+  if(a.piste){
+    const E = Math.min(200, Math.max(60, Math.ceil(Math.max(...P.map(p=> Math.abs(p[3]))) / 20) * 20));
+    const YE = e=> 50 + e / E * 50, w = a.piste.largeur;
+    // La piste en aplat, de son seuil à son bout, dans la fenêtre.
+    const x0 = X(-a.piste.seuil), x1 = X(a.piste.longueur - a.piste.seuil);
+    const g = Math.max(0, x0), d = Math.min(100, x1);
+    const aplat = d > g ? `<rect x="${(g * 10).toFixed(1)}" width="${((d - g) * 10).toFixed(1)}" y="${YE(-w / 2).toFixed(2)}" height="${(YE(w / 2) - YE(-w / 2)).toFixed(2)}" class="att-pi"/>` : "";
+    let seuil = "";
+    if(x0 >= 0 && x0 <= 100){
+      const candidats = [];
+      [[YE(w / 2), false], [YE(-w / 2), true]].forEach(([y, haut])=> candidats.push({x:x0, y, droite:true, haut}, {x:x0, y, droite:false, haut}));
+      seuil = attEtiquetteHtml(attPlacer(candidats, t("att_seuil").length, 90, [...segments(3, YE), verticale]), t("att_seuil"));
+    }
+    const cote = v=> v ? `${attNombre(Math.abs(v))} ${t(v < 0 ? "att_cote_g" : "att_cote_d")}` : t("att_axe_court");
+    g3 = figure("a", "att_g_axe", 90, echelle([-E, 0, E], YE, cote), `<div></div>`,
+      `${aplat}<line x1="0" x2="1000" y1="50" y2="50" class="att-ref"/>${verticales}<path d="${chemin(3, YE)}" class="att-l"/>`,
+      marques(3, YE, a.faits.ecart, v=> Math.abs(v) <= E) + seuil);
+  }
+  const distances = gradD.map(d=> `<span style="left:${X(d).toFixed(2)}%">${escapeHtml(d ? `${attNombre(-d)} m` : t("att_toucher"))}</span>`).join("");
+  return `${g1}${g2}${g3}<div class="att-grille att-axe" aria-hidden="true"><div></div><div>${distances}</div><div></div></div>`;
+}
+
+// Dès deux atterrissages : un bouton par atterrissage.
+function attChoixHtml(){
+  if(ATT.liste.length < 2) return "";
+  const boutons = ATT.liste.map((a, i)=> `<button type="button" class="btn btn-sm${i === ATT.choix ? " is-active" : ""}" aria-pressed="${i === ATT.choix}" data-att-choix="${i}">${escapeHtml(fmtInstant(flightRefTime(), a.t))} · ${attLieuHtml(a)}</button>`).join("");
+  return `<div class="report-toggle" role="group" aria-label="${escapeAttr(t("att_choix"))}">${boutons}</div>`;
+}
+
+function renderModalAtterrissage(){
+  const f = ATT.vol;
+  if(!f) return;
+  const a = ATT.etat === "ready" ? ATT.liste[ATT.choix] : null;
+  const corps = $("#att-corps");
+  $("#att-titre").innerHTML = a ? attTitreHtml(a) : "";
+  $("#att-sujet").innerHTML = a ? attSujetHtml(f, a) : "";
+  rrOccupe(corps, ATT.etat === "loading");
+  if(ATT.etat === "loading") corps.innerHTML = `<p class="muted">${escapeHtml(t("loading"))}</p>`;
+  else if(ATT.etat === "error") corps.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-att-retry", ATT.erreur);
+  else if(!a) corps.innerHTML = `<p class="muted">${escapeHtml(t("att_aucun"))}</p>`;
+  else corps.innerHTML = attChoixHtml() + attFaitsHtml(a) + attGraphesHtml(a);
+}
+
+async function attCharger(f){
+  const tour = ++ATT.tour;
+  Object.assign(ATT, {vol:f, etat:"loading", liste:[], choix:0, erreur:undefined});
+  renderModalAtterrissage();
+  let liste = null, erreur;
+  try {
+    const d = await apiFetch(`/api/debrief/sessions/${CURRENT_SESSION_ID}/flights/${f.id}/atterrissages`);
+    liste = d.atterrissages || [];
+  } catch(e){
+    erreur = rrDetailErreur(e);
+  }
+  if(tour !== ATT.tour || CURRENT_FLIGHT_ID !== f.id) return;   // un autre vol, ou une fenêtre fermée
+  Object.assign(ATT, liste ? {etat:"ready", liste} : {etat:"error", erreur});
+  renderModalAtterrissage();
+}
+
+function openModalAtterrissage(){
+  const f = CURRENT_FLIGHT;
+  if(!f || f.id !== CURRENT_FLIGHT_ID || flightDetailLoadState !== "ready") return;
+  $("#modal-atterrissage").classList.remove("hidden");
+  rrFenetreOuverte({t:"atterrissage"});
+  if(ATT.vol === f && ATT.etat === "ready"){ ATT.choix = 0; renderModalAtterrissage(); }
+  else attCharger(f);
+  $("#modal-atterrissage .modal-close").focus();
+}
+function closeModalAtterrissage(){
+  const cadre = $("#modal-atterrissage");
+  if(cadre.classList.contains("hidden")) return;
+  cadre.classList.add("hidden");
+  ATT.tour++;                                  // une réponse encore en route sera ignorée
+  if(ATT.etat !== "ready") ATT.etat = "idle";
+  rrFenetreFermee("atterrissage");
+  const bouton = $("#flight-mount [data-att-ouvrir]");   // le focus revient au bouton (redessiné au besoin)
+  if(bouton) bouton.focus({preventScroll:true});
+}
+
+function wireModalAtterrissage(){
+  const overlay = $("#modal-atterrissage");
+  if(!overlay) return;
+  overlay.querySelectorAll("[data-close]").forEach(b=> b.addEventListener("click", closeModalAtterrissage));
+  overlay.addEventListener("click", (e)=>{
+    if(e.target === overlay){ closeModalAtterrissage(); return; }
+    if(e.target.closest("[data-att-retry]")){
+      $("#modal-atterrissage .modal-close").focus();
+      attCharger(CURRENT_FLIGHT);
+      return;
+    }
+    const choix = e.target.closest("[data-att-choix]");
+    if(choix){
+      ATT.choix = Number(choix.dataset.attChoix);
+      renderModalAtterrissage();
+      $(`#modal-atterrissage [data-att-choix="${ATT.choix}"]`).focus({preventScroll:true});
+    }
+  });
 }
 
 function wireMissionsMount(){
@@ -23062,6 +23362,7 @@ function wireDebriefNav(){
   wireModalDeposer();
   wireFlightMount();
   wireModalReport();
+  wireModalAtterrissage();   // lot « Le profil d'atterrissage »
   wireModalAgenda();   // lot « Mon agenda »
 }
 
@@ -23104,7 +23405,7 @@ function renderAll(){
    Chaque entrée porte un état de l'App, dans `history.state` :
        { rr:1, mod:"planif"|"debrief"|"command"|null (stations),
          pile:[{e:<nom de l'écran>, …identifiants}, …]   // du module vers l'écran affiché ; les stations : []
-         fen:null | {t:<nom de la fenêtre>, …}           // fiche, jour, creation, edition, deposer, rapport
+         fen:null | {t:<nom de la fenêtre>, …}           // fiche, jour, creation, edition, deposer, rapport, atterrissage
          seul:true }                                      // posé quand aucune entrée de l'App n'est au-dessous
    Le retour d'Android, celui du navigateur et ‹ prennent le même chemin : `history.back()`, puis `popstate`, qui
    dessine l'écran que décrit l'état (rrHistorique). Toute fermeture de fenêtre par le code consomme son entrée.
@@ -23210,7 +23511,7 @@ const RR_MODULES = {
   },
 };
 
-// Les fenêtres : `o` est le cadre (#modal-overlay, #modal-deposer, #modal-report), `montre(f)` dit si le cadre ouvert
+// Les fenêtres : `o` est le cadre (#modal-overlay, #modal-deposer, #modal-report, #modal-atterrissage), `montre(f)` dit si le cadre ouvert
 // montre déjà cette fenêtre, `ouvre(f, adresse)` l'ouvre (adresse : ouverte par l'adresse ou l'historique).
 const RR_FEN = {
   fiche: {o:"overlay",
@@ -23222,10 +23523,12 @@ const RR_FEN = {
   edition: {o:"overlay", montre: ()=> currentModalMode === "edit", ouvre: f=> openEventModal(f.ev, f.date)},
   deposer: {o:"deposer", montre: ()=> true, ouvre: f=> openModalDeposer(f.camp || null)},
   rapport: {o:"report", montre: ()=> true, ouvre: ()=> openModalReport()},
+  // Lot « Le profil d'atterrissage » (rr-v2.0.1+20) : la fenêtre de la fiche du vol (sans adresse propre).
+  atterrissage: {o:"atterrissage", montre: ()=> true, ouvre: ()=> openModalAtterrissage()},
   // rr-v1.3.0+63 : « Mon agenda », la fenêtre du bouton de La Planche (sans adresse propre : celle de la Planche dessous).
   agenda: {o:"agenda", montre: ()=> true, ouvre: ()=> openModalAgenda()},
 };
-const RR_CADRES = {overlay:"modal-overlay", deposer:"modal-deposer", report:"modal-report", agenda:"modal-agenda"};
+const RR_CADRES = {overlay:"modal-overlay", deposer:"modal-deposer", report:"modal-report", atterrissage:"modal-atterrissage", agenda:"modal-agenda"};
 
 const RR = {etat:null, garde:null, enDessin:false, pret:false};
 // `etat` : l'état logique de l'historique (ce qu'il sera quand les gestes en file seront joués) ; `garde` : l'écran ouvert
@@ -23474,6 +23777,7 @@ function rrFermerUI(o){
   if(o === "overlay") closeModal();
   else if(o === "deposer") closeModalDeposer();
   else if(o === "agenda") closeModalAgenda();
+  else if(o === "atterrissage") closeModalAtterrissage();
   else closeModalReport();
 }
 function rrFermerMenus(){
@@ -23488,6 +23792,7 @@ function rrFenNorm(et){
   if(!f || !RR_FEN[f.t]) return null;
   if(f.t === "edition") return {t:"fiche", ev:f.ev, date:f.date};
   if(f.t === "rapport" && !(CURRENT_SESSION && String(CURRENT_SESSION.id) === String(CURRENT_SESSION_ID))) return null;
+  if(f.t === "atterrissage" && !(CURRENT_FLIGHT && CURRENT_FLIGHT.id === CURRENT_FLIGHT_ID && flightDetailLoadState === "ready")) return null;
   if(f.t === "agenda" && (et.mod !== "planif" || estInviteEcran())) return null;   // la fenêtre de La Planche, jamais pour un invité
   return f;
 }
@@ -23853,6 +24158,7 @@ function wireStaticUI(){
     if(e.key==="Escape" && !$("#modal-overlay").classList.contains("hidden")) fermerFiche($("#modal-secondary-close"));
     if(e.key==="Escape" && !$("#modal-deposer").classList.contains("hidden")) closeModalDeposer();
     if(e.key==="Escape" && $("#modal-report") && !$("#modal-report").classList.contains("hidden")) closeModalReport();
+    if(e.key==="Escape" && !$("#modal-atterrissage").classList.contains("hidden")) closeModalAtterrissage();
     if(e.key==="Escape" && !$("#modal-agenda").classList.contains("hidden")) closeModalAgenda();
     if(e.key==="Escape" && $("#settings-menu").classList.contains("open")){
       $("#settings-menu").classList.remove("open");

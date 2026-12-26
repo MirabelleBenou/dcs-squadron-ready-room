@@ -1392,6 +1392,23 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
   </div>
 </div>
 
+<!-- ============ MODALE : PROFIL D'ATTERRISSAGE (lot « Le profil d'atterrissage ») ============
+     Sœur de #modal-report, même forme d'imprimé, sans pied ; le contenu est rendu par app.js. -->
+<div id="modal-atterrissage" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-accent-bar"></div>
+    <div class="modal-head">
+      <div class="modal-head-text">
+        <div class="modal-type-label" data-i18n="flight_phase_land">Atterrissage</div>
+        <div class="modal-title" id="att-titre"></div>
+        <div class="modal-subject" id="att-sujet"></div>
+      </div>
+      <button type="button" class="modal-close" data-close data-i18n-aria="close" aria-label="Fermer">×</button>
+    </div>
+    <div class="modal-body" id="att-corps"></div>
+  </div>
+</div>
+
 <!-- ============ MODALE : RAPPORT DE MISSION (Lot D2⑤) ============
      Overlay DISTINCT de #modal-overlay/#modal-deposer -- classes de shell
      partagées à l'identique, contenu propre scopé #modal-report dans

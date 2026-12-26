@@ -242,7 +242,7 @@ def test_manuel_aligne_sur_app():
 
     # 2. les couleurs : (feuille du Manuel : sélecteur, jeton) = (feuille de l'app : sélecteur, jeton)
     clair = 'html[data-theme="light"]'
-    escadre = '#screen-app:is([data-module="debrief"],[data-module="command"],[data-module="planif"]), #modal-deposer, #modal-report'
+    escadre = '#screen-app:is([data-module="debrief"],[data-module="command"],[data-module="planif"]), #modal-deposer, #modal-report, #modal-atterrissage'
     lignes = [
         ((clair, "--t-mis"), (clair, "--type-mission")),
         ((clair, "--accent"), (clair, "--accent")),

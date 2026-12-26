@@ -117,7 +117,8 @@ html[data-theme="light"]{
    (vérifié par grep sur styles.css et app.js avant écriture). */
 #screen-app:is([data-module="debrief"],[data-module="command"],[data-module="planif"]),
 #modal-deposer,
-#modal-report{
+#modal-report,
+#modal-atterrissage{
   --font-display:'Zilla Slab',Georgia,serif;
   --font-label:'Oswald',sans-serif;
   --font-typed:'Special Elite',monospace;
@@ -163,7 +164,8 @@ html[data-theme="light"]{
 #screen-app:is([data-module="debrief"],[data-module="command"],[data-module="planif"]){ background:var(--surface); }
 html[data-theme="light"] #screen-app:is([data-module="debrief"],[data-module="command"],[data-module="planif"]),
 html[data-theme="light"] #modal-deposer,
-html[data-theme="light"] #modal-report{
+html[data-theme="light"] #modal-report,
+html[data-theme="light"] #modal-atterrissage{
   --ink:#1D2B4E;
   --ink-blend:multiply;
   --ink-stamp:#933524;
@@ -2461,7 +2463,8 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
    position/inset/z-index/display/align-items/justify-content ici : ce
    n'est pas un oubli. */
 #modal-deposer,
-#modal-report{
+#modal-report,
+#modal-atterrissage{
   padding:var(--sp-32);
   backdrop-filter:saturate(.45) brightness(.82);
   background:var(--veil);
@@ -2469,14 +2472,16 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
 
 /* ---- Chassis de l'imprimé : opaque, angles vifs, cadre à double filet ---- */
 #modal-deposer .modal,
-#modal-report .modal{
+#modal-report .modal,
+#modal-atterrissage .modal{
   position:relative; z-index:2; width:100%;
   background:var(--paper-form); border-radius:0;
   border:1.5px solid var(--paper-form-rule);
   box-shadow:none;
 }
 #modal-deposer .modal::before,
-#modal-report .modal::before{
+#modal-report .modal::before,
+#modal-atterrissage .modal::before{
   content:""; position:absolute; inset:3px; z-index:0;
   border:1px solid var(--paper-form-rule); pointer-events:none;
 }
@@ -2485,33 +2490,39 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
 /* ---- Barre d'accent neutralisée : double filet d'en-tête en --ink
    (DOM conservé, c'est une transposition, pas une réconciliation) ---- */
 #modal-deposer .modal-accent-bar,
-#modal-report .modal-accent-bar{
+#modal-report .modal-accent-bar,
+#modal-atterrissage .modal-accent-bar{
   position:relative; z-index:1; height:0; margin:0 var(--sp-20);
   border-top:3px double var(--ink); opacity:.82;
 }
 
 /* ---- Cartouche de l'imprimé ---- */
 #modal-deposer .modal-head,
-#modal-report .modal-head{
+#modal-report .modal-head,
+#modal-atterrissage .modal-head{
   position:relative; z-index:1; display:flex; align-items:flex-start;
   justify-content:space-between; gap:var(--sp-12); padding:var(--sp-16) var(--sp-20) var(--sp-12);
 }
 #modal-deposer .modal-head-text,
-#modal-report .modal-head-text{
+#modal-report .modal-head-text,
+#modal-atterrissage .modal-head-text{
   display:flex; flex-direction:column; gap:var(--sp-4); min-width:0;
 }
 #modal-deposer .modal-type-label,
-#modal-report .modal-type-label{
+#modal-report .modal-type-label,
+#modal-atterrissage .modal-type-label{
   font-family:var(--font-label); font-weight:700; letter-spacing:.16em;
   text-transform:uppercase; font-size:var(--fs-xs); color:var(--text-mute);
 }
 #modal-deposer .modal-title,
-#modal-report .modal-title{
+#modal-report .modal-title,
+#modal-atterrissage .modal-title{
   font-family:var(--font-display); font-weight:700; font-size:var(--fs-xl);
   color:var(--ink); line-height:1.05; overflow-wrap:anywhere;
 }
 #modal-deposer .modal-close,
-#modal-report .modal-close{
+#modal-report .modal-close,
+#modal-atterrissage .modal-close{
   flex:0 0 auto; background:none; border:none; padding:var(--sp-4) var(--sp-4);
   font-family:var(--font-mono); font-size:var(--fs-base); line-height:1;
   color:var(--ink); cursor:pointer;
@@ -2519,7 +2530,8 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
 
 /* ---- Corps de l'imprimé ---- */
 #modal-deposer .modal-body,
-#modal-report .modal-body{
+#modal-report .modal-body,
+#modal-atterrissage .modal-body{
   position:relative; z-index:1; padding:0 var(--sp-20) var(--sp-20);
   display:flex; flex-direction:column; gap:var(--sp-16);
 }
@@ -2610,19 +2622,23 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
    supprimé, angles vifs (déjà à 0 partout). La feuille occupe l'écran.
    ========================================================= */
 html[data-layout="compact"] #modal-deposer,
-html[data-layout="compact"] #modal-report{
+html[data-layout="compact"] #modal-report,
+html[data-layout="compact"] #modal-atterrissage{
   padding:0; align-items:stretch; justify-content:stretch;
 }
 html[data-layout="compact"] #modal-deposer .modal,
-html[data-layout="compact"] #modal-report .modal{
+html[data-layout="compact"] #modal-report .modal,
+html[data-layout="compact"] #modal-atterrissage .modal{
   max-width:none; width:100%; height:100dvh; max-height:none; border:none;
 }
 html[data-layout="compact"] #modal-deposer .modal::before,
-html[data-layout="compact"] #modal-report .modal::before{
+html[data-layout="compact"] #modal-report .modal::before,
+html[data-layout="compact"] #modal-atterrissage .modal::before{
   display:none;
 }
 html[data-layout="compact"] #modal-deposer .modal-body,
-html[data-layout="compact"] #modal-report .modal-body{
+html[data-layout="compact"] #modal-report .modal-body,
+html[data-layout="compact"] #modal-atterrissage .modal-body{
   padding-bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));
 }
 html[data-layout="compact"] #modal-deposer .modal-footer,
@@ -2630,11 +2646,13 @@ html[data-layout="compact"] #modal-report .modal-footer{
   padding-bottom:calc(1.1rem + env(safe-area-inset-bottom,0px));
 }
 html[data-layout="compact"] #modal-deposer .modal-head,
-html[data-layout="compact"] #modal-report .modal-head{
+html[data-layout="compact"] #modal-report .modal-head,
+html[data-layout="compact"] #modal-atterrissage .modal-head{
   padding:var(--sp-16) var(--sp-16) var(--sp-12);
 }
 html[data-layout="compact"] #modal-deposer .modal-body,
-html[data-layout="compact"] #modal-report .modal-body{
+html[data-layout="compact"] #modal-report .modal-body,
+html[data-layout="compact"] #modal-atterrissage .modal-body{
   padding-left:var(--sp-16); padding-right:var(--sp-16);
 }
 html[data-layout="compact"] #modal-deposer .modal-footer,
@@ -2642,18 +2660,22 @@ html[data-layout="compact"] #modal-report .modal-footer{
   padding-left:var(--sp-16); padding-right:var(--sp-16);
 }
 html[data-layout="compact"] #modal-deposer .modal-accent-bar,
-html[data-layout="compact"] #modal-report .modal-accent-bar{
+html[data-layout="compact"] #modal-report .modal-accent-bar,
+html[data-layout="compact"] #modal-atterrissage .modal-accent-bar{
   margin:0 var(--sp-16);
 }
 html[data-layout="compact"] #modal-deposer .modal-type-label,
-html[data-layout="compact"] #modal-report .modal-type-label{font-size:var(--fs-xs);}
+html[data-layout="compact"] #modal-report .modal-type-label,
+html[data-layout="compact"] #modal-atterrissage .modal-type-label{font-size:var(--fs-xs);}
 html[data-layout="compact"] #modal-deposer .field label, html[data-layout="compact"] #view-session .field label{font-size:var(--fs-xs);}
 html[data-layout="compact"] #modal-deposer .modal-hint{font-size:var(--fs-xs);}
 html[data-layout="compact"] #modal-deposer .modal-submit{font-size:var(--fs-xs);}
 html[data-layout="compact"] #modal-deposer .modal-title,
-html[data-layout="compact"] #modal-report .modal-title{font-size:var(--fs-base);}
+html[data-layout="compact"] #modal-report .modal-title,
+html[data-layout="compact"] #modal-atterrissage .modal-title{font-size:var(--fs-base);}
 html[data-layout="compact"] #modal-deposer .modal-head,
-html[data-layout="compact"] #modal-report .modal-head{
+html[data-layout="compact"] #modal-report .modal-head,
+html[data-layout="compact"] #modal-atterrissage .modal-head{
   flex-wrap:wrap;
 }
 
@@ -2787,8 +2809,10 @@ html[data-layout="compact"] #view-flight .wpn .wp{font-size:var(--fs-xs);}
    plein écran est désormais porté par les règles groupées du chassis :
    les deux règles compact propres à #modal-report du D2⑤ sont absorbées
    et retirées ici (lot 1.6 §4.2). */
-#modal-report .report-toggle{display:flex; gap:var(--sp-8);}
-#modal-report .report-toggle .btn.is-active{background:var(--ink); color:var(--paper-form);}
+#modal-report .report-toggle,
+#modal-atterrissage .report-toggle{display:flex; gap:var(--sp-8);}
+#modal-report .report-toggle .btn.is-active,
+#modal-atterrissage .report-toggle .btn.is-active{background:var(--ink); color:var(--paper-form);}
 #modal-report .report-body{
   border:1px solid var(--paper-form-rule); padding:var(--sp-12) var(--sp-16);
   font-family:var(--font-typed); font-size:var(--fs-sm); line-height:1.55; color:var(--text);
@@ -2820,13 +2844,15 @@ html[data-layout="compact"] #view-flight .wpn .wp{font-size:var(--fs-xs);}
 /* --- Lot 1.6 · modale Rapport, régime normal --- */
 #modal-report .modal{max-width:620px;}
 
-#modal-report .btn{
+#modal-report .btn,
+#modal-atterrissage .btn{
   font-family:var(--font-label); font-weight:600; letter-spacing:.07em;
   text-transform:uppercase; font-size:var(--fs-xs); border-radius:0;
   border:1px solid var(--ink); color:var(--ink); background:none;
   padding:var(--sp-4) var(--sp-12); cursor:pointer;
 }
-#modal-report .btn-sm{font-size:var(--fs-xs); padding:var(--sp-4) var(--sp-8);}
+#modal-report .btn-sm,
+#modal-atterrissage .btn-sm{font-size:var(--fs-xs); padding:var(--sp-4) var(--sp-8);}
 
 #modal-report .bilan-note{
   font-family:var(--font-typed); font-style:italic; font-size:var(--fs-xs); color:var(--text-mute);
@@ -2856,14 +2882,56 @@ html[data-layout="compact"] #view-flight .wpn .wp{font-size:var(--fs-xs);}
 /* Sujet de l'imprimé — vocabulaire NEUF, décidé par le CdP (R-A option 3, §9.1).
    Même registre que .modal-hint du pied de Déposer : typée, discrète, non capitalisée.
    .72rem est déjà au plancher typographique du palier compact : aucune règle compact. */
-#modal-report .modal-subject{
+#modal-report .modal-subject,
+#modal-atterrissage .modal-subject{
   font-family:var(--font-typed); font-size:var(--fs-xs); color:var(--text-mute);
   overflow-wrap:anywhere;
 }
 
 /* --- Lot 1.6 · modale Rapport, régime compact --- */
 html[data-layout="compact"] #modal-report .btn,
-html[data-layout="compact"] #modal-report .btn-sm{font-size:var(--fs-xs); padding:var(--sp-4) var(--sp-8);}
+html[data-layout="compact"] #modal-report .btn-sm,
+html[data-layout="compact"] #modal-atterrissage .btn,
+html[data-layout="compact"] #modal-atterrissage .btn-sm{font-size:var(--fs-xs); padding:var(--sp-4) var(--sp-8);}
+
+/* Lot « Le profil d'atterrissage » (rr-v2.0.1+20) : le bouton à droite de l'intitulé du Journal du vol (sous lui quand la
+   place manque), puis la fenêtre : le choix, les quatre faits (les libellés d'un rang sur une même ligne), les graphiques
+   à deux échelles et l'axe des distances. */
+#view-flight .sec.att-sec{flex-wrap:wrap;}
+#view-flight .att-sec .btn{margin-left:auto;}
+#modal-atterrissage .modal{max-width:860px;}
+#modal-atterrissage .modal-body{display:block; padding-top:var(--sp-16);}
+#modal-atterrissage .report-toggle{flex-wrap:wrap; margin-bottom:var(--sp-12);}
+#modal-atterrissage .report-toggle .btn{white-space:normal; max-width:100%; overflow-wrap:anywhere; text-align:left;}
+#modal-atterrissage .att-faits{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:var(--sp-4);}
+#modal-atterrissage .att-fait{display:grid; grid-template-rows:subgrid; grid-row:span 2; padding:var(--sp-4) var(--sp-12); border-left:1px solid var(--paper-form-rule);}
+#modal-atterrissage .att-fait:first-child{border-left:0; padding-left:0;}
+#modal-atterrissage .att-val{font-family:var(--font-display); font-weight:700; font-size:var(--fs-xl); line-height:1.2; color:var(--ink);}
+#modal-atterrissage .att-val small{font-size:var(--fs-md);}
+#modal-atterrissage .att-sous{display:block; font-family:var(--font-mono); font-weight:400; font-size:var(--fs-xs); line-height:1.5; color:var(--text-mute);}
+#modal-atterrissage .att-lib{font-family:var(--font-label); font-size:var(--fs-xs); letter-spacing:.06em; text-transform:uppercase; color:var(--text-mute);}
+html[data-layout="compact"] #modal-atterrissage .att-faits{grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:var(--sp-12);}
+html[data-layout="compact"] #modal-atterrissage .att-fait:nth-child(odd){border-left:0; padding-left:0;}
+#modal-atterrissage .att-graphe{margin:var(--sp-16) 0 0;}
+#modal-atterrissage figcaption{font-family:var(--font-label); font-weight:600; font-size:var(--fs-xs); letter-spacing:.08em; text-transform:uppercase; color:var(--ink); margin-bottom:var(--sp-12);}
+#modal-atterrissage .att-grille{display:grid; grid-template-columns:2.8rem minmax(0,1fr) 2.8rem;}
+#modal-atterrissage .att-grille>div{position:relative;}
+#modal-atterrissage .att-ech span{position:absolute; right:var(--sp-8); transform:translateY(-50%); font-family:var(--font-mono); font-size:var(--fs-xs); color:var(--text-mute); white-space:nowrap;}
+#modal-atterrissage .att-ech.att-dr span{right:auto; left:var(--sp-8);}
+#modal-atterrissage .att-trace{border-left:1px solid var(--ink); border-bottom:1px solid var(--ink);}
+#modal-atterrissage .att-trace svg{position:absolute; inset:0; width:100%; height:100%; overflow:hidden;}
+#modal-atterrissage .att-trace :is(line,path){vector-effect:non-scaling-stroke; fill:none;}
+#modal-atterrissage .att-gr{stroke:var(--ink); opacity:.16; stroke-width:1;}
+#modal-atterrissage .att-to{stroke:var(--ink-stamp); stroke-width:1.5;}
+#modal-atterrissage .att-ref{stroke:var(--ink); opacity:.6; stroke-width:1.25; stroke-dasharray:6 5;}
+#modal-atterrissage .att-l{stroke:var(--ink); stroke-width:2.25; stroke-linejoin:round;}
+#modal-atterrissage .att-pi{fill:var(--ink); opacity:.14;}
+#modal-atterrissage .att-p{position:absolute; width:5px; height:5px; margin:-2.5px 0 0 -2.5px; border-radius:50%; background:var(--ink);}
+#modal-atterrissage .att-p.att-t{width:11px; height:11px; margin:-5.5px 0 0 -5.5px; background:var(--ink-stamp);}
+#modal-atterrissage .att-lb{position:absolute; font:400 var(--fs-xs)/1.2 var(--font-mono); color:var(--text-mute); white-space:nowrap;}
+#modal-atterrissage .att-axe{height:2rem;}
+#modal-atterrissage .att-axe span{position:absolute; top:var(--sp-12); transform:translateX(-50%); font-family:var(--font-mono); font-size:var(--fs-xs); color:var(--text-mute); white-space:nowrap;}
+html[data-layout="compact"] #modal-atterrissage .att-axe span:nth-child(even){display:none;}
 
 /* ===================================================================
    Lot 3.2b « La coquille » — Centre de Commandement, écran Escadrilles
@@ -4430,7 +4498,7 @@ html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-right .maplibreg
   #screen-app[data-module="command"] .cc-set{font-size:var(--fs-base);min-height:44px;}
   .agenda-ev{min-height:44px;}
   #screen-app[data-module="command"] .sqn-liv-puce{min-height:44px;}
-  #view-missions .sc-delete-btn{min-width:44px;min-height:44px;}
+  #view-missions .sc-delete-btn,#modal-atterrissage .modal-close{min-width:44px;min-height:44px;}
   #screen-app[data-module="debrief"] .view .btn:not(.sc-delete-btn),#modal-deposer .btn,
   #screen-app[data-module="debrief"] .view .btn.btn-xs,#screen-app[data-module="debrief"] .view .rr-confirm .btn{min-height:44px;}
   #screen-app[data-module="debrief"] .view .btn-icon:not(.sc-delete-btn){min-width:44px;min-height:44px;}
@@ -4448,17 +4516,17 @@ html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-right .maplibreg
 .rr-actions > .rr-pousse{margin-right:auto;}
 html[data-layout="compact"] .rr-actions > .rr-principal{flex:1 1 100%;order:9;min-height:44px;}
 .rr-actions .btn.btn-accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
-#screen-app .rr-etat{padding:var(--sp-32) var(--sp-16);text-align:center;color:var(--text-dim);font-size:var(--fs-md);border:1px dashed var(--border);border-radius:var(--radius);background:var(--panel);}
+#screen-app .rr-etat,#modal-atterrissage .rr-etat{padding:var(--sp-32) var(--sp-16);text-align:center;color:var(--text-dim);font-size:var(--fs-md);border:1px dashed var(--border);border-radius:var(--radius);background:var(--panel);}
 #screen-app .rr-etat-erreur{border-style:solid;border-color:var(--rsvp-absent);border-left-width:4px;}
-#screen-app .rr-etat-titre{color:var(--text);font-weight:600;margin:0 0 var(--sp-4);font-size:var(--fs-base);}
-#screen-app .rr-etat-detail{margin:0 0 var(--sp-16);color:var(--text-dim);font-size:var(--fs-sm);}
-#screen-app .rr-etat .rr-actions{justify-content:center;}
+#screen-app .rr-etat-titre,#modal-atterrissage .rr-etat-titre{color:var(--text);font-weight:600;margin:0 0 var(--sp-4);font-size:var(--fs-base);}
+#screen-app .rr-etat-detail,#modal-atterrissage .rr-etat-detail{margin:0 0 var(--sp-16);color:var(--text-dim);font-size:var(--fs-sm);}
+#screen-app .rr-etat .rr-actions,#modal-atterrissage .rr-etat .rr-actions{justify-content:center;}
 /* L'Escadre : l'accent des rangées gagne contre le restylage des boutons du dossier (patron de .rr-confirm) ; l'état d'erreur y prend le papier. */
 #screen-app[data-module="debrief"] .view .rr-actions .btn.btn-accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
 #screen-app[data-module="debrief"] .view .rr-actions .btn.btn-accent:hover{background:var(--accent);border-color:var(--accent);filter:brightness(1.08);}
-#screen-app[data-module="debrief"] .rr-etat{background:transparent;color:inherit;border-color:currentColor;border-style:dashed;border-left-width:1px;}
-#screen-app[data-module="debrief"] .rr-etat-titre,#screen-app[data-module="debrief"] .rr-etat-detail{color:inherit;}
-#screen-app[data-module="debrief"] .view .rr-etat .rr-actions .btn.btn-accent{background:none;border-color:var(--ink-stamp-tx);color:var(--ink-stamp-tx);}
+#screen-app[data-module="debrief"] .rr-etat,#modal-atterrissage .rr-etat{background:transparent;color:inherit;border-color:currentColor;border-style:dashed;border-left-width:1px;}
+#screen-app[data-module="debrief"] .rr-etat-titre,#screen-app[data-module="debrief"] .rr-etat-detail,#modal-atterrissage .rr-etat-titre,#modal-atterrissage .rr-etat-detail{color:inherit;}
+#screen-app[data-module="debrief"] .view .rr-etat .rr-actions .btn.btn-accent,#modal-atterrissage .rr-etat .rr-actions .btn.btn-accent{background:none;border-color:var(--ink-stamp-tx);color:var(--ink-stamp-tx);}
 #screen-app[data-module="debrief"] .view .rr-etat .rr-actions .btn.btn-accent:hover{background:color-mix(in srgb,var(--ink-stamp-tx) 10%,transparent);border-color:var(--ink-stamp-tx);filter:none;}
 /* Déposer : « Déposer » en accent plein dans les deux thèmes (le restylage du papier le laissait au trait). */
 #modal-deposer .rr-actions .btn.btn-accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
@@ -4716,7 +4784,8 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] a.camp{position:r
 html[data-layout="compact"] #screen-app[data-module="debrief"] a.camp::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] a.li.cmp-part{min-height:44px;}
 html[data-layout="compact"] #modal-deposer .modal-close,
-html[data-layout="compact"] #modal-report .modal-close{min-width:44px;min-height:44px;padding:calc((44px - 1em) / 2) calc((44px - .6em) / 2);margin:calc(var(--sp-4) - (44px - 1em) / 2) calc(var(--sp-4) - (44px - .6em) / 2);}
+html[data-layout="compact"] #modal-report .modal-close,
+html[data-layout="compact"] #modal-atterrissage .modal-close{min-width:44px;min-height:44px;padding:calc((44px - 1em) / 2) calc((44px - .6em) / 2);margin:calc(var(--sp-4) - (44px - 1em) / 2) calc(var(--sp-4) - (44px - .6em) / 2);}
 html[data-layout="compact"] .lang-toggle button{min-width:44px;}
 html[data-layout="compact"] .rr-credit a{padding-top:calc((44px - 1lh) / 2);padding-bottom:calc((44px - 1lh) / 2);margin-top:calc((1lh - 44px) / 2);margin-bottom:calc((1lh - 44px) / 2);}
 html[data-layout="compact"] .chip-picker-chips{gap:var(--sp-12);}
