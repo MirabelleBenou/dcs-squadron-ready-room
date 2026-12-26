@@ -3049,6 +3049,7 @@ html[data-layout="compact"] #modal-atterrissage .att-axe span:nth-child(even){di
 #screen-app[data-module="command"] .sqn-marques .cc-champ{flex-direction:row;align-items:center;gap:var(--sp-8);white-space:nowrap;}
 #screen-app[data-module="command"] #cc-sqn-create .cc-row,
 #screen-app[data-module="command"] #cc-camp-create .cc-row{align-items:flex-end;}
+@media (pointer: fine){ #screen-app[data-module="command"] #cc-camp-create .cc-set{min-height:30px;} }
 
 /* R9 — pastille de valeur listée (un rôle Discord, une personne). */
 #screen-app[data-module="command"] .cc-chip{display:inline-flex;align-items:center;gap:var(--sp-8);padding:var(--sp-4) var(--sp-8);border:1px solid var(--border);border-radius:3px;background:var(--panel);font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.04em;color:var(--text);}
