@@ -200,7 +200,7 @@ async def _occurrence_ou_404(db: AsyncSession, user: dict, event_id: UUID, occ_d
     Rend (évènement, occurrence) ; les routes de `+12` l'ignorent."""
     event = await db.get(Event, event_id)
     if event is None or (event.prive and await _prive_cache(db, user)):
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
     occ, _ = await _effective_occurrence(db, event, occ_date)
     if occ is None:
         raise HTTPException(status_code=404, detail="Occurrence introuvable ou annulée")
@@ -429,7 +429,7 @@ async def _enregistrer(
             continue
         return depot.id, True
     # L'évènement a disparu entre le contrôle et l'écriture : la clé étrangère refuse la ligne.
-    raise HTTPException(status_code=404, detail="Événement introuvable")
+    raise HTTPException(status_code=404, detail="Évènement introuvable")
 
 
 async def _compter_multiples(db: AsyncSession, event_id: UUID, occ_date: date) -> int:
@@ -465,7 +465,7 @@ async def _ajouter(
     except IntegrityError:
         # L'évènement a disparu entre le contrôle et l'écriture : la clé étrangère refuse la ligne.
         await db.rollback()
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
     return depot.id
 
 

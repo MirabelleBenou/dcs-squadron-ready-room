@@ -146,7 +146,7 @@ def test_retrait_prive_cache_404(monkeypatch):
 
     with pytest.raises(HTTPException) as e:
         _retirer(base, prive.id, jour, user=AMI)
-    assert e.value.status_code == 404 and e.value.detail == "Événement introuvable"
+    assert e.value.status_code == 404 and e.value.detail == "Évènement introuvable"
     assert base.presences == {(prive.id, jour, ami), (prive.id, jour, moi)}
     assert base.commits == 0
     assert appels == {"sse": [], "digest": [], "discord": []}
@@ -162,6 +162,6 @@ def test_retrait_evenement_inconnu_404(monkeypatch):
 
     with pytest.raises(HTTPException) as e:
         _retirer(base, uuid.uuid4(), date(2026, 12, 15))
-    assert e.value.status_code == 404 and e.value.detail == "Événement introuvable"
+    assert e.value.status_code == 404 and e.value.detail == "Évènement introuvable"
     assert base.commits == 0
     assert appels == {"sse": [], "digest": [], "discord": []}

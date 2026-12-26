@@ -595,12 +595,12 @@ def test_evenement_prive_cache_404(monkeypatch, tmp_path):
     signaux.clear()
     # L'invité (qui n'a pas de réponse) le voit caché : le même 404, avant le droit de lire ou d'écrire.
     for geste in _quatre_routes(base, ev, INVITE, depot_id):
-        _refus(geste, 404, "Événement introuvable")
+        _refus(geste, 404, "Évènement introuvable")
     # L'évènement absent : le même texte (liste et dépôt par son identifiant ; les routes par `depot_id`
     # lisent l'évènement du dépôt).
     del base.events[ev.id]
     for geste in _quatre_routes(base, ev, P1, depot_id):
-        _refus(geste, 404, "Événement introuvable")
+        _refus(geste, 404, "Évènement introuvable")
     assert list(base.depots) == [depot_id] and signaux == []
     # Un dépôt qui n'existe pas : 404 « Dépôt introuvable », avant les contrôles de l'occurrence.
     _refus(lambda: _lire(base, uuid.uuid4(), P1), 404, "Dépôt introuvable")
@@ -1572,12 +1572,12 @@ def test_remplacer_404(monkeypatch, tmp_path):
     _refus(lambda: _remplacer(base, uuid.uuid4(), P1, _calque()), 404, "Dépôt introuvable")
     _refus(lambda: _remplacer(base, uuid.uuid4(), SANS, _calque()), 404, "Dépôt introuvable")
     # Puis les deux 404 de la fiche : l'évènement privé caché à un invité, l'évènement absent, l'occurrence annulée.
-    _refus(lambda: _remplacer(base, depot_id, INVITE, _calque()), 404, "Événement introuvable")
+    _refus(lambda: _remplacer(base, depot_id, INVITE, _calque()), 404, "Évènement introuvable")
     annulees.add((ev.id, OCC))
     _refus(lambda: _remplacer(base, depot_id, P1, _calque()), 404, "Occurrence introuvable ou annulée")
     annulees.clear()
     del base.events[ev.id]
-    _refus(lambda: _remplacer(base, depot_id, P1, _calque()), 404, "Événement introuvable")
+    _refus(lambda: _remplacer(base, depot_id, P1, _calque()), 404, "Évènement introuvable")
     assert list(base.depots) == [depot_id] and base.depots[depot_id].sha256 == rendu["sha256"] and signaux == []
     assert _temporaires(tmp_path) == []
 

@@ -222,7 +222,7 @@ const I18N = {
     week_next:"Semaine suivante",
     view_month:"Mois",
     view_week:"Semaine",
-    add_event:"+ Événement",
+    add_event:"+ Évènement",
     filter_all:"Tous",
     type_entrainement:"Entraînement",
     type_mission:"Mission",
@@ -242,12 +242,12 @@ const I18N = {
     upcoming_none:"Rien de prévu.",
     upcoming_none_todo:"Rien n'attend votre réponse.",
     agenda_all:"Tout le mois",
-    agenda_empty_upcoming:"Aucun événement à venir ce mois. Basculez sur « Tout le mois » pour voir l'historique.",
+    agenda_empty_upcoming:"Aucun évènement à venir ce mois. Basculez sur « Tout le mois » pour voir l'historique.",
     section_planche:"La Planche",
     section_hebdo:"Tableau de présences hebdo",
     hebdo_current:"Semaine en cours",
     hebdo_next:"Semaine à venir",
-    hebdo_empty:"Aucun événement cette semaine.",
+    hebdo_empty:"Aucun évènement cette semaine.",
     hebdo_no_rsvp:"Aucune inscription cette semaine.",
     hebdo_totals:"Synthèse",
     hebdo_aircraft:"Appareils",
@@ -273,7 +273,7 @@ const I18N = {
     recurrence_all:"Toute la série",
     roster:"Roster",
     paris_ref:"réf. Europe/Paris",
-    new_event_title:"Nouvel événement",
+    new_event_title:"Nouvel évènement",
     field_title:"Titre",
     field_type:"Type",
     field_date:"Date",
@@ -293,9 +293,9 @@ const I18N = {
     end_none:"Aucune fin",
     end_until:"Jusqu'au",
     end_count:"Nombre d'occurrences",
-    edit_event_title:"Modifier l'événement",
-    confirm_delete:"Supprimer cet événement ?",
-    confirm_delete_seul:"L'événement disparaît de la Planche{rep}.",
+    edit_event_title:"Modifier l'évènement",
+    confirm_delete:"Supprimer cet évènement ?",
+    confirm_delete_seul:"L'évènement disparaît de la Planche{rep}.",
     confirm_delete_occ:"Seule l'occurrence du <b>{jour}</b> disparaît{rep}. La série continue.",
     confirm_delete_serie:"<b>Toutes les occurrences de la série</b> disparaissent de la Planche, avec leurs réponses.",
     confirm_rep_un:", avec <b>sa réponse</b>",
@@ -341,13 +341,13 @@ const I18N = {
     edit_abandon_ok:"Abandonner",
     error_stream_lost:"Connexion perdue — rechargez la page pour vous reconnecter.",
     loading:"Chargement…",
-    toast_created:"Événement créé ✓",
-    toast_updated:"Événement mis à jour ✓",
+    toast_created:"Évènement créé ✓",
+    toast_updated:"Évènement mis à jour ✓",
     toast_prive_retraits:"Enregistré. Réponses d'amis retirées : {n} · MP refusés : {r} · en échec : {e}.",   // Lot « L'évènement privé » (F3)
-    toast_deleted:"Événement supprimé ✓",
+    toast_deleted:"Évènement supprimé ✓",
     week_of:"Semaine du",
     to:"au",
-    no_events:"Aucun événement ce mois-ci.",
+    no_events:"Aucun évènement ce mois-ci.",
     logout:"Déconnexion",
     external_tools_title:"Autres outils {wing}",
     opens_new_tab:"(ouvre un nouvel onglet)",
@@ -358,7 +358,7 @@ const I18N = {
     pref_filter_ph:"Filtrer…",
     pref_no_match:"Aucun appareil ne correspond.",
     game_other:"autre",
-    day_no_events:"Aucun événement ce jour",
+    day_no_events:"Aucun évènement ce jour",
     day_create:"+ Créer ce jour",
     new_tag:"NOUVEAU",
     prive_tag:"PRIVÉ",   // Lot « L'évènement privé » (F4)
@@ -983,7 +983,7 @@ const I18N = {
     att_cote_d:"D",
     att_toucher:"toucher",
     att_aucun:"Aucun profil d'atterrissage pour ce vol.",
-    flight_timeline_empty:"Aucun événement horodaté pour ce vol.",
+    flight_timeline_empty:"Aucun évènement horodaté pour ce vol.",
     flight_tag_phase:"phase",
     flight_tag_kill:"kill",
     flight_tag_threat:"menace",
@@ -1232,8 +1232,8 @@ const I18N = {
     cc_rights_no_candidate:"aucun membre de cette escadrille ne porte ce rôle au dernier relevé",
     cc_rights_pick_role_first:"choisissez d'abord le rôle ci-dessus",
     cc_rights_no_member:"aucun membre",
-    cc_rights_plan_title:"Édition des événements du planning",
-    cc_rights_plan_hint:"Qui peut créer des événements. Par rôle du serveur Discord, ou personne par personne. <b>Chacun modifie ensuite ce qu'il a créé</b> — modifier l'événement d'un autre est un droit distinct, plus bas.",
+    cc_rights_plan_title:"Édition des évènements du planning",
+    cc_rights_plan_hint:"Qui peut créer des évènements. Par rôle du serveur Discord, ou personne par personne. <b>Chacun modifie ensuite ce qu'il a créé</b> — modifier l'évènement d'un autre est un droit distinct, plus bas.",
     cc_rights_plan_by_role:"Par rôle Discord",
     cc_rights_plan_by_person:"Nominativement",
     cc_rights_plan_none:"Aucun",
@@ -1274,8 +1274,8 @@ const I18N = {
     cc_rights_content_hint:"Quatre droits qui s'accordent par rôle Discord. Les administrateurs les ont toujours.",
     cc_rights_content_sess_title:"Renommer une mission et écrire la note d'escadre",
     cc_rights_content_sess_hint:"Portée globale : les sessions sont multi-escadrilles.",
-    cc_rights_content_evt_title:"Modifier l'événement de quelqu'un d'autre",
-    cc_rights_content_evt_hint:"S'ajoute à l'édition du planning ci-dessus, qui ne permet de corriger que ses propres événements.",
+    cc_rights_content_evt_title:"Modifier l'évènement de quelqu'un d'autre",
+    cc_rights_content_evt_hint:"S'ajoute à l'édition du planning ci-dessus, qui ne permet de corriger que ses propres évènements.",
     cc_rights_content_evt_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page — pas immédiatement, à la différence de l'accès à l'application.",
     cc_rights_content_camp_title:"Créer et modifier une campagne",
     cc_rights_content_camp_hint:"Même droit pour les deux gestes : c'est le même métier sur le même objet.",
@@ -1292,7 +1292,7 @@ const I18N = {
     cc_rights_ref_office_access:"Ouvre l'accès",
     cc_rights_ref_office_plan:"Édite le planning",
     cc_rights_ref_office_session:"Renomme les missions",
-    cc_rights_ref_office_event_any:"Modifie les événements d'autrui",
+    cc_rights_ref_office_event_any:"Modifie les évènements d'autrui",
     cc_rights_ref_office_campaign:"Crée et modifie les campagnes",
     cc_rights_ref_office_campaign_delete:"Supprime les campagnes",
     cc_rights_ref_office_debrief:"Entre dans l'Escadre",
@@ -3177,7 +3177,7 @@ const I18N = {
     cc_rights_partial:"No leader appointed: {squadrons}. Members of these squadrons have no one to administer them.",
     cc_rights_chef_sans_role_opt:"{name} · without the leader role",
     cc_rights_chef_sans_role:"without the leader role",
-    cc_rights_partial_sans_role:"Leaders without the Discord leader role, who therefore can't enter the Command Centre: {squadrons}.",
+    cc_rights_partial_sans_role:"Leaders without the Discord leader role, who therefore can't enter the Command Center: {squadrons}.",
     cc_rights_deputy_note:"Your rank: deputy of {squadron}. A squadron's leader and deputy are appointed here by an administrator; the deputy can also be appointed by the leader.",
     cc_rights_no_squadron:"You don't lead any squadron. Leaders and deputies are appointed on this screen by an administrator.",
     cc_rights_cmd_empty:"No active squadron: create one in the Squadrons tab, then appoint its leader and deputy here.",
@@ -3199,8 +3199,8 @@ const I18N = {
     cc_sqn_wake_pick:"Wake up {squadron}: pick the Discord role that will now attach its members.",
     cc_sqn_act_delete:"Delete",
     cc_sqn_delete_titre:"Delete this squadron permanently?",
-    cc_sqn_delete_confirm:"Delete {squadron}? It disappears from the Command Centre and the Wing, with its crest and the record of its {count} past memberships (who served in it, and when). The Command Centre journal keeps the deletion. The effect is immediate and permanent.",
-    cc_sqn_delete_confirm_empty:"Delete {squadron}? No one has ever belonged to it. It disappears from the Command Centre with its crest; the Command Centre journal keeps the deletion. The effect is immediate and permanent.",
+    cc_sqn_delete_confirm:"Delete {squadron}? It disappears from the Command Center and the Wing, with its crest and the record of its {count} past memberships (who served in it, and when). The Command Center journal keeps the deletion. The effect is immediate and permanent.",
+    cc_sqn_delete_confirm_empty:"Delete {squadron}? No one has ever belonged to it. It disappears from the Command Center with its crest; the Command Center journal keeps the deletion. The effect is immediate and permanent.",
     cc_sqn_delete_deny:"Can't delete {squadron} yet: {count} members are still attached to it. They leave it at the next roll call or on their next login; it can be deleted after that.",
     cc_sqn_wake_deny:"Pick a Discord role first — without one, {squadron} would be active and attach no one.",
     cc_sqn_create_title:"Create a squadron",
@@ -4079,6 +4079,9 @@ function t(key){
   return v.indexOf("{wing}") === -1 ? v : v.split("{wing}").join(wingDesignation());
 }
 function typeLabel(type){ return t("type_"+type); }
+// Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : le deux-points d'un libellé composé, avec son espace en français,
+// sans en anglais.
+function deuxPoints(){ return currentLang === "fr" ? " : " : ": "; }
 // Lot « L'accessibilité et les patrons communs » : une icône sans texte voisin qui dise la même chose prend un nom dans la langue de
 // l'écran, au même endroit que l'infobulle -- l'élément qui la porte, pas le dessin (les SVG sont des décors).
 function rrNomIcone(nom){ const n = escapeAttr(nom); return `role="img" aria-label="${n}" title="${n}"`; }
@@ -4150,7 +4153,7 @@ function maPastille(occ){
   const etat = monEtat(occ);
   if(!etat) return "";
   const lib = etat==="todo" ? t('to_answer') : t('rsvp_'+etat);
-  return `<span class="mr-pip pip-${etat}" ${rrNomIcone(t('my_answer') + " : " + lib)}>${pip(etat)}</span>`;
+  return `<span class="mr-pip pip-${etat}" ${rrNomIcone(t('my_answer') + deuxPoints() + lib)}>${pip(etat)}</span>`;
 }
 function newDot(occ){
   return isNewOcc(occ) ? `<span class="new-dot" title="${escapeAttr(t('new_tag'))}" aria-label="${escapeAttr(t('new_tag'))}"></span>` : "";
@@ -4988,6 +4991,7 @@ function setLang(lang){
   document.documentElement.lang = lang;
   $$(".lang-toggle button").forEach(b=> b.classList.toggle("active", b.dataset.lang===lang));
   $$("[data-i18n]").forEach(el=>{ el.textContent = t(el.dataset.i18n); });
+  $$("[data-deux-points]").forEach(el=>{ el.textContent = deuxPoints().trimEnd(); });
   // Correctif v0.9909 : `data-i18n` reste `textContent` -- volontairement,
   // pour les 378 libellés existants (le balisage y serait rendu comme du
   // texte littéral, mais aucun n'en porte). `data-i18n-html` est
@@ -6322,7 +6326,7 @@ function renderModalView(occ){
     ${occ.recurring? `<span class="badge-rec">↻ ${t('recurring')}</span>`:""}
   `;
   $("#modal-desc").textContent = occ.description || "";
-  $("#modal-creator").textContent = t("creator")+" : "+creatorName(occ.created_by, occ.created_by_nom);
+  $("#modal-creator").textContent = t("creator")+deuxPoints()+creatorName(occ.created_by, occ.created_by_nom);
 
   $("#modal-rsvp-section").classList.remove("hidden");
   $("#modal-roster-section").classList.remove("hidden");
@@ -12520,9 +12524,9 @@ function appendConfirmationCard(summary, sentName, sentNote){
     wrap.innerHTML = `<div class="h">${escapeHtml(t("deposer_attached_to"))} « ${escapeHtml(summary.display_title||"")} » (${dateLabel})</div>
       <ul>
         <li>${escapeHtml(originLine)}</li>
-        <li>${escapeHtml(t("deposer_n_uploads"))} : <b>${summary.n_uploads}</b></li>
-        <li>${escapeHtml(t("deposer_n_flights"))} : <b>${summary.n_flights}</b></li>
-        <li>${escapeHtml(t("deposer_n_kills"))} : <b>${summary.n_kills}</b></li>
+        <li>${escapeHtml(t("deposer_n_uploads"))}${deuxPoints()}<b>${summary.n_uploads}</b></li>
+        <li>${escapeHtml(t("deposer_n_flights"))}${deuxPoints()}<b>${summary.n_flights}</b></li>
+        <li>${escapeHtml(t("deposer_n_kills"))}${deuxPoints()}<b>${summary.n_kills}</b></li>
         ${summary.serveur_fait_foi ? "" : `<li>${summary.acmi_present ? escapeHtml(t("acmi_on")) : escapeHtml(t("acmi_off"))}</li>`}
         ${nameLine ? `<li>${escapeHtml(nameLine)}</li>` : ""}
         ${noteLine ? `<li>${escapeHtml(noteLine)}</li>` : ""}
@@ -22568,10 +22572,10 @@ function commandJrLigneHtml(l, objet){
   if(l.ajoutes || l.retires){
     const plus = (l.ajoutes || []).map(v => "+ " + escapeHtml(commandJrValeur(l.champ, v, objet)));
     const moins = (l.retires || []).map(v => "− " + escapeHtml(commandJrValeur(l.champ, v, objet)));
-    return `${lib} : ${plus.concat(moins).join(" · ")}`;
+    return `${lib}${deuxPoints()}${plus.concat(moins).join(" · ")}`;
   }
-  if(l.avant == null) return `${lib} : ${escapeHtml(commandJrValeur(l.champ, l.apres, objet))}`;
-  return `${lib} : ${escapeHtml(commandJrValeur(l.champ, l.avant, objet))} → ${escapeHtml(commandJrValeur(l.champ, l.apres, objet))}`;
+  if(l.avant == null) return `${lib}${deuxPoints()}${escapeHtml(commandJrValeur(l.champ, l.apres, objet))}`;
+  return `${lib}${deuxPoints()}${escapeHtml(commandJrValeur(l.champ, l.avant, objet))} → ${escapeHtml(commandJrValeur(l.champ, l.apres, objet))}`;
 }
 
 // Lot « La page Configuration du Centre » : la colonne Objet d'un réglage montre son libellé ; celle d'un compte nommé ou retiré, son nom.

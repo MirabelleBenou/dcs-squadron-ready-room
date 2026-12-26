@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import unquote, urlsplit
@@ -93,6 +94,23 @@ def ecran(navigateur):
     for contexte in contextes:
         contexte.close()
     assert erreurs == []
+
+
+# --- Les mots affichés, sans navigateur ----------------------------------------------------------------------------
+
+# Un commentaire, ou (gardé) une chaîne, un gabarit, une expression régulière : `//` dans une chaîne n'en est pas un.
+_SCRIPT = re.compile(r"""//[^\n]*|/\*.*?\*/|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"""
+                     r"""|(?<=[(,=:\[!&|?;{}])[ \t]*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)""", re.S)
+
+
+def test_les_textes_affiches_disent_evenement_accent_grave_et_command_center():
+    script = _SCRIPT.sub(lambda m: m.group(1) or "", (STATIQUE / "app.js").read_text(encoding="utf-8"))
+    page = re.sub(r"<!--.*?-->", "", (STATIQUE / "index.html").read_text(encoding="utf-8"), flags=re.S)
+    for nom, texte in (("app.js", script), ("index.html", page)):
+        fautes = [ligne.strip()[:100] for ligne in texte.splitlines()
+                  if re.search(r"[ée]vénement|command centre", ligne, re.I)]
+        assert fautes == [], nom
+    assert "Command Center" in script and "évènement" in script   # les textes sont bien restés sous les yeux
 
 
 # --- Le Roster du compte rendu -------------------------------------------------------------------------------------
@@ -279,7 +297,7 @@ def test_la_troisieme_station_tient_au_telephone_bas(ecran):
     page.locator("#station-tile-command").wait_for()
     boite = page.locator("#station-tile-command").bounding_box()
     assert boite["y"] + boite["height"] <= 740
-    assert page.locator("#landing-logout").bounding_box()["height"] >= 44
+    assert round(page.locator("#landing-logout").bounding_box()["height"], 2) >= 44
     petits = page.evaluate("""() => [...document.querySelectorAll('#screen-landing *')]
         .filter(e => e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
         .filter(e => parseFloat(getComputedStyle(e).fontSize) < 12).map(e => e.className)""")

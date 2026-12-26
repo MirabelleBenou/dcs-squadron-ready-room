@@ -502,7 +502,7 @@ def test_lectures_cachees(monkeypatch):
                         lambda: events.get_occurrence_detail(prive.id, d, cache, base)):
             with pytest.raises(HTTPException) as e:
                 asyncio.run(lecture())
-            assert e.value.status_code == 404 and e.value.detail == "Événement introuvable"
+            assert e.value.status_code == 404 and e.value.detail == "Évènement introuvable"
         assert asyncio.run(events.get_event(public.id, cache, base))["prive"] is False
 
     for voit in (MEMBRE, ADMIN):
@@ -526,7 +526,7 @@ def test_reponse_refusee_aux_amis(monkeypatch):
 
     with pytest.raises(HTTPException) as e:
         asyncio.run(events.upsert_presence(corps, AMI, base))
-    assert e.value.status_code == 404 and e.value.detail == "Événement introuvable"
+    assert e.value.status_code == 404 and e.value.detail == "Évènement introuvable"
     assert ecrites == []
 
     rendu = asyncio.run(events.upsert_presence(corps, MEMBRE, base))
@@ -538,7 +538,7 @@ def test_reponse_refusee_aux_amis(monkeypatch):
                   lambda: asyncio.run(events.delete_event(prive.id, scope="series", occ_date=None, user=AMI, db=base))):
         with pytest.raises(HTTPException) as e:
             geste()
-        assert e.value.status_code == 404 and e.value.detail == "Événement introuvable"
+        assert e.value.status_code == 404 and e.value.detail == "Évènement introuvable"
     assert prive.id in base.events and prive.title == "Soirée" and prive.prive is True
 
 

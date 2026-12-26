@@ -14,6 +14,13 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Easier to read and to reach**
+- In a mission report, each flight in the roster opens from the keyboard: the pilot's name is a link.
+- On a large screen, the Command Center tabs are written in full.
+- The form that creates a campaign shows a title above each field.
+- On a phone, the Wing's pages gain width, and the home screen shows its three stations at once on small devices.
+- The theme menu says what "System" does.
+
 **Planning: easier to read**
 - On a large screen, a title in the month is never cut through its letters: it ends with "…", and the full title shows on hover. When a day holds more events than fit, "+2" next to its number counts the others.
 - If The Board or the Weekly Table cannot load, the screen says so and offers "Retry", instead of an empty month.

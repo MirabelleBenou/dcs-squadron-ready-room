@@ -641,7 +641,7 @@ async def get_event(
     event = await db.get(Event, event_id)
     # Lot « L'évènement privé » (E6) : un privé caché rend le même 404.
     if event is None or (event.prive and await _prive_cache(db, user)):
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
     return _event_to_dict(event, await _amies_de(db, event.id))
 
 
@@ -710,7 +710,7 @@ async def create_event(
     db: AsyncSession = Depends(get_db),
 ):
     if not await can_create_event(db, user):
-        raise HTTPException(status_code=403, detail="Droit de création d'événement requis")
+        raise HTTPException(status_code=403, detail="Droit de création d'évènement requis")
 
     start_at_utc = body.start_at.astimezone(UTC)
     recurrence_dict = (
@@ -777,11 +777,11 @@ async def patch_event(
     event = await db.get(Event, event_id, with_for_update=True)
     # Lot « L'évènement privé » (addendum 3) : un privé caché rend le même 404, avant le droit de modifier.
     if event is None or (event.prive and await _prive_cache(db, user)):
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
 
     if not await can_edit_event(db, user, event.created_by):
         raise HTTPException(
-            status_code=403, detail="Droit insuffisant pour modifier cet événement"
+            status_code=403, detail="Droit insuffisant pour modifier cet évènement"
         )
 
     provided = body.model_dump(exclude_unset=True)
@@ -1134,11 +1134,11 @@ async def delete_event(
     event = await db.get(Event, event_id)
     # Lot « L'évènement privé » (addendum 3) : un privé caché rend le même 404, avant le droit de supprimer.
     if event is None or (event.prive and await _prive_cache(db, user)):
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
 
     if not await can_edit_event(db, user, event.created_by):
         raise HTTPException(
-            status_code=403, detail="Droit insuffisant pour supprimer cet événement"
+            status_code=403, detail="Droit insuffisant pour supprimer cet évènement"
         )
 
     # Lot « Les messages s'effacent à la suppression d'un évènement » (R1229) : à l'appel, `app.depots` importe
@@ -1242,7 +1242,7 @@ async def get_occurrence_detail(
     event = await db.get(Event, event_id)
     # Lot « L'évènement privé » (E6) : un privé caché rend le même 404.
     if event is None or (event.prive and await _prive_cache(db, user)):
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
 
     occ, _ = await _effective_occurrence(db, event, occ_date)
     if occ is None:
@@ -1355,7 +1355,7 @@ async def set_presence_state(
     """
     event = await db.get(Event, event_id)
     if event is None:
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
 
     occ, _ = await _effective_occurrence(db, event, occ_date)
     if occ is None:
@@ -1489,9 +1489,9 @@ async def set_presence_series(
     """
     event = await db.get(Event, event_id)
     if event is None:
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
     if not event.recurrence:
-        raise HTTPException(status_code=400, detail="Événement non récurrent")
+        raise HTTPException(status_code=400, detail="Évènement non récurrent")
 
     today = datetime.now(fuseau_reference()).date()
     from_date = max(occ_date, today)
@@ -1582,7 +1582,7 @@ async def retirer_presence(
     # Un privé caché rend le même 404 qu'un évènement introuvable ; rien n'est effacé. Le mur des
     # invités s'applique de lui-même (le middleware d'accès refuse l'écriture avant la route).
     if event is None or (event.prive and await _prive_cache(db, user)):
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
     await clear_presence_state(
         db, event_id=event_id, occ_date=occ_date, profile_id=int(user["id"])
     )
@@ -1615,7 +1615,7 @@ async def upsert_presence(
     # avant l'aiguillage ; rien n'est écrit.
     evenement = await db.get(Event, body.event_id)
     if evenement is not None and evenement.prive and await _prive_cache(db, user):
-        raise HTTPException(status_code=404, detail="Événement introuvable")
+        raise HTTPException(status_code=404, detail="Évènement introuvable")
 
     # v0.80 -- scope=series : aiguillage minimal, réponse dédiée (nombre de
     # dates écrites). Le chemin scope=occurrence (défaut) est strictement
