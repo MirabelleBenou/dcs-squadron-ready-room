@@ -182,11 +182,17 @@ def test_au_grand_ecran_aucune_etiquette_n_est_tranchee(ecran):
     for annee_mois, semaines in (("2026-12", 5), ("2027-05", 6)):
         occs = mois(annee_mois)
         attendu = {n: sum(o["occ_date"] == f"{annee_mois}-{n:02d}" for o in occs) for n in range(1, 29)}
-        # En anglais à 2560, les cases sont les plus étroites : la ligne des présences y tient encore sur une ligne.
+        # À chaque taille, la feuille du mois remplit aussi la première colonne de la Planche.
         for largeur, hauteur, langue in ((1600, 900, "fr"), (1920, 1080, "fr"), (2560, 1440, "en")):
             page = ecran(occs, largeur=largeur, hauteur=hauteur, langue=langue, jour=annee_mois + "-15").page
             page.wait_for_selector("#cal-grid .cal-chip")
             assert page.locator("#cal-grid .cal-day").count() == semaines * 7
+            feuille, colonne = page.evaluate("""() => {
+              const planche = document.querySelector('#view-planche');
+              return [planche.querySelector('.stage').getBoundingClientRect().width,
+                      parseFloat(getComputedStyle(planche).gridTemplateColumns)];
+            }""")
+            assert abs(feuille - colonne) <= 1, (annee_mois, largeur, feuille, colonne)
             for case, n in zip(page.evaluate(CASES), range(1, 29)):
                 repere = (annee_mois, largeur, n, case)
                 assert case["dehors"] == [] and case["coupes"] == [], repere

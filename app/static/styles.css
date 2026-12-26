@@ -4625,7 +4625,7 @@ html[data-layout="intermediate"] #screen-app[data-module="planif"] .body{margin-
 html[data-layout="compact"] #screen-app[data-module="planif"] .stage{padding:0 0 var(--sp-16);}
 html[data-layout="compact"] #screen-app[data-module="planif"] .sheet{padding:var(--sp-8) 0 var(--sp-12);border-left:0;border-right:0;box-shadow:none;}
 /* Grand écran : la feuille de la Planche remplit la hauteur, son corps porte la barre et la grille. */
-html[data-layout="wide"] #view-planche .stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 0 var(--sp-12);}
+html[data-layout="wide"] #view-planche .stage{width:100%;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 0 var(--sp-12);}
 html[data-layout="wide"] #view-planche .sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:var(--sp-16) var(--sp-20) var(--sp-8);}
 html[data-layout="wide"] #view-planche .cartouche{flex:none;}
 html[data-layout="wide"] #view-hebdo .stage{padding:0;}
