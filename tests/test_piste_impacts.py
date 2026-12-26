@@ -231,9 +231,9 @@ def test_fichier_sans_piste(tmp_path) -> None:
     chemin = tmp_path / "pistes.json.gz"
     pistes.ecrire(p, chemin)
     lu = pistes.lire_fichier(chemin)
-    assert lu.impacts == p.impacts and pistes.FORMAT == 3
+    assert lu.impacts == p.impacts and pistes.FORMAT == 4      # lot « Le profil d'atterrissage »
     brut = json.loads(gzip.decompress(chemin.read_bytes()))
-    assert brut["format"] == 3 and all("piste" in i and "coups" in i for i in brut["impacts"])
+    assert brut["format"] == 4 and all("piste" in i and "coups" in i for i in brut["impacts"])
     # Un fichier du `+46` : sans `piste` (ni `coups`), des impacts sans `piste` -> relus avec `"piste": None`.
     for i in brut["impacts"]:
         del i["piste"]

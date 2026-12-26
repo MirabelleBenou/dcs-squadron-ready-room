@@ -44,7 +44,7 @@ from app.capabilities import can_edit_session, est_invite, is_admin
 from app.command import journal
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
-from app.debrief import carte, categorize, referentiel
+from app.debrief import atterrissages, carte, categorize, referentiel
 from app.debrief import engine
 from app.debrief import pistes as pistes_mod
 from app.debrief import rattachement
@@ -1819,12 +1819,54 @@ async def get_flight(
         "pistes_impacts": pistes_mod.pistes_des_tireurs(
             session.pistes, {flight.object_id} if flight.object_id else set()
         ),
+        # Lot « Le profil d'atterrissage » (`rr-v2.0.1+20`) : le nombre d'atterrissages de ce vol, lu du résumé de la
+        # séance -- aucune requête de plus ; 0 sans résumé, sans la clé ou sans `object_id`.
+        "atterrissages": ((session.pistes or {}).get("atterrissages_par_objet") or {}).get(flight.object_id, 0),
     }
     # Lot « La première identification d'un pilote » (B2) : la contradiction, à un
     # administrateur seulement (clé absente pour les autres).
     if is_admin(user):
         reponse["contradiction"] = await _contradiction(db, flight)
     return reponse
+
+
+# --- GET /sessions/{id}/flights/{flight_id}/atterrissages (lot « Le profil d'atterrissage ») ---------
+#
+# Les atterrissages d'un vol, du fichier des pistes, mis en forme par `atterrissages.profil` (pur). Mêmes droits et mêmes
+# refus que la fiche du vol. La lecture et le calcul se font hors de la boucle.
+
+
+def _atterrissages_du_vol(session_id: str, chemin: Path, object_id: str, theatre: str | None) -> list[dict]:
+    """Les profils des atterrissages de l'objet `object_id`. Un fichier absent ou illisible : aucun, jamais d'erreur
+    (journalisé, comme `/pistes`). Synchrone : la route la passe à `asyncio.to_thread`."""
+    if not chemin.exists():
+        return []
+    try:
+        lues = pistes_mod.lire_fichier(chemin)
+    except (OSError, EOFError, ValueError, zlib.error) as exc:
+        logger.warning("Débrief : atterrissages illisibles pour la session %s : %r", session_id[:8], exc)
+        return []
+    return [atterrissages.profil(a, theatre) for a in lues.atterrissages if a["objet"] == object_id]
+
+
+@router.get("/sessions/{session_id}/flights/{flight_id}/atterrissages")
+async def get_flight_atterrissages(
+    session_id: uuid.UUID,
+    flight_id: uuid.UUID,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    session = await _session_or_404(db, session_id)
+    flight = await db.get(DebriefFlight, flight_id)
+    if flight is None or flight.session_id != session_id:
+        raise HTTPException(status_code=404, detail="Vol introuvable")
+    profils: list[dict] = []
+    if session.pistes is not None and flight.object_id:
+        profils = await asyncio.to_thread(
+            _atterrissages_du_vol, str(session.id), engine._chemin_pistes(session.id), flight.object_id,
+            (session.jeu or {}).get("theatre"),
+        )
+    return {"atterrissages": profils}
 
 
 # --- PATCH /sessions/{id}/flights/{flight_id}/periode -----------------------

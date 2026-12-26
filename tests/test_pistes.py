@@ -177,8 +177,8 @@ def test_ecrire_lire(tmp_path) -> None:
     assert [x.name for x in tmp_path.iterdir()] == ["pistes.json.gz"]
     assert pistes.lire_fichier(chemin) == p
     donnees = json.loads(gzip.decompress(chemin.read_bytes()))
-    assert list(donnees) == ["format", "sources", "objets", "impacts"]
-    assert donnees["format"] == 3
+    assert list(donnees) == ["format", "sources", "objets", "impacts", "atterrissages"]      # lot « Le profil d'atterrissage »
+    assert donnees["format"] == 4
     assert list(donnees["objets"][0]) == ["id", "categorie", "type", "coalition", "morceaux"]
     assert list(donnees["objets"][0]["morceaux"][0]) == ["t", "x", "y", "alt"]
     # Réécrire remplace le fichier.
@@ -191,11 +191,11 @@ def test_resume() -> None:
     p = pistes.extraire(FIXTURE)
     r = pistes.resume(p, 1234)
     assert r == {
-        "format": 3, "objets": 6, "morceaux": 8, "points": 2676,
+        "format": 4, "objets": 6, "morceaux": 8, "points": 2676,
         "par_categorie": {"avion": 92, "sol": 3, "helico": 2571, "arme": 10},
         "t_min": 4.0, "t_max": 5467.0, "x_min": 200829, "x_max": 303527,
         "y_min": -439880, "y_max": -33551, "octets": 1234, "impacts_par_tireur": {COUPE: 1},
-        "impacts_piste_par_tireur": {},
+        "impacts_piste_par_tireur": {}, "atterrissages_par_objet": {JOUEUR: 1},      # lot « Le profil d'atterrissage »
     }
     vide = pistes.resume(pistes.Pistes(), 0)
     assert (vide["objets"], vide["points"], vide["t_min"], vide["x_max"]) == (0, 0, None, None)

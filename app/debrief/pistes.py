@@ -48,12 +48,20 @@ Le fichier passe au format 3 ; un format 2 se relit avec `coups` vide.
 Addendum 1 : l'impact gagne `but` (vrai sur une piste, ou à 15 m au plus d'une unité, d'une installation ou d'un bâtiment) ;
 un fichier sans `but` se relit à `False`.
 
+Lot « Le profil d'atterrissage » (`rr-v2.0.1+20`) : les atterrissages des joueurs. `extraire` suit, dans le même
+passage, les `S_EVENT_RUNWAY_TOUCH` (l'instant du toucher), `S_EVENT_LAND` (la fin du roulage) et `S_EVENT_TAKEOFF` des
+avions et des hélicoptères, garde les relevés autour du toucher (vitesse comprise) et pose la liste dans
+`Pistes.atterrissages` ; le fichier la porte à la clé `atterrissages` et passe au format 4 ; un format 1 à 3 se relit avec une
+liste vide. `resume` les compte par objet (`atterrissages_par_objet`). Le profil servi à l'écran est `atterrissages.py`.
+
 Le fichier (`ecrire`, `lire_fichier`) :
-  {"format": 3, "sources": [<sha256 des dépôts lus>],
+  {"format": 4, "sources": [<sha256 des dépôts lus>],
    "objets": [{"id", "categorie", "type", "coalition",
                "morceaux": [{"t": [...], "x": [...], "y": [...], "alt": [...]}]}],
    "impacts": [{"t", "arme_id", "arme", "tireur_id", "x", "y", "etat", "piste",
-                "coups": [{"objet", "genre", "type", "coalition", "x", "y", "t", "d", "detruit"}]}]}
+                "coups": [{"objet", "genre", "type", "coalition", "x", "y", "t", "d", "detruit"}]}],
+   "atterrissages": [{"objet", "helico", "t", "dernier", "lieu", "navire", "x", "y", "alt",
+                      "releves": {"t": [], "x": [], "y": [], "alt": [], "v": []}}]}
 Un fichier de format 1 (sans `impacts`) se relit : `impacts` vaut `[]` ; un format 2, avec `coups` vide.
 """
 from __future__ import annotations
@@ -71,7 +79,7 @@ from typing import Union
 
 from app.debrief import carte, decor, rrlog
 
-FORMAT = 3
+FORMAT = 4
 # Les catégories d'objets jamais suivies : un statique ne bouge pas, le décor n'a pas de `P`.
 ECARTEES = frozenset({"statique", "decor"})
 
@@ -87,6 +95,14 @@ GENRES_COUP = ("unite", "balise", "installation", "batiment", "decor")
 IMPACT_DIRECT_M = 15.0
 # Les genres qui donnent le coup au but : pas une balise de piste (une loupiote), pas le décor.
 GENRES_BUT = ("unite", "installation", "batiment")
+
+# Lot « Le profil d'atterrissage » : les catégories qui atterrissent, et les seuils d'un atterrissage (secondes).
+AERONEFS = frozenset({"avion", "helico"})
+CHAINE_ECART_S = 30.0            # deux touchers à plus de 30 s l'un de l'autre : deux chaînes
+CHAINE_CLOTURE_S = 120.0         # un `LAND` ne clôt qu'une chaîne dont le dernier toucher a 120 s au plus
+REDIT_S = 30.0                   # un toucher à moins de 30 s du `LAND` précédent : le même atterrissage
+RELEVES_AVANT_S, RELEVES_APRES_S = 240.0, 60.0
+RELEVES_EXIGES, RELEVES_EXIGES_SUR_S = 5, 120.0
 
 # Lot « Les impacts sur une piste » : la donnée des pistes du jeu, lue une fois.
 _TABLE_PISTES = Path(__file__).resolve().parent.parent / "data" / "pistes_dcs.json"
@@ -132,6 +148,8 @@ class Pistes:
     objets: list[dict] = field(default_factory=list)
     # Lot « La zone de frappe au débrief » : un point par arme air-sol tombée (la forme du fichier, format 2).
     impacts: list[dict] = field(default_factory=list)
+    # Lot « Le profil d'atterrissage » : les atterrissages des joueurs, par `t` puis `objet` (la forme du fichier, format 4).
+    atterrissages: list[dict] = field(default_factory=list)
     # Lot `rr-v1.2.0+5` : propres à `extraire`, jamais écrits au fichier. `tetes` : les objets dont le
     # premier point est une `P` de tête ; `premiers`, `derniers` : le `t` brut (non arrondi) du premier point
     # qui n'est pas de tête et du dernier point de chaque objet, pour juger le recousage exactement
@@ -214,6 +232,63 @@ def a_but(impact: dict) -> bool:
         c["genre"] in GENRES_BUT and c["d"] <= IMPACT_DIRECT_M for c in impact.get("coups") or ())
 
 
+def _suivre_atterrissage(etat: dict, poses: list[tuple], c: list[str]) -> None:
+    """Lot « Le profil d'atterrissage » : une `E` de toucher, de `LAND` ou de décollage. `etat` : par objet, sa chaîne de
+    touchers, son dernier décollage et son dernier `LAND` ; `poses` reçoit `(objet, premier toucher de la chaîne, t du
+    dernier, lieu du LAND, t du dernier décollage)` pour chaque `LAND` qui clôt une chaîne. Un toucher ou un `LAND` sans
+    nom de joueur (champ 15) ne compte pas."""
+    nom, oid, t = rrlog._champ(c, 3), rrlog._champ(c, 4), rrlog._nombre(rrlog._champ(c, 1))
+    if not oid or t is None or (nom != "S_EVENT_TAKEOFF" and not rrlog._champ(c, 15)):
+        return
+    e = etat.setdefault(oid, {"chaine": [], "decollage": None, "pose": None})
+    if nom == "S_EVENT_TAKEOFF":
+        e["chaine"], e["decollage"], e["pose"] = [], t, None
+    elif nom == "S_EVENT_RUNWAY_TOUCH":
+        if e["chaine"] and t - e["chaine"][-1]["t"] > CHAINE_ECART_S:
+            e["chaine"] = []
+        e["chaine"].append({"t": t, "lieu": rrlog._champ(c, 8), "x": rrlog._nombre(rrlog._champ(c, 9)),
+                            "y": rrlog._nombre(rrlog._champ(c, 10)), "alt": rrlog._nombre(rrlog._champ(c, 11))})
+    else:
+        chaine = e["chaine"]
+        if chaine and t - chaine[-1]["t"] <= CHAINE_CLOTURE_S:
+            premier = chaine[0]
+            if e["pose"] is None or premier["t"] - e["pose"] >= REDIT_S:
+                poses.append((oid, premier, chaine[-1]["t"], rrlog._champ(c, 8), e["decollage"]))
+        e["chaine"], e["pose"] = [], t
+
+
+def _atterrissages(objets: dict[str, list[str]], releves: dict[str, list[tuple]], poses: list[tuple]) -> list[dict]:
+    """Lot « Le profil d'atterrissage » : les atterrissages retenus, triés par `t` puis `objet`. Les relevés gardés vont de
+    240 s avant le toucher (jamais avant le dernier décollage) à 60 s après ; moins de 5 dans les 120 s d'avant le
+    toucher, ou une position de toucher illisible : pas d'atterrissage."""
+    navires = {rrlog._champ(o, 6) for o in objets.values() if rrlog._champ(o, 4) == "mer"} - {None}
+    retenus: list[dict] = []
+    for oid, toucher, dernier, lieu_land, decollage in poses:
+        o = objets.get(oid)
+        if o is None or rrlog._champ(o, 4) not in AERONEFS:
+            continue
+        if toucher["x"] is None or toucher["y"] is None or toucher["alt"] is None:
+            continue
+        t = toucher["t"]
+        debut = t - RELEVES_AVANT_S if decollage is None else max(t - RELEVES_AVANT_S, decollage)
+        gardes = [r for r in releves.get(oid, ()) if debut <= r[0] <= t + RELEVES_APRES_S]
+        if sum(1 for r in gardes if t - RELEVES_EXIGES_SUR_S <= r[0] < t) < RELEVES_EXIGES:
+            continue
+        lieu = toucher["lieu"] or lieu_land
+        retenus.append({
+            "objet": oid, "helico": rrlog._champ(o, 4) == "helico", "t": round(t, 2), "dernier": round(dernier, 2),
+            "lieu": lieu, "navire": lieu in navires,
+            "x": int(round(toucher["x"])), "y": int(round(toucher["y"])), "alt": int(round(toucher["alt"])),
+            "releves": {
+                "t": [round(r[0], 2) for r in gardes], "x": [int(round(r[1])) for r in gardes],
+                "y": [int(round(r[2])) for r in gardes], "alt": [int(round(r[3])) for r in gardes],
+                "v": [round(r[4], 1) for r in gardes],
+            },
+        })
+    retenus.sort(key=lambda a: (a["t"], a["objet"]))
+    return retenus
+
+
 def extraire(chemin: Union[str, Path]) -> Pistes:
     """Les pistes d'un `.rrlog`, lu en flux. Lève `rrlog.RrlogErreur` comme `rrlog.lire`."""
     objets: dict[str, list[str]] = {}
@@ -232,6 +307,11 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
     # et les ids nommés par un `S_EVENT_DEAD` / `S_EVENT_UNIT_LOST` (c[4]).
     premieres: dict[str, list[str]] = {}
     morts: set[str] = set()
+    # Lot « Le profil d'atterrissage » : les relevés (`t`, x, y, altitude, vitesse) des avions et des hélicoptères, l'état
+    # de leurs chaînes de touchers et les atterrissages que leurs `LAND` closent.
+    releves: dict[str, list[tuple]] = {}
+    etats: dict[str, dict] = {}
+    poses: list[tuple] = []
     try:
         with rrlog._ouvrir(Path(chemin)) as f:
             premiere = f.readline()
@@ -279,12 +359,18 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
                     m["alt"].append(int(round(alt)) if alt is not None else None)
                     if oid in agls:
                         agls[oid][-1].append(rrlog._nombre(rrlog._champ(c, 8)))
+                    if oid in releves:
+                        v = rrlog._nombre(rrlog._champ(c, 7))
+                        if alt is not None and v is not None:
+                            releves[oid].append((t, x, y, alt, v))
                 elif genre == "O":
                     # Comme `rrlog.lire` : la première `O` d'un `id_` qui n'est pas `decor`.
                     if len(c) > 2 and c[2] not in objets and rrlog._champ(c, 4) != "decor":
                         objets[c[2]] = c
                         if rrlog._champ(c, 4) == "arme" and arme_air_sol(rrlog._champ(c, 11), rrlog._champ(c, 12)):
                             retenues.add(c[2])
+                        if rrlog._champ(c, 4) in AERONEFS:
+                            releves[c[2]] = []
                     # Lot « L'impact reste où l'arme est tombée » : la première `O` de tout id, décor compris (genre d'un objet touché).
                     if len(c) > 2 and c[2] not in premieres:
                         premieres[c[2]] = c
@@ -308,6 +394,8 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
                         mort = rrlog._champ(c, 4)
                         if mort:
                             morts.add(mort)
+                    elif nom in ("S_EVENT_TAKEOFF", "S_EVENT_RUNWAY_TOUCH", "S_EVENT_LAND"):
+                        _suivre_atterrissage(etats, poses, c)
     except rrlog.RrlogErreur:
         raise
     except (OSError, EOFError, zlib.error) as exc:
@@ -328,6 +416,7 @@ def extraire(chemin: Union[str, Path]) -> Pistes:
     return Pistes(
         sources=[], objets=gardes, impacts=_impacts(objets, morceaux, agls, tireurs, coups, premieres, morts, theatre),
         tetes=tetes & {o["id"] for o in gardes}, premiers=premiers, derniers=dict(dernier_t), morts=morts,
+        atterrissages=_atterrissages(objets, releves, poses),
     )
 
 
@@ -424,7 +513,10 @@ def fusionner(liste: list[Pistes]) -> Pistes:
     for i in impacts:
         if any(not c["detruit"] and c["objet"] in morts for c in i.get("coups") or ()):
             i["coups"] = [{**c, "detruit": c["detruit"] or c["objet"] in morts} for c in i["coups"]]
-    return Pistes(sources=sources, objets=list(par_id.values()), impacts=impacts, morts=morts)
+    # Lot « Le profil d'atterrissage » : les atterrissages des sources, bout à bout puis retriés ; un atterrissage à cheval
+    # sur la coupure d'un enregistrement n'est pas reconstitué.
+    atterrissages = sorted((a for pistes in liste for a in pistes.atterrissages), key=lambda a: (a["t"], a["objet"]))
+    return Pistes(sources=sources, objets=list(par_id.values()), impacts=impacts, morts=morts, atterrissages=atterrissages)
 
 
 def ecrire(pistes: Pistes, chemin: Union[str, Path]) -> int:
@@ -432,7 +524,8 @@ def ecrire(pistes: Pistes, chemin: Union[str, Path]) -> int:
     puis `os.replace`. Rend sa taille en octets."""
     chemin = Path(chemin)
     contenu = json.dumps(
-        {"format": FORMAT, "sources": pistes.sources, "objets": pistes.objets, "impacts": pistes.impacts},
+        {"format": FORMAT, "sources": pistes.sources, "objets": pistes.objets, "impacts": pistes.impacts,
+         "atterrissages": pistes.atterrissages},
         separators=(",", ":"), ensure_ascii=False,
     ).encode("utf-8")
     # Addendum 2 (A1) : gzip au niveau 6 -- deux fois plus vite que 9, taille à peine plus grande.
@@ -460,7 +553,10 @@ def lire_fichier(chemin: Union[str, Path]) -> Pistes:
     # Lot « La zone de frappe au débrief » : un fichier de format 1 n'a pas d'impacts.
     # Lot « L'impact reste où l'arme est tombée » : un impact du format 2 se relit avec `coups` vide.
     impacts = [{"piste": None, "coups": [], "but": False, **i} for i in (donnees.get("impacts") or [])] if donnees.get("format", 1) >= 2 else []
-    return Pistes(sources=list(donnees.get("sources") or []), objets=list(donnees.get("objets") or []), impacts=impacts)
+    # Lot « Le profil d'atterrissage » : un fichier de format 1 à 3 n'a pas d'atterrissages.
+    atterrissages = list(donnees.get("atterrissages") or []) if donnees.get("format", 1) >= 4 else []
+    return Pistes(sources=list(donnees.get("sources") or []), objets=list(donnees.get("objets") or []), impacts=impacts,
+                  atterrissages=atterrissages)
 
 
 def resume(pistes: Pistes, octets: int) -> dict:
@@ -484,6 +580,10 @@ def resume(pistes: Pistes, octets: int) -> dict:
                 ts.extend((min(m["t"]), max(m["t"])))
                 xs.extend((min(m["x"]), max(m["x"])))
                 ys.extend((min(m["y"]), max(m["y"])))
+    # Lot « Le profil d'atterrissage » : le nombre d'atterrissages de chaque objet (l'écran Vol le lit du résumé).
+    par_objet: dict[str, int] = {}
+    for a in pistes.atterrissages:
+        par_objet[a["objet"]] = par_objet.get(a["objet"], 0) + 1
     for i in pistes.impacts:
         par_tireur[i["tireur_id"]] = par_tireur.get(i["tireur_id"], 0) + 1
         piste = i.get("piste")
@@ -514,6 +614,7 @@ def resume(pistes: Pistes, octets: int) -> dict:
             tireur: sorted(entrees.values(), key=lambda e: (e["t"], e["aerodrome"], e["piste"]))
             for tireur, entrees in par_piste.items()
         },
+        "atterrissages_par_objet": par_objet,
     }
 
 

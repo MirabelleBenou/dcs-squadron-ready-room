@@ -322,7 +322,7 @@ def test_format_2(tmp_path) -> None:
     chemin = tmp_path / "pistes.json.gz"
     pistes.ecrire(p, chemin)
     donnees = json.loads(gzip.decompress(chemin.read_bytes()))
-    assert list(donnees) == ["format", "sources", "objets", "impacts"] and donnees["format"] == 3
+    assert list(donnees) == ["format", "sources", "objets", "impacts", "atterrissages"] and donnees["format"] == 4      # lot « Le profil d'atterrissage »
     assert donnees["impacts"] == p.impacts and list(donnees["objets"][0]) == ["id", "categorie", "type", "coalition", "morceaux"]
     assert pistes.lire_fichier(chemin) == p and pistes.lire_fichier(chemin).impacts == p.impacts
     # Un fichier de format 1 se relit : aucun impact.
@@ -332,7 +332,7 @@ def test_format_2(tmp_path) -> None:
     assert lu.impacts == [] and lu.objets == p.objets and lu.sources == ["x"]
     # `resume` : le nombre d'impacts de chaque tireur, rien d'autre de neuf ; sans impact, un dict vide.
     r = pistes.resume(p, 1234)
-    assert r["format"] == 3 and r["impacts_par_tireur"] == {"100": 11, "110": 1, "100#2": 1} and r["octets"] == 1234
+    assert r["format"] == 4 and r["impacts_par_tireur"] == {"100": 11, "110": 1, "100#2": 1} and r["octets"] == 1234
     assert pistes.resume(lu, 1)["impacts_par_tireur"] == {} and pistes.resume(pistes.Pistes(), 0)["impacts_par_tireur"] == {}
     # `fusionner` met les impacts de plusieurs sources bout à bout, dans l'ordre du temps, sans modifier les sources.
     a = pistes.Pistes(sources=["a"], impacts=[

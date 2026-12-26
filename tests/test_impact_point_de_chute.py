@@ -161,11 +161,11 @@ def test_coups(tmp_path) -> None:
 
 def test_format_3(tmp_path) -> None:
     p = pistes.extraire(_ecrire(tmp_path, _texte()))
-    assert pistes.FORMAT == 3 and "coups" in p.impacts[0]
+    assert pistes.FORMAT == 4 and "coups" in p.impacts[0]      # lot « Le profil d'atterrissage »
     chemin = tmp_path / "pistes.json.gz"
     pistes.ecrire(p, chemin)
     brut = json.loads(gzip.decompress(chemin.read_bytes()))
-    assert brut["format"] == 3 and brut["impacts"] == p.impacts
+    assert brut["format"] == 4 and brut["impacts"] == p.impacts
     # (d) relu à l'identique, `coups` compris.
     assert pistes.lire_fichier(chemin).impacts == p.impacts
     # Un format 2 (sans `coups`, un ancien `cible`) se relit avec `coups` vide.
@@ -177,10 +177,10 @@ def test_format_3(tmp_path) -> None:
     lu = pistes.lire_fichier(ancien)
     assert len(lu.impacts) == len(p.impacts) and all(i["coups"] == [] for i in lu.impacts)
     assert [(i["arme_id"], i["x"], i["y"], i["piste"]) for i in lu.impacts] == [(i["arme_id"], i["x"], i["y"], i["piste"]) for i in p.impacts]
-    # `resume` : sa forme est celle d'avant (le journal du vol et le bilan le lisent), le format en plus à 3.
+    # `resume` : sa forme est celle d'avant (le journal du vol et le bilan le lisent), le format en plus à 4.
     r = pistes.resume(p, 5)
     assert set(r) == {"format", "objets", "morceaux", "points", "par_categorie", "t_min", "t_max", "x_min", "x_max", "y_min", "y_max",
-                      "octets", "impacts_par_tireur", "impacts_piste_par_tireur"} and r["format"] == 3
+                      "octets", "impacts_par_tireur", "impacts_piste_par_tireur", "atterrissages_par_objet"} and r["format"] == 4
     # `fusionner` : un objet mort dans une AUTRE partie de la séance est détruit.
     a = pistes.Pistes(impacts=[{"t": 5.0, "arme_id": "1", "arme": "X", "tireur_id": "1", "x": 1, "y": 2, "etat": "mesure", "piste": None,
                                 "coups": [{"objet": "7", "genre": "unite", "type": "T", "coalition": "1", "x": 1, "y": 2, "t": 5.0, "d": 0, "detruit": False}]}])
