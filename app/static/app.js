@@ -5202,22 +5202,74 @@ function indexOccurrences(occs){
   });
 }
 
-async function doFetchRange(from, to){
+// Lot « La Planification plus lisible » : un chargement raté ne ressemble plus à un mois vide. `plancheAffichee` est la
+// période (« du|au ») que l'écran montre avec des données valables ; `plancheErreur` l'échec qu'il dit à leur place. Chaque
+// demande a son rang : la réponse d'une autre période que la dernière demandée, ou plus vieille que celle déjà appliquée,
+// est ignorée, succès ou échec.
+let plancheDemandee = null, plancheAffichee = null;
+let plancheRang = 0, plancheRangApplique = 0;
+let plancheErreur = null;   // null, ou {periode, detail}
+
+// Le cadre d'échec ne se réécrit que s'il change (période, langue, détail) : un redessin ne vole pas le focus de « Réessayer ».
+function poserCadreEchec(boite, periode, attrRetry, detail){
+  const cle = [periode, currentLang, detail].join("|");
+  if(boite.dataset.echec === cle && boite.firstElementChild) return;
+  boite.innerHTML = rrEtatErreurHtml(t("error_generic"), attrRetry, detail);
+  boite.dataset.echec = cle;
+}
+// L'échec d'un « Réessayer » qui vient d'être pressé rend le focus au bouton, sans le prendre à un autre geste.
+function focusReprise(boite, attrRetry){
+  const actif = document.activeElement;
+  const bouton = boite.querySelector("[" + attrRetry + "]");
+  if(bouton && (!actif || actif === document.body || boite.contains(actif))) bouton.focus();
+}
+// Le cadre prend la place de la grille, de l'agenda et de la semaine ; la barre d'outils reste.
+function renderPlancheErreur(){
+  const boite = $("#planche-erreur");
+  if(plancheErreur) poserCadreEchec(boite, plancheErreur.periode, "data-planche-retry", plancheErreur.detail);
+  else { boite.innerHTML = ""; delete boite.dataset.echec; }
+  boite.classList.toggle("hidden", !plancheErreur);
+  $("#view-planche").classList.toggle("en-panne", !!plancheErreur);
+}
+
+async function doFetchRange(from, to, reprise){
   const fromISO = toISODate(from), toISO_ = toISODate(to);
-  let occs = [];
+  const periode = fromISO + "|" + toISO_;
+  const rang = ++plancheRang;
+  plancheDemandee = periode;
   // Lot « L'accessibilité et les patrons communs » : le calendrier charge jusqu'à la réponse (rien de visible n'y change).
-  const calendrier = ["#cal-grid", "#agenda-list", "#week-strip"].map(sel => $(sel));
+  const calendrier = ["#cal-grid", "#agenda-list", "#week-strip", "#planche-erreur"].map(sel => $(sel));
   calendrier.forEach(c => rrOccupe(c, true));
   try {
+    let occs = null, echec = null;
     try {
       occs = await apiFetch(`/api/events?from=${fromISO}&to=${toISO_}`);
     } catch(e){
-      showToast(t("error_generic"), "erreur");
+      echec = e;
     }
-    indexOccurrences(occs);
-    renderAll();
+    if(periode !== plancheDemandee || rang < plancheRangApplique) return;
+    if(!echec){
+      plancheRangApplique = rang;
+      plancheAffichee = periode;
+      plancheErreur = null;
+      indexOccurrences(occs);
+      renderAll();
+    } else if(plancheAffichee === periode){
+      // La période est déjà à l'écran : il reste tel quel. Un redessin venu entre-temps d'une autre période se défait.
+      showToast(t("error_generic"), "erreur");
+      const libelle = $("#month-label").textContent;
+      updateCalLabel();
+      if($("#month-label").textContent !== libelle) renderAll();
+    } else {
+      plancheAffichee = null;
+      plancheErreur = {periode, detail: rrDetailErreur(echec)};
+      if(reprise) delete $("#planche-erreur").dataset.echec;
+      indexOccurrences([]);
+      renderAll();
+      if(reprise) focusReprise($("#planche-erreur"), "data-planche-retry");
+    }
   } finally {
-    calendrier.forEach(c => rrOccupe(c, false));
+    if(rang === plancheRang) calendrier.forEach(c => rrOccupe(c, false));
   }
   majCompteur();
 }
@@ -5628,9 +5680,9 @@ async function fetchAndRenderCalendar(){
   await doFetchRange(gridStart, gridEnd);
 }
 
-async function refreshCurrentCalendarView(){
+async function refreshCurrentCalendarView(reprise){
   if(!currentRangeFrom || !currentRangeTo) return fetchAndRenderCalendar();
-  await doFetchRange(currentRangeFrom, currentRangeTo);
+  await doFetchRange(currentRangeFrom, currentRangeTo, reprise);
 }
 
 function eventsForDate(dateStr){
@@ -5879,14 +5931,32 @@ function indexProfiles(members){
   PROFILES = new Map((members||[]).map(m=> [String(m.id), m]));
 }
 
-async function refreshHebdo(){
+// Lot « La Planification plus lisible » : sans tableau à l'écran, l'échec se dit dans `#hebdo-sections` avec « Réessayer » ;
+// un tableau déjà affiché reste, avec le message bref.
+let hebdoErreur = null;   // null, ou {detail}
+let hebdoRang = 0;
+
+async function refreshHebdo(reprise){
   if(!hebdoAnchor) return null;
+  const boite = $("#hebdo-sections");
+  const rang = ++hebdoRang;
+  rrOccupe(boite, true);
   try {
     hebdoData = await apiFetch(`/api/hebdo?anchor=${hebdoAnchor}`);
   } catch(e){
-    showToast(t("error_generic"), "erreur");
+    if(hebdoData){
+      showToast(t("error_generic"), "erreur");
+    } else {
+      hebdoErreur = {detail: rrDetailErreur(e)};
+      if(reprise) delete boite.dataset.echec;
+      renderHebdo();
+      if(reprise) focusReprise(boite, "data-hebdo-retry");
+    }
     return null;
+  } finally {
+    if(rang === hebdoRang) rrOccupe(boite, false);
   }
+  hebdoErreur = null;
   hebdoStale = false;
   indexProfiles(hebdoData.members);
   renderHebdo();
@@ -5894,8 +5964,11 @@ async function refreshHebdo(){
 }
 
 function renderHebdo(){
-  const container = $("#hebdo-sections"); container.innerHTML="";
+  const container = $("#hebdo-sections");
+  if(!hebdoData && hebdoErreur){ poserCadreEchec(container, hebdoAnchor, "data-hebdo-retry", hebdoErreur.detail); return; }
+  container.innerHTML="";
   if(!hebdoData) return;
+  delete container.dataset.echec;
   renderHebdoSection(container, "hebdo_current", hebdoData.current_week);
   renderHebdoSection(container, "hebdo_next", hebdoData.next_week);
 }
@@ -23406,7 +23479,8 @@ function renderAll(){
   renderFilterChips();
   renderMonthGrid();
   renderWeekStrip();
-  if(hebdoData) renderHebdo();
+  if(hebdoData || hebdoErreur) renderHebdo();
+  renderPlancheErreur();
   renderAVenir();   // Lot « La Planification en grand écran » (v1.0077) : le panneau suit la langue et la Planche, sans requête
 }
 
@@ -24132,6 +24206,13 @@ function wireStaticUI(){
     $("#landing-settings-btn").setAttribute("aria-expanded", String(willOpen));
   });
 
+  // Lot « La Planification plus lisible » : « Réessayer » des deux cadres d'échec.
+  $("#planche-erreur").addEventListener("click", (e)=>{
+    if(e.target.closest("[data-planche-retry]")) refreshCurrentCalendarView(true);
+  });
+  $("#hebdo-sections").addEventListener("click", (e)=>{
+    if(e.target.closest("[data-hebdo-retry]")) refreshHebdo(true);
+  });
   $("#month-prev").addEventListener("click", ()=> onCalNav(-1));
   $("#month-next").addEventListener("click", ()=> onCalNav(1));
 

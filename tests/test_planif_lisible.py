@@ -198,6 +198,130 @@ def semaines(courante, suivante=()):
             "members": [{"id": MOI, "name": "Kestrel", "squadron": "CHARLIE-33"}]}
 
 
+def test_la_panne_du_mois_se_dit_et_se_reessaie(ecran):
+    from playwright.sync_api import expect
+    vu = ecran([occurrence("2026-12-15", titre="Convoi")], panne=True)
+    page = vu.page
+    cadre = page.locator("#planche-erreur .rr-etat-erreur")
+    bouton = cadre.get_by_role("button", name="Réessayer")
+    expect(cadre).to_be_visible()
+    expect(page.locator("#cal-grid")).to_be_hidden()
+    expect(page.locator("#toast.show")).to_have_count(0)
+    expect(page.locator("#month-label")).to_have_text("Décembre 2026")
+    expect(page.locator("#planche-erreur[aria-busy]")).to_have_count(0)
+    # Le même échec après un « Réessayer » : le bouton reprend le focus.
+    avant = len(vu.demandes)
+    bouton.click()
+    attendre(page, lambda: len(vu.demandes) > avant)
+    expect(bouton).to_be_focused()
+    # La barre d'outils sert encore : un autre mois recharge, et la vue Semaine montre le même cadre.
+    page.locator("#month-next").click()
+    expect(page.locator("#month-label")).to_have_text("Janvier 2027")
+    expect(cadre).to_be_visible()
+    assert ("2026-12-28", "2027-01-31") in vu.demandes
+    page.locator('.view-toggle [data-viewmode="week"]').click()
+    expect(cadre).to_be_visible()
+    expect(page.locator("#week-strip")).to_be_hidden()
+    page.locator('.view-toggle [data-viewmode="month"]').click()
+    page.locator("#month-prev").click()
+    expect(page.locator("#month-label")).to_have_text("Décembre 2026")
+    vu.panne = False
+    bouton.click()
+    expect(cadre).to_have_count(0)
+    expect(page.locator("#cal-grid")).to_be_visible()
+    expect(page.locator("#cal-grid .cal-chip")).to_have_attribute("title", "Convoi")
+    # Au téléphone, le cadre prend la place de l'agenda.
+    page = ecran(panne=True, largeur=390, hauteur=844).page
+    expect(page.locator("#planche-erreur .rr-etat-erreur")).to_be_visible()
+    expect(page.locator("#agenda-list")).to_be_hidden()
+
+
+def test_la_panne_du_tableau_hebdo_se_dit_et_se_reessaie(ecran):
+    from playwright.sync_api import expect
+    vu = ecran(panne_hebdo=True, hebdo=semaines([occurrence("2026-12-15", titre="Convoi")]))
+    page = vu.page
+    page.locator('.topbar-nav [data-view="hebdo"]').click()
+    cadre = page.locator("#hebdo-sections .rr-etat-erreur")
+    bouton = cadre.get_by_role("button", name="Réessayer")
+    expect(cadre).to_be_visible()
+    expect(page.locator("#toast.show")).to_have_count(0)
+    bouton.click()
+    expect(bouton).to_be_focused()
+    expect(page.locator("#hebdo-sections[aria-busy]")).to_have_count(0)
+    vu.panne_hebdo = False
+    bouton.click()
+    expect(page.locator("#hebdo-sections .hebdo-section")).to_have_count(2)
+    expect(cadre).to_have_count(0)
+
+
+def test_un_rafraichissement_rate_garde_l_ecran(ecran):
+    from playwright.sync_api import expect
+    vu = ecran([occurrence("2026-12-15", titre="Convoi")],
+               hebdo=semaines([occurrence("2026-12-15", titre="Convoi")]))
+    page = vu.page
+    expect(page.locator("#cal-grid .cal-chip")).to_be_visible()
+    vu.panne = True
+    flux(page)
+    expect(page.locator("#toast.erreur")).to_be_visible()
+    expect(page.locator("#cal-grid .cal-chip")).to_be_visible()
+    expect(page.locator("#planche-erreur .rr-etat")).to_have_count(0)
+    page.locator("#toast").click()
+    vu.panne = False
+    page.locator('.topbar-nav [data-view="hebdo"]').click()
+    expect(page.locator("#hebdo-sections .hebdo-card-title")).to_have_text("Convoi")
+    vu.panne_hebdo = True
+    flux(page)
+    expect(page.locator("#toast.erreur")).to_be_visible()
+    expect(page.locator("#hebdo-sections .hebdo-card-title")).to_have_text("Convoi")
+    expect(page.locator("#hebdo-sections .rr-etat")).to_have_count(0)
+
+
+def test_la_reponse_en_retard_d_un_autre_mois_est_ignoree(ecran):
+    from playwright.sync_api import expect
+    vu = ecran([occurrence(f"{m}-12", titre=f"Vol {m}") for m in
+                ("2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06")])
+    page = vu.page
+    titres = page.locator("#cal-grid .cal-chip .mr-titre")
+    libelle = page.locator("#month-label")
+    cadre = page.locator("#planche-erreur .rr-etat-erreur")
+
+    def deux_mois_plus_loin():
+        vu.retenues = []
+        for rang in (1, 2):
+            page.locator("#month-next").click()
+            attendre(page, lambda: len(vu.retenues) == rang)
+        expect(page.locator("#cal-grid")).to_have_attribute("aria-busy", "true")
+        return vu.retenues
+
+    def rendre(retenue, statut=200):
+        de, au, route = retenue
+        with page.expect_response(lambda r: f"from={de}&to={au}" in r.url):
+            vu.rendre(route, vu.periode(de, au) if statut == 200 else {"detail": "Panne."}, statut)
+        page.wait_for_timeout(150)
+
+    # Un succès en retard ne remplace pas la grille.
+    janvier, fevrier = deux_mois_plus_loin()
+    rendre(fevrier)
+    expect(titres).to_have_text(["Vol 2027-02"])
+    expect(page.locator("#cal-grid[aria-busy]")).to_have_count(0)
+    rendre(janvier)
+    expect(titres).to_have_text(["Vol 2027-02"])
+    expect(libelle).to_have_text("Février 2027")
+    # Un échec en retard ne se dit pas.
+    mars, avril = deux_mois_plus_loin()
+    rendre(avril)
+    rendre(mars, 500)
+    expect(titres).to_have_text(["Vol 2027-04"])
+    expect(cadre).to_have_count(0)
+    expect(page.locator("#toast.show")).to_have_count(0)
+    # Un succès en retard ne remplace pas le cadre du mois demandé ensuite.
+    mai, juin = deux_mois_plus_loin()
+    rendre(juin, 500)
+    rendre(mai)
+    expect(cadre).to_be_visible()
+    expect(libelle).to_have_text("Juin 2027")
+
+
 def test_le_tableau_hebdo_passe_a_deux_colonnes_a_l_intermediaire(ecran):
     from playwright.sync_api import expect
     long = TITRES[0]

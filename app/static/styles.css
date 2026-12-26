@@ -1359,6 +1359,11 @@ html[data-layout="wide"] #add-event-btn{order:4;}
 .hgauge-nums .pg-maybe{color:var(--rsvp-maybe);}
 .hgauge-nums .pg-absent{color:var(--rsvp-absent-tx);}
 
+/* Lot « La Planification plus lisible » : le cadre d'échec prend la place de la grille, de l'agenda et de la semaine. */
+#view-planche.en-panne :is(#cal-grid,#agenda-list,#week-strip){display:none;}
+html[data-layout="wide"] #planche-erreur{grid-area:grid;align-self:start;}
+html[data-layout="wide"] #hebdo-sections > .rr-etat{grid-column:1 / -1;align-self:start;}
+
 /* ===== Agenda (mobile month) — liste JOUR PAR JOUR (v0.37) ===== */
 .agenda-list{display:none;flex-direction:column;gap:0;}
 .agenda-day{border-top:1px solid var(--border);padding:var(--sp-8) var(--sp-4);}
