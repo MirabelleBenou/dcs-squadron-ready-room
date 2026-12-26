@@ -269,3 +269,22 @@ def test_les_heures_du_profil_ne_se_touchent_pas(navigateur):
         assert all(a["x"] + a["width"] < b["x"] for a, b in zip(boites, boites[1:])), (largeur, duree)
         contexte.close()
         assert erreurs == []
+
+
+# --- L'accueil -----------------------------------------------------------------------------------------------------
+
+def test_la_troisieme_station_tient_au_telephone_bas(ecran):
+    droits = ["command.access", "debrief.access"]
+    page = ecran("", taille=(360, 740), droits=droits).page
+    page.locator("#station-tile-command").wait_for()
+    boite = page.locator("#station-tile-command").bounding_box()
+    assert boite["y"] + boite["height"] <= 740
+    assert page.locator("#landing-logout").bounding_box()["height"] >= 44
+    petits = page.evaluate("""() => [...document.querySelectorAll('#screen-landing *')]
+        .filter(e => e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+        .filter(e => parseFloat(getComputedStyle(e).fontSize) < 12).map(e => e.className)""")
+    assert petits == []
+    assert page.locator(".landing-logo").evaluate("e => e.offsetWidth") == 64
+    haute = ecran("", taille=(360, 800), droits=droits).page   # au-dessus de 780 px, rien ne bouge
+    haute.locator("#station-tile-command").wait_for()
+    assert haute.locator(".landing-logo").evaluate("e => e.offsetWidth") == 96

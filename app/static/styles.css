@@ -4688,6 +4688,15 @@ html[data-layout="compact"] .station-body>:not(.btn){grid-column:1;}
 html[data-layout="compact"] .station-tile .btn{grid-column:2;grid-row:1/span 3;}
 html[data-layout="compact"] .station-name{font-size:var(--fs-lg);margin-bottom:0;}
 html[data-layout="compact"] .station-usage{font-size:var(--fs-xs);margin-bottom:0;}
+/* Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : au téléphone, quand la fenêtre est basse, l'en-tête de l'accueil se
+   resserre et la troisième station tient dans le premier écran. */
+@media (max-height:779.98px){
+  html[data-layout="compact"] #screen-landing{padding-top:var(--sp-12);}
+  html[data-layout="compact"] .landing-logo{width:64px;height:64px;margin-bottom:var(--sp-8);}
+  html[data-layout="compact"] .landing-title{font-size:var(--fs-xl);margin-bottom:0;}
+  html[data-layout="compact"] .landing-sub{font-size:var(--fs-sm);margin-bottom:var(--sp-12);}
+  html[data-layout="compact"] #landing-stations{gap:var(--sp-8);}
+}
 
 /* rr-v1.3.0+38 — les cartes de l'accueil alignées : la photo garde 200 px de haut sur chaque carte, l'étiquette
    commence au même endroit et grandit vers le bas, les cartes d'un rang prennent la hauteur de la plus haute et
@@ -4765,6 +4774,11 @@ html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 /* rr-v1.3.0+40 — la pilule FR/EN de la roue de l'accueil : centrée (plus de vide sous le bouton actif) ; l'écart sous la pilule
    est une marge, pas un remplissage. */
 .landing-theme-control .lang-toggle{padding-bottom:0;margin-bottom:var(--sp-12);}
+
+/* Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : sous le choix du thème, ce que fait « Système » ; la ligne passe à
+   la ligne sans élargir le menu (largeur nulle, reprise à celle du menu). */
+.theme-aide{width:0;min-width:100%;margin:0;font-size:var(--fs-xs);line-height:1.35;color:var(--text-mute);}
+.landing-theme-control .theme-aide{margin-top:var(--sp-8);}
 
 /* RR-V1.3.0+41 — le Centre de Commandement au téléphone (défauts 14 à 23 du relevé au palier compact).
    Cartes : le compte de Campagnes calé à gauche comme les autres rangées (14) ; le nom de l'escadrille dans la colonne des
