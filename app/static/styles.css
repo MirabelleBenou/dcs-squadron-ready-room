@@ -2895,10 +2895,10 @@ html[data-layout="compact"] #modal-atterrissage .btn,
 html[data-layout="compact"] #modal-atterrissage .btn-sm{font-size:var(--fs-xs); padding:var(--sp-4) var(--sp-8);}
 
 /* Lot « Le profil d'atterrissage » (rr-v2.0.1+20) : le bouton à droite de l'intitulé du Journal du vol (sous lui quand la
-   place manque), puis la fenêtre : le choix, les quatre faits (les libellés d'un rang sur une même ligne), les graphiques
+   place manque), au-dessus des photos de décor qui montent jusque-là sur un Journal court (sans le fondu d'encre, qui l'enfermerait dessous), puis la fenêtre : le choix, les quatre faits (les libellés d'un rang sur une même ligne), les graphiques
    à deux échelles et l'axe des distances. */
-#view-flight .sec.att-sec{flex-wrap:wrap;}
-#view-flight .att-sec .btn{margin-left:auto;}
+#view-flight .sec.att-sec{flex-wrap:wrap; mix-blend-mode:normal;}
+#view-flight .att-sec .att-bouton{display:flex; margin-left:auto; position:relative; z-index:8; background:var(--paper-form);}
 #modal-atterrissage .modal{max-width:860px;}
 #modal-atterrissage .modal-body{display:block; padding-top:var(--sp-16);}
 #modal-atterrissage .report-toggle{flex-wrap:wrap; margin-bottom:var(--sp-12);}

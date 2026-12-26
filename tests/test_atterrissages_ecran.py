@@ -90,8 +90,10 @@ def ecran(navigateur):
                "invite": None, "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None,
                                         "tag": "Ready Room", "emblem_sha": None},
                "fuseau": "Europe/Paris", "tuiles_partagees": "", "escadrilles_amies": []}
+        semaine = {"start": "2026-12-28", "end": "2027-01-03", "occurrences": []}
         fixes = {"/api/me": moi, "/api/version": {"version": "essai"}, "/api/seen": {"previous": None},
-                 "/api/referentiels/libelles": {"types": {}, "armes": {}}, "/api/events": []}
+                 "/api/referentiels/libelles": {"types": {}, "armes": {}}, "/api/events": [],
+                 "/api/hebdo": {"current_week": semaine, "next_week": semaine, "members": []}}
         vu = SimpleNamespace(listes={VOL: liste, AUTRE_VOL: autre or []}, echecs=0, retenir=False, retenues=[],
                              lectures=[])
 

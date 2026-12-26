@@ -11013,7 +11013,7 @@ function flightViewHtml(f){
   </div>
 
   <div class="framed" data-decor="timeline">
-    <div class="sec ink${f.atterrissages > 0 ? " att-sec" : ""}">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_timeline_title"))}${f.atterrissages > 0 ? `<button type="button" class="btn btn-sm" data-att-ouvrir>${escapeHtml(t("att_bouton"))}</button>` : ""}</div>
+    <div class="sec ink${f.atterrissages > 0 ? " att-sec" : ""}">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_timeline_title"))}${f.atterrissages > 0 ? `<span class="att-bouton"><button type="button" class="btn btn-sm" data-att-ouvrir>${escapeHtml(t("att_bouton"))}</button></span>` : ""}</div>
     ${flightTimelineHtml(f)}
     ${decorumPhotoHtml(f, "flight", "rr-photo-bas")}
   </div>
