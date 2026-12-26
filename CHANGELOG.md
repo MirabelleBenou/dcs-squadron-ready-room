@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Flight sheet: landing profile**
+- "Landing profile", in the flight log's header, shows each landing: height, ground speed and, on a known runway, the offset from the centreline, down to touchdown. The last kilometre for a helicopter, the last three for a plane.
+- Touchdown speed, distance from the threshold, offset and average descent are given as facts, without a score. Heights read in metres and feet, speeds in km/h and knots. It needs the DCS server log; runways are known on Caucasus, Germany Cold War and Syria.
+
 **Phone and tablet: no more empty scrolling**
 - A page that fits on the screen no longer scrolls: its height follows what the browser's bars leave visible.
 - On a tablet held upright, the Board no longer keeps an empty strip under the last event.
