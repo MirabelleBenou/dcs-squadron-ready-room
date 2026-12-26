@@ -13890,9 +13890,12 @@ function carteProfilHtml(){
   const lab = grille.concat([haut]).map(a=> `<span style="top:${Y(a)}%">${a.toLocaleString(currentLang)}</span>`).join("");
   // Lot « Les altitudes dans les deux unités » : les mêmes graduations en pieds, à droite.
   const pieds = grille.concat([haut]).map(a=> `<span style="top:${Y(a)}%">${fmtAltFt(a)}</span>`).join("");
-  const quart = [];
-  for(let s = 900; s < T * 0.94; s += 900) quart.push(s);   // un repère tous les quarts d'heure, aucun contre le bord droit
-  const labT = quart.map(s=> `<span style="left:${(s / T * 100).toFixed(2)}%">${escapeHtml(carteHeure(s))}</span>`).join("");
+  // Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : le pas des repères est le premier de 15, 30, 60 et 120 minutes qui
+  // en donne quatre au plus au téléphone, douze au plus ailleurs (au-delà de ce que tiennent ces pas, 120) ; aucun contre le bord droit.
+  const auPlus = document.documentElement.dataset.layout === "compact" ? 4 : 12;
+  const reperes = (ecart)=>{ const r = []; for(let s = ecart; s < T * 0.94; s += ecart) r.push(s); return r; };
+  const heures = reperes([900, 1800, 3600].find(e2=> reperes(e2).length <= auPlus) || 7200);
+  const labT = heures.map(s=> `<span style="left:${(s / T * 100).toFixed(2)}%">${escapeHtml(carteHeure(s))}</span>`).join("");
   // La bulle porte les deux unités : à droite du curseur dans le premier tiers de la trace, centrée sur lui dans le deuxième,
   // à sa gauche dans le dernier.
   const part = Math.min(e.t, T) / T, cote = part < 1/3 ? "" : part < 2/3 ? " milieu" : " fin";

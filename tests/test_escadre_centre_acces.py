@@ -202,3 +202,70 @@ def test_la_ligne_ouvre_encore_et_le_navigateur_garde_les_clics_modifies(ecran):
         ouverte.value.close()
         assert page.evaluate("window.__retenu") is False
         assert page.url == f"{ORIGINE}/{ADRESSE_SEANCE}"
+
+
+# --- Le Centre de Commandement -------------------------------------------------------------------------------------
+
+DROITS_CENTRE = ["command.access", "campaign.manage"]
+
+
+def test_la_barre_du_centre_ecrit_les_noms_entiers_au_grand_ecran(ecran):
+    for langue, entiers, abreges in (
+        ("fr", ["Référentiels", "Archives", "Configuration"], ["Réf", "Arch", "Config"]),
+        ("en", ["Reference lists", "Archives", "Configuration"], ["Ref", "Arch", "Config"]),
+    ):
+        for largeur, attendus in ((1600, entiers), (1366, abreges)):
+            page = ecran("#centre/campagnes", taille=(largeur, 900), langue=langue, droits=DROITS_CENTRE, admin=True,
+                         reponses={"/api/command/campaigns": {"campaigns": []}}).page
+            barre = page.locator('.topbar-nav[data-module-nav="command"]')
+            barre.locator('[data-cc-nav="configuration"]').wait_for()
+            lus = [barre.locator(f'[data-cc-nav="{o}"]').inner_text().strip()
+                   for o in ("referentiels", "archives", "configuration")]
+            assert lus == attendus, (langue, largeur)
+            if largeur == 1600:
+                assert barre.evaluate("n => n.scrollWidth <= n.clientWidth"), langue
+
+
+def test_creer_une_campagne_a_ses_titres(ecran):
+    page = ecran("#centre/campagnes", taille=(1366, 900), droits=DROITS_CENTRE,
+                 reponses={"/api/command/campaigns": {"campaigns": []}}).page
+    page.locator("#cc-camp-create").wait_for()
+    titres = page.evaluate("""() => [...document.querySelectorAll('#cc-camp-create label.cc-champ')]
+        .map(l => [l.querySelector(':scope > span.cc-champ-l').textContent, l.querySelector('input,select').id])""")
+    assert titres == [["Nom de la campagne", "cc-camp-name"], ["Simulateur", "cc-camp-sim"],
+                      ["Théâtre", "cc-camp-theater"], ["Statut", "cc-camp-status"], ["Description", "cc-camp-desc"]]
+
+
+# --- Les heures sous le profil d'altitude --------------------------------------------------------------------------
+
+def test_les_heures_du_profil_ne_se_touchent_pas(navigateur):
+    from test_carte_route import Serveur, _attendre_carte, _curseur, _pilote
+
+    cas = [  # (fenêtre, durée de la séance en secondes, repères attendus)
+        ((360, 780), 2000, ["t+15 min", "t+30 min"]),
+        ((360, 780), 4 * 3600, ["t+1h", "t+2h", "t+3h"]),
+        ((1280, 900), 2000, ["t+15 min", "t+30 min"]),
+        ((1280, 900), 4 * 3600, ["t+30 min", "t+1h", "t+1h30", "t+2h", "t+2h30", "t+3h", "t+3h30"]),
+    ]
+    for (largeur, hauteur), duree, attendus in cas:
+        serveur = Serveur()
+        serveur.reponse["duration_s"] = duree
+        contexte = navigateur.new_context(viewport={"width": largeur, "height": hauteur}, locale="fr-FR",
+                                          has_touch=largeur < 1024)
+        page = contexte.new_page()
+        erreurs = []
+        page.on("pageerror", lambda e: erreurs.append(str(e)))
+        page.set_default_timeout(15000)
+        page.route("**/*", serveur.repondre)
+        page.goto(f"{ORIGINE}/#debrief/carte/S1")
+        _attendre_carte(page)
+        _curseur(page, 100)
+        _pilote(page, "Alpha")
+        page.locator('#carte-mount [data-carte-profil="alt"]').click()
+        heures = page.locator(".carte-profil-temps span")
+        heures.first.wait_for()
+        assert heures.all_text_contents() == attendus, (largeur, duree)
+        boites = [heures.nth(i).bounding_box() for i in range(heures.count())]
+        assert all(a["x"] + a["width"] < b["x"] for a, b in zip(boites, boites[1:])), (largeur, duree)
+        contexte.close()
+        assert erreurs == []

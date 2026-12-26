@@ -693,9 +693,10 @@ html[data-layout="compact"] #screen-app:is([data-module="debrief"],[data-module=
 html[data-layout="compact"] #screen-app:is([data-module="debrief"],[data-module="command"],[data-module="planif"]) .sheet{
   padding:var(--sp-16) var(--sp-12) var(--sp-16) var(--sp-24);
 }
-html[data-layout="compact"] #screen-app[data-module="debrief"] .perfo{
-  width:19px;background-size:19px 42px;opacity:.3;
-}
+/* Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : au téléphone, pas de perforation ; la feuille prend à gauche la
+   marge qu'elle a à droite. */
+html[data-layout="compact"] #screen-app[data-module="debrief"] .perfo{display:none;}
+html[data-layout="compact"] #screen-app[data-module="debrief"] .sheet{padding-left:var(--sp-12);}
 
 /* Lot A, gestes 3 et 4 (v0.9920) : gouttières intermédiaire/large. `.view`
    est du mobilier de socle, partagé avec la Planification -- surchargé
@@ -2054,6 +2055,10 @@ html[data-layout="compact"] .topbar-nav button{
    palier compact. Mesuré 320-430px, .62rem est le plus petit qui tienne
    sur toute la plage sans troncature ni ellipse (§2 du correctif). */
 html[data-layout="compact"] .topbar-nav button .tab-label{ font-size:var(--fs-xs); white-space:nowrap; }
+/* Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : au grand écran, les noms entiers à la barre du Centre ; des
+   deux textes d'un libellé, un seul s'affiche. */
+.tab-label .tab-long,html[data-layout="wide"] .tab-label .tab-court{display:none;}
+html[data-layout="wide"] .tab-label .tab-long{display:inline;}
 /* Lot « Correctif — le dossier du pilote » : la règle du module (padding .36rem .9rem) écrasait les marges de palier ;
    la barre basse du Débrief les reprend. Lot « Polish du Centre » : celle du Centre aussi. */
 html[data-layout="compact"] #screen-app[data-module="debrief"] .topbar-nav[data-module-nav="debrief"] button,
@@ -2164,8 +2169,6 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #debrief-deposer-
 /* ---- Pochette de mission ---- */
 #view-missions .scard{display:flex;align-items:stretch;gap:var(--sp-12);border:1.5px solid var(--ink);
   background:var(--veil);padding:var(--sp-8) var(--sp-12);margin-bottom:var(--sp-8);position:relative;}
-#view-missions .scard::before{content:"";position:absolute;inset:3px;pointer-events:none;
-  border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);}
 #view-missions .scard>*{position:relative;}
 #view-missions .scard .sd{font-family:var(--font-display);font-weight:700;font-size:var(--fs-xl);line-height:1;
   color:var(--ink);flex:0 0 3.4rem;text-align:center;}
@@ -2490,7 +2493,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
   background:var(--veil);
 }
 
-/* ---- Chassis de l'imprimé : opaque, angles vifs, cadre à double filet ---- */
+/* ---- Chassis de l'imprimé : opaque, angles vifs, cadre à un seul filet ---- */
 #modal-deposer .modal,
 #modal-report .modal,
 #modal-atterrissage .modal{
@@ -2498,12 +2501,6 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .bcat .cic{flex:0
   background:var(--paper-form); border-radius:0;
   border:1.5px solid var(--paper-form-rule);
   box-shadow:none;
-}
-#modal-deposer .modal::before,
-#modal-report .modal::before,
-#modal-atterrissage .modal::before{
-  content:""; position:absolute; inset:3px; z-index:0;
-  border:1px solid var(--paper-form-rule); pointer-events:none;
 }
 #modal-deposer .modal{max-width:560px;}
 
@@ -2650,11 +2647,6 @@ html[data-layout="compact"] #modal-deposer .modal,
 html[data-layout="compact"] #modal-report .modal,
 html[data-layout="compact"] #modal-atterrissage .modal{
   max-width:none; width:100%; height:100dvh; max-height:none; border:none;
-}
-html[data-layout="compact"] #modal-deposer .modal::before,
-html[data-layout="compact"] #modal-report .modal::before,
-html[data-layout="compact"] #modal-atterrissage .modal::before{
-  display:none;
 }
 html[data-layout="compact"] #modal-deposer .modal-body,
 html[data-layout="compact"] #modal-report .modal-body,
@@ -3502,7 +3494,7 @@ html[data-layout="intermediate"] #view-campagne #campagne-mount .framed>.rr-pc.a
 /* Au téléphone : une ligne du registre garde la barrette et le nom, la période passe dessous ;
    un participant garde son nom en tête de ligne. */
 html[data-layout="compact"] #view-campagnes #campagnes-mount .cmp-li .t2{flex:1 1 0;order:0;}
-html[data-layout="compact"] #view-campagnes #campagnes-mount .cmp-li .a{flex:0 0 100%;order:3;margin-left:0;padding-left:calc(44px + .35rem);}
+html[data-layout="compact"] #view-campagnes #campagnes-mount .cmp-li .a{flex:0 0 100%;order:3;margin-left:0;padding-left:calc(44px + .35rem);white-space:normal;}
 html[data-layout="compact"] #view-campagne #campagne-mount .cmp-part .t2{flex:1 1 0;order:0;}
 /* Au téléphone, les deux photos sont masquées (règles de B) : le pied ne garde pas leur place vide. */
 html[data-layout="compact"] #view-campagne #campagne-souvenir{display:none;}
@@ -4590,6 +4582,9 @@ html[data-layout="compact"] .rr-actions > .rr-principal{flex:1 1 100%;order:9;mi
   *,*::before,*::after{animation-duration:0s !important;transition-duration:0s !important;}
 }
 
+/* Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : le pied de l'Escadre se lit sur la chemise. */
+#screen-app[data-module="debrief"] footer.app-footer{color:var(--tx-chemise);}
+
 /* ===== MAQUETTE rr-v1.3.0+32 — le Commandement en dossier sobre ===== */
 #screen-app[data-module="command"] footer.app-footer{color:var(--tx-chemise);}
 #screen-app[data-module="command"] .sheet{
@@ -4830,6 +4825,14 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .ribw{min-height:
 html[data-layout="compact"] #screen-app[data-module="debrief"] a.camp{position:relative;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] a.camp::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] a.li.cmp-part{min-height:44px;}
+/* Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : au doigt, à tous les paliers, les liens de l'Escadre ont leurs
+   44 px : une ligne de liste grandit, un lien dans un texte prend une zone de frappe sans changer la mise en page. */
+@media (pointer: coarse){
+  #screen-app[data-module="debrief"] :is(.acc-camps,.ribs){row-gap:0;}
+  #screen-app[data-module="debrief"] :is(.acc-camp,.acc-esq,.ribw),#view-campagnes .cmp-li{min-height:44px;}
+  #screen-app[data-module="debrief"] :is(a.camp,.vol-pilote){position:relative;}
+  #screen-app[data-module="debrief"] :is(a.camp,.vol-pilote)::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px;}
+}
 html[data-layout="compact"] #modal-deposer .modal-close,
 html[data-layout="compact"] #modal-report .modal-close,
 html[data-layout="compact"] #modal-atterrissage .modal-close{min-width:44px;min-height:44px;padding:calc((44px - 1em) / 2) calc((44px - .6em) / 2);margin:calc(var(--sp-4) - (44px - 1em) / 2) calc(var(--sp-4) - (44px - .6em) / 2);}
