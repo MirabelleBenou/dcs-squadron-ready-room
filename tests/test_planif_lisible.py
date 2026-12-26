@@ -230,6 +230,7 @@ def test_la_panne_du_mois_se_dit_et_se_reessaie(ecran):
     avant = len(vu.demandes)
     bouton.click()
     attendre(page, lambda: len(vu.demandes) > avant)
+    expect(page.locator("#planche-erreur[aria-busy]")).to_have_count(0)
     expect(bouton).to_be_focused()
     # La barre d'outils sert encore : un autre mois recharge, et la vue Semaine montre le même cadre.
     page.locator("#month-next").click()
@@ -263,8 +264,8 @@ def test_la_panne_du_tableau_hebdo_se_dit_et_se_reessaie(ecran):
     expect(cadre).to_be_visible()
     expect(page.locator("#toast.show")).to_have_count(0)
     bouton.click()
-    expect(bouton).to_be_focused()
     expect(page.locator("#hebdo-sections[aria-busy]")).to_have_count(0)
+    expect(bouton).to_be_focused()
     vu.panne_hebdo = False
     bouton.click()
     expect(page.locator("#hebdo-sections .hebdo-section")).to_have_count(2)
@@ -347,7 +348,8 @@ def test_le_tableau_hebdo_passe_a_deux_colonnes_a_l_intermediaire(ecran):
     page = ecran(hebdo=hebdo, largeur=800, hauteur=1100, adresse="#planif/hebdo").page
     assert page.locator("html").get_attribute("data-layout") == "intermediate"
     expect(page.locator("#hebdo-sections .hebdo-card")).to_have_count(4)
-    a, b, c, seul = (carte.bounding_box() for carte in page.locator("#hebdo-sections .hebdo-card").all())
+    a, b, c, seul = page.evaluate("""() => [...document.querySelectorAll('#hebdo-sections .hebdo-card')]
+        .map(c => c.getBoundingClientRect().toJSON())""")
     assert a["y"] == b["y"] and b["x"] - (a["x"] + a["width"]) == pytest.approx(8, abs=.5)
     assert c["x"] == a["x"] and c["y"] > a["y"]
     assert [b["width"], c["width"], seul["width"]] == pytest.approx([a["width"]] * 3, abs=.5)
@@ -368,9 +370,9 @@ def test_les_finitions_du_neuf_du_jour_vide_et_des_compteurs(ecran):
     assert page.locator("#pl-aside .pl-ev-escadre .p").first.text_content() == "5\u00a0✓"
     assert page.locator("#cal-grid .cp-absent").first.text_content() == "2\u00a0✗"
     page.locator('.view-toggle [data-viewmode="week"]').click()
-    opacite = "e => getComputedStyle(e).opacity"
-    assert page.locator("#week-strip .agenda-day.is-today.empty").evaluate(opacite) == "1"
-    assert page.locator("#week-strip .agenda-day.empty:not(.is-today)").first.evaluate(opacite) == "0.5"
+    expect(page.locator("#week-strip[aria-busy]")).to_have_count(0)
+    assert page.evaluate("""() => ['.is-today.empty', '.empty:not(.is-today)'].map(s =>
+        getComputedStyle(document.querySelector('#week-strip .agenda-day' + s)).opacity)""") == ["1", "0.5"]
 
 
 def test_aucun_texte_ne_prend_la_couleur_de_fond_d_absent():
