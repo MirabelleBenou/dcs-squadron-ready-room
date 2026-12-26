@@ -46,7 +46,7 @@ def ecran(navigateur):
     tout autre chemin d'API répond 404. `.demandes` liste les chemins lus."""
     contextes, erreurs = [], []
 
-    def ouvrir(adresse, *, taille=GRAND, langue="fr", theme="light", droits=(), admin=False, reponses=None):
+    def ouvrir(adresse, *, taille=GRAND, langue="fr", theme="light", droits=(), admin=False, reponses=None, doigt=None):
         moi = {"id": "700000000000000901", "name": "Kestrel", "avatar_hash": None, "lang": langue, "squadron": None,
                "capabilities": list(droits), "is_admin": admin, "name_prefixes": [], "command_rank": None,
                "invite": None, "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None,
@@ -76,7 +76,7 @@ def ecran(navigateur):
                 return route.fulfill(status=200, content_type="application/json", body=json.dumps(fixes[chemin]))
             return route.fulfill(status=404, content_type="application/json", body='{"detail": "Introuvable."}')
 
-        contexte = navigateur.new_context(viewport={"width": taille[0], "height": taille[1]}, has_touch=taille[0] < 1024,
+        contexte = navigateur.new_context(viewport={"width": taille[0], "height": taille[1]}, has_touch=taille[0] < 1024 if doigt is None else doigt,
                                           color_scheme=theme, locale="fr-FR" if langue == "fr" else "en-GB",
                                           timezone_id="Europe/Paris")
         contextes.append(contexte)
@@ -220,6 +220,16 @@ def test_la_ligne_ouvre_encore_et_le_navigateur_garde_les_clics_modifies(ecran):
         ouverte.value.close()
         assert page.evaluate("window.__retenu") is False
         assert page.url == f"{ORIGINE}/{ADRESSE_SEANCE}"
+    # Au doigt, sur tablette : le haut et le bas de chaque ligne de la table, sous le nom, sont bien à elle.
+    page = _seance(ecran, taille=(1180, 820), doigt=True).page
+    _deplier(page, table)
+    a_elle = page.evaluate("""() => [...document.querySelectorAll('#session-mount table.rost tr:has(td)')].map(tr => {
+        tr.scrollIntoView({block: 'center'});
+        const nom = tr.querySelector('.vol-lien, .pn').getBoundingClientRect(), ligne = tr.getBoundingClientRect();
+        const x = nom.left + nom.width / 2;
+        return [ligne.top + 2, ligne.bottom - 3].every(y => tr.contains(document.elementFromPoint(x, y)));
+    })""")
+    assert a_elle == [True] * 6
 
 
 # --- Le Centre de Commandement -------------------------------------------------------------------------------------
