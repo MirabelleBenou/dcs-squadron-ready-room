@@ -170,7 +170,8 @@ CASES = """() => [...document.querySelectorAll('#cal-grid .cal-day:not(.outside)
     });
   });
   const presence = c.querySelector('.cal-presence');
-  if(presence && vu(presence) && presence.scrollHeight > presence.clientHeight + 1) coupes.push('présences');
+  if(presence && vu(presence) && (presence.scrollHeight > presence.clientHeight + 1
+     || presence.scrollWidth > presence.clientWidth + 1)) coupes.push('présences');
   return {jour: c.querySelector('.cal-daynum').textContent, total: chips.length, montrees: montrees.length, plus,
           dehors, coupes, presence: !!presence && vu(presence), haut: Math.round(boite.height),
           titres: chips.map(x => x.title)};
@@ -181,8 +182,9 @@ def test_au_grand_ecran_aucune_etiquette_n_est_tranchee(ecran):
     for annee_mois, semaines in (("2026-12", 5), ("2027-05", 6)):
         occs = mois(annee_mois)
         attendu = {n: sum(o["occ_date"] == f"{annee_mois}-{n:02d}" for o in occs) for n in range(1, 29)}
-        for largeur, hauteur in ((1600, 900), (1920, 1080)):
-            page = ecran(occs, largeur=largeur, hauteur=hauteur, jour=annee_mois + "-15").page
+        # En anglais à 2560, les cases sont les plus étroites : la ligne des présences y tient encore sur une ligne.
+        for largeur, hauteur, langue in ((1600, 900, "fr"), (1920, 1080, "fr"), (2560, 1440, "en")):
+            page = ecran(occs, largeur=largeur, hauteur=hauteur, langue=langue, jour=annee_mois + "-15").page
             page.wait_for_selector("#cal-grid .cal-chip")
             assert page.locator("#cal-grid .cal-day").count() == semaines * 7
             for case, n in zip(page.evaluate(CASES), range(1, 29)):

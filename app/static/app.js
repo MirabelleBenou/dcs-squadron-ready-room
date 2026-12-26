@@ -5813,6 +5813,9 @@ function renderMonthGrid(){
           const gauge = document.createElement("div"); gauge.className="cal-presence";
           // Lot « Les finitions de l'édition » (v1.0103, ARU-23) : les absents au compteur du jour, sans `title`.
           gauge.innerHTML = `<span class="cp-present">${totalPresent}&nbsp;✓</span> · <span class="cp-maybe">${totalMaybe}&nbsp;~</span> · <span class="cp-absent">${totalAbsent}&nbsp;✗</span>`;
+          // Lot « La Planification plus lisible » : au grand écran la ligne reste une ligne ; dans une case étroite, la CSS
+          // réduit son corps d'après le nombre de caractères (chasse fixe).
+          gauge.style.setProperty("--cal-car", gauge.textContent.length);
           chipsWrap.appendChild(gauge);
         }
       }
