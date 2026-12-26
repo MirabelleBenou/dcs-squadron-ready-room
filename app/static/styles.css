@@ -2305,6 +2305,14 @@ html[data-layout="compact"] #view-session .mbr{font-size:var(--fs-xs);}
 #view-session .rost tbody tr[data-group-toggle]:hover td{background:var(--veil);}
 #view-session .rost-cards .hc[data-open-flight],
 #view-session .rost-cards .hc[data-group-toggle]{cursor:pointer;}
+/* Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : le nom d'un vol est un lien, à l'encre et à la police de la
+   ligne, souligné au survol ; au doigt, une zone de 44 px de haut, sans grandir la ligne. */
+#view-session .vol-lien{color:inherit;text-decoration:none;}
+#view-session .vol-lien:hover{text-decoration:underline;text-decoration-thickness:1px;}
+@media (pointer: coarse){
+  #view-session .vol-lien{position:relative;}
+  #view-session .vol-lien::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px;}
+}
 
 /* Chevron de dépli de groupe : mobilier neuf, sans contrepartie
    maquette (§5.4), redessiné au vocabulaire DA. */

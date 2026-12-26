@@ -1,0 +1,204 @@
+"""Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23), dans un vrai navigateur.
+
+Hors ligne : le navigateur reçoit les fichiers de `app/static` tels quels et des réponses factices ; les noms sont
+inventés. Sauté sans Playwright ou sans Chromium ; `PLAYWRIGHT_BROWSERS_PATH/chromium` sert de repli.
+"""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import unquote, urlsplit
+
+import pytest
+
+from app.main import _INDEX_HTML
+
+STATIQUE = Path(__file__).resolve().parent.parent / "app" / "static"
+ORIGINE = "http://rr.test"
+HORS_LIGNE = ["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"]
+FLUX = "window.EventSource = class { close(){} };"
+SEANCE = "S1"
+GRAND, TELEPHONE = (1600, 900), (390, 844)
+
+
+@pytest.fixture(scope="module")
+def navigateur():
+    playwright = pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as p:
+        try:
+            nav = p.chromium.launch(args=HORS_LIGNE)
+        except playwright.Error:
+            repli = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "/nulle-part") / "chromium"
+            if not repli.exists():
+                pytest.skip("pas de Chromium pour Playwright")
+            nav = p.chromium.launch(executable_path=str(repli), args=HORS_LIGNE)
+        yield nav
+        nav.close()
+
+
+@pytest.fixture
+def ecran(navigateur):
+    """`ecran(adresse, ...)` ouvre l'App à cette adresse. `reponses` : `{chemin: corps}` en plus des réponses communes ;
+    tout autre chemin d'API répond 404. `.demandes` liste les chemins lus."""
+    contextes, erreurs = [], []
+
+    def ouvrir(adresse, *, taille=GRAND, langue="fr", theme="light", droits=(), admin=False, reponses=None):
+        moi = {"id": "700000000000000901", "name": "Kestrel", "avatar_hash": None, "lang": langue, "squadron": None,
+               "capabilities": list(droits), "is_admin": admin, "name_prefixes": [], "command_rank": None,
+               "invite": None, "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None,
+                                        "tag": "Ready Room", "emblem_sha": None},
+               "fuseau": "Europe/Paris", "tuiles_partagees": "", "escadrilles_amies": []}
+        semaine = {"start": "2026-12-14", "end": "2026-12-20", "occurrences": []}
+        fixes = {"/api/me": moi, "/api/version": {"version": "essai"}, "/api/seen": {"previous": None},
+                 "/api/referentiels/libelles": {"types": {}, "armes": {}}, "/api/events": [],
+                 "/api/hebdo": {"current_week": semaine, "next_week": semaine, "members": []}}
+        fixes.update(reponses or {})
+        vu = SimpleNamespace(demandes=[])
+
+        def repondre(route):
+            url = urlsplit(route.request.url)
+            chemin = url.path
+            if chemin == "/":
+                return route.fulfill(status=200, content_type="text/html; charset=utf-8", body=_INDEX_HTML)
+            if chemin.startswith("/static/"):
+                fichier = STATIQUE / unquote(chemin[len("/static/"):])
+                if not fichier.is_file():
+                    return route.fulfill(status=404, body="")
+                genre = "text/javascript" if fichier.suffix in (".js", ".mjs") else mimetypes.guess_type(fichier.name)[0]
+                return route.fulfill(status=200, body=fichier.read_bytes(),
+                                     content_type=genre or "application/octet-stream")
+            vu.demandes.append(chemin)
+            if chemin in fixes:
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps(fixes[chemin]))
+            return route.fulfill(status=404, content_type="application/json", body='{"detail": "Introuvable."}')
+
+        contexte = navigateur.new_context(viewport={"width": taille[0], "height": taille[1]}, has_touch=taille[0] < 1024,
+                                          color_scheme=theme, locale="fr-FR" if langue == "fr" else "en-GB",
+                                          timezone_id="Europe/Paris")
+        contextes.append(contexte)
+        contexte.add_init_script(FLUX)
+        contexte.route("**/*", repondre)   # sur le contexte : un onglet ouvert par le navigateur en profite aussi
+        page = contexte.new_page()
+        page.set_default_timeout(8000)
+        page.on("pageerror", lambda e: erreurs.append(str(e)))
+        page.goto(f"{ORIGINE}/{adresse}")
+        page.evaluate("document.fonts.ready")
+        vu.page, vu.contexte = page, contexte
+        return vu
+
+    yield ouvrir
+    for contexte in contextes:
+        contexte.close()
+    assert erreurs == []
+
+
+# --- Le Roster du compte rendu -------------------------------------------------------------------------------------
+
+def _vol(ident, depart, *, nom=None, dcs=None, etat="nomme", equipage=()):
+    return {"id": ident, "session_id": SEANCE, "object_id": "o-" + ident, "aircraft_type": "Mi-24P", "coalition": "2",
+            "pilote_profile_id": "P-" + nom if nom else None, "pilot_callsign": dcs, "pilote_nom": nom,
+            "identity_state": etat, "identity_source": "acmi", "t_start": depart, "t_end": depart + 600.0, "stats": {},
+            "crest": None, "periode": None, "periode_corrigee": False, "equipage": list(equipage),
+            "multiplace": bool(equipage), "periode_modifiable": False, "pistes_impacts": [], "efficacite": [],
+            "atterrissages": 0}
+
+
+VOLS = [_vol("F1", 100.0, dcs="Heron", etat="rattachable"),
+        _vol("F2", 200.0, nom="Nomad", dcs="Nomad"),
+        _vol("F3", 900.0, nom="Nomad", dcs="Nomad"),
+        _vol("F4", 1000.0, nom="Kestrel", dcs="Kestrel",
+             equipage=[{"siege": 2, "nom": "Osprey", "profil": None, "complet": True, "t_debut": 0, "t_fin": 1}]),
+        _vol("F5", 1100.0, etat="anonyme")]
+
+SESSION = {"id": SEANCE, "title": "Essai", "display_title": "Essai", "display_name": None, "wing_note": None,
+           "campaign": None, "nature": "mission", "can_edit": False, "stats_stale": False, "a_verifier": False,
+           "stale_count": 0, "mission_date": "2026-12-12", "reference_time": None, "horloge_mission_s": None, "jeu": None,
+           "duration_s": 3600, "theatre": None, "pistes_impacts": [], "acmi_present": True, "serveur_fait_foi": False,
+           "sim": "dcs", "n_named": 2, "n_anon": 1, "n_pilots": 2, "n_a_identifier": 1, "doc_ratio": 0.5,
+           "uploads": [], "flights": VOLS, "graveyard": [], "kills_by_category": [], "n_kills_validated": 0,
+           "n_fratricides": 0}
+
+REPONSES_SEANCE = {f"/api/debrief/sessions/{SEANCE}": SESSION,
+                   **{f"/api/debrief/sessions/{SEANCE}/flights/{v['id']}": v for v in VOLS}}
+
+ADRESSE_SEANCE = f"#debrief/session/{SEANCE}"
+
+
+def _seance(ecran, **options):
+    vu = ecran(ADRESSE_SEANCE, droits=["debrief.access"], reponses=REPONSES_SEANCE, **options)
+    vu.page.wait_for_selector("#session-mount a.vol-lien", state="attached")
+    return vu
+
+
+def _deplier(page, zone):
+    """Déplie le pilote à deux vols, au clavier."""
+    page.locator(f"{zone} [data-group-toggle]").press("Enter")
+    page.locator(f"{zone} a.vol-lien[aria-label]").first.wait_for()
+
+
+def _tab_sur_les_vols(page):
+    """Les noms des liens de vol que Tab atteint, dans l'ordre, depuis le début de la page."""
+    page.evaluate("() => { document.body.tabIndex = -1; document.body.focus(); document.body.removeAttribute('tabindex'); }")
+    noms = []
+    for _ in range(80):
+        page.keyboard.press("Tab")
+        nom = page.evaluate("""() => { const a = document.activeElement;
+            return a && a.matches('#session-mount a.vol-lien') ? (a.getAttribute('aria-label') || a.textContent) : null; }""")
+        if nom:
+            if nom in noms:
+                break
+            noms.append(nom)
+    return noms
+
+
+def _ouvre_une_fois(vu, lien, vol, geste):
+    """Le geste ouvre le vol, avec une seule entrée d'historique : un seul retour ramène à la séance."""
+    page = vu.page
+    geste(lien)
+    page.wait_for_url(f"{ORIGINE}/#debrief/vol/{SEANCE}/{vol}")
+    page.locator("#flight-mount .idbar").first.wait_for()
+    page.go_back()
+    page.wait_for_url(f"{ORIGINE}/{ADRESSE_SEANCE}")
+    page.locator("#session-mount a.vol-lien").first.wait_for(state="attached")
+
+
+@pytest.mark.parametrize("taille,langue,zone,noms", [
+    (GRAND, "fr", "#session-mount table.rost",
+     ["Heron", "Vol 1, Nomad, Mi-24P", "Vol 2, Nomad, Mi-24P", "Kestrel", "Vol Mi-24P anonyme"]),
+    (TELEPHONE, "en", "#session-mount .rost-cards",
+     ["Heron", "Flight 1, Nomad, Mi-24P", "Flight 2, Nomad, Mi-24P", "Kestrel", "Anonymous Mi-24P flight"]),
+], ids=["table", "cartes"])
+def test_tab_atteint_chaque_vol_et_entree_l_ouvre(ecran, taille, langue, zone, noms):
+    vu = _seance(ecran, taille=taille, langue=langue)
+    page = vu.page
+    _deplier(page, zone)
+    assert _tab_sur_les_vols(page) == noms
+    liens = page.locator(f"{zone} a.vol-lien")
+    for nom, vol in zip(noms, ["F1", "F2", "F3", "F4", "F5"]):
+        lien = page.locator(zone).get_by_role("link", name=nom, exact=True)
+        assert lien.get_attribute("href") == f"#debrief/vol/{SEANCE}/{vol}"
+        _ouvre_une_fois(vu, lien, vol, lambda e: e.press("Enter"))
+    assert liens.count() == 5
+    # Les badges, la puce « Multiplace » et la ligne d'équipage restent hors des liens.
+    assert page.locator(f"{zone} a.vol-lien .badge2, {zone} a.vol-lien .mbr, {zone} a.vol-lien .sous").count() == 0
+
+
+def test_la_ligne_ouvre_encore_et_le_navigateur_garde_les_clics_modifies(ecran):
+    vu = _seance(ecran)
+    page = vu.page
+    table = "#session-mount table.rost"
+    _ouvre_une_fois(vu, page.locator(f"{table} a.vol-lien").first, "F1", lambda e: e.click())
+    _ouvre_une_fois(vu, page.locator(f"{table} tr[data-open-flight] td.ac").first, "F1", lambda e: e.click())
+    lien = page.locator(f"{table} a.vol-lien").first
+    # Ctrl, Maj ou bouton du milieu : l'App ne retient pas le geste, le navigateur ouvre l'adresse ailleurs.
+    page.evaluate("window.addEventListener('click', e => { window.__retenu = e.defaultPrevented; })")
+    for geste in ({"modifiers": ["Control"]}, {"modifiers": ["Shift"]}, {"button": "middle"}):
+        page.evaluate("window.__retenu = false")
+        with vu.contexte.expect_page() as ouverte:
+            lien.click(**geste)
+        ouverte.value.close()
+        assert page.evaluate("window.__retenu") is False
+        assert page.url == f"{ORIGINE}/{ADRESSE_SEANCE}"

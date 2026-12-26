@@ -9558,13 +9558,26 @@ function volSous(f){
   if(!f.pilote_profile_id || !dcs || dcs.toLowerCase() === nom.toLowerCase()) return "";
   return t("vol_sous").split("{nom}").join(dcs);
 }
+// Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : au roster, le nom d'un vol est un lien vers l'adresse du vol
+// (`s` : la session affichée) ; le clic simple et Entrée ouvrent le vol comme la ligne (`wireSessionMount`). Une ligne de
+// détail (« Vol 2 ») reçoit un nom accessible qui se suffit (`nomAccessible`).
+function rosterLienHtml(s, f, texte, classe="", nomAccessible=""){
+  const href = rrAdresseEcran("debrief", "flight", {s, id:f.id});
+  return `<a class="${classe ? classe + " " : ""}vol-lien" href="${escapeAttr(href)}"${nomAccessible ? ` aria-label="${escapeAttr(nomAccessible)}"` : ""}>${escapeHtml(texte || "—")}</a>`;
+}
+function rosterNomAffiche(f){
+  return f.pilote_profile_id ? (f.pilote_nom || shortCallsign(flightName(f))) : shortCallsign(flightName(f));
+}
 // Lot « Le vol multiplace » (R7) : `apres`, la puce « Multiplace », se pose juste après le nom et son badge.
-function rosterNomHtml(f, apres=""){
+// `s`, facultatif : la session, pour que le nom soit un lien (l'en-tête d'un groupe, qui se déplie, n'en a pas).
+function rosterNomHtml(f, apres="", s=null){
+  const classe = f.pilote_profile_id ? "pn" : "pn pn-dcs";
+  const nom = s ? rosterLienHtml(s, f, rosterNomAffiche(f), classe) : `<span class="${classe}">${escapeHtml(rosterNomAffiche(f))}</span>`;
   if(f.pilote_profile_id){
     const sous = volSous(f);
-    return `<span class="pn">${escapeHtml(f.pilote_nom || shortCallsign(flightName(f)))}</span>${memberBadgeHtml(true)}${apres}${sous ? `<span class="sous">${escapeHtml(sous)}</span>` : ""}`;
+    return `${nom}${memberBadgeHtml(true)}${apres}${sous ? `<span class="sous">${escapeHtml(sous)}</span>` : ""}`;
   }
-  return `<span class="pn pn-dcs">${escapeHtml(shortCallsign(flightName(f)))}</span><span class="badge2 ident">${escapeHtml(t("badge_a_identifier"))}</span>${apres}`;
+  return `${nom}<span class="badge2 ident">${escapeHtml(t("badge_a_identifier"))}</span>${apres}`;
 }
 
 // Lot « Le vol multiplace » (rr-v1.2.0+2, R7) : le libellé d'un siège d'équipage -- une table par
@@ -9599,14 +9612,14 @@ function equipageRosterHtml(flights){
   return flights.filter(f => f.multiplace).flatMap(f => (f.equipage || []).map(e => `<span class="sous">${escapeHtml(equipierTexte(f, e))}</span>`)).join("");
 }
 
-function rosterRowHtml(f){
+function rosterRowHtml(f, s){
   // Groupe à une seule vie (named solo ou anonyme -- brief chgt 1 : "un
   // groupe par vie anonyme") : ligne simple. Conserve data-open-flight
   // (drill par vie) -- interaction sans contrepartie maquette, préservée.
   const isAnon = f.identity_state === "anonyme";
   const nomHtml = isAnon
-    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}${multiplacePuceHtml([f])}`
-    : rosterNomHtml(f, multiplacePuceHtml([f]));
+    ? `${rosterLienHtml(s, f, anonFlightLabel(f.aircraft_type), "pn")}${memberBadgeHtml(!!f.pilote_profile_id)}${multiplacePuceHtml([f])}`
+    : rosterNomHtml(f, multiplacePuceHtml([f]), s);
   const timeS = flightDurationS(f);
   const killsN = (f.stats && f.stats.kills) ? f.stats.kills.length : 0;
   const killsDisplay = (killsN===0 && !f.object_id) ? "—" : String(killsN);
@@ -9626,7 +9639,12 @@ function rosterRowHtml(f){
   </tr>`;
 }
 
-function rosterDetailRowHtml(f, idx){
+// Le nom accessible d'un vol d'un groupe : « Vol 2, <pilote>, <appareil> » (lot rr-v2.0.1+23).
+function rosterNomDetail(libelle, f, pilote){
+  return [libelle, pilote, f.aircraft_type ? libType(f.aircraft_type) : ""].filter(Boolean).join(", ");
+}
+
+function rosterDetailRowHtml(f, idx, s, pilote){
   // Sous-ligne d'un groupe multi-vies (une par vie du pilote) -- appareil,
   // temps, kills, tirs, issue PAR VIE. Garde data-open-flight (brief §chgt1).
   // Habillage : classe .sub de la maquette (§5.4 -- tr.sub devient
@@ -9639,7 +9657,7 @@ function rosterDetailRowHtml(f, idx){
   const issue = flightIssue(f.stats);
   const flightLabel = currentLang==="fr" ? `Vol ${idx+1}` : `Flight ${idx+1}`;
   return `<tr class="sub" data-open-flight="${escapeHtml(f.id)}">
-    <td>${escapeHtml(flightLabel)}${multiplacePuceHtml([f])}</td>
+    <td>${rosterLienHtml(s, f, flightLabel, "", rosterNomDetail(flightLabel, f, pilote))}${multiplacePuceHtml([f])}</td>
     <td class="ac">${acTypeHtml(f.aircraft_type)}</td>
     <td class="num">${fmtDuree(timeS)}</td>
     <td class="num">${killsDisplay}</td>
@@ -9680,19 +9698,20 @@ function rosterGroupHeadRowHtml(g){
   </tr>`;
 }
 
-function rosterGroupRowsHtml(g){
-  if(g.flights.length === 1) return rosterRowHtml(g.flights[0]);
+function rosterGroupRowsHtml(g, s){
+  if(g.flights.length === 1) return rosterRowHtml(g.flights[0], s);
   const expanded = rosterExpandedGroups.has(g.key);
   const head = rosterGroupHeadRowHtml(g);
-  const details = expanded ? g.flights.map((f,idx)=> rosterDetailRowHtml(f, idx)).join("") : "";
+  const pilote = rosterNomAffiche(bestIdentityFlight(g.flights));
+  const details = expanded ? g.flights.map((f,idx)=> rosterDetailRowHtml(f, idx, s, pilote)).join("") : "";
   return head + details;
 }
 
-function rosterCardHtml(f){
+function rosterCardHtml(f, s){
   const isAnon = f.identity_state === "anonyme";
   const nomHtml = isAnon
-    ? `<span class="pn">${escapeHtml(anonFlightLabel(f.aircraft_type))}</span>${memberBadgeHtml(!!f.pilote_profile_id)}${multiplacePuceHtml([f])}`
-    : rosterNomHtml(f, multiplacePuceHtml([f]));
+    ? `${rosterLienHtml(s, f, anonFlightLabel(f.aircraft_type), "pn")}${memberBadgeHtml(!!f.pilote_profile_id)}${multiplacePuceHtml([f])}`
+    : rosterNomHtml(f, multiplacePuceHtml([f]), s);
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   return `<div class="hc" data-open-flight="${escapeHtml(f.id)}">
     <div class="hpn">${cmHtml(f.coalition)}${nomHtml}${equipageRosterHtml([f])}</div>
@@ -9705,20 +9724,20 @@ function rosterCardHtml(f){
   </div>`;
 }
 
-function rosterDetailCardHtml(f, idx){
+function rosterDetailCardHtml(f, idx, s, pilote){
   const flightLabel = currentLang==="fr" ? `Vol ${idx+1}` : `Flight ${idx+1}`;
   const killsN = (f.stats && f.stats.kills) ? f.stats.kills.length : 0;
   const killsDisplay = (killsN===0 && !f.object_id) ? "—" : String(killsN);
   return `<div class="hc sub" data-open-flight="${escapeHtml(f.id)}">
-    <div class="hrow"><span class="hl">${escapeHtml(flightLabel)}</span>${acTypeHtml(f.aircraft_type)}${multiplacePuceHtml([f])}</div>
+    <div class="hrow"><span class="hl">${rosterLienHtml(s, f, flightLabel, "", rosterNomDetail(flightLabel, f, pilote))}</span>${acTypeHtml(f.aircraft_type)}${multiplacePuceHtml([f])}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_issue"))}</span>${escapeHtml(flightIssue(f.stats).label)}${flightStampHtml(f)}</div>
   </div>`;
 }
 
-function rosterGroupCardHtml(g){
-  if(g.flights.length === 1) return rosterCardHtml(g.flights[0]);
+function rosterGroupCardHtml(g, s){
+  if(g.flights.length === 1) return rosterCardHtml(g.flights[0], s);
   const flights = g.flights;
   const rep = bestIdentityFlight(flights);
   const sumTime = flights.reduce((acc,f)=> acc + (flightDurationS(f)||0), 0);
@@ -9732,7 +9751,7 @@ function rosterGroupCardHtml(g){
   const nKia = flights.filter(f=> f.stats && (f.stats.crashed || f.stats.pilot_dead)).length;
   const badge = rosterBadge(rep.identity_state, !!(rep.stats && rep.stats.pilot_deposited), !!(rep.stats && rep.stats.serveur_complet));
   const expanded = rosterExpandedGroups.has(g.key);
-  const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx)).join("") : "";
+  const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx, s, rosterNomAffiche(rep))).join("") : "";
   return `<div class="hc" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
     <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span>${cmHtml(groupCoalition(flights))}${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}</div>
     <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acDisplay}</div>
@@ -9753,8 +9772,8 @@ function rosterGroupCardHtml(g){
 function sessionRosterPanelHtml(s){
   const flights = s.flights||[]; // déjà triés par t_start par l'API -- jamais retriés ici (brief §C.3 : jamais par kills)
   const groups = groupFlightsByPilot(flights);
-  const rows = groups.map(rosterGroupRowsHtml).join("");
-  const cards = groups.map(rosterGroupCardHtml).join("");
+  const rows = groups.map(g=> rosterGroupRowsHtml(g, s.id)).join("");
+  const cards = groups.map(g=> rosterGroupCardHtml(g, s.id)).join("");
   return `<div class="framed">
     <div class="sec ink">${escapeHtml(t("session_roster_title"))}</div>
     <div class="rost-wrap">
@@ -11731,6 +11750,12 @@ function wireSessionMount(){
         else rosterExpandedGroups.add(key);
         rrGarderFocus(mount, renderSession);   // lot « L'accessibilité… » : le groupe replié garde le focus
         return;
+      }
+      // Lot « L'Escadre, le Centre et l'accueil » (rr-v2.0.1+23) : le nom d'un vol est un lien. Clic simple ou Entrée :
+      // le vol s'ouvre comme par la ligne, une seule fois ; avec Ctrl, Cmd ou Maj, le navigateur ouvre l'adresse.
+      if(e.target.closest("a.vol-lien")){
+        if(e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
       }
       const row = e.target.closest("[data-open-flight]");
       if(row){ openFlight(row.dataset.openFlight); return; }
