@@ -29,6 +29,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - On a large screen, the tab uses the full width.
 - On Discord, `/rr-agent missions` opens the same controls in a message visible to the requester only: buttons to pause, resume, restart or stop, a menu to load a mission. The message follows the order through to its result.
 
+**Operations map: the planned route**
+- Pick a pilot: the route from the Mission Plan work shared on that day's event is drawn under the flown track. A table gives, for each point, the planned and actual times, the difference and the closest distance.
+- "Hide" takes the route off the map; the choice stays on the device.
+- The Ready Room finds the route by the DCS group name, then by the track. The flight's pilot, squadron leaders and admins can pick another one. Routes from a private event only show to the pilots signed up for it.
+
 **Operations map: two satellite views**
 - "DCS sat" (our captures of the game, Syria for now) and "Real sat" (Esri's imagery, on every theatre) sit next to "Map". "DCS sat" is greyed out where there is no capture.
 - The real imagery goes from Esri to the pilot's browser, only once "Real sat" is chosen. If Esri does not respond, the map goes back to "Map" and says so.
