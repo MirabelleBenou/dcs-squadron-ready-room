@@ -14,6 +14,12 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Planning: easier to read**
+- On a large screen, a title in the month is never cut through its letters: it ends with "…", and the full title shows on hover. When a day holds more events than fit, "+2" next to its number counts the others.
+- If The Board or the Weekly Table cannot load, the screen says so and offers "Retry", instead of an empty month.
+- On a tablet held upright, the Weekly Table shows its cards in two columns.
+- In the dark theme, "absent" is readable everywhere.
+
 **Squadron: altitudes in metres and feet**
 - The flight sheet, the altitude profile and the wrecks on the operations map give every altitude in metres and in feet.
 - An aircraft that touches the ground again on take-off no longer gets a landing profile.
