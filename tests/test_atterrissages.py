@@ -63,9 +63,9 @@ def _p(t, oid="100", x=1000, y=2000, alt=10, v=20.0) -> str:
     return _ligne("P", t, oid, x, y, alt, 90, v)
 
 
-def _vol(debut, fin, oid="100", pas=2) -> list[str]:
-    """Des relevés toutes les 2 s, de `debut` à `fin` compris."""
-    return [_p(t, oid, x=1000 + t) for t in range(debut, fin + 1, pas)]
+def _vol(debut, fin, oid="100", pas=2, alt=50) -> list[str]:
+    """Des relevés toutes les 2 s, de `debut` à `fin` compris, à `alt` m : 40 m au-dessus des touchers de ces journaux."""
+    return [_p(t, oid, x=1000 + t, alt=alt) for t in range(debut, fin + 1, pas)]
 
 
 def _ecrire(dossier: Path, *lignes: str, nom: str = "essai.rrlog.gz", tete: str = EN_TETE) -> Path:
@@ -155,11 +155,11 @@ def test_ia_et_autres_categories(tmp_path) -> None:
 
 
 def test_trop_peu_de_releves(tmp_path) -> None:
-    quatre = [_p(t) for t in (82, 84, 86, 88)]
+    quatre = [_p(t, alt=50) for t in (82, 84, 86, 88)]
     assert _lus(tmp_path, _o("100"), *quatre, _toucher(91), _land(93)) == []
-    assert len(_lus(tmp_path, _o("100"), _p(80), *quatre, _toucher(91), _land(93))) == 1
+    assert len(_lus(tmp_path, _o("100"), _p(80, alt=50), *quatre, _toucher(91), _land(93))) == 1
     # Des relevés trop anciens ne comptent pas parmi les 120 s d'avant.
-    assert _lus(tmp_path, _o("100"), _p(1), _p(3), _p(5), *quatre, _toucher(191), _land(193)) == []
+    assert _lus(tmp_path, _o("100"), _p(1, alt=50), _p(3, alt=50), _p(5, alt=50), *quatre, _toucher(191), _land(193)) == []
     # Un relevé sans vitesse ou sans altitude n'est pas gardé.
     assert _lus(tmp_path, _o("100"), *quatre, _ligne("P", 90, "100", 1000, 2000, 10, 90, ""),
                 _ligne("P", 90, "100", 1000, 2000, "", 90, 20), _toucher(91), _land(93)) == []
@@ -218,6 +218,61 @@ def test_route_des_pistes_inchangee(tmp_path) -> None:
 
 def test_hors_empreinte() -> None:
     assert "atterrissages.py" not in revision._MODULES and "pistes.py" in revision._MODULES
+
+
+# --- Lot « Un rebond au décollage n'est pas un atterrissage » ---------------------------
+# Les touchers de ces journaux sont à `x=1000, y=2000, alt=10`.
+
+
+def _releves(debut, fin, x=1000, alt=10, pas=2) -> list[str]:
+    return [_p(t, x=x, alt=alt) for t in range(debut, fin + 1, pas)]
+
+
+def test_rebond_au_decollage_puis_atterrissage(tmp_path) -> None:
+    # Décollage, 9 m de haut et 250 m au plus, retouche une minute après ; puis le vol, et le poser.
+    rebond = [_decollage(10), *_releves(12, 68, x=1250, alt=19), _toucher(70), _land(72)]
+    lu = pistes.extraire(_ecrire(tmp_path, _o("100"), *rebond, _decollage(75), *_vol(76, 300), _toucher(301), _land(303)))
+    assert [a["t"] for a in lu.atterrissages] == [301]
+    assert pistes.resume(lu, 1)["atterrissages_par_objet"] == {"100": 1}
+    # Le même sans second décollage : le vol qui suit le rebond compte depuis le premier.
+    assert [a["t"] for a in _lus(tmp_path, _o("100"), *rebond, *_vol(76, 300), _toucher(301), _land(303))] == [301]
+
+
+def test_rebond_seul(tmp_path) -> None:
+    lu = pistes.extraire(_ecrire(tmp_path, _o("100"), _decollage(10), *_releves(12, 68, x=1250, alt=19), _toucher(70),
+                                 _land(72)))
+    assert lu.atterrissages == [] and pistes.resume(lu, 1)["atterrissages_par_objet"] == {}
+    # Ce qui précède le dernier décollage ne compte pas : un vrai vol, son poser, puis un rebond au redécollage.
+    assert [a["t"] for a in _lus(tmp_path, _o("100"), _decollage(10), *_vol(12, 100), _toucher(101), _land(103),
+                                 _decollage(200), *_releves(202, 260, alt=19), _toucher(261), _land(263))] == [101]
+
+
+def test_vrai_vol_les_deux_conditions(tmp_path) -> None:
+    def gardes(x=1000, alt=10) -> int:
+        return len(_lus(tmp_path, _o("100"), _decollage(10), *_releves(12, 68, x=x, alt=alt), _toucher(70), _land(72)))
+
+    # Un vol rasant à 15 m sur 2 km : gardé.
+    rasant = [_p(t, x=1000 + 2000 - (t - 12) * 34, alt=25) for t in range(12, 69, 2)]
+    assert len(_lus(tmp_path, _o("100"), _decollage(10), *rasant, _toucher(70), _land(72))) == 1
+    # Les seuils : 30 m au-dessus du toucher, 1 000 m à plat (l'est compte comme le nord).
+    assert (gardes(alt=39), gardes(alt=40), gardes(x=1999), gardes(x=2000), gardes(x=0)) == (0, 1, 0, 1, 1)
+    a_l_est = [_p(t, y=3000) for t in range(12, 69, 2)]
+    assert len(_lus(tmp_path, _o("100"), _decollage(10), *a_l_est, _toucher(70), _land(72))) == 1
+
+
+def test_tour_de_piste_puis_redecollage(tmp_path) -> None:
+    # 40 m sans jamais s'éloigner de 1 km, posé, redécollé 60 s après, puis posé à nouveau après un autre tour.
+    lus = _lus(tmp_path, _o("100"), _decollage(10), *_releves(12, 90, x=1600, alt=50), _toucher(91), _land(93),
+               _decollage(153), *_releves(154, 240, x=1600, alt=50), _toucher(241), _land(243))
+    assert [a["t"] for a in lus] == [91, 241]
+
+
+def test_vol_sans_decollage_au_journal(tmp_path) -> None:
+    # Depuis le premier relevé : haut bien avant les 240 s gardées, puis un long roulage bas avant le toucher.
+    bas = _releves(400, 700, pas=10)
+    [a] = _lus(tmp_path, _o("100"), *_releves(20, 40, alt=300), *bas, _toucher(701), _land(703))
+    assert a["t"] == 701 and a["releves"]["t"][0] > 40 and set(a["releves"]["alt"]) == {10}
+    assert _lus(tmp_path, _o("100"), *bas, _toucher(701), _land(703)) == []
 
 
 # --- Le profil ------------------------------------------------------------------------

@@ -54,6 +54,10 @@ avions et des hélicoptères, garde les relevés autour du toucher (vitesse comp
 `Pistes.atterrissages` ; le fichier la porte à la clé `atterrissages` et passe au format 4 ; un format 1 à 3 se relit avec une
 liste vide. `resume` les compte par objet (`atterrissages_par_objet`). Le profil servi à l'écran est `atterrissages.py`.
 
+Lot « Un rebond au décollage n'est pas un atterrissage » (`rr-v2.0.1+21`) : un toucher n'est gardé que si, depuis le dernier
+décollage (sans décollage, depuis le premier relevé), l'appareil a eu avant lui un relevé à `VRAI_VOL_HAUTEUR_M` mètres ou
+plus au-dessus du point du toucher, ou à `VRAI_VOL_DISTANCE_M` mètres ou plus de lui, à plat. Le format du fichier reste 4.
+
 Le fichier (`ecrire`, `lire_fichier`) :
   {"format": 4, "sources": [<sha256 des dépôts lus>],
    "objets": [{"id", "categorie", "type", "coalition",
@@ -99,6 +103,11 @@ GENRES_BUT = ("unite", "installation", "batiment")
 # Lot « Le profil d'atterrissage » : les catégories qui atterrissent, et les seuils d'un atterrissage (secondes).
 AERONEFS = frozenset({"avion", "helico"})
 CHAINE_ECART_S = 30.0            # deux touchers à plus de 30 s l'un de l'autre : deux chaînes
+# Lot « Un rebond au décollage n'est pas un atterrissage » : ce qu'il faut avoir fait depuis le dernier décollage pour atterrir,
+# l'un OU l'autre. Un vol rasant de plusieurs kilomètres est un vrai vol ; un tour de piste aussi, même suivi d'un redécollage
+# immédiat ; un appareil qui retouche le sol en quittant la piste n'a fait ni l'un ni l'autre.
+VRAI_VOL_HAUTEUR_M = 30.0        # un relevé à 30 m ou plus au-dessus du point du toucher
+VRAI_VOL_DISTANCE_M = 1000.0     # un relevé à 1 000 m ou plus du point du toucher, à plat
 CHAINE_CLOTURE_S = 120.0         # un `LAND` ne clôt qu'une chaîne dont le dernier toucher a 120 s au plus
 REDIT_S = 30.0                   # un toucher à moins de 30 s du `LAND` précédent : le même atterrissage
 RELEVES_AVANT_S, RELEVES_APRES_S = 240.0, 60.0
@@ -257,10 +266,23 @@ def _suivre_atterrissage(etat: dict, poses: list[tuple], c: list[str]) -> None:
         e["chaine"], e["pose"] = [], t
 
 
+def _a_vole(releves: list[tuple], toucher: dict, decollage: float | None) -> bool:
+    """Lot « Un rebond au décollage n'est pas un atterrissage » : entre le dernier décollage (`None` : le premier relevé) et le
+    toucher, au moins un relevé est à `VRAI_VOL_HAUTEUR_M` ou plus au-dessus du point du toucher, ou à
+    `VRAI_VOL_DISTANCE_M` ou plus de lui, à plat. `releves` : tous ceux de l'objet, `(t, x, y, altitude, vitesse)`. Pure."""
+    return any(
+        (decollage is None or r[0] >= decollage) and r[0] < toucher["t"]
+        and (r[3] - toucher["alt"] >= VRAI_VOL_HAUTEUR_M
+             or math.hypot(r[1] - toucher["x"], r[2] - toucher["y"]) >= VRAI_VOL_DISTANCE_M)
+        for r in releves)
+
+
 def _atterrissages(objets: dict[str, list[str]], releves: dict[str, list[tuple]], poses: list[tuple]) -> list[dict]:
     """Lot « Le profil d'atterrissage » : les atterrissages retenus, triés par `t` puis `objet`. Les relevés gardés vont de
     240 s avant le toucher (jamais avant le dernier décollage) à 60 s après ; moins de 5 dans les 120 s d'avant le
-    toucher, ou une position de toucher illisible : pas d'atterrissage."""
+    toucher, ou une position de toucher illisible : pas d'atterrissage.
+    Lot « Un rebond au décollage n'est pas un atterrissage » : pas d'atterrissage non plus sans vrai vol avant le toucher
+    (`_a_vole`, sur tous les relevés de l'objet et pas sur les seuls gardés)."""
     navires = {rrlog._champ(o, 6) for o in objets.values() if rrlog._champ(o, 4) == "mer"} - {None}
     retenus: list[dict] = []
     for oid, toucher, dernier, lieu_land, decollage in poses:
@@ -273,6 +295,8 @@ def _atterrissages(objets: dict[str, list[str]], releves: dict[str, list[tuple]]
         debut = t - RELEVES_AVANT_S if decollage is None else max(t - RELEVES_AVANT_S, decollage)
         gardes = [r for r in releves.get(oid, ()) if debut <= r[0] <= t + RELEVES_APRES_S]
         if sum(1 for r in gardes if t - RELEVES_EXIGES_SUR_S <= r[0] < t) < RELEVES_EXIGES:
+            continue
+        if not _a_vole(releves.get(oid, ()), toucher, decollage):
             continue
         lieu = toucher["lieu"] or lieu_land
         retenus.append({
