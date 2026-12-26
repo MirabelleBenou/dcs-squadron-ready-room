@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Squadron: altitudes in metres and feet**
+- The flight sheet, the altitude profile and the wrecks on the operations map give every altitude in metres and in feet.
+- An aircraft that touches the ground again on take-off no longer gets a landing profile.
+
 **Flight sheet: landing profile**
 - "Landing profile", in the flight log's header, shows each landing: height, ground speed and, on a known runway, the offset from the centreline, down to touchdown. The last kilometre for a helicopter, the last three for a plane.
 - Touchdown speed, distance from the threshold, offset and average descent are given as facts, without a score. Heights read in metres and feet, speeds in km/h and knots. It needs the DCS server log; runways are known on Caucasus, Germany Cold War and Syria.

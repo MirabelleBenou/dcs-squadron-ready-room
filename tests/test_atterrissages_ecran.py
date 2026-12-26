@@ -220,10 +220,10 @@ def test_les_quatre_faits_selon_l_appareil_et_la_piste(ecran):
     choix.nth(0).click()
     assert page.locator("#att-corps figcaption").all_inner_texts()[:2] == [
         "HAUTEUR AU-DESSUS DU TOUCHER (m · ft)", "VITESSE SOL (km/h · kt)"]
-    assert page.locator("#att-corps .att-lib").last.inner_text() == "DESCENTE, 20 DERNIÈRES s"
+    assert page.locator("#att-corps .att-lib").last.inner_text() == "DESCENTE, 20 DERNIÈRES\u00a0s"
     choix.nth(3).click()
     assert page.locator("#att-corps .att-lib").all_inner_texts()[1:] == [
-        "À 500 m DU TOUCHER", "SOUS 20 km/h", "DESCENTE, 10 DERNIERS m"]
+        "À 500\u00a0m DU TOUCHER", "SOUS 20 km/h", "DESCENTE, 10 DERNIERS\u00a0m"]
 
 
 def test_deux_atterrissages_le_choix_et_la_langue(ecran):

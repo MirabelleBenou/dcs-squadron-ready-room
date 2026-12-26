@@ -544,7 +544,7 @@ const I18N = {
     carte_route_echec:"Route non enregistrée",
     carte_profil:"Profil d'altitude",
     carte_profil_vide:"Choisissez un pilote (« Pilote affiché ») pour voir son profil d'altitude.",
-    carte_alt_max:"max {m} m",
+    carte_alt_max:"max {alt}",
     carte_alt_aucune:"aucune altitude dans la piste de ce pilote",
     carte_tir:"Tir",
     carte_touche:"Coup au but",
@@ -966,12 +966,12 @@ const I18N = {
     att_axe:"dans l'axe",
     att_gauche:"à gauche",
     att_droite:"à droite",
-    att_a:"À {m} m du toucher",
+    att_a:"À {m}\u00a0m du toucher",
     att_haut:"m de haut",
     att_lent:"Sous 20 km/h",
     att_avant:"avant le toucher",
-    att_descente_20s:"Descente, 20 dernières s",
-    att_descente_10m:"Descente, 10 derniers m",
+    att_descente_20s:"Descente, 20 dernières\u00a0s",
+    att_descente_10m:"Descente, 10 derniers\u00a0m",
     att_g_hauteur:"Hauteur au-dessus du toucher (m · ft)",
     att_g_vitesse:"Vitesse sol (km/h · kt)",
     att_g_axe:"Écart à l'axe de la piste (m)",
@@ -2426,7 +2426,7 @@ const I18N = {
     carte_route_echec:"Route not saved",
     carte_profil:"Altitude profile",
     carte_profil_vide:"Pick a pilot (“Pilot shown”) to see their altitude profile.",
-    carte_alt_max:"max {m} m",
+    carte_alt_max:"max {alt}",
     carte_alt_aucune:"no altitude in this pilot's track",
     carte_tir:"Shot",
     carte_touche:"Hit",
@@ -2842,12 +2842,12 @@ const I18N = {
     att_axe:"on the centreline",
     att_gauche:"to the left",
     att_droite:"to the right",
-    att_a:"{m} m before touchdown",
+    att_a:"{m}\u00a0m before touchdown",
     att_haut:"m high",
     att_lent:"Below 20 km/h",
     att_avant:"before touchdown",
-    att_descente_20s:"Descent, last 20 s",
-    att_descente_10m:"Descent, last 10 m",
+    att_descente_20s:"Descent, last 20\u00a0s",
+    att_descente_10m:"Descent, last 10\u00a0m",
     att_g_hauteur:"Height above touchdown (m · ft)",
     att_g_vitesse:"Ground speed (km/h · kt)",
     att_g_axe:"Offset from runway centreline (m)",
@@ -10218,6 +10218,10 @@ function fmtAltM(v){
   if(v==null) return null;
   return Math.round(v).toLocaleString(currentLang==="fr" ? "fr-FR" : "en-US");
 }
+// Lot « Les altitudes dans les deux unités » (rr-v2.0.1+21) : les pieds d'une altitude en mètres, et « 10 902 m · 35 768 ft »
+// (espaces insécables : la ligne se coupe après le « · »). `ATT_PIEDS` est posé plus bas, ces fonctions ne se jouent qu'à l'écran.
+function fmtAltFt(v){ return fmtAltM(v * ATT_PIEDS); }
+function fmtAltDouble(v){ return `${fmtAltM(v)}\u00a0m\u00a0· ${fmtAltFt(v)}\u00a0ft`; }
 
 // Lot rr-v1.1.0+25 : la vitesse max (m/s) en km/h puis en nœuds ; inconnue -> « — ».
 function fmtVitesseMax(v){
@@ -10959,10 +10963,12 @@ function flightViewHtml(f){
   const bilanText = bilan>0 ? `+${bilan}` : String(bilan);
   const issue = flightIssue(stats);
   const altFmt = fmtAltM(synth.alt_max);
-  const altHtml = altFmt!=null ? `${altFmt}&nbsp;<small>m ASL</small>` : "—";
+  // Lot « Les altitudes dans les deux unités » : les mètres, puis les pieds sur leur ligne (la colonne d'une tablette en portrait est étroite).
+  const altHtml = altFmt!=null ? `${altFmt}&nbsp;<small>m</small>` : "—";
+  const altPiedsHtml = altFmt!=null ? `<div class="v v-agl">${fmtAltFt(synth.alt_max)}&nbsp;<small>ft&nbsp;ASL</small></div>` : "";
   // Lot rr-v1.3.0+16 : la hauteur max au-dessus du sol (`.rrlog` v6) sur sa ligne sous l'ASL ; inconnue -> aucune ligne (R1381).
   const aglFmt = fmtAltM(synth.agl_max);
-  const aglHtml = aglFmt!=null ? `<div class="v v-agl">${aglFmt}&nbsp;<small>m AGL</small></div>` : "";
+  const aglHtml = aglFmt!=null ? `<div class="v v-agl">${aglFmt}&nbsp;<small>m</small>&nbsp;· ${fmtAltFt(synth.agl_max)}&nbsp;<small>ft&nbsp;AGL</small></div>` : "";
 
   // .kick = titre de mission · date (brief §4). Session déjà chargée par
   // ④ (renderFlight() la résout de même) ; pas de repli inventé -- pas de
@@ -11004,7 +11010,7 @@ function flightViewHtml(f){
     <div class="stats${f.periode ? " jn-large" : ""}">
       <div class="stat"><div class="v">${killsN}</div><div class="l">${escapeHtml(t("flight_stat_kills"))}</div></div>
       <div class="stat${f.periode ? " jn-vol" : ""}"><div class="v">${escapeHtml(fmtDuree(synth.rrlog_vol && !auSiege ? synth.rrlog_vol.temps_vol_s : synth.flight_time_s))}${periodeEtiquetteHtml(f)}</div><div class="l">${escapeHtml(t(synth.rrlog_vol && !auSiege ? "flight_stat_airtime" : "flight_stat_time"))}</div>${synth.rrlog_vol && !auSiege && synth.rrlog_vol.sorties > 1 ? `<div class="v v-vit">${escapeHtml(t("flight_sorties_n").replace("{n}", synth.rrlog_vol.sorties))}</div>` : ""}</div>
-      <div class="stat"><div class="v">${altHtml}</div>${aglHtml}<div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit">${fmtVitesseMax(synth.vitesse_max)}</div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
+      <div class="stat"><div class="v">${altHtml}</div>${altPiedsHtml}${aglHtml}<div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit">${fmtVitesseMax(synth.vitesse_max)}</div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
       <div class="stat"><div class="v">${escapeHtml(bilanText)}</div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
     </div>
     ${auSiege ? `<p class="note">${escapeHtml(t("eq_synthese").replace("{de}", fmtTplus(auSiege.t_debut)).replace("{a}", fmtTplus(auSiege.t_fin)))} · ${escapeHtml(siegeLibelle(f.aircraft_type, auSiege.siege))}</p>` : ""}
@@ -13740,7 +13746,7 @@ function carteProfilHtml(){
   let amax = 0;
   objets.forEach(o=> o.morceaux.forEach(m=> (m.alt || []).forEach(a=>{ if(a != null && a > amax) amax = a; })));
   const tete = `<div class="carte-profil-tete"><span class="carte-profil-titre">${escapeHtml(t("carte_profil"))}</span><span class="carte-profil-nom">${escapeHtml(nom)}</span>`
-    + `<span class="carte-profil-max">${escapeHtml(amax ? carteFmt("carte_alt_max", {m: amax.toLocaleString(currentLang)}) : t("carte_alt_aucune"))}</span></div>`;
+    + `<span class="carte-profil-max">${escapeHtml(amax ? carteFmt("carte_alt_max", {alt: fmtAltDouble(amax)}) : t("carte_alt_aucune"))}</span></div>`;
   if(!amax) return tete;
   const pas = carteProfilPas(amax), haut = Math.ceil(amax / pas) * pas, T = e.tmax || 1;
   const X = (s)=> (s / T * 1000).toFixed(1), Y = (a)=> (100 - a / haut * 100).toFixed(2);
@@ -13769,12 +13775,17 @@ function carteProfilHtml(){
       <line x1="${xT}" x2="${xT}" y1="0" y2="100" class="carte-profil-curseur"/>
     </svg>`;
   const lab = grille.concat([haut]).map(a=> `<span style="top:${Y(a)}%">${a.toLocaleString(currentLang)}</span>`).join("");
+  // Lot « Les altitudes dans les deux unités » : les mêmes graduations en pieds, à droite.
+  const pieds = grille.concat([haut]).map(a=> `<span style="top:${Y(a)}%">${fmtAltFt(a)}</span>`).join("");
   const quart = [];
   for(let s = 900; s < T * 0.94; s += 900) quart.push(s);   // un repère tous les quarts d'heure, aucun contre le bord droit
   const labT = quart.map(s=> `<span style="left:${(s / T * 100).toFixed(2)}%">${escapeHtml(carteHeure(s))}</span>`).join("");
-  const bulle = aT != null ? `<span class="carte-profil-bulle" style="left:${(Math.min(e.t, T) / T * 100).toFixed(2)}%;top:${Y(aT)}%">${aT.toLocaleString(currentLang)} m</span>` : "";
-  return tete + `<div class="carte-profil-corps"><div class="carte-profil-alt">${lab}</div><div class="carte-profil-trace">${svg}${bulle}</div>
-      <div></div><div class="carte-profil-temps">${labT}</div></div>`;
+  // La bulle porte les deux unités : à droite du curseur dans le premier tiers de la trace, centrée sur lui dans le deuxième,
+  // à sa gauche dans le dernier.
+  const part = Math.min(e.t, T) / T, cote = part < 1/3 ? "" : part < 2/3 ? " milieu" : " fin";
+  const bulle = aT != null ? `<span class="carte-profil-bulle${cote}" style="left:${(part * 100).toFixed(2)}%;top:${Y(aT)}%">${fmtAltDouble(aT)}</span>` : "";
+  return tete + `<div class="carte-profil-corps"><div class="carte-profil-alt">${lab}</div><div class="carte-profil-trace">${svg}${bulle}</div><div class="carte-profil-pieds">${pieds}</div>
+      <div class="carte-profil-unite">m</div><div class="carte-profil-temps">${labT}</div><div class="carte-profil-unite">ft</div></div>`;
 }
 // Lot « La carte en plein cadre » : le profil est un tiroir posé au-dessus du bandeau « Quand », ouvert par son bouton ; un pilote
 // neuf choisi l'ouvre (le profil apparaissait sous la carte), la même séance le garde tel que l'utilisateur l'a laissé.
@@ -15123,7 +15134,7 @@ function carteFicheHtml(p){
     liste.forEach(k=>{ const n = carteNomActeur(k.vol, carteLibType(k.tireur_cle, k.tireur_type)); q.set(n, (q.get(n) || 0) + 1); });
     return [...q.entries()].map(([n, c])=> escapeHtml(n) + (c > 1 ? " ×" + c : "")).join(", ");
   };
-  let h = `<b>${escapeHtml(carteLibType(p.type, p.nom))}</b><br>${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[p.camp]))} · ${escapeHtml(catLabel(p.categorie))}${p.alt != null ? " · " + p.alt + " m" : ""}`;
+  let h = `<b>${escapeHtml(carteLibType(p.type, p.nom))}</b><br>${escapeHtml(t("carte_camp_" + CARTE_CLE_CAMP[p.camp]))} · ${escapeHtml(catLabel(p.categorie))}${p.alt != null ? " · " + fmtAltDouble(p.alt) : ""}`;
   if(tirs.length){
     h += `<br>${escapeHtml(t("carte_detruit_par"))} ${noms(tirs)}${p.homonymes === 1 && tirs[0].arme ? " — " + escapeHtml(libArme(tirs[0].arme)) + ", " + escapeHtml(carteHeure(tirs[0].t)) : ""}`;
   }
