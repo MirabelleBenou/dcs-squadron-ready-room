@@ -13254,6 +13254,15 @@ function carteRouteSurCarte(){
   });
 }
 
+// Le retrait d'un cadrage, en plus des marges : quand la séance a une route et que le tiroir laisse peu de carte, il se réduit (un sixième
+// de ce qui reste), sans quoi le cadrage n'aurait plus de place. Sans route : le retrait d'usage.
+function carteRouteRetrait(carte, usage){
+  if(!carteRoutesPresentes()) return usage;
+  const m = carte.getPadding(), c = carte.getContainer();
+  const libre = Math.min(c.clientWidth - (m.left || 0) - (m.right || 0), c.clientHeight - (m.top || 0) - (m.bottom || 0));
+  return Math.max(0, Math.min(usage, Math.floor(libre / 6)));
+}
+
 /* La case, le tiroir et le choix à la main. */
 function carteSvgRoute(ink, papier){
   return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M2 14 L10 6 L18 11" fill="none" stroke="${ink}" stroke-width="2.4"/><circle cx="10" cy="6" r="3" fill="${papier}" stroke="${ink}" stroke-width="1.6"/></svg>`;
@@ -13283,14 +13292,25 @@ function carteRouteParties(r, avecNom){
   if(r.par) parties.push(["carte_route_de", callsign(r.par)]);
   return parties;
 }
+// Les libellés se calculent une fois par réponse de `/routes` et par langue, pas à chaque redessin de la lecture.
+const carteRouteNoms = new WeakMap();   // réponse -> {langue, noms : route -> [texte, html]}
 function carteRouteLibelle(r, marque){
-  const bref = (x)=> carteRouteParties(x).map(([cle, nom])=> carteFmt(cle, {nom})).join(" · ");
-  const double = CARTE_ROUTES.routes.some(o=> o !== r && bref(o) === bref(r));
-  return carteRouteParties(r, double).map(([cle, nom])=> {
-    if(!marque) return cle ? carteFmt(cle, {nom}) : nom;
-    const balise = cle === "carte_route_vol" ? "b" : "span";
-    return (cle ? escapeHtml(t(cle)) : "{nom}").split("{nom}").join(`<${balise} translate="no">${escapeHtml(nom)}</${balise}>`);
-  }).join(" · ");
+  let connus = carteRouteNoms.get(CARTE_ROUTES);
+  if(!connus || connus.langue !== currentLang){
+    const texte = (parties)=> parties.map(([cle, nom])=> cle ? carteFmt(cle, {nom}) : nom).join(" · ");
+    const html = (parties)=> parties.map(([cle, nom])=>{
+      const balise = cle === "carte_route_vol" ? "b" : "span";
+      return (cle ? escapeHtml(t(cle)) : "{nom}").split("{nom}").join(`<${balise} translate="no">${escapeHtml(nom)}</${balise}>`);
+    }).join(" · ");
+    const brefs = CARTE_ROUTES.routes.map(o=> texte(carteRouteParties(o))), vus = new Map();
+    brefs.forEach(b=> vus.set(b, (vus.get(b) || 0) + 1));
+    connus = {langue:currentLang, noms:new Map(CARTE_ROUTES.routes.map((o, i)=>{
+      const parties = carteRouteParties(o, vus.get(brefs[i]) > 1);
+      return [o, [texte(parties), html(parties)]];
+    }))};
+    carteRouteNoms.set(CARTE_ROUTES, connus);
+  }
+  return connus.noms.get(r)[marque ? 1 : 0];
 }
 // La liste de l'App, pour qui a le droit de choisir : « Automatique » (qui dit ce qu'elle donne quand rien n'est choisi à la main), les
 // routes reçues, « Aucune route ».
@@ -13300,7 +13320,7 @@ function carteRouteListeHtml(x){
   const auto = manuel ? t("carte_route_auto")
     : x.route ? carteFmt("carte_route_auto_de", {route:carteRouteLibelle(x.route)}) : t("carte_route_auto_aucune");
   const option = (v, lib)=> `<option value="${escapeAttr(v)}"${v === choisi ? " selected" : ""}>${escapeHtml(lib)}</option>`;
-  return `<label class="sr-only" for="carte-route-choix">${escapeHtml(t("carte_route_choix"))}</label><span class="chip simsw"><select id="carte-route-choix" data-carte-route>`
+  return `<label class="sr-only" for="carte-route-choix">${escapeHtml(t("carte_route_choix"))}</label><span class="chip simsw"><select id="carte-route-choix" data-carte-route="${escapeAttr(x.vol)}">`
     + option("auto", auto) + CARTE_ROUTES.routes.map(r=> option("c:" + r.cle, carteRouteLibelle(r))).join("") + option("non", t("carte_route_non"))
     + `</select></span>`;
 }
@@ -13371,30 +13391,30 @@ function carteRouteTiroir(el){
     poser("e", atteint && h.ecart != null ? h.ecart : "–", !atteint || h.ecart == null);
   });
   const bouton = el.querySelector("#carte-route-choix-lb");
-  if(bouton && carteRouteEcrit) bouton.setAttribute("aria-disabled", "true");
+  if(bouton && carteRouteEcrits.has(CARTE_ID)) bouton.setAttribute("aria-disabled", "true");
   else if(bouton) bouton.removeAttribute("aria-disabled");
 }
-// « Automatique » retire le choix, le reste le pose ; la réponse remplace les routes, sans message. Pendant l'écriture, la liste ne se touche
-// pas. Un refus : le message du serveur, la liste revient à ce qui est, et les routes se relisent.
-let carteRouteEcrit = false;
-async function carteRouteChoisir(valeur){
-  const x = carteRouteCourante(), id = CARTE_ID;
-  if(!x || !x.info || carteRouteEcrit) return;
-  carteRouteEcrit = true;
+// « Automatique » retire le choix, le reste le pose ; la réponse remplace les routes, sans message. L'écriture va au vol pour lequel la liste
+// s'est ouverte, et appartient à sa séance : pendant ce temps, la liste de cette séance ne se touche pas. Un refus : le message du serveur, la
+// liste revient à ce qui est, et les routes se relisent.
+const carteRouteEcrits = new Set();   // les séances qui ont une écriture en cours
+async function carteRouteChoisir(vol, valeur){
+  const id = CARTE_ID;
+  if(!carteRoutesPresentes() || !CARTE_ROUTES.vols[vol] || carteRouteEcrits.has(id)) return;
+  carteRouteEcrits.add(id);
   carteRouteLecture++;   // une lecture partie avant l'écriture ne l'emporte plus
   carteProfilMaj();
   let corps = null;
   try {
-    corps = await apiFetch(`/api/debrief/sessions/${id}/flights/${x.vol}/route`, valeur === "auto" ? {method:"DELETE"}
+    corps = await apiFetch(`/api/debrief/sessions/${id}/flights/${vol}/route`, valeur === "auto" ? {method:"DELETE"}
       : {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({cle: valeur === "non" ? null : valeur.slice(2)})});
   } catch(e){
     showToast((e && typeof e.detail === "string" && e.detail) || t("carte_route_echec"), "erreur");
   }
-  carteRouteEcrit = false;
-  if(CARTE_ID === id){
-    if(corps){ carteRouteLecture++; carteRoutesRecevoir(corps); }
-    else carteRoutesLire(id);
-  }
+  carteRouteEcrits.delete(id);
+  if(CARTE_ID !== id) return;   // une autre séance est à l'écran : le retour ne touche pas à son tiroir
+  if(corps){ carteRouteLecture++; carteRoutesRecevoir(corps); }
+  else carteRoutesLire(id);
   const tiroir = $("#carte-profil");
   if(tiroir) tiroir.carteRouteHtml = null;   // la liste dit de nouveau ce qui est
   carteProfilMaj();
@@ -13466,7 +13486,7 @@ function carteOngletsMaj(){
   if(!ancien || carteRoutesPresentes() === ancien.classList.contains("carte-onglets")) return;
   const tenait = ancien.contains(document.activeElement);
   ancien.outerHTML = carteProfilBoutonHtml();
-  if(tenait) bande.querySelector('[data-carte-profil="alt"], [data-carte-profil]').focus({preventScroll:true});
+  if(tenait) (bande.querySelector('[data-carte-profil="alt"]') || bande.querySelector("[data-carte-profil]")).focus({preventScroll:true});
 }
 function carteProfilMaj(){
   const el = $("#carte-profil");
@@ -13767,7 +13787,7 @@ function wireCarteMount(){
   }, true));
   mount.addEventListener("change", (e)=>{
     if(!CARTE || !carteEtat) return;
-    if(e.target.matches("[data-carte-route]")){ carteRouteChoisir(e.target.value); return; }
+    if(e.target.matches("[data-carte-route]")){ carteRouteChoisir(e.target.dataset.carteRoute, e.target.value); return; }
     const e0 = carteEtat, choix = e.target.dataset && e.target.dataset.carteSel;
     if(choix){
       if(choix === "ia") e0.iaChoix = e.target.value;
@@ -13781,7 +13801,9 @@ function wireCarteMount(){
         rrListesDessinees(mount);   // le bouton dessiné reprend le texte de la liste refaite
       }
       carteRafraichirMarques();
-      if(carteMap) carteMap.fitBounds(carteBornes(), {padding:50, duration:0});
+      // Lot « La route prévue » : le tiroir vient de s'ouvrir -- la marge des pièces d'abord, puis l'unique cadrage.
+      if(carteRoutesPresentes()) carteMarges();
+      if(carteMap) carteMap.fitBounds(carteBornes(), {padding:carteRouteRetrait(carteMap, 50), duration:0});
       return;
     }
     const k = e.target.dataset && e.target.dataset.k;
@@ -14515,7 +14537,7 @@ function carteCommandesPoser(carte){
   carte.on("rotate", maj);
   maj();
   // « Vue d'ensemble » : le cadrage de l'ouverture (carteBornes), pour dézoomer d'un seul doigt.
-  ensemble.addEventListener("click", ()=>{ if(carteMap === carte) carte.fitBounds(carteBornes(), {padding:40}); });
+  ensemble.addEventListener("click", ()=>{ if(carteMap === carte) carte.fitBounds(carteBornes(), {padding:carteRouteRetrait(carte, 40)}); });
   nord.addEventListener("click", ()=>{ if(carteMap === carte) carte.resetNorth(); });   // la boussole remet le nord ; elle ne se tire pas
 }
 
@@ -14562,7 +14584,7 @@ function carteCreer(ml, fond, images, cadrage, jeton){
   // La marge des pièces posées d'abord, puis le cadrage (celui d'avant le redessin, ou la session entière).
   carte.setPadding(carteMesurerMarges() || {top:0, right:0, bottom:0, left:0});
   if(cadrage) carte.jumpTo(cadrage);
-  else carte.fitBounds(carteBornes(), {padding:40, duration:0});
+  else carte.fitBounds(carteBornes(), {padding:carteRouteRetrait(carte, 40), duration:0});
   Object.entries(images).forEach(([k, v])=> carte.addImage(k, v));
   carteCommandesPoser(carte);
   carte.addControl(new ml.ScaleControl({unit:"metric"}), "bottom-left");

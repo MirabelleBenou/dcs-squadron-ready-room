@@ -4155,6 +4155,19 @@ html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-rt-src{
 #view-carte .carte-rt tr.fort td{font-weight:700;}
 #view-carte .carte-rt td.sans{color:var(--text-mute);font-weight:400;}
 #view-carte .carte-rt tbody tr:last-child > *{border-bottom:0;}
+/* Le téléphone court, seulement quand le tiroir montre la route : la tête tient sur un rang (le titre et le nom ne sont plus que lus), les
+   deux boutons de la carte se posent côte à côte et l'échelle se cache, pour que le tiroir ne couvre rien. */
+@media (max-height:760px){
+  html[data-layout="compact"] #view-carte:has(.carte-profil:not([hidden]) .carte-rt) .carte-cmd-groupe{flex-direction:row;}
+  html[data-layout="compact"] #view-carte:has(.carte-profil:not([hidden]) .carte-rt) .carte-cmd:first-child{border-radius:var(--radius) 0 0 var(--radius);}
+  html[data-layout="compact"] #view-carte:has(.carte-profil:not([hidden]) .carte-rt) .carte-cmd + .carte-cmd{margin:0 0 0 -1px;border-radius:0 var(--radius) var(--radius) 0;}
+  html[data-layout="compact"] #view-carte:has(.carte-profil:not([hidden]) .carte-rt) .maplibregl-ctrl-scale{display:none;}
+  html[data-layout="compact"] #view-carte .carte-profil .carte-rt-tete:has(~ .carte-rt-cadre){flex-wrap:nowrap;}
+  html[data-layout="compact"] #view-carte .carte-rt-tete:has(~ .carte-rt-cadre) > :is(.carte-profil-titre,.carte-profil-nom){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);}
+  html[data-layout="compact"] #view-carte .carte-profil .carte-rt-tete:has(~ .carte-rt-cadre) .carte-rt-src{order:0;flex:1 1 0;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;}
+  html[data-layout="compact"] #view-carte .carte-profil .carte-rt-src .chip{padding-block:0;}
+  html[data-layout="compact"] #view-carte .carte-profil .carte-rt :is(th,td){padding-block:2px;}
+}
 
 /* Lot « carte-ecran-ajustements » (RR-V1.2.0+10) : au téléphone, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte.
    Lot « La carte en plein cadre » : le bouton du tiroir est à droite de l'étiquette, sur la même ligne. */

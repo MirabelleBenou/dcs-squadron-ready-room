@@ -80,13 +80,14 @@ class Serveur:
     def __init__(self):
         self.reponse, self.pistes = _monde()
         self.routes = _routes()
+        self.routes_s2 = {"id": "S2", "jour": None, "peut_choisir": False, "routes": [], "vols": {}}
         self.ecriture = None          # (statut, corps) des `PUT` et `DELETE`
         self.retenir = False
         self.retenues = []            # (route, statut, corps)
         self.demandes = []            # (méthode, chemin, corps)
 
-    def rendre(self):
-        route, statut, corps = self.retenues.pop(0)
+    def rendre(self, rang=0):
+        route, statut, corps = self.retenues.pop(rang)
         route.fulfill(status=statut, content_type="application/json", body=json.dumps(corps))
 
     def repondre(self, route):
@@ -112,12 +113,12 @@ class Serveur:
                  "/api/referentiels/libelles": {"types": {}, "armes": {}}, "/api/events": [],
                  "/api/hebdo": {"current_week": semaine, "next_week": semaine, "members": []},
                  "/api/debrief/sessions/S1/carte": self.reponse, "/api/debrief/sessions/S1/pistes": self.pistes,
-                 "/api/debrief/sessions/S2/carte": {**self.reponse, "id": "S2"}, "/api/debrief/sessions/S2/pistes": {**self.pistes, "id": "S2"},
-                 "/api/debrief/sessions/S2/routes": {"id": "S2", "jour": None, "peut_choisir": False, "routes": [], "vols": {}}}
-        if chemin.startswith("/api/debrief/sessions/S1/") and chemin.endswith(("/routes", "/route")):
+                 "/api/debrief/sessions/S2/carte": {**self.reponse, "id": "S2"}, "/api/debrief/sessions/S2/pistes": {**self.pistes, "id": "S2"}}
+        if chemin.startswith("/api/debrief/sessions/S") and chemin.endswith(("/routes", "/route")):
             self.demandes.append((methode, chemin, route.request.post_data))
             if methode == "GET":
-                statut, corps = (self.routes, {"detail": "Panne."}) if isinstance(self.routes, int) else (200, self.routes)
+                lues = self.routes if "/S1/" in chemin else self.routes_s2
+                statut, corps = (lues, {"detail": "Panne."}) if isinstance(lues, int) else (200, lues)
             else:
                 statut, corps = self.ecriture
             if self.retenir:
@@ -377,8 +378,13 @@ def test_les_trois_modes_d_heure(ouvrir) -> None:
 def test_les_onglets_les_deux_vols_et_la_memoire(ouvrir) -> None:
     serveur = Serveur()
     del serveur.routes["vols"]["F2"]                              # Bravo : aucune route, son vol n'a pas de trajectoire
+    serveur.retenir = True
     page = ouvrir(serveur)
+    page.locator(".carte-bande > [data-carte-profil]").focus()    # les routes arrivent : le focus reste au profil
+    serveur.retenir = False
+    serveur.rendre()
     page.locator(".carte-onglets").wait_for()
+    assert page.evaluate("() => document.activeElement.dataset.carteProfil") == "alt"
     route, profil = page.locator('[data-carte-profil="route"]'), page.locator('[data-carte-profil="alt"]')
     tiroir = page.locator("#carte-profil")
     assert tiroir.is_hidden() and route.inner_text().upper() == "ROUTE" and profil.inner_text().upper() == "PROFIL D'ALTITUDE"
@@ -486,11 +492,20 @@ def test_la_liste_et_ses_ecritures(ouvrir) -> None:
     page.keyboard.press("Escape")
     serveur.ecriture = (200, copy.deepcopy(serveur.routes))
     serveur.ecriture[1]["vols"]["F1"] = _info("d5/r:e", [_passage(60, 0, 1)] * 3, droit=True, origine="main")
+    serveur.ecriture[1]["vols"]["F3"] = copy.deepcopy(serveur.ecriture[1]["vols"]["F1"])
     serveur.demandes.clear()
     _choisir(page, "Route LIBRE", 1)
     page.wait_for_function("() => document.querySelector('#carte-route-choix-lb').textContent === 'Route LIBRE'")
     assert json.loads(serveur.demandes[0][2]) == {"cle": "d5/r:e"}
     assert _options(page).index("> Route LIBRE") == 5
+    # La lecture passe au second vol du même pilote, même route et même source : la liste ouverte se ferme, l'écriture va à ce vol.
+    bouton.click()
+    _curseur(page, 800)
+    assert page.locator(".rr-liste").count() == 0
+    serveur.demandes.clear()
+    with page.expect_response(lambda r: r.url.endswith("/route")):
+        _choisir(page, "Aucune route")
+    assert serveur.demandes[0][1] == "/api/debrief/sessions/S1/flights/F3/route"
 
 
 def test_un_refus_le_dit_et_relit(ouvrir) -> None:
@@ -525,6 +540,98 @@ def test_la_reponse_d_une_autre_seance_est_ignoree(ouvrir) -> None:
     page.wait_for_timeout(200)
     _alpha(page)
     assert page.locator(".carte-onglets, .carte-rp").count() == 0
+    # Une écriture lente de S1 ne bloque pas la liste de S2, et son retour ne touche pas au tiroir de S2.
+    serveur.retenir = False
+    serveur.routes = _routes(droit=True)
+    serveur.routes_s2 = {**_routes(droit=True), "id": "S2"}
+
+    def aller(seance):
+        page.evaluate(f"location.hash = '#debrief/carte/{seance}'")
+        page.locator(".carte-onglets").wait_for()
+        _attendre_carte(page)
+        _alpha(page)
+
+    aller("S1")
+    serveur.ecriture = (200, copy.deepcopy(serveur.routes))
+    serveur.retenir = True
+    _choisir(page, "Vol SHARK")
+    page.wait_for_function("() => document.querySelector('#carte-route-choix-lb').getAttribute('aria-disabled') === 'true'")
+    serveur.retenir = False
+    aller("S2")
+    bouton = page.locator("#carte-route-choix-lb")
+    assert bouton.get_attribute("aria-disabled") is None
+    serveur.ecriture = (200, copy.deepcopy(serveur.routes_s2))
+    serveur.demandes.clear()
+    with page.expect_response(lambda r: r.url.endswith("/route")):
+        _choisir(page, "Vol SHARK")
+    assert serveur.demandes[0][:2] == ("PUT", "/api/debrief/sessions/S2/flights/F1/route")
+    page.wait_for_function("() => !document.querySelector('#carte-route-choix-lb').hasAttribute('aria-disabled')")
+    bouton.click()
+    with page.expect_response(lambda r: r.url.endswith("/S1/flights/F1/route")):
+        serveur.rendre(-1)                                        # l'écriture de S1, la dernière retenue
+    page.wait_for_timeout(200)
+    assert page.locator(".rr-liste").count() == 1
+
+
+def _cadrage_sous_le_tiroir(ouvrir, taille):
+    serveur = Serveur()
+    page = ouvrir(serveur, taille)
+    page.locator(".carte-onglets").wait_for()
+    _curseur(page, 300)
+    page.evaluate("""() => { const c = window.__carte, f = c.fitBounds.bind(c); window.__cadrages = 0;
+        c.fitBounds = (...a) => { window.__cadrages++; return f(...a); }; }""")
+    _pilote(page, "Alpha")                                        # le tiroir s'ouvre avec ce choix
+    page.wait_for_timeout(300)
+    page.wait_for_function("() => !window.__carte.isMoving()")
+    assert page.evaluate("() => window.__cadrages") == 1
+    # La route et les trajectoires du pilote sont toutes au-dessus du tiroir.
+    points = [[p["lon"], p["lat"]] for p in serveur.routes["routes"][0]["points"]]
+    for o in serveur.pistes["objets"]:
+        if o["vol"] in ("F1", "F3"):
+            points += [list(c) for m in o["morceaux"] for c in zip(m["lon"], m["lat"])]
+    bas = page.evaluate("""ps => Math.max(...ps.map(p => window.__carte.project(p).y)) + window.__carte.getContainer().getBoundingClientRect().top""", points)
+    assert bas <= page.locator("#carte-profil").bounding_box()["y"]
+
+
+def test_le_cadrage_se_fait_sous_le_tiroir_ouvert(ouvrir) -> None:
+    for taille in (LARGE, TELEPHONE):
+        _cadrage_sous_le_tiroir(ouvrir, taille)
+
+
+def test_une_lecture_partie_avant_l_ecriture_ne_l_emporte_pas(ouvrir) -> None:
+    serveur = Serveur()
+    serveur.routes = _routes(droit=True)
+    page = ouvrir(serveur)
+    page.locator(".carte-onglets").wait_for()
+    _alpha(page)
+    ancienne = _routes(droit=True)
+    ancienne["routes"].append(_route("d9/v:z", "TARDIVE", copy.deepcopy(DROITE)))
+
+    def relire():   # la lecture part et reste en attente
+        page.locator('[data-module-nav="debrief"] button[data-nav="missions"]').click()
+        with page.expect_request(lambda r: r.url.endswith("/S1/routes")):
+            page.evaluate("location.hash = '#debrief/carte/S1'")
+        _attendre_carte(page)
+        _alpha(page)
+
+    def rendre(rang=0):
+        with page.expect_response(lambda r: r.url.endswith(("/routes", "/route"))):
+            serveur.rendre(rang)
+        page.wait_for_timeout(200)
+
+    serveur.routes = ancienne
+    serveur.ecriture = (200, _routes(droit=True, F1=_info("d2/v:b", [_passage(60, 0, 1)] * 3, droit=True, origine="main")))
+    serveur.retenir = True
+    relire()                                                      # partie avant l'écriture
+    _choisir(page, "Vol SHARK")
+    page.wait_for_function("() => document.querySelector('#carte-route-choix-lb').getAttribute('aria-disabled') === 'true'")
+    rendre()                                                      # revenue pendant l'écriture
+    assert not any("TARDIVE" in o for o in _options(page))
+    relire()                                                      # partie pendant l'écriture
+    rendre()                                                      # l'écriture revient
+    assert "> Vol SHARK · travail de Rover" in _options(page)
+    rendre()                                                      # puis la lecture, avec ce qui n'est plus
+    assert "> Vol SHARK · travail de Rover" in _options(page) and not any("TARDIVE" in o for o in _options(page))
 
 
 def test_les_noms_s_echappent(ouvrir) -> None:
