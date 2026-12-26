@@ -4109,7 +4109,7 @@ html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{displ
 #view-carte{--carte-route-encre:#28221a;--carte-route-creme:#f4ecd8;}
 #view-carte .carte-rp{width:0;height:0;pointer-events:none;}
 #view-carte .carte-rp-n{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;border-radius:50%;
-  background:var(--carte-route-encre);color:var(--carte-route-creme);border:1.5px solid var(--carte-route-creme);font-family:var(--font-mono);font-weight:600;font-size:var(--fs-xs);line-height:1;}
+  vertical-align:middle;background:var(--carte-route-encre);color:var(--carte-route-creme);border:1.5px solid var(--carte-route-creme);font-family:var(--font-mono);font-weight:600;font-size:var(--fs-xs);line-height:1;}
 #view-carte .carte-rp > .carte-rp-n{position:absolute;transform:translate(-50%,-50%);}
 #view-carte .manque .carte-rp-n{background:var(--carte-route-creme);color:var(--carte-route-encre);border:2px dashed var(--carte-route-encre);}
 #view-carte .carte-rp-lab{position:absolute;left:14px;top:-11px;display:flex;flex-direction:column;padding:0 var(--sp-4);background:var(--paper);color:var(--ink);
@@ -4118,6 +4118,41 @@ html[data-layout="compact"] #view-carte.carte-tiroir-ouvert .carte-panneau{displ
 #view-carte .carte-rp-nom{font-family:var(--font-label);font-weight:600;letter-spacing:.05em;}
 #view-carte .carte-rp-p{color:var(--text-dim);}
 #view-carte .carte-rp.mini .carte-rp-lab{flex-direction:row;gap:var(--sp-8);top:-9px;}
+/* La case sous « Pilote affiché », puis les deux boutons au bout du bandeau : empilés ; en ligne là où le bandeau passe en rangs. */
+#view-carte .carte-leg:has(input[data-k="couche:route"]){margin-top:var(--sp-8);}
+#view-carte .carte-bande .carte-onglets{grid-column:3;grid-row:1 / span 3;display:flex;flex-direction:column;}
+#view-carte .carte-onglets .carte-profil-btn + .carte-profil-btn{border-top:0;}
+#view-carte .carte-onglet-court{display:none;}
+html[data-layout="compact"] #view-carte .carte-bande .carte-onglets,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-bande .carte-onglets{grid-column:2;grid-row:1;flex-direction:row;}
+html[data-layout="compact"] #view-carte .carte-onglets .carte-profil-btn,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-onglets .carte-profil-btn{min-width:44px;padding:0 var(--sp-8);}
+html[data-layout="compact"] #view-carte .carte-onglets .carte-profil-btn + .carte-profil-btn,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-onglets .carte-profil-btn + .carte-profil-btn{border-top:1.5px solid var(--ink);border-left:0;}
+html[data-layout="compact"] #view-carte .carte-onglet-court,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-onglet-court{display:inline;}
+html[data-layout="compact"] #view-carte .carte-onglet-long,
+html[data-layout="intermediate"] #view-carte.carte-panneau-ouvert .carte-onglet-long{display:none;}
+/* La tête du tiroir : titre, pilote, puis à droite la source ou la liste et « Masquer » ; au téléphone, la source passe au second rang. */
+#view-carte .carte-rt-tete{align-items:center;}
+#view-carte .carte-rt-src{display:flex;flex:1 1 0;min-width:0;align-items:center;justify-content:flex-end;gap:var(--sp-8);font-size:var(--fs-sm);color:var(--text-mute);}
+#view-carte .carte-rt-src .chip{min-width:0;}
+#view-carte .carte-rt-qui{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#view-carte .carte-rt-voir{flex:none;margin-left:auto;}
+html[data-layout="compact"] #view-carte .carte-rt-tete{flex-wrap:wrap;gap:var(--sp-4) var(--sp-8);}
+html[data-layout="compact"] #view-carte .carte-rt-src{order:1;flex-basis:100%;justify-content:flex-start;flex-wrap:wrap;}
+#view-carte #carte-route-choix-lb-liste li > span{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+/* Le tableau défile de côté dans le tiroir, sa première colonne fixe. */
+#view-carte .carte-rt-cadre{overflow-x:auto;overscroll-behavior-x:contain;margin-bottom:var(--sp-4);}
+#view-carte .carte-rt-cadre:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:-2px;}
+#view-carte .carte-rt{border-collapse:collapse;width:100%;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--ink);}
+#view-carte .carte-rt :is(th,td){padding:var(--sp-4) var(--sp-8);text-align:right;white-space:nowrap;border-bottom:1px solid var(--gridline);font-weight:400;}
+#view-carte .carte-rt thead th{font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.04em;border-bottom:1.5px solid var(--ink);}
+#view-carte .carte-rt th[scope="row"]{position:sticky;left:0;z-index:1;text-align:left;font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);
+  letter-spacing:.06em;text-transform:uppercase;background-color:var(--paper-form);background-image:linear-gradient(var(--veil),var(--veil)),var(--paper-img);background-size:auto,640px auto;}
+#view-carte .carte-rt tr.fort td{font-weight:700;}
+#view-carte .carte-rt td.sans{color:var(--text-mute);font-weight:400;}
+#view-carte .carte-rt tbody tr:last-child > *{border-bottom:0;}
 
 /* Lot « carte-ecran-ajustements » (RR-V1.2.0+10) : au téléphone, « Fermer » bien visible, le « + » de la barre du haut masqué sur la carte.
    Lot « La carte en plein cadre » : le bouton du tiroir est à droite de l'étiquette, sur la même ligne. */

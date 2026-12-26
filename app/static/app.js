@@ -12353,7 +12353,7 @@ let carteLayoutDessine = "";      // le palier du dernier dessin : un changement
 // Lot « La carte en plein cadre » : l'état des pièces posées sur la carte, gardé d'un redessin à l'autre (thème, langue, palier) :
 // le panneau (null = le défaut du palier : ouvert au large et au wide, replié à l'intermédiaire ; gardé d'une séance à l'autre),
 // le tiroir du profil (fermé au changement de séance) et le pilote du dernier dessin du profil (un pilote neuf choisi ouvre le tiroir).
-const CARTE_PLEIN = {panneau:null, profil:false, profilPilote:""};
+const CARTE_PLEIN = {panneau:null, profil:false, profilPilote:"", onglet:null};   // `onglet` : "route" ou "alt" (`null` : pas encore choisi)
 // Lot « La route prévue » (`rr-v2.0.1+18`) : la dernière réponse de `/routes` de la séance (`null` : rien de lu), son texte, et la lecture
 // (ou l'écriture) la plus récente, qui l'emporte.
 let CARTE_ROUTES = null;
@@ -12406,6 +12406,7 @@ async function ensureCarteLoaded(id){
     carteEtat = null;
     CARTE_PLEIN.profil = false;   // le tiroir du profil se ferme au changement de séance (le panneau garde son état)
     CARTE_PLEIN.profilPilote = "";
+    CARTE_PLEIN.onglet = null;
     CARTE_ROUTES = null;   // Lot « La route prévue » : les routes partent avec la séance
     CARTE_ROUTES_TEXTE = "";
     carteRouteLecture++;
@@ -13253,6 +13254,152 @@ function carteRouteSurCarte(){
   });
 }
 
+/* La case, le tiroir et le choix à la main. */
+function carteSvgRoute(ink, papier){
+  return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M2 14 L10 6 L18 11" fill="none" stroke="${ink}" stroke-width="2.4"/><circle cx="10" cy="6" r="3" fill="${papier}" stroke="${ink}" stroke-width="1.6"/></svg>`;
+}
+function carteRouteLegende(){
+  const coche = $('#carte-mount input[data-k="couche:route"]');
+  if(!coche) return;
+  const ligne = coche.closest(".carte-leg");
+  ligne.hidden = !carteRoutesPresentes();
+  coche.checked = carteEtat.couches.route;
+  ligne.classList.toggle("off", !coche.checked);
+}
+function carteRouteBasculer(){
+  carteEtat.couches.route = !carteEtat.couches.route;
+  carteRouteCaseGarder();
+  carteRafraichirMarques();
+}
+// Le pilote a-t-il une route sur l'un de ses vols ?
+function carteRoutePilote(cle){ return [...carteVolsDuPilote(cle)].some(v=> !!carteRouteDe(CARTE_ROUTES.vols[v])); }
+
+// Ce qui nomme une route : son vol (une route dont la clé dit `r:` n'en a pas), sinon son nom ; puis celui qui l'a préparée. Deux routes au
+// même texte : le nom de la route s'ajoute au milieu. `marque` : la version HTML, les noms insérés marqués `translate="no"`.
+function carteRouteParties(r, avecNom){
+  const vol = r.cle.slice(r.cle.indexOf("/") + 1).startsWith("r:") ? "" : String(r.vol || "");
+  const parties = [vol ? ["carte_route_vol", vol] : r.route ? ["carte_route_nom", r.route] : ["carte_route_sans_nom", ""]];
+  if(avecNom && vol && r.route) parties.push(["", r.route]);
+  if(r.par) parties.push(["carte_route_de", callsign(r.par)]);
+  return parties;
+}
+function carteRouteLibelle(r, marque){
+  const bref = (x)=> carteRouteParties(x).map(([cle, nom])=> carteFmt(cle, {nom})).join(" · ");
+  const double = CARTE_ROUTES.routes.some(o=> o !== r && bref(o) === bref(r));
+  return carteRouteParties(r, double).map(([cle, nom])=> {
+    if(!marque) return cle ? carteFmt(cle, {nom}) : nom;
+    const balise = cle === "carte_route_vol" ? "b" : "span";
+    return (cle ? escapeHtml(t(cle)) : "{nom}").split("{nom}").join(`<${balise} translate="no">${escapeHtml(nom)}</${balise}>`);
+  }).join(" · ");
+}
+// La liste de l'App, pour qui a le droit de choisir : « Automatique » (qui dit ce qu'elle donne quand rien n'est choisi à la main), les
+// routes reçues, « Aucune route ».
+function carteRouteListeHtml(x){
+  const manuel = x.info.origine === "main";
+  const choisi = !manuel ? "auto" : x.info.cle ? "c:" + x.info.cle : "non";
+  const auto = manuel ? t("carte_route_auto")
+    : x.route ? carteFmt("carte_route_auto_de", {route:carteRouteLibelle(x.route)}) : t("carte_route_auto_aucune");
+  const option = (v, lib)=> `<option value="${escapeAttr(v)}"${v === choisi ? " selected" : ""}>${escapeHtml(lib)}</option>`;
+  return `<label class="sr-only" for="carte-route-choix">${escapeHtml(t("carte_route_choix"))}</label><span class="chip simsw"><select id="carte-route-choix" data-carte-route>`
+    + option("auto", auto) + CARTE_ROUTES.routes.map(r=> option("c:" + r.cle, carteRouteLibelle(r))).join("") + option("non", t("carte_route_non"))
+    + `</select></span>`;
+}
+function carteRouteTableHtml(points, heures){
+  const dernier = points.length - 1;
+  const rang = (cle, cases, classe)=> `<tr${classe ? ` class="${classe}"` : ""}><th scope="row">${escapeHtml(t(cle))}</th>${cases}</tr>`;
+  const cellule = (texte, sans)=> `<td${sans ? ' class="sans"' : ""}>${escapeHtml(texte)}</td>`;
+  const proche = heures.map((h, i)=>{
+    if(h.km == null) return cellule("–", true);
+    if(h.km === 0 && (i === 0 || i === dernier)) return cellule(t(i === 0 ? "carte_route_decollage" : "carte_route_pose"), true);
+    return cellule(carteRouteDistance(h.km));
+  }).join("");
+  const tetes = points.map((p, i)=> `<th scope="col"${heures[i].passe ? "" : ' class="manque"'} title="${escapeAttr(p.nom || "")}">`
+    + `<span class="carte-rp-n">${i}</span> <span translate="no">${escapeHtml(carteCoupe(p.nom || ""))}</span></th>`).join("");
+  return `<div class="carte-rt-cadre" tabindex="0" role="region" aria-label="${escapeAttr(t("carte_route"))}"><table class="carte-rt">`
+    + `<thead>${rang("carte_route_point", tetes)}</thead><tbody>`
+    + rang("carte_route_prevu", heures.map(h=> cellule(h.prevu == null ? "–" : h.prevu, h.prevu == null)).join(""))
+    + rang("carte_route_reel", heures.map((h, i)=> `<td data-c="r${i}"></td>`).join(""))
+    + rang("carte_route_ecart", heures.map((h, i)=> `<td data-c="e${i}"></td>`).join(""), "fort")
+    + rang("carte_route_proche", proche) + `</tbody></table></div>`;
+}
+function carteRouteHtml(x, heures){
+  if(!x) return `<div class="carte-route"><p class="carte-profil-vide">${escapeHtml(t("carte_route_vide"))}</p></div>`;
+  let source = x.info && x.info.peut_choisir ? carteRouteListeHtml(x)
+    : x.route ? `<span class="carte-rt-qui">${carteRouteLibelle(x.route, true)}</span>` : "";
+  if(x.route && x.info.mode === "ecoule"){   // les temps se comptent depuis un point : la tête le dit
+    const p = x.route.points[x.info.depuis] || {};
+    const point = p.nom ? `<span translate="no" title="${escapeAttr(p.nom)}">${escapeHtml(carteCoupe(p.nom))}</span>`
+      : escapeHtml(`${t("carte_route_point").toLowerCase()} ${x.info.depuis}`);
+    source += `<span class="carte-rt-depuis">${escapeHtml(t("carte_route_depuis")).split("{point}").join(point)}</span>`;
+  }
+  const phrase = x.info && x.info.origine === "main" && !x.info.cle ? "carte_route_sans" : "carte_route_aucune";
+  return `<div class="carte-route"><div class="carte-profil-tete carte-rt-tete"><span class="carte-profil-titre">${escapeHtml(t("carte_route"))}</span>`
+    + `<span class="carte-profil-nom" translate="no">${escapeHtml(flightLabelOf(x.g.v0))}</span>`
+    + (source ? `<span class="carte-rt-src">${source}</span>` : "")
+    + (x.route ? `<button type="button" class="btn btn-sm carte-rt-voir" data-carte-route-voir>${escapeHtml(t(carteEtat.couches.route ? "carte_route_masquer" : "carte_route_afficher"))}</button>` : "")
+    + `</div>`
+    + (x.route ? carteRouteTableHtml(x.route.points, heures) : `<p class="carte-profil-vide">${escapeHtml(t(phrase))}</p>`) + `</div>`;
+}
+// Le tiroir ne se refait que si ce qu'il montre change ; au fil de la lecture et du curseur, seules changent les cases « Réel » et « Écart »
+// d'un passage qui change d'état -- le défilement du tableau, une liste ouverte et le focus restent.
+function carteRouteTiroir(el){
+  const x = carteRouteCourante();
+  const heures = x && x.route ? carteRouteHeures(x.route.points, x.info) : [];
+  const html = carteRouteHtml(x, heures), cle = x && x.route ? x.route.cle : "";
+  if(el.carteRouteHtml !== html || !el.querySelector(":scope > .carte-route")){
+    const liste = rrListe && el.contains(rrListe.bouton) ? rrListe.bouton.id : "", actif = document.activeElement;
+    const focus = liste ? "#" + liste : !el.contains(actif) ? "" : actif.id ? "#" + actif.id
+      : actif.matches(".carte-rt-cadre") ? ".carte-rt-cadre" : "[data-carte-route-voir]";
+    const cadre = el.querySelector(".carte-rt-cadre"), defile = cadre && el.carteRouteCle === cle ? cadre.scrollLeft : 0;
+    if(liste) rrListeFermer(false);
+    el.innerHTML = html;
+    el.carteRouteHtml = html;
+    el.carteRouteCle = cle;
+    rrListesDessinees(el);
+    if(defile) el.querySelector(".carte-rt-cadre").scrollLeft = defile;
+    const cible = focus && el.querySelector(focus);
+    if(cible) cible.focus({preventScroll:true});
+  }
+  heures.forEach((h, i)=>{
+    const atteint = h.passe && h.t <= carteEtat.t;
+    const poser = (c, texte, sans)=>{
+      const td = el.querySelector(`[data-c="${c}${i}"]`);
+      if(td.textContent !== texte) td.textContent = texte;
+      td.classList.toggle("sans", sans);
+    };
+    poser("r", !h.passe ? t("carte_route_manque") : !atteint ? "…" : h.reel == null ? "–" : h.reel, !h.passe || !atteint || h.reel == null);
+    poser("e", atteint && h.ecart != null ? h.ecart : "–", !atteint || h.ecart == null);
+  });
+  const bouton = el.querySelector("#carte-route-choix-lb");
+  if(bouton && carteRouteEcrit) bouton.setAttribute("aria-disabled", "true");
+  else if(bouton) bouton.removeAttribute("aria-disabled");
+}
+// « Automatique » retire le choix, le reste le pose ; la réponse remplace les routes, sans message. Pendant l'écriture, la liste ne se touche
+// pas. Un refus : le message du serveur, la liste revient à ce qui est, et les routes se relisent.
+let carteRouteEcrit = false;
+async function carteRouteChoisir(valeur){
+  const x = carteRouteCourante(), id = CARTE_ID;
+  if(!x || !x.info || carteRouteEcrit) return;
+  carteRouteEcrit = true;
+  carteRouteLecture++;   // une lecture partie avant l'écriture ne l'emporte plus
+  carteProfilMaj();
+  let corps = null;
+  try {
+    corps = await apiFetch(`/api/debrief/sessions/${id}/flights/${x.vol}/route`, valeur === "auto" ? {method:"DELETE"}
+      : {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({cle: valeur === "non" ? null : valeur.slice(2)})});
+  } catch(e){
+    showToast((e && typeof e.detail === "string" && e.detail) || t("carte_route_echec"), "erreur");
+  }
+  carteRouteEcrit = false;
+  if(CARTE_ID === id){
+    if(corps){ carteRouteLecture++; carteRoutesRecevoir(corps); }
+    else carteRoutesLire(id);
+  }
+  const tiroir = $("#carte-profil");
+  if(tiroir) tiroir.carteRouteHtml = null;   // la liste dit de nouveau ce qui est
+  carteProfilMaj();
+}
+
 /* ---------- Le profil d'altitude du pilote affiché ---------- */
 // L'altitude des morceaux de `/pistes`, au-dessus de la mer, en mètres ; le passé en encre, l'avenir pâli, un curseur
 // à l'heure de la fenêtre. Sans pilote choisi, une ligne d'aide.
@@ -13305,18 +13452,41 @@ function carteProfilHtml(){
 }
 // Lot « La carte en plein cadre » : le profil est un tiroir posé au-dessus du bandeau « Quand », ouvert par son bouton ; un pilote
 // neuf choisi l'ouvre (le profil apparaissait sous la carte), la même séance le garde tel que l'utilisateur l'a laissé.
+// Lot « La route prévue » : quand la séance a une route, deux boutons à la place d'un, « Route » puis le profil (« Altitude » là où le
+// bandeau passe en rangs : la CSS choisit le libellé, que le panneau se replie ou non sans redessin).
 function carteProfilBoutonHtml(){
-  return `<button type="button" class="carte-profil-btn" data-carte-profil aria-expanded="${CARTE_PLEIN.profil}" aria-controls="carte-profil">${escapeHtml(t("carte_profil"))}</button>`;
+  const bouton = (onglet, lib)=> `<button type="button" class="carte-profil-btn" data-carte-profil${onglet ? `="${onglet}"` : ""} aria-expanded="false" aria-controls="carte-profil">${lib}</button>`;
+  if(!carteRoutesPresentes()) return bouton("", escapeHtml(t("carte_profil"))).replace('aria-expanded="false"', `aria-expanded="${CARTE_PLEIN.profil}"`);
+  return `<div class="carte-onglets">${bouton("route", escapeHtml(t("carte_route_onglet")))}${bouton("alt",
+    `<span class="carte-onglet-long">${escapeHtml(t("carte_profil"))}</span><span class="carte-onglet-court">${escapeHtml(t("carte_route_onglet_alt"))}</span>`)}</div>`;
+}
+function carteOngletsMaj(){
+  const bande = $("#carte-mount .carte-bande");
+  const ancien = bande && bande.querySelector(":scope > .carte-onglets, :scope > .carte-profil-btn");
+  if(!ancien || carteRoutesPresentes() === ancien.classList.contains("carte-onglets")) return;
+  const tenait = ancien.contains(document.activeElement);
+  ancien.outerHTML = carteProfilBoutonHtml();
+  if(tenait) bande.querySelector('[data-carte-profil="alt"], [data-carte-profil]').focus({preventScroll:true});
 }
 function carteProfilMaj(){
   const el = $("#carte-profil");
   if(!el || !carteEtat) return;
   const pilote = carteEtat.pilote || "";
-  if(pilote !== CARTE_PLEIN.profilPilote){ CARTE_PLEIN.profilPilote = pilote; if(pilote) CARTE_PLEIN.profil = true; }
-  el.innerHTML = carteProfilHtml();
+  if(pilote !== CARTE_PLEIN.profilPilote){ CARTE_PLEIN.profilPilote = pilote; CARTE_PLEIN.onglet = null; if(pilote) CARTE_PLEIN.profil = true; }
+  // Lot « La route prévue » : l'onglet d'office, une fois par pilote, quand les routes sont là ; un onglet touché tient jusqu'au suivant.
+  const routes = carteRoutesPresentes();
+  if(routes && pilote && !CARTE_PLEIN.onglet) CARTE_PLEIN.onglet = carteRoutePilote(pilote) ? "route" : "alt";
+  const onglet = (routes && CARTE_PLEIN.onglet) || "alt";
+  if(onglet === "route") carteRouteTiroir(el);
+  else {
+    if(rrListe && el.contains(rrListe.bouton)) rrListeFermer(false);
+    el.innerHTML = carteProfilHtml();
+  }
   el.hidden = !CARTE_PLEIN.profil;
-  const bouton = $("#carte-mount [data-carte-profil]");
-  if(bouton) bouton.setAttribute("aria-expanded", String(CARTE_PLEIN.profil));
+  carteOngletsMaj();
+  carteRouteLegende();
+  document.querySelectorAll("#carte-mount [data-carte-profil]").forEach(b=>
+    b.setAttribute("aria-expanded", String(CARTE_PLEIN.profil && (!b.dataset.carteProfil || b.dataset.carteProfil === onglet))));
 }
 // Lot « La carte en plein cadre » : le panneau « Légende et filtres » est ouvert ou replié ; au téléphone, le tiroir de la base
 // (« Légende et filtres », 70vh) reste tel quel.
@@ -13344,6 +13514,8 @@ function cartePanneauHtml(){
   h += `<div class="sec ink">${escapeHtml(t("carte_qui"))}</div>`;
   h += `<label class="carte-champ" for="carte-esc">${escapeHtml(t("carte_escadrille_epais"))}</label><span class="chip simsw"><select id="carte-esc" data-carte-sel="esc">${optEsc}</select></span>`;
   h += `<label class="carte-champ carte-champ2" for="carte-pilote">${escapeHtml(t("carte_pilote_affiche"))}</label><span class="chip simsw"><select id="carte-pilote" data-carte-sel="pilote">${optPilote}</select></span>`;
+  // Lot « La route prévue » : la case naît cachée -- les routes se lisent après la carte (`carteRouteLegende`).
+  h += carteLigne("couche:route", carteSvgRoute(ink, carteCouleur("--paper")), t("carte_route"), null, e.couches.route, true);
   h += `<label class="carte-champ carte-champ2" for="carte-ia">${escapeHtml(t("carte_ia_affichee"))}</label><span class="chip simsw"><select id="carte-ia" data-carte-sel="ia">${optIA}</select></span>`;
   h += `<div class="carte-espace"></div>`;
   CARTE_CAMPS.forEach(c=>{
@@ -13561,7 +13733,15 @@ function wireCarteMount(){
       if(bouton) bouton.setAttribute("aria-expanded", String(ouvert));
       return;
     }
+    if(e.target.closest("[data-carte-route-voir]")){ carteRouteBasculer(); return; }
     const profil = e.target.closest("[data-carte-profil]");
+    if(profil && profil.dataset.carteProfil){   // Lot « La route prévue » : un onglet ouvre le tiroir sur son contenu, ou le ferme s'il y est déjà
+      const onglet = profil.dataset.carteProfil;
+      CARTE_PLEIN.profil = !(CARTE_PLEIN.profil && (CARTE_PLEIN.onglet || "alt") === onglet);
+      CARTE_PLEIN.onglet = onglet;
+      carteProfilMaj();
+      return;
+    }
     if(profil){
       CARTE_PLEIN.profil = !CARTE_PLEIN.profil;
       const tiroirProfil = $("#carte-profil");
@@ -13579,8 +13759,15 @@ function wireCarteMount(){
     const vitesse = e.target.closest("[data-carte-vitesse]");
     if(vitesse){ carteJeuVitesse(+vitesse.dataset.carteVitesse); return; }
   });
+  // Lot « La route prévue » : pendant une écriture, la liste de la route ne s'ouvre pas (elle garde le focus).
+  ["click", "keydown"].forEach(genre=> mount.addEventListener(genre, (e)=>{
+    if(!e.target.closest('#carte-route-choix-lb[aria-disabled]') || (genre === "keydown" && !["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key))) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true));
   mount.addEventListener("change", (e)=>{
     if(!CARTE || !carteEtat) return;
+    if(e.target.matches("[data-carte-route]")){ carteRouteChoisir(e.target.value); return; }
     const e0 = carteEtat, choix = e.target.dataset && e.target.dataset.carteSel;
     if(choix){
       if(choix === "ia") e0.iaChoix = e.target.value;
@@ -13610,6 +13797,7 @@ function wireCarteMount(){
     const ligne = e.target.closest(".carte-leg");
     if(ligne) ligne.classList.toggle("off", !e.target.checked);
     if(k === "couche:relief") carteFondGarder();
+    if(k === "couche:route") carteRouteCaseGarder();
     if(k === "couche:fond") carteFondLegende();
     carteRafraichirMarques();
   });

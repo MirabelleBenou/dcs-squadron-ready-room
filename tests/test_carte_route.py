@@ -197,6 +197,9 @@ def test_sans_route_l_ecran_de_la_base(ouvrir) -> None:
     bouton = page.locator(".carte-bande > [data-carte-profil]")
     assert bouton.count() == 1 and bouton.get_attribute("data-carte-profil") == ""
     assert bouton.evaluate("b => b.innerHTML") == "Profil d'altitude"
+    ligne = page.locator('.carte-leg:has(input[data-k="couche:route"])')
+    assert ligne.count() == 1 and ligne.is_hidden()
+    assert page.locator("#carte-profil .carte-profil-titre").inner_text().upper() == "PROFIL D'ALTITUDE"
     assert _tracee(page) == []
 
 
@@ -215,14 +218,12 @@ def test_un_echec_ou_une_reponse_hors_forme_ne_montrent_rien_et_gardent_l_affich
 
     for corps in (404, {"routes": "non", "vols": {}}, {"routes": [{"cle": "d/v:x", "points": [{"lat": "1"}]}], "vols": {}}):
         relire(corps)
-        _alpha(page)
-        assert _tracee(page) == []
+        assert page.locator(".carte-onglets").count() == 0
     relire(_routes())
-    _alpha(page)
-    assert _tracee(page) == [5]
+    page.locator(".carte-onglets").wait_for()
     for corps in (500, {"vols": {}}):
         relire(corps)
-        assert _tracee(page) == [5]
+        assert page.locator(".carte-onglets").count() == 1
     assert page.locator("#toast.show").count() == 0
 
 
@@ -242,6 +243,10 @@ def test_la_carte_n_attend_pas_les_routes(ouvrir) -> None:
     apres = page.evaluate("() => window.__carte.project([8.5, 50.0])")
     assert apres["x"] == pytest.approx(avant["x"], abs=1) and apres["y"] == pytest.approx(avant["y"], abs=1)
     assert _tracee(page) == [5]
+    # La case paraît, l'onglet « Route » est choisi d'office dans le tiroir déjà ouvert.
+    assert page.locator('.carte-leg:has(input[data-k="couche:route"])').is_visible()
+    assert page.locator(".carte-route .carte-rt").is_visible()
+    assert page.locator('[data-carte-profil="route"]').get_attribute("aria-expanded") == "true"
 
 
 def test_la_route_du_pilote_sous_les_trajectoires_et_ses_reperes(ouvrir) -> None:
@@ -268,6 +273,7 @@ def test_la_route_du_pilote_sous_les_trajectoires_et_ses_reperes(ouvrir) -> None
     # Le filtre qui cache le vol cache sa route, pas le tableau.
     page.locator('#carte-mount input[data-k="vol:F1"]').uncheck()
     assert _tracee(page) == [] and _reperes(page) == []
+    assert page.locator(".carte-rt").count() == 1
 
 
 def test_les_etiquettes_courtes_et_le_cadrage(ouvrir) -> None:
@@ -285,3 +291,248 @@ def test_les_etiquettes_courtes_et_le_cadrage(ouvrir) -> None:
     assert page.evaluate("() => window.__carte.getZoom()") < 10
     assert ["2", "manque mini", "TRÈS LOIN DU RE… | non passé"] in _reperes(page)
     assert ["0", "mini", "DÉPART | +0:47"] in _reperes(page)
+    page.locator('#carte-mount input[data-k="couche:route"]').uncheck()
+    assert dedans()                                             # masquer ne recadre rien
+    page.locator('[data-carte-cmd="ensemble"]').click()
+    page.wait_for_timeout(1500)
+    assert not dedans()                                         # masquée, la route ne cadre plus
+    page.locator('#carte-mount input[data-k="couche:route"]').check()
+    page.wait_for_timeout(300)
+    assert not dedans()                                         # l'afficher non plus
+    page.locator('[data-carte-cmd="ensemble"]').click()
+    assert dedans()
+
+
+def _tableau(page):
+    """Les rangs du tableau : `[titre, cases…]`."""
+    return page.evaluate("""() => [...document.querySelectorAll('.carte-rt tr')].map(r => [...r.children].map(c => c.textContent.trim()))""")
+
+
+def _tete(page):
+    return " ".join(page.locator(".carte-rt-tete").inner_text().split())
+
+
+def test_le_curseur_et_la_lecture(ouvrir) -> None:
+    page = ouvrir(Serveur(), TELEPHONE)
+    page.locator(".carte-onglets").wait_for()
+    _alpha(page, 50)
+    assert _tableau(page)[2:4] == [["Réel", "…", "…", "non passé", "…", "…"], ["Écart", "–", "–", "–", "–", "–"]]
+    assert _tableau(page)[4] == ["Au plus près", "décollage", "< 100 m", "2,3 km", "1,0 km", "posé"]
+    assert not any("+0:47" in r[2] for r in _reperes(page))      # l'écart attend le passage
+    _curseur(page, 100)
+    assert any("+0:47" in r[2] for r in _reperes(page))
+    assert _tableau(page)[2:4] == [["Réel", "10:01:00", "10:01:40", "non passé", "…", "…"], ["Écart", "+0:47", "−0:20", "–", "–", "–"]]
+    # Pendant la lecture : ni le tableau ni les repères ne sont refaits tant qu'aucun passage ne change ; le défilement reste.
+    page.evaluate("""() => { const c = document.querySelector('.carte-rt-cadre'); c.scrollLeft = 90;
+        window.__table = document.querySelector('.carte-rt'); window.__repere = document.querySelector('.carte-rp'); }""")
+    assert page.evaluate("() => document.querySelector('.carte-rt-cadre').scrollLeft") == 90
+    page.locator('[data-carte-vitesse="10"]').click()
+    page.locator("[data-carte-jouer]").click()
+    page.wait_for_function("() => +document.querySelector('#carte-t').value >= 120")
+    assert page.evaluate("() => window.__table === document.querySelector('.carte-rt') && window.__repere === document.querySelector('.carte-rp')")
+    page.wait_for_function("() => +document.querySelector('#carte-t').value >= 202", timeout=20000)
+    page.locator("[data-carte-jouer]").click()
+    assert _tableau(page)[2][4] == "10:04:00"
+    assert page.evaluate("() => window.__table === document.querySelector('.carte-rt') && window.__repere !== document.querySelector('.carte-rp')")
+    assert page.evaluate("() => document.querySelector('.carte-rt-cadre').scrollLeft") == 90
+
+
+def test_les_trois_modes_d_heure(ouvrir) -> None:
+    serveur = Serveur()
+    # Mode `heure` à cheval sur minuit ; un point passé sans heure prévue : l'horloge de la mission, lue au premier point qui la dit.
+    serveur.routes["vols"]["F2"] = _info("d2/v:b", [_passage(50, 0, 10), _passage(70, 0.04, None), _passage(None, None, None)])
+    serveur.routes["routes"][1]["points"][1]["t"] = None
+    page = ouvrir(serveur)
+    page.locator(".carte-onglets").wait_for()
+    _complet(page)
+    _pilote(page, "Bravo")
+    assert _tableau(page)[1:] == [["Prévu", "23:59:50", "–", "–"], ["Réel", "00:00:00", "00:00:20", "non passé"],
+                                  ["Écart", "+0:10", "–", "–"], ["Au plus près", "décollage", "< 100 m", "–"]]
+    assert "temps depuis" not in _tete(page)
+
+    def relire(info):
+        serveur.routes["vols"]["F1"] = info
+        page.locator('[data-module-nav="debrief"] button[data-nav="missions"]').click()
+        page.evaluate("location.hash = '#debrief/carte/S1'")
+        page.wait_for_timeout(100)
+        _attendre_carte(page)
+        _complet(page)
+        _alpha(page, 800) if info is None else _alpha(page, 300)
+
+    # Mode `ecoule`, depuis le deuxième point : un temps négatif avant lui, l'écart de plus d'une heure.
+    relire(_info("d1/v:a", [_passage(None, 3, None), _passage(100, 0, 0), _passage(150, 0.5, -3723), _passage(200, 0, 70),
+                            _passage(None, None, None)], mode="ecoule", depuis=1))
+    assert _tableau(page)[1:4] == [["Prévu", "−0:01:47", "0:00:00", "0:00:30", "0:00:50", "0:01:10"],
+                                   ["Réel", "non passé", "0:00:00", "−1:01:33", "0:02:00", "non passé"],
+                                   ["Écart", "–", "0:00", "−1:02:03", "+1:10", "–"]]
+    assert "temps depuis COL" in _tete(page)
+    assert _reperes(page)[1] == ["1", "", "COL | 0:00:00 | 0:00:00 0:00"]
+    # Sans mode : le prévu qui se sait, le temps de la séance, aucun écart.
+    relire(_info("d1/v:a", [_passage(60, 0.1), _passage(100, 0.1), _passage(None, None), _passage(200, 0.1), _passage(220, 0.1)], mode=None))
+    assert _tableau(page)[1:4] == [["Prévu", "10:00:13", "10:02:00", "10:02:30", "10:02:50", "10:03:10"],
+                                   ["Réel", "t+1 min", "t+1 min", "non passé", "t+3 min", "t+3 min"], ["Écart", "–", "–", "–", "–", "–"]]
+    assert _reperes(page)[0] == ["0", "", "DÉPART | 10:00:13 | t+1 min"]
+
+
+def test_les_onglets_les_deux_vols_et_la_memoire(ouvrir) -> None:
+    serveur = Serveur()
+    del serveur.routes["vols"]["F2"]                              # Bravo : aucune route, son vol n'a pas de trajectoire
+    page = ouvrir(serveur)
+    page.locator(".carte-onglets").wait_for()
+    route, profil = page.locator('[data-carte-profil="route"]'), page.locator('[data-carte-profil="alt"]')
+    tiroir = page.locator("#carte-profil")
+    assert tiroir.is_hidden() and route.inner_text().upper() == "ROUTE" and profil.inner_text().upper() == "PROFIL D'ALTITUDE"
+    route.click()                                                 # sans pilote affiché
+    assert tiroir.inner_text() == "Choisissez un pilote (« Pilote affiché ») pour voir sa route prévue."
+    _pilote(page, "Bravo")                                        # aucune route : le profil d'office
+    assert page.locator(".carte-profil-svg").count() == 1 and profil.get_attribute("aria-expanded") == "true"
+    route.click()
+    assert "Aucune route de Mission Plan ne correspond à ce vol." in tiroir.inner_text()
+    assert page.locator("[data-carte-route-voir], #carte-route-choix-lb").count() == 0
+    _alpha(page, 20)                                              # avant son premier vol : la route de celui-ci
+    assert _tete(page).startswith("ROUTE PRÉVUE Alpha Vol BISON · travail de Hunter")
+    _curseur(page, 700)                                           # son second vol n'en a pas
+    assert "Aucune route de Mission Plan" in tiroir.inner_text() and page.locator("[data-carte-route-voir]").count() == 0
+    _curseur(page, 300)
+    profil.click()                                                # touché à la main : il tient, curseur compris
+    _curseur(page, 310)
+    assert page.locator(".carte-profil-svg").count() == 1
+    profil.click()
+    assert tiroir.is_hidden() and profil.get_attribute("aria-expanded") == "false"
+    route.click()
+    # « Masquer » et la case : un seul état, gardé sur l'appareil.
+    case = page.locator('#carte-mount input[data-k="couche:route"]')
+    memoire = lambda: page.evaluate("() => localStorage.getItem('rr_carte_route_v1')")
+    page.locator("[data-carte-route-voir]").click()
+    assert memoire() == "0" and not case.is_checked() and _tracee(page) == [] and _reperes(page) == []
+    assert page.locator("[data-carte-route-voir]").inner_text().upper() == "AFFICHER" and page.locator(".carte-rt").is_visible()
+    assert page.evaluate("() => document.activeElement.matches('[data-carte-route-voir]')")
+    page.reload()
+    _attendre_carte(page)
+    page.locator(".carte-onglets").wait_for()
+    _alpha(page)
+    assert not case.is_checked() and _tracee(page) == []
+    case.check()
+    assert memoire() == "1" and _tracee(page) == [5]
+    assert page.locator("[data-carte-route-voir]").inner_text().upper() == "MASQUER"
+    page.evaluate("() => localStorage.setItem('rr_carte_route_v1', 'abîmé')")
+    page.reload()
+    _attendre_carte(page)
+    page.locator(".carte-onglets").wait_for()
+    assert case.is_checked()                                      # une valeur abîmée : montrée
+
+
+def _options(page):
+    return page.evaluate("() => [...document.querySelector('#carte-route-choix').options].map(o => (o.selected ? '> ' : '') + o.textContent)")
+
+
+def _choisir(page, texte):
+    page.locator("#carte-route-choix-lb").click()
+    page.locator(".rr-liste li", has_text=texte).first.click()
+
+
+def test_la_liste_et_ses_ecritures(ouvrir) -> None:
+    serveur = Serveur()
+    serveur.routes = _routes(droit=True)
+    serveur.routes["routes"].append(_route("d3/v:c", "BISON", copy.deepcopy(DROITE), route="M2"))
+    serveur.routes["routes"].append(_route("d4/r:d", "ignoré", copy.deepcopy(DROITE), route="LIBRE", par=None))
+    serveur.routes["routes"][0]["route"] = "M1"
+    page = ouvrir(serveur)
+    page.locator(".carte-onglets").wait_for()
+    _alpha(page)
+    assert page.locator(".carte-rt-qui").count() == 0
+    bouton = page.locator("#carte-route-choix-lb")
+    assert bouton.inner_text().upper() == "AUTO · VOL BISON · M1 · TRAVAIL DE HUNTER"
+    assert _options(page) == ["> Auto · Vol BISON · M1 · travail de Hunter", "Vol BISON · M1 · travail de Hunter",
+                              "Vol SHARK · travail de Rover", "Vol BISON · M2 · travail de Hunter", "Route LIBRE", "Aucune route"]
+    assert bouton.get_attribute("aria-labelledby").split() == ["carte-route-choix-etiquette", "carte-route-choix-lb"]
+
+    def ecrire(texte, info):
+        serveur.ecriture = (200, copy.deepcopy(serveur.routes))
+        serveur.ecriture[1]["vols"]["F1"] = info
+        serveur.demandes.clear()
+        serveur.retenir = True
+        _choisir(page, texte)
+        page.wait_for_function("() => document.querySelector('#carte-route-choix-lb').getAttribute('aria-disabled') === 'true'")
+        page.locator("#carte-route-choix-lb").click(force=True)    # la liste ne se touche pas pendant l'écriture
+        page.keyboard.press("ArrowDown")
+        assert page.locator(".rr-liste").count() == 0
+        serveur.retenir = False
+        serveur.rendre()
+        page.wait_for_function("() => !document.querySelector('#carte-route-choix-lb').hasAttribute('aria-disabled')")
+        assert page.evaluate("() => document.activeElement.id") == "carte-route-choix-lb"
+        assert page.locator("#toast.show").count() == 0
+        return serveur.demandes[0]
+
+    chemin = "/api/debrief/sessions/S1/flights/F1/route"
+    methode, ou, corps = ecrire("Vol SHARK", _info("d2/v:b", [_passage(60, 0, 1)] * 3, droit=True, origine="main"))
+    assert (methode, ou, json.loads(corps)) == ("PUT", chemin, {"cle": "d2/v:b"})
+    assert _tracee(page) == [3] and _options(page)[0] == "Automatique" and _options(page)[2] == "> Vol SHARK · travail de Rover"
+    methode, ou, corps = ecrire("Aucune route", _info(None, [], droit=True, origine="main", mode=None))
+    assert (methode, json.loads(corps)) == ("PUT", {"cle": None})
+    assert _tracee(page) == [] and "Aucune route choisie pour ce vol." in page.locator("#carte-profil").inner_text()
+    assert bouton.inner_text().upper() == "AUCUNE ROUTE" and page.locator("[data-carte-route-voir]").count() == 0
+    methode, ou, corps = ecrire("Automatique", _info(None, [], droit=True, origine=None, mode=None))
+    assert (methode, ou, corps) == ("DELETE", chemin, None)
+    assert bouton.inner_text().upper() == "AUTO · AUCUNE ROUTE"
+    assert page.locator('[data-carte-profil="route"]').get_attribute("aria-expanded") == "true"
+    # La liste ouverte et le focus survivent au curseur.
+    bouton.click()
+    _curseur(page, 310)
+    assert page.locator(".rr-liste").count() == 1 and page.evaluate("() => document.activeElement.classList.contains('rr-liste')")
+
+
+def test_un_refus_le_dit_et_relit(ouvrir) -> None:
+    serveur = Serveur()
+    serveur.routes = _routes(droit=True)
+    page = ouvrir(serveur)
+    page.locator(".carte-onglets").wait_for()
+    _alpha(page)
+    for statut, corps, message in ((404, {"detail": "Route introuvable"}, "Route introuvable"),
+                                   (403, {"detail": "Choix réservé au pilote du vol, aux chefs et aux admins"}, "Choix réservé au pilote"),
+                                   (500, {}, "Route non enregistrée")):
+        serveur.ecriture = (statut, corps)
+        serveur.demandes.clear()
+        with page.expect_response(lambda r: r.url.endswith("/S1/routes")):
+            _choisir(page, "Vol SHARK")
+        assert message in page.locator("#toast.erreur").inner_text()
+        assert [d[0] for d in serveur.demandes] == ["PUT", "GET"]
+        page.wait_for_function("() => document.querySelector('#carte-route-choix-lb').textContent.startsWith('Auto · Vol BISON')")
+        assert page.evaluate("() => document.activeElement.id") == "carte-route-choix-lb"
+        page.locator("#toast").click()
+
+
+def test_la_reponse_d_une_autre_seance_est_ignoree(ouvrir) -> None:
+    serveur = Serveur()
+    serveur.retenir = True
+    page = ouvrir(serveur)
+    page.evaluate("location.hash = '#debrief/carte/S2'")
+    page.wait_for_function("() => window.__carte.loaded() && location.hash.endsWith('S2')")
+    page.wait_for_timeout(300)
+    with page.expect_response(lambda r: r.url.endswith("/S1/routes")):
+        serveur.rendre()
+    page.wait_for_timeout(200)
+    _alpha(page)
+    assert page.locator(".carte-onglets, .carte-rp").count() == 0
+
+
+def test_les_noms_s_echappent(ouvrir) -> None:
+    serveur = Serveur()
+    serveur.routes = _routes(droit=False)
+    serveur.routes["routes"][0].update(vol=PIEGE, par=PIEGE)
+    serveur.routes["routes"][0]["points"][0]["nom"] = PIEGE
+    serveur.routes["vols"]["F1"].update(mode="ecoule", depuis=0)
+    page = ouvrir(serveur)
+    page.locator(".carte-onglets").wait_for()
+    _alpha(page)
+    assert page.locator(".carte-route b b, .carte-rp b b").count() == 0
+    assert f"Vol {PIEGE} · travail de {PIEGE}" in _tete(page) and f"temps depuis {PIEGE}" in _tete(page)
+    assert _tableau(page)[0][1] == "0 " + PIEGE
+    assert _reperes(page)[0][2].startswith(PIEGE)
+    assert page.locator('.carte-rt-qui [translate="no"]').all_text_contents() == [PIEGE, PIEGE]
+    serveur.routes["vols"]["F1"]["peut_choisir"] = True
+    page.reload()
+    _attendre_carte(page)
+    page.locator(".carte-onglets").wait_for()
+    _alpha(page)
+    assert page.locator("#carte-route-choix-lb").inner_text().upper() == f"AUTO · VOL {PIEGE} · TRAVAIL DE {PIEGE}".upper()
