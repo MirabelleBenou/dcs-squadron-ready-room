@@ -817,7 +817,7 @@ body{
   background:var(--surface);
   color:var(--text);
   font-family:var(--font-mono);
-  min-height:100vh;
+  min-height:100dvh;
   position:relative;
   overflow-x:hidden;
 }
@@ -900,7 +900,7 @@ a{color:inherit;}
   --connected-pill-bg:rgba(0,0,0,.35);
   color-scheme:dark;
 
-  min-height:100vh;
+  min-height:100dvh;
   position:relative;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   padding:var(--sp-32) var(--sp-20);
@@ -1059,7 +1059,7 @@ html[data-theme="light"] #screen-landing{
 @keyframes fadeUp{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
 
 /* ===== App shell ===== */
-#screen-app{min-height:100vh;display:flex;flex-direction:column;}
+#screen-app{min-height:100dvh;display:flex;flex-direction:column;}
 .topbar{
   display:flex;align-items:center;gap:var(--sp-16);
   padding:var(--sp-12) var(--sp-20);
@@ -4684,8 +4684,8 @@ html[data-layout="compact"] #screen-app[data-module="command"] .sheet > .body > 
 /* RR-V1.3.0+41 — le pied « DCS Squadron Ready Room · … » au téléphone, dans les trois modules (21 : tout en bas de
    l'écran). La réserve de fin de page passe de la vue au pied : la vue n'a plus de marge basse et la scène descend à
    16 px (comme à la Planification), le pied suit donc le contenu à 16 px ; l'écran fait au moins la hauteur visible et le pied
-   y est poussé en bas sur une page courte ; son texte reste au-dessus de la barre du bas, et au-dessus du bouton rond quand
-   l'écran en porte un (Escadre hors carte, Planification quand « + » est permis) : 56px + .9rem est le couplage de .rr-cta
+   y est poussé en bas sur une page courte ; son texte reste au-dessus de la barre du bas ; au téléphone, la place du bouton
+   rond est gardée à l'Escadre hors carte et sur La Planche (quand « + » est permis) : 56px + .9rem est le couplage de .rr-cta
    (hauteur 56 px, bas à --bottom-tabs-h + .9rem). Les deux sélecteurs à :has() de la vue portent la spécificité des règles
    qu'ils remplacent (Escadre hors carte, Planification avec « + »). */
 html[data-layout="compact"] #screen-app{min-height:100dvh;}
@@ -4695,7 +4695,7 @@ html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn
 html[data-layout="compact"] #screen-app:is([data-module="debrief"],[data-module="command"]) .stage{padding-bottom:var(--sp-16);}
 html[data-layout="compact"] #screen-app > footer.app-footer{margin-top:auto;padding-top:0;padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
 html[data-layout="compact"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > footer.app-footer,
-html[data-layout="compact"] #screen-app[data-module="planif"] > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + 56px + .9rem + var(--sp-8));}
+html[data-layout="compact"] #screen-app[data-module="planif"][data-view="planche"] > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + 56px + .9rem + var(--sp-8));}
 html[data-layout="compact"] #screen-app[data-module="planif"]:has(#add-event-btn.hidden) > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
 
 /* RR-V1.3.0+42 — le Débrief et les cibles tactiles au téléphone (palier compact). Les cibles passent à 44 px sans changer
@@ -4727,7 +4727,8 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-tete > .esq-
 
 /* RR-V1.3.0+53 — le téléphone et la tablette, suite du +41 (paliers compact et intermédiaire portrait, là où la barre du bas
    s'affiche). Le pied : le correctif du +41 vaut aussi à l'intermédiaire portrait — la réserve de fin de page passe de la vue
-   au pied, qui reste au-dessus de la barre du bas (et du bouton rond) ; mêmes valeurs qu'au compact. */
+   au pied, qui reste au-dessus de la barre du bas ; en tablette portrait, la place du bouton rond est gardée à l'Escadre hors
+   carte seulement, la fin de la feuille suffisant sur La Planche. */
 @media (orientation: portrait){
   html[data-layout="intermediate"] #screen-app{min-height:100dvh;}
   html[data-layout="intermediate"] #screen-app > .view,
@@ -4735,9 +4736,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-tete > .esq-
   html[data-layout="intermediate"] #screen-app[data-module="planif"]:has(#add-event-btn.rr-cta) > .view{padding-bottom:0;}
   html[data-layout="intermediate"] #screen-app:is([data-module="debrief"],[data-module="command"]) .stage{padding-bottom:var(--sp-16);}
   html[data-layout="intermediate"] #screen-app > footer.app-footer{margin-top:auto;padding-top:0;padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
-  html[data-layout="intermediate"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > footer.app-footer,
-  html[data-layout="intermediate"] #screen-app[data-module="planif"] > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + 56px + .9rem + var(--sp-8));}
-  html[data-layout="intermediate"] #screen-app[data-module="planif"]:has(#add-event-btn.hidden) > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + var(--sp-8));}
+  html[data-layout="intermediate"] #screen-app[data-module="debrief"]:has(> #view-carte.hidden) > footer.app-footer{padding-bottom:calc(var(--bottom-tabs-h) + 56px + .9rem + var(--sp-8));}
 }
 
 /* RR-V1.3.0+53 — rien sous le libellé, dans les cinq cas du Centre : une valeur commence dans la colonne des valeurs et y reste.

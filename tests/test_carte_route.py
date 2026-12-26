@@ -365,9 +365,9 @@ def test_les_trois_modes_d_heure(ouvrir) -> None:
                             _passage(None, None, None)], mode="ecoule", depuis=1))
     assert _tableau(page)[1:4] == [["Prévu", "−0:01:47", "0:00:00", "0:00:30", "0:00:50", "0:01:10"],
                                    ["Réel", "non passé", "0:00:00", "−1:01:33", "0:02:00", "non passé"],
-                                   ["Écart", "–", "0:00", "−1:02:03", "+1:10", "–"]]
+                                   ["Écart", "–", "–", "−1:02:03", "+1:10", "–"]]
     assert "temps depuis COL" in _tete(page)
-    assert _reperes(page)[1] == ["1", "", "COL | 0:00:00 | 0:00:00 0:00"]
+    assert _reperes(page)[1] == ["1", "", "COL | 0:00:00 | 0:00:00 –"]
     # Sans mode : le prévu qui se sait, le temps de la séance, aucun écart.
     relire(_info("d1/v:a", [_passage(60, 0.1), _passage(100, 0.1), _passage(None, None), _passage(200, 0.1), _passage(220, 0.1)], mode=None))
     assert _tableau(page)[1:4] == [["Prévu", "10:00:13", "10:02:00", "10:02:30", "10:02:50", "10:03:10"],

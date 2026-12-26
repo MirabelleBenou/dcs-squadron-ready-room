@@ -1,4 +1,4 @@
-"""Lot « rr-socle-proprete » (v1.0111) : le socle sans branches mortes -- trois tests, sans base ni
+"""Lot « rr-socle-proprete » (v1.0111) : le socle sans branches mortes -- quatre tests, sans base ni
 réseau.
 
 1. `test_taches_gardees` -- une tâche lancée par `taches.lancer` est dans l'ensemble tant qu'elle
@@ -7,6 +7,8 @@ réseau.
    hors de `app/taches.py`.
 3. `test_reglages_muets_partis` -- `Settings` n'a plus les cinq réglages muets ni leurs cinq
    propriétés, et aucun fichier de `app/` ni de `alembic/versions/` ne lit `settings.<l'un des dix>`.
+4. `test_aucun_100vh` -- ni la feuille, ni la page, ni le script, ni un gabarit ne portent `100vh`
+   (la hauteur sans les barres du navigateur) ; `100dvh`, `100svh` et `100lvh` restent permis.
 """
 from __future__ import annotations
 
@@ -93,3 +95,10 @@ def test_reglages_muets_partis():
             if lecture.search(ligne):
                 lecteurs.append(f"{chemin.relative_to(RACINE)}:{n}")
     assert lecteurs == []
+
+
+def test_aucun_100vh():
+    fichiers = [RACINE / "app" / "static" / n for n in ("styles.css", "index.html", "app.js")]
+    fichiers += sorted((RACINE / "app" / "templates").glob("*.html"))
+    fautes = [f.name for f in fichiers if re.search(r"\b100vh\b", f.read_text(encoding="utf-8"))]
+    assert not fautes, fautes

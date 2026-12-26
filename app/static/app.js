@@ -13175,6 +13175,7 @@ function carteRouteDistance(km){
 }
 // Point par point : `{passe, t, km, prevu, reel, ecart}`, les trois derniers en texte ou `null` quand ils ne se savent pas. Mode `heure` :
 // l'horloge de la mission ; mode `ecoule` : le temps depuis le point `depuis` ; sans mode : le prévu, et le temps de la séance, sans écart.
+// RR-V2.0.1+19 : en mode `ecoule`, le point `depuis` est la référence (`repere`) : il n'a pas d'écart.
 function carteRouteHeures(points, info){
   const su = Number.isFinite;
   const passages = points.map((p, i)=> info.passages[i] || {t:null, km:null, ecart:null});
@@ -13186,6 +13187,7 @@ function carteRouteHeures(points, info){
   }
   return points.map((p, i)=>{
     const q = passages[i], passe = su(q.t), ecart = info.mode && su(q.ecart) ? q.ecart : null;
+    const repere = info.mode === "ecoule" && i === info.depuis;
     let prevu = null, reel = null;
     if(info.mode === "ecoule"){
       const attendu = su(p.ecoule) && depart && su(depart.ecoule) ? p.ecoule - depart.ecoule : null;
@@ -13198,7 +13200,7 @@ function carteRouteHeures(points, info){
       else if(su(p.t) && ecart != null) reel = carteRouteHorloge(p.t + ecart);   // prévu + écart : les trois lignes tombent juste
       else if(horloge != null) reel = carteRouteHorloge(horloge + q.t);
     }
-    return {passe, t:q.t, km:su(q.km) ? q.km : null, prevu, reel, ecart:ecart == null ? null : carteRouteEcart(ecart)};
+    return {passe, t:q.t, km:su(q.km) ? q.km : null, prevu, reel, repere, ecart:repere || ecart == null ? null : carteRouteEcart(ecart)};
   });
 }
 
@@ -13226,7 +13228,8 @@ function carteRouteReperes(x){
     if(complet && h.prevu) lab += `<span class="carte-rp-p">${escapeHtml(h.prevu)}</span>`;
     if(!h.passe) lab += manque;
     else if(atteint){
-      const parts = [complet && h.reel ? escapeHtml(h.reel) : "", h.ecart ? `<b>${escapeHtml(h.ecart)}</b>` : ""].filter(Boolean);
+      const ecart = h.repere ? "–" : h.ecart;
+      const parts = [complet && h.reel ? escapeHtml(h.reel) : "", ecart ? `<b>${escapeHtml(ecart)}</b>` : ""].filter(Boolean);
       if(parts.length) lab += `<span class="carte-rp-r">${parts.join(" ")}</span>`;
     }
     // L'étiquette se pose du côté opposé à la route.
