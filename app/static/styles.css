@@ -5178,10 +5178,12 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 /* L'écusson du vol : au milieu de l'en-tête de la page droite. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest{grid-area:1/2;left:50%;top:0;width:auto;height:100%;margin:0;transform:translateX(-50%) rotate(var(--crest-rot,-5deg));}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest>img{width:auto;height:100%;max-width:92px;object-fit:contain;}
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .courant b{max-width:calc(50% - 56px);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet:has(>.rr-crest:not([hidden])) .courant b{max-width:calc(50% - 56px);}
 /* La tête d'une page : la méta passe entière sous le titre plutôt que de le tasser. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .idbar{flex-wrap:wrap;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .li.kv>.d{flex:0 0 11rem;}
+/* Le carnet de vol du Dossier : un titre long passe à la ligne dans sa colonne. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .pil-vol>.mbr-mis-t{flex:1 1 0;min-width:0;}
 /* Le tableau des cartes : le code seul en tête de colonne, le nom restant lu et donné en `title`. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-col-nom{font-size:0;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-tab :is(th,td){padding-inline:2px;min-width:0;}
@@ -5233,6 +5235,9 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
   #view-pilotes .page .mbr-tete>div:not(.pil-tampon){flex:1 1 60%;min-width:0;}
   #view-pilotes .page .pil-tampon{order:1;}
   #view-pilotes .page .idbar>.meta{order:2;flex:1 1 0;}
+  #screen-app[data-module="debrief"] #view-pilotes .page .pil-vol>.mbr-mis-t{flex-basis:calc(100% - 9rem);}
+  #view-pilotes .page .pil-vol>.a{order:3;flex:1 1 0;}
+  #view-pilotes .page .pil-vol>.etat{order:4;}
 }
 @container (max-width:640px){
   #screen-app[data-module="debrief"] .page .cd-col-code{writing-mode:vertical-rl;transform:rotate(180deg);width:fit-content;margin:0 auto;line-height:1.1;}
