@@ -377,6 +377,9 @@ def test_plafond_du_corps():
     # Lot « Les images du calque Battleground » : l'image a le sien, 8 Mio (le chemin exact seulement).
     assert defense.plafond_du_corps("/api/agent/battleground/images") == 8_388_608 == defense.PLAFOND_IMAGE
     assert defense.plafond_du_corps("/api/agent/battleground/images/autre") == 8_388_608
+    # Lot « Les photos des points » : une photo a le sien, 2 Mio (le chemin exact seulement).
+    assert defense.plafond_du_corps("/api/photos") == 2_097_152 == defense.PLAFOND_PHOTO
+    assert defense.plafond_du_corps("/api/photos/autre") == 8_388_608
 
 
 def test_compression_et_cache():

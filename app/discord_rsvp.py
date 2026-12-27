@@ -52,6 +52,7 @@ from app.events import (
     set_presence_state,
 )
 from app.models import Event, EventEscadrilleAmie, OccurrenceMessage, OccurrenceOverride, Profile
+from app.photos import purger_photos
 from app.recurrence import (
     fuseau_reference,
     Occurrence,
@@ -1029,6 +1030,11 @@ async def boucle_quotidienne() -> None:
                 await purger_depots(db, datetime.now(fuseau_reference()).date())
         except Exception:
             logger.exception("Purge des dépôts : erreur non bloquante")
+        # Lot « Les photos des points » : la purge des photos que personne n'a ouvertes, son propre `try`.
+        try:
+            await asyncio.to_thread(purger_photos)
+        except Exception:
+            logger.exception("Purge des photos : erreur non bloquante")
 
 
 # --- 7e. Routeur interactions + trigger de test -----------------------------

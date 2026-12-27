@@ -247,6 +247,9 @@ PLAFOND_CALQUE = 1_048_576  # 1 Mio
 PLAFOND_IMAGE = 8_388_608  # 8 Mio
 # Lot « Le dépôt par occurrence » : le fichier de travail qu'un inscrit donne à une mission (10 Mio).
 PLAFOND_DEPOT_TRAVAIL = 10 * 1024 * 1024
+# Lot « Les photos des points » : le JPEG brut qu'un membre joint à un point (`POST /api/photos`, chemin exact) : 2 Mio.
+PLAFOND_PHOTO = 2_097_152  # 2 Mio
+_CHEMIN_PHOTOS = "/api/photos"
 _CHEMIN_DEPOT_DEBRIEF = "/api/debrief/upload"
 _CHEMIN_AGENT = "/api/agent/rrlog"
 _CHEMIN_CALQUE = "/api/agent/battleground"
@@ -280,6 +283,7 @@ def plafond_du_corps(chemin: str) -> int:
     (`/api/agent/etat`, chemin exact),
     256 Kio au rapport de diagnostic de l'agent (`/api/agent/diagnostic`, chemin exact),
     64 Kio à la liste des missions d'une instance (`/api/agent/missions`, chemin exact),
+    2 Mio à l'envoi d'une photo (`/api/photos`, chemin exact),
     10 Mio au dépôt d'un travail à une occurrence (un motif : l'évènement et la date varient) et à son remplacement
     (`/api/depots/<uuid>`), 8 Mio ailleurs."""
     if chemin == _CHEMIN_AGENT:
@@ -296,6 +300,8 @@ def plafond_du_corps(chemin: str) -> int:
         return PLAFOND_DIAGNOSTIC
     if chemin == _CHEMIN_MISSIONS:
         return PLAFOND_MISSIONS
+    if chemin == _CHEMIN_PHOTOS:
+        return PLAFOND_PHOTO
     if _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin) or _MOTIF_REMPLACER_DEPOT.fullmatch(chemin):
         return PLAFOND_DEPOT_TRAVAIL
     return PLAFOND_DEPOT_DEBRIEF if chemin == _CHEMIN_DEPOT_DEBRIEF else PLAFOND_DEFAUT
