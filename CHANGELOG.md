@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Squadron: a notebook**
+- On a PC or a tablet in landscape, the Squadron module opens as a notebook: two facing pages use the whole screen, with far less scrolling. A tablet held upright shows one page in the same cover. Phones do not change.
+- In Squadrons, two dividers on the edge of the notebook switch between the order of battle, with the DCS maps, and the organisation chart.
+- Columns, bars and headings line up from one block to the next, and a photo never covers a line of text.
+
 **Mission Plan: photos of points**
 - The Ready Room can keep the photos a pilot attaches to a point of the Route Planner, and shows them to members only. Location and camera data are removed from each photo. A photo nobody opens for 180 days is deleted. Mission Plan will use it in a coming version.
 
