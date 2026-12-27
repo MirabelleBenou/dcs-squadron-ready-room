@@ -5130,18 +5130,18 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="debrief"] .page.d>:is(.framed,.duo):first-child{margin-top:var(--sp-16);}
 
 /* Les photos décollées des cadres : une bande au bas de leur page, sur aucun texte. */
-html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .collees{display:flex;flex:1 1 auto;align-items:center;justify-content:space-evenly;gap:var(--sp-24);padding-top:var(--sp-24);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .collees{display:flex;flex:1 1 auto;align-items:center;justify-content:space-evenly;gap:var(--sp-24);padding-top:var(--sp-24);}
 html[data-layout="intermediate"] #screen-app[data-module="debrief"] .acc-collees{display:none;}
 #screen-app[data-module="debrief"] .collees>.rr-pc{position:relative;flex:0 1 230px;line-height:0;transform:rotate(var(--rot,0deg));filter:var(--decor-shadow);}
 #screen-app[data-module="debrief"] .collees>.rr-pc>img{display:block;width:100%;height:auto;}
-html:not([data-layout="compact"]) #view-pilotes #pilotes-mount .pil-id{display:flex;align-items:center;justify-content:center;}
-html:not([data-layout="compact"]) #view-pilotes #pilotes-mount .pil-id>.acc-photo{position:relative;top:auto;left:auto;transform:rotate(var(--rot,0deg));}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-pilotes #pilotes-mount .pil-id{display:flex;align-items:center;justify-content:center;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-pilotes #pilotes-mount .pil-id>.acc-photo{position:relative;top:auto;left:auto;transform:rotate(var(--rot,0deg));}
 
 /* La couverture, dès la tablette : la largeur du papier reste celle d'aujourd'hui. */
-html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .stage>.sheet{border:12px solid var(--toile);box-shadow:0 3px 14px rgba(0,0,0,.42),inset 0 0 0 2px var(--tranche),inset 0 0 110px var(--edge);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .stage>.sheet{border:12px solid var(--toile);box-shadow:0 3px 14px rgba(0,0,0,.42),inset 0 0 0 2px var(--tranche),inset 0 0 110px var(--edge);}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .stage>.sheet{border-width:14px;}
-html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .perfo{display:none;}
-html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .stage>.sheet::before{content:"";position:absolute;top:0;bottom:0;left:0;width:22px;z-index:1;pointer-events:none;background:linear-gradient(90deg,var(--pli),transparent);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .perfo{display:none;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .stage>.sheet::before{content:"";position:absolute;top:0;bottom:0;left:0;width:22px;z-index:1;pointer-events:none;background:linear-gradient(90deg,var(--pli),transparent);}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .mref{display:none;}
 html[data-layout="intermediate"] #screen-app[data-module="debrief"] .stage{padding-inline:calc(var(--sp-24) - 11px);}
 html[data-layout="large"] #screen-app[data-module="debrief"] .stage{padding-inline:calc(2.4rem - 13px);}
@@ -5176,7 +5176,7 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.pil-larg{grid-column:4/-1;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page :is(.bcat>.v,.wpn>.wp){grid-column:5;text-align:right;}
 /* L'écusson du vol : au milieu de l'en-tête de la page droite. */
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest{grid-area:1/2;left:50%;top:0;width:auto;height:100%;margin:0;transform:translateX(-50%) rotate(var(--crest-rot,-5deg));}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest{grid-area:1/2/2/3;left:50%;top:0;width:auto;height:100%;margin:0;transform:translateX(-50%) rotate(var(--crest-rot,-5deg));}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest>img{width:auto;height:100%;max-width:92px;object-fit:contain;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet:has(>.rr-crest:not([hidden])) .courant b{max-width:calc(50% - 56px);}
 /* La tête d'une page : la méta passe entière sous le titre plutôt que de le tasser. */
@@ -5247,4 +5247,13 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 @container (max-width:560px){
   #screen-app[data-module="debrief"] .page :is(.es-duo,.acc-missions){grid-template-columns:1fr;}
   #screen-app[data-module="debrief"] .page .acc-missions::before{content:none;}
+}
+/* Une page très étroite : le filtre passe entier sous son libellé, une date ne se coupe pas, l'appareil garde sa ligne. */
+@container (max-width:480px){
+  #view-pilotes .page .pil-filtre>.kick{flex-basis:100%;}
+  #view-pilotes .page .pil-part>.stats{grid-template-columns:repeat(2,auto);justify-content:space-between;}
+  #view-pilotes .page .pil-part .stat:not(.jn1) .v{white-space:nowrap;}
+  #view-pilotes .page .pil-part .stat.jn1 :is(.v,.jn-g){display:block;line-height:1.3;}
+  #view-pilotes .page .pil-part .stat.jn1 .jn-sep{display:none;}
+  #screen-app[data-module="debrief"] .page .li>.t2:has(>.pil-app-s){flex:1 1 0;min-width:0;}
 }

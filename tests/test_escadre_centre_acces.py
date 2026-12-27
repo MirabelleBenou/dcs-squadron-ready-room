@@ -23,6 +23,8 @@ HORS_LIGNE = ["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"]
 FLUX = "window.EventSource = class { close(){} };"
 SEANCE = "S1"
 GRAND, TELEPHONE = (1600, 900), (390, 844)
+# Lot « L'Escadre devient un carnet » : le Roster garde sa table quand sa page fait 760 px au moins (carnet ouvert).
+LARGE = (1920, 1080)
 
 
 @pytest.fixture(scope="module")
@@ -184,7 +186,7 @@ def _ouvre_une_fois(vu, lien, vol, geste):
 
 
 @pytest.mark.parametrize("taille,langue,zone,noms", [
-    (GRAND, "fr", "#session-mount table.rost",
+    (LARGE, "fr", "#session-mount table.rost",
      ["Heron", "Vol 1, Nomad, Mi-24P", "Vol 2, Nomad, Mi-24P", "Kestrel", "Vol Mi-24P anonyme"]),
     (TELEPHONE, "en", "#session-mount .rost-cards",
      ["Heron", "Flight 1, Nomad, Mi-24P", "Flight 2, Nomad, Mi-24P", "Kestrel", "Anonymous Mi-24P flight"]),
@@ -205,7 +207,7 @@ def test_tab_atteint_chaque_vol_et_entree_l_ouvre(ecran, taille, langue, zone, n
 
 
 def test_la_ligne_ouvre_encore_et_le_navigateur_garde_les_clics_modifies(ecran):
-    vu = _seance(ecran)
+    vu = _seance(ecran, taille=LARGE)
     page = vu.page
     table = "#session-mount table.rost"
     _ouvre_une_fois(vu, page.locator(f"{table} a.vol-lien").first, "F1", lambda e: e.click())
@@ -221,7 +223,7 @@ def test_la_ligne_ouvre_encore_et_le_navigateur_garde_les_clics_modifies(ecran):
         assert page.evaluate("window.__retenu") is False
         assert page.url == f"{ORIGINE}/{ADRESSE_SEANCE}"
     # Au doigt, sur tablette : le haut et le bas de chaque ligne de la table, sous le nom, sont bien à elle.
-    page = _seance(ecran, taille=(1180, 820), doigt=True).page
+    page = _seance(ecran, taille=LARGE, doigt=True).page
     _deplier(page, table)
     a_elle = page.evaluate("""() => [...document.querySelectorAll('#session-mount table.rost tr:has(td)')].map(tr => {
         tr.scrollIntoView({block: 'center'});
