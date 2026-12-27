@@ -114,6 +114,14 @@ def test_mettre_a_jour_maintenant_seulement_quand_il_sert(banc, releases, ecran)
     expect(boite.locator(".av-raison")).to_contain_text("n'est pas cochée dans l'assistant")
     for bouton in geste(boite, "agent-maj-mode").all():
         expect(bouton).to_be_disabled()
+    ajouter(banc, "Bravo")                                                 # jamais annoncé
+    assert banc.centre.put(CENTRE + "/version?serveur=1", json={"version": V10}).status_code == 200
+    relire(page)
+    premier, second = bloc(page, "cc-srv-version", 1), bloc(page, "cc-srv-version", 2)
+    expect(second.locator(".av-raison")).to_have_text("Le mode attend la première annonce du serveur.")
+    # Rien ne s'installera d'ici (serveur muet, ou non piloté) : l'encadré désigne, il ne « passe » pas.
+    for une in (premier, second):
+        expect(geste(une, "agent-maj-passer")).to_have_text("Désigner")
 
 
 def test_les_instances_six_codes_et_un_etat_perime(banc, releases, ecran):
@@ -135,7 +143,7 @@ def test_les_instances_six_codes_et_un_etat_perime(banc, releases, ecran):
     lignes = boite.locator(".av-i")
     expect(lignes).to_have_count(6)
     for rang, texte in enumerate(("à jour", "RRA-V1.11.0 à venir", "à la prochaine mission", "au démarrage de DCS",
-                                  "non chargée : demander un diagnostic", "version en service inconnue")):
+                                  "non chargée : demander un diagnostic", "état inconnu")):
         expect(lignes.nth(rang).locator(".av-pt")).to_contain_text(texte.replace("RRA-V1.11.0", "1.11.0"))
     expect(lignes.nth(3).locator(".av-v")).to_have_text("—")
     expect(boite.locator(".av-i.vieux")).to_have_count(0)

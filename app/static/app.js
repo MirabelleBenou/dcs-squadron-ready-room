@@ -1601,7 +1601,7 @@ const I18N = {
     cc_av_i_mission:"{version} à la prochaine mission",
     cc_av_i_demarrage:"{version} au démarrage de DCS",
     cc_av_i_echec:"{version} non chargée : demander un diagnostic",
-    cc_av_i_inconnue:"version en service inconnue",
+    cc_av_i_inconnue:"état inconnu",
     cc_av_requis:"Versions par instance : agent RRA-V1.11.0 ou plus requis.",
     cc_av_p_ecoute:"Agent à l'écoute",
     cc_av_p_proche:"Prochain passage de l'agent dans 5 min au plus",
@@ -1612,6 +1612,7 @@ const I18N = {
     cc_av_sha:"SHA-256 {sha}, vérifié sur la release officielle",
     cc_av_non_pilote:"« Laisser la Ready Room piloter » n'est pas cochée dans l'assistant : le serveur garde son mode.",
     cc_av_mode_attend:"Le mode attend une version désignée.",
+    cc_av_mode_muet:"Le mode attend la première annonce du serveur.",
     cc_av_conf_titre:"Passer à {version} ?",
     cc_av_conf_5min:"Le serveur l'installe dans les 5 minutes. La mission en cours n'est pas coupée : chaque instance la prend à sa prochaine mission.",
     cc_av_conf_passage:"Le serveur l'installe au prochain passage de l'agent. La mission en cours n'est pas coupée : chaque instance la prend à sa prochaine mission.",
@@ -3485,7 +3486,7 @@ const I18N = {
     cc_av_i_mission:"{version} from the next mission",
     cc_av_i_demarrage:"{version} when DCS starts",
     cc_av_i_echec:"{version} not loaded: request a diagnostic",
-    cc_av_i_inconnue:"running version unknown",
+    cc_av_i_inconnue:"unknown status",
     cc_av_requis:"Versions by instance: agent RRA-V1.11.0 or later required.",
     cc_av_p_ecoute:"Agent listening",
     cc_av_p_proche:"Agent's next run within 5 min",
@@ -3496,6 +3497,7 @@ const I18N = {
     cc_av_sha:"SHA-256 {sha}, checked against the official release",
     cc_av_non_pilote:"“Let the Ready Room manage” is not ticked in the assistant: the server keeps its mode.",
     cc_av_mode_attend:"The mode awaits a designated version.",
+    cc_av_mode_muet:"The mode awaits the server's first report.",
     cc_av_conf_titre:"Switch to {version}?",
     cc_av_conf_5min:"The server installs it within 5 minutes. The running mission is not interrupted: each instance takes it at its next mission.",
     cc_av_conf_passage:"The server installs it at the agent's next run. The running mission is not interrupted: each instance takes it at its next mission.",
@@ -20960,9 +20962,11 @@ function commandAgentMajBoiteHtml(x){
   if(r0 && !conf && (!d || commandAgentMajComparer(r0.version, designee) > 0)){
     const sortie = escFill(escapeHtml(t("cc_av_sortie")), {version: `<span class="av-v">${escapeHtml(r0.version)}</span>`,
       date: escapeHtml(r0.publiee_le ? fmtLocalDate(r0.publiee_le) : "—")});
+    const cas = commandAgentMajCas(m, r0.version);
+    const geste = cas === "passer" ? escFill(t("cc_av_passer"), {version: r0.version}) : t("cc_agent_maj_designer");
     encadre = `<div class="av-neuf"><div><p>${sortie}</p>` +
-      `<p class="av-d">${escapeHtml(commandAgentMajPhrase(commandAgentMajCas(m, r0.version), x, "cc_av_sortie"))}</p></div>` +
-      `<button type="button" class="btn btn-accent" data-act="agent-maj-passer"${occupe ? " disabled" : ""}>${escapeHtml(escFill(t("cc_av_passer"), {version: r0.version}))}</button></div>`;
+      `<p class="av-d">${escapeHtml(commandAgentMajPhrase(cas, x, "cc_av_sortie"))}</p></div>` +
+      `<button type="button" class="btn btn-accent" data-act="agent-maj-passer"${occupe ? " disabled" : ""}>${escapeHtml(geste)}</button></div>`;
   }
   const serveur = ligne("cc_av_serveur", `<span class="av-v"${chezVousTitre(s && s.vu_le)}>${escapeHtml((s && s.version) || "—")}</span>` +
     commandAgentMajSituation(m));
@@ -21000,7 +21004,7 @@ function commandAgentMajBoiteHtml(x){
     .map(([v, cle]) => `<button type="button" data-act="agent-maj-mode" data-mode="${v}" aria-pressed="${m.mode_impose === v}"${grise ? " disabled" : ""}>${escapeHtml(t(cle))}</button>`).join("");
   const sert = m.situation === "a-lancer" || m.situation === "programmee" || (m.situation === "echec" && pilote_)
     || (m.situation === "en-cours" && m.delai === "heure");
-  const raison = s && !s.pilotage ? "cc_av_non_pilote" : !d ? "cc_av_mode_attend" : "";
+  const raison = !s ? "cc_av_mode_muet" : !s.pilotage ? "cc_av_non_pilote" : !d ? "cc_av_mode_attend" : "";
   const mode = ligne("cc_av_maj", `<span class="av-seg" role="group" aria-label="${escapeAttr(titreMode)}">${modes}</span>` +
     (sert ? `<button type="button" class="btn" data-act="agent-maj-maintenant"${occupe ? " disabled" : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button>` : "") +
     (raison ? `<p class="av-d av-raison">${escapeHtml(t(raison))}</p>` : ""));
@@ -22520,7 +22524,7 @@ function commandAgentClic(b){
     renderCommandServeur();
     return;
   }
-  // Lot « La version de l'agent, instance par instance » : « Passer à » ouvre la note sur la release la plus récente.
+  // Lot « La version de l'agent, instance par instance » : le bouton de l'encadré ouvre la note sur la release la plus récente.
   if(act === "agent-maj-passer"){
     if(commandAgentMajOccupe || !(commandAgentReleases && commandAgentReleases.releases.length)) return;
     commandAgentMajProposer(id, commandAgentReleases.releases[0].version, true);

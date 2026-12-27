@@ -18,7 +18,7 @@ import pytest
 import test_agent_serveurs as serveurs_dcs
 from test_agent_discord import corps as interaction, texte, traiter
 from test_agent_serveurs import (
-    CENTRE, SHA, T0, AgentJeton, AgentOrdre, actifs, ajouter, bearer, etat, journal, lire_les_ordres,
+    CENTRE, SHA, T0, AgentJeton, AgentOrdre, AgentVersionDesignee, actifs, ajouter, bearer, etat, journal, lire_les_ordres,
 )
 
 from app import agent_etat, agent_versions, langue
@@ -94,7 +94,8 @@ def brute(service="1.9.0", pose="1.10.0", attend=None, **plus) -> dict:
     (brute(attend="mission"), V11, "mission", "1.10.0"),            # l'attente avant « à venir »
     (brute(attend="demarrage", service=None), V11, "demarrage", "1.10.0"),
     (brute(attend="echec"), V11, "echec", "1.10.0"),
-    (brute(attend="mission", pose=None), None, "a-jour", None),     # sans version posée, l'attente ne dit rien
+    (brute(attend="mission", pose=None), None, "inconnue", None),   # sans version posée, l'attente ne dit rien
+    (brute(pose=None), V11, "inconnue", None),                      # la version en service ne suffit pas
     (brute(service=None), V11, "inconnue", None),
     ({"cle": "c"}, V11, "inconnue", None),                          # les clés manquent
     (brute(pose="1.10.0", service="1.10.0"), V11, "a-venir", "1.11.0"),
@@ -353,20 +354,40 @@ def rendre(banc, s, ident, statut="fait", detail=None):
     assert r.status_code == 200, r.text
 
 
-@pytest.mark.parametrize("detail, version, attente", [
-    ("a-jour", V10, "gardee"), ("disponible", V10, "gardee"), ("installee", V11, None),
-    ("manuelle", V10, "gardee"), ("echec", V10, "gardee"),
+def dater_la_designation(banc, quand):
+    """La désignation s'écrit à l'heure de la machine : le test la ramène à l'heure du banc."""
+    banc.db[AgentVersionDesignee][0].designee_le = quand
+
+
+@pytest.mark.parametrize("detail, version, situation", [
+    ("a-jour", V10, "en-cours"), ("disponible", V10, "en-cours"), ("installee", V11, "a-jour"),
+    ("manuelle", V10, "manuelle"), ("echec", V10, "echec"),
 ])
-def test_les_cinq_resultats_d_agent_maj(banc, releases, detail, version, attente):
+def test_les_cinq_resultats_d_agent_maj(banc, releases, detail, version, situation):
     s = serveur(banc, etat_="echec", **{"X-RR-Agent-Detail": "ancien"})
     designer(banc)
-    le_jeton(banc).maintenant_le = T0
-    annonce_le = le_jeton(banc).annonce_le
-    rendre(banc, s, ordre_remis(banc, s), detail=detail)
+    dater_la_designation(banc, T0 - MIN)
+    le_jeton(banc).annonce_le, le_jeton(banc).maintenant_le = T0 - 2 * MIN, T0      # annonce antérieure à la demande
+    ident = ordre_remis(banc, s)
+    banc.horloge["t"] = T0 + MIN
+    rendre(banc, s, ident, detail=detail)
     j = le_jeton(banc)
-    assert (j.annonce_etat, j.annonce_version, j.annonce_le) == (detail, version, annonce_le)
+    assert (j.annonce_etat, j.annonce_version, j.annonce_le) == (detail, version, T0 + MIN)
     assert j.annonce_detail == ("ancien" if detail == "echec" else None)    # il part quand l'état change
-    assert j.maintenant_le == (T0 if attente else None)
+    assert j.maintenant_le == (None if detail == "installee" else T0)
+    assert etat(banc)["serveurs"][0]["maj"]["situation"] == situation
+
+
+def test_installee_d_un_ordre_remis_avant_la_designation_ne_note_rien(banc, releases):
+    s = serveur(banc, version=V9)
+    designer(banc, V10, maintenant=True)
+    ident = lire_les_ordres(banc, s.jeton).json()["ordres"][-1]["id"]
+    banc.horloge["t"] = T0 + MIN
+    designer(banc, V11, maintenant=True)
+    dater_la_designation(banc, T0 + MIN)
+    avant = vue(banc)
+    rendre(banc, s, ident, detail="installee")
+    assert vue(banc) == avant and le_jeton(banc).maintenant_le == T0 + MIN
 
 
 @pytest.mark.parametrize("type_, statut, detail", [

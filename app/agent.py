@@ -1092,7 +1092,7 @@ def _attente_demandee(brut: str | None) -> int:
 
 
 # Lot « La version de l'agent, instance par instance » : le canal porte la version, et le résultat d'un ordre `agent-maj` dit
-# l'état de la mise à jour. L'annonce horaire (`GET /version`) et son heure (`annonce_le`) ne changent pas.
+# l'état de la mise à jour. La version relue ne touche pas `annonce_le` ; le résultat, lui, est une vérification et le date.
 
 async def _jeton_annonce(db: AsyncSession, jeton_id: int) -> AgentJeton | None:
     """Le jeton actif, seulement s'il s'est déjà annoncé."""
@@ -1116,20 +1116,26 @@ async def _relire_la_version(db: AsyncSession, jeton_id: int, version: str | Non
         jeton.maintenant_le = None
 
 
-async def _noter_le_resultat_de_maj(db: AsyncSession, jeton_id: int, etat: str) -> None:
-    """L'état après l'appel que rend un ordre `agent-maj` fait : il remplace l'état annoncé (et son détail s'il change).
-    `installee` : la version annoncée devient la désignée et la demande « maintenant » s'efface. Sans commit."""
+async def _noter_le_resultat_de_maj(
+    db: AsyncSession, jeton_id: int, etat: str, remis_le: datetime | None, maintenant: datetime
+) -> None:
+    """L'état après l'appel que rend un ordre `agent-maj` fait : une vérification, dont `annonce_le` prend l'heure ; il
+    remplace l'état annoncé (et son détail s'il change). `installee` : la version annoncée devient la désignée et la
+    demande « maintenant » s'efface -- seulement si l'ordre a été remis après la désignation, sinon rien ne se note
+    (l'agent a pu lire une autre version : l'écoute suivante dit la sienne). Sans commit."""
     jeton = await _jeton_annonce(db, jeton_id)
     if jeton is None:
         return
+    if etat == "installee":
+        designee = await version_designee(db, jeton.serveur_id)
+        if designee is None or remis_le is None or remis_le <= designee.designee_le:
+            return
+        jeton.annonce_version = designee.version
+        jeton.maintenant_le = None
     if jeton.annonce_etat != etat:
         jeton.annonce_etat = etat
         jeton.annonce_detail = None
-    if etat == "installee":
-        designee = await version_designee(db, jeton.serveur_id)
-        if designee is not None:
-            jeton.annonce_version = designee.version
-        jeton.maintenant_le = None
+    jeton.annonce_le = maintenant
 
 
 @router.get("/ordres")
@@ -1234,11 +1240,12 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
         await db.commit()
         agent_ordres.signaler_rendu()   # lot « Piloter les missions depuis Discord » : le suivi relit l'étape neuve
         return JSONResponse({"ok": True})
+    maintenant = agent_ordres._maintenant()
     rendu = await agent_ordres.rendre(
         db, ordre_id, statut,
         _nettoye(detail)[:agent_ordres.DETAIL_MAX] if detail is not None else None,
         _nettoye(version)[:agent_ordres.VERSION_MAX] if version is not None else None,
-        agent_ordres._maintenant(), serveur_id=serveur_id,
+        maintenant, serveur_id=serveur_id,
     )
     if not rendu:
         await db.rollback()
@@ -1247,7 +1254,7 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
     if statut == "fait" and detail in _ETATS_AGENT:
         ordre = await agent_ordres.ordre_du_serveur(db, ordre_id, serveur_id)
         if ordre is not None and ordre.type == "agent-maj":
-            await _noter_le_resultat_de_maj(db, jeton_id, detail)
+            await _noter_le_resultat_de_maj(db, jeton_id, detail, ordre.remis_le, maintenant)
     await db.commit()
     agent_ordres.signaler_rendu()   # rr-v1.3.0+61 : le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
     return JSONResponse({"ok": True})

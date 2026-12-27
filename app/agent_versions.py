@@ -83,9 +83,9 @@ def instance(brute: dict, designee: str | None) -> dict:
     service, pose, attend = brute.get("agent_service"), brute.get("agent_pose"), brute.get("agent_attend")
     if attend and pose:
         code, cible = attend, pose
-    elif not service:
+    elif not service or not pose:
         code, cible = "inconnue", None
-    elif pose and triplet(designee) > triplet(pose):
+    elif triplet(designee) > triplet(pose):
         code, cible = "a-venir", nue(designee)
     else:
         code, cible = "a-jour", None
