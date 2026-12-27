@@ -5108,4 +5108,4 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .av-neuf .btn{width:100%;justify-content:center;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .av-seg{width:100%;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .av-seg button{flex:1;}
-html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur select.av-s{width:100%;font-size:var(--fs-base);}
+html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur select.av-s{width:100%;font-size:var(--fs-base);padding:0 var(--sp-8);text-overflow:ellipsis;}
