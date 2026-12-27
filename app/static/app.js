@@ -944,6 +944,7 @@ const I18N = {
     flight_periode_fail:"La correction n'a pas abouti.",
     flight_stat_altmax:"Alt. max",
     flight_stat_vmax:"Vit. max",
+    flight_stat_aglmax:"Haut. sol max",
     flight_stat_airtime:"Temps de vol",
     flight_sorties_n:"{n} sorties",
     flight_emport_title:"Emport",
@@ -2837,6 +2838,7 @@ const I18N = {
     flight_periode_fail:"The correction failed.",
     flight_stat_altmax:"Max alt.",
     flight_stat_vmax:"Max speed",
+    flight_stat_aglmax:"Max height AGL",
     flight_stat_airtime:"Flight time",
     flight_sorties_n:"{n} sorties",
     flight_emport_title:"Loadout",
@@ -10043,7 +10045,6 @@ function decorumValues(entityId, screenName){
     photo1, photo2,
     scotch: (h >>> 8) % 4,
     rot: ((h >>> 12) % 7) - 3,
-    crestDx: ((h >>> 16) % 49) - 24,
     crestRot: -4 - ((h >>> 24) % 3),
   };
 }
@@ -10150,11 +10151,8 @@ function flightSkeletonHtml(){
 
   <div class="framed">
     <div class="sec ink">${escapeHtml(t("flight_summary_title"))}</div>
-    <div class="stats">
-      <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_kills"))}</div></div>
-      <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_time"))}</div></div>
-      <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
-      <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
+    <div class="stats vol-stats">${["flight_stat_kills","flight_stat_bilan","flight_stat_time","flight_stat_altmax","flight_stat_aglmax","flight_stat_vmax"].map(cle => `
+      <div class="stat"><div class="v"><span class="bar" style="width:2.2rem"></span></div><div class="l">${escapeHtml(t(cle))}</div></div>`).join("")}
     </div>
   </div>
 
@@ -10176,12 +10174,11 @@ function flightSkeletonHtml(){
 }
 
 // Lot D — écusson de la fiche de vol. Deux emplacements depuis le
-// correctif v0.9947 §5 : la bande haute (#flight-crest, enfant direct de
-// .sheet, hors de #flight-mount) et le badge compact (#flight-crest-compact,
-// enfant du cadre Synthèse, DANS #flight-mount -- recréé à chaque rendu de
-// flightViewHtml()). Même image, même tirage aux deux emplacements
-// (decorumValues(f.id,"flight") appelé une seule fois). f.crest nul -> les
-// DEUX emplacements restent vides, jamais une image cassée.
+// correctif v0.9947 §5 : l'écusson de tête (#flight-crest, dès la tablette) et
+// le badge compact (#flight-crest-compact, sur le cadre Synthèse), tous deux
+// DANS #flight-mount, recréés à chaque rendu de flightViewHtml(). Même image
+// aux deux emplacements. f.crest nul -> les DEUX emplacements restent vides,
+// jamais une image cassée.
 function updateFlightCrest(f){
   const elHaut = $("#flight-crest");
   const elCompact = $("#flight-crest-compact");
@@ -10194,7 +10191,6 @@ function updateFlightCrest(f){
   const imgHtml = `<img src="/api/squadrons/${f.crest.squadron_id}/crest?v=${encodeURIComponent(f.crest.crest_sha)}" alt="">`;
   if(elHaut){
     elHaut.hidden = false;
-    elHaut.style.setProperty("--crest-dx", `${dv.crestDx}px`);
     elHaut.style.setProperty("--crest-rot", `${dv.crestRot}deg`);
     elHaut.innerHTML = imgHtml;
   }
@@ -10388,11 +10384,11 @@ function fmtAltM(v){
 function fmtAltFt(v){ return fmtAltM(v * ATT_PIEDS); }
 function fmtAltDouble(v){ return `${fmtAltM(v)}\u00a0m\u00a0· ${fmtAltFt(v)}\u00a0ft`; }
 
-// Lot rr-v1.1.0+25 : la vitesse max (m/s) en km/h puis en nœuds ; inconnue -> « — ».
+// Lot rr-v1.1.0+25 : la vitesse max (m/s) en km/h, et en nœuds pour la ligne du dessous ; inconnue -> null.
 function fmtVitesseMax(v){
-  if(v==null) return "—";
+  if(v==null) return null;
   const loc = currentLang==="fr" ? "fr-FR" : "en-US";
-  return `${Math.round(v * 3.6).toLocaleString(loc)}&nbsp;<small>km/h</small> · ${Math.round(v * 1.943844).toLocaleString(loc)}&nbsp;<small>kt</small>`;
+  return {kmh:`${Math.round(v * 3.6).toLocaleString(loc)}&nbsp;<small>km/h</small>`, kt:`${Math.round(v * 1.943844).toLocaleString(loc)}&nbsp;kt`};
 }
 
 function phaseLabel(type){
@@ -10739,9 +10735,16 @@ function flightTimelineHtml(f){
   // (phase/menace/rafale-sans-destroyed_by_other), la ligne reste alors
   // caractère pour caractère celle d'avant ce lot.
   const refTime = flightRefTime();
+  // Lot « Les retouches du carnet » : « collaboration » et « collatéral » suivent le texte, les colonnes restent
+  // celles des autres lignes (au téléphone, la feuille de style les remet à côté de l'étiquette).
   return `<div class="tl">` + items.map(it=>
-    `<div class="tlrow"><span class="tt2">${horodatageHtml(refTime, it.t)}</span><span class="tg${timelineTagCls(it.cls)}">${escapeHtml(it.tag)}</span>${it.extraTag||""}<span class="tx">${it.html}</span></div>${it.sub||""}`
+    `<div class="tlrow"><span class="tt2">${horodatageHtml(refTime, it.t)}</span><span class="tg${timelineTagCls(it.cls)}">${escapeHtml(it.tag)}</span><span class="tx">${motsATiret(it.html)}</span>${it.extraTag ? `<span class="tl-plus">${it.extraTag}</span>` : ""}</div>${motsATiret(it.sub||"")}`
   ).join("") + `</div>`;
+}
+// Un nom d'arme ou d'unité à tiret (« M-60 ») ne se coupe pas à son tiret ; au-delà de 24 signes, un identifiant se
+// coupe plutôt que de déborder. Les balises sont laissées telles quelles.
+function motsATiret(html){
+  return html.replace(/(<[^>]*>)|[^\s<>]*-[^\s<>]*/g, (mot, balise) => balise || mot.length > 24 ? mot : `<span class="insec">${mot}</span>`);
 }
 
 /* ---------- Silhouette de l'appareil du vol ---------- */
@@ -11116,6 +11119,13 @@ function equipageFicheHtml(f){
   }).join("");
 }
 
+// Lot « Les retouches du carnet » : le filaire de l'appareil volé, en tête de la synthèse (dès la tablette) ; un
+// appareil sans dessin ne laisse ni place ni mention.
+function volPlanHtml(f){
+  const hit = AIRCRAFT_SILHOUETTE.find(([re]) => re.test(f.aircraft_type || ""));
+  return hit ? `<div class="vol-plan" aria-hidden="true"><span class="filaire ac-${hit[1]}"></span></div>` : "";
+}
+
 function flightViewHtml(f){
   const stats = f.stats || {};
   // Lot « Le vol multiplace » (R7) : ouverte depuis le dossier d'un équipier, la synthèse porte ses
@@ -11127,13 +11137,13 @@ function flightViewHtml(f){
   const bilan = killsN - morts;
   const bilanText = bilan>0 ? `+${bilan}` : String(bilan);
   const issue = flightIssue(stats);
-  const altFmt = fmtAltM(synth.alt_max);
-  // Lot « Les altitudes dans les deux unités » : les mètres, puis les pieds sur leur ligne (la colonne d'une tablette en portrait est étroite).
-  const altHtml = altFmt!=null ? `${altFmt}&nbsp;<small>m</small>` : "—";
-  const altPiedsHtml = altFmt!=null ? `<div class="v v-agl">${fmtAltFt(synth.alt_max)}&nbsp;<small>ft&nbsp;ASL</small></div>` : "";
-  // Lot rr-v1.3.0+16 : la hauteur max au-dessus du sol (`.rrlog` v6) sur sa ligne sous l'ASL ; inconnue -> aucune ligne (R1381).
-  const aglFmt = fmtAltM(synth.agl_max);
-  const aglHtml = aglFmt!=null ? `<div class="v v-agl">${aglFmt}&nbsp;<small>m</small>&nbsp;· ${fmtAltFt(synth.agl_max)}&nbsp;<small>ft&nbsp;AGL</small></div>` : "";
+  // Lot « Les retouches du carnet » : une mesure par case -- la valeur, sa seconde unité dessous, puis le libellé.
+  // Lot rr-v1.3.0+16 : sans hauteur sol connue (`.rrlog` avant la v6), sa case n'existe pas (R1381).
+  const altFmt = fmtAltM(synth.alt_max), aglFmt = fmtAltM(synth.agl_max), vitesse = fmtVitesseMax(synth.vitesse_max);
+  const metres = v => v!=null ? `${v}&nbsp;<small>m</small>` : "—";
+  const seconde = v => v ? `<div class="v2">${v}</div>` : "";
+  const caseVol = (valeur, unite, cle, apres="") => `<div class="stat"><div class="v">${valeur}</div>${seconde(unite)}<div class="l">${escapeHtml(t(cle))}</div>${apres}</div>`;
+  const enVol = synth.rrlog_vol && !auSiege;
 
   // .kick = titre de mission · date (brief §4). Session déjà chargée par
   // ④ (renderFlight() la résout de même) ; pas de repli inventé -- pas de
@@ -11158,37 +11168,46 @@ function flightViewHtml(f){
   // d'identité, à côté de .etat (jamais en travers du contenu).
   const stampHtml = flightStampHtml(f);
 
-  return carnetPagesHtml(flightHeaderName(f), "cart_title_flight", `<div class="idbar${(f.equipage || []).length ? " idbar-equipage" : ""}">
-    <div>
-      <div class="kick">${kickHtml}</div>
-      <div class="callsign ink worn">${f.pilote_profile_id ? `<a href="#" class="vol-pilote" data-ouvre-membre="${escapeAttr(String(f.pilote_profile_id))}">${escapeHtml(flightHeaderName(f))}</a>` : escapeHtml(flightHeaderName(f))}<span class="etat ${issue.key}">${escapeHtml(issue.label)}</span>${stampHtml}${natureStampHtml(CURRENT_SESSION)}</div>
-      ${volSous(f) ? `<div class="sous-vol">${escapeHtml(volSous(f))}</div>` : ""}
-      ${equipageFicheHtml(f)}
+  // Lot « Les retouches du carnet » : à gauche ce qu'on compte, à droite ce qui se passe. Les photos passent au bas de
+  // la page gauche quand le journal a 20 lignes ou plus, comptées à sa construction ; sur une seule page (tablette
+  // debout) elles restent à la fin.
+  const journal = flightTimelineHtml(f);
+  const journalLong = (journal.match(/class="tl(?:row|sub)/g) || []).length >= 20;
+  const photos = classe => `<div class="collees${classe}" aria-hidden="true">${decorumPhotoHtml(f, "flight", "rr-photo")}${decorumPhotoHtml(f, "flight", "rr-photo-bas")}</div>`;
+
+  return carnetPagesHtml(flightHeaderName(f), "cart_title_flight", `<div class="idbar vol-tete${(f.equipage || []).length ? " idbar-equipage" : ""}">
+    <span class="vol-ecusson" id="flight-crest" hidden aria-hidden="true"></span>
+    <div class="vol-corps">
+      <div>
+        <div class="kick">${kickHtml}</div>
+        <div class="callsign ink worn">${f.pilote_profile_id ? `<a href="#" class="vol-pilote" data-ouvre-membre="${escapeAttr(String(f.pilote_profile_id))}">${escapeHtml(flightHeaderName(f))}</a>` : escapeHtml(flightHeaderName(f))}${issue.label !== "—" ? `<span class="etat ${issue.key}">${escapeHtml(issue.label)}</span>` : ""}${stampHtml}${natureStampHtml(CURRENT_SESSION)}</div>
+        ${volSous(f) ? `<div class="sous-vol">${escapeHtml(volSous(f))}</div>` : ""}
+        ${equipageFicheHtml(f)}
+      </div>
+      <div class="meta">${flightMetaHtml(f)}</div>
     </div>
-    <div class="meta">${flightMetaHtml(f)}</div>
   </div>
   <div class="rule2 ink"></div>
   ${slipHtml(f)}
 
   <div class="framed" data-decor="summary">
     <div class="sec ink">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_summary_title"))}</div>
-    <div class="stats${f.periode ? " jn-large" : ""}">
-      <div class="stat"><div class="v">${killsN}</div><div class="l">${escapeHtml(t("flight_stat_kills"))}</div></div>
-      <div class="stat${f.periode ? " jn-vol" : ""}"><div class="v">${escapeHtml(fmtDuree(synth.rrlog_vol && !auSiege ? synth.rrlog_vol.temps_vol_s : synth.flight_time_s))}${periodeEtiquetteHtml(f)}</div><div class="l">${escapeHtml(t(synth.rrlog_vol && !auSiege ? "flight_stat_airtime" : "flight_stat_time"))}</div>${synth.rrlog_vol && !auSiege && synth.rrlog_vol.sorties > 1 ? `<div class="v v-vit">${escapeHtml(t("flight_sorties_n").replace("{n}", synth.rrlog_vol.sorties))}</div>` : ""}</div>
-      <div class="stat"><div class="v">${altHtml}</div>${altPiedsHtml}${aglHtml}<div class="l">${escapeHtml(t("flight_stat_altmax"))}</div><div class="v v-vit">${fmtVitesseMax(synth.vitesse_max)}</div><div class="l">${escapeHtml(t("flight_stat_vmax"))}</div></div>
-      <div class="stat"><div class="v">${escapeHtml(bilanText)}</div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
+    ${volPlanHtml(f)}<div class="stats vol-stats">
+      ${caseVol(killsN, "", "flight_stat_kills")}
+      ${caseVol(escapeHtml(bilanText), "", "flight_stat_bilan")}
+      <div class="stat${f.periode ? " jn-vol" : ""}"><div class="v">${escapeHtml(fmtDuree(enVol ? synth.rrlog_vol.temps_vol_s : synth.flight_time_s))}${periodeEtiquetteHtml(f)}</div><div class="l">${escapeHtml(t(enVol ? "flight_stat_airtime" : "flight_stat_time"))}</div>${enVol && synth.rrlog_vol.sorties > 1 ? `<div class="v2">${escapeHtml(t("flight_sorties_n").replace("{n}", synth.rrlog_vol.sorties))}</div>` : ""}</div>
+      ${caseVol(metres(altFmt), altFmt!=null ? `${fmtAltFt(synth.alt_max)}&nbsp;ft&nbsp;ASL` : "", "flight_stat_altmax")}
+      ${aglFmt!=null ? caseVol(metres(aglFmt), `${fmtAltFt(synth.agl_max)}&nbsp;ft&nbsp;AGL`, "flight_stat_aglmax") : ""}
+      ${caseVol(vitesse ? vitesse.kmh : "—", vitesse ? vitesse.kt : "", "flight_stat_vmax")}
     </div>
     ${auSiege ? `<p class="note">${escapeHtml(t("eq_synthese").replace("{de}", fmtTplus(auSiege.t_debut)).replace("{a}", fmtTplus(auSiege.t_fin)))} · ${escapeHtml(siegeLibelle(f.aircraft_type, auSiege.siege))}</p>` : ""}
     <span class="rr-crest-compact" id="flight-crest-compact" aria-hidden="true"></span>
   </div>
 
-  <div class="framed" data-decor="timeline">
+  ${emportPanelHtml(f)}${precisionPanelHtml(f)}${flightKillsPanelHtml(f)}${journalLong ? photos(" vol-photos-g") : ""}`, `<div class="framed" data-decor="timeline">
     <div class="sec ink${f.atterrissages > 0 ? " att-sec" : ""}">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_timeline_title"))}${f.atterrissages > 0 ? `<span class="att-bouton"><button type="button" class="btn btn-sm" data-att-ouvrir>${escapeHtml(t("att_bouton"))}</button></span>` : ""}</div>
-    ${flightTimelineHtml(f)}
-  </div>`, `<div class="duo">
-    <div>${emportPanelHtml(f)}${precisionPanelHtml(f)}${flightKillsPanelHtml(f)}</div>
-    ${threatPanelHtml(f)}
-  </div><div class="collees" aria-hidden="true">${decorumPhotoHtml(f, "flight", "rr-photo")}${decorumPhotoHtml(f, "flight", "rr-photo-bas")}</div>`);
+    ${journal}
+  </div>${threatPanelHtml(f)}${photos(journalLong ? " vol-photos-d" : "")}`);
 }
 
 // Lot « Le nom qu'on retient » v0.9917 -- bordereau d'identification
@@ -11380,9 +11399,9 @@ function slipDoneHtml(f){
     <div class="hd"><span class="t">${escapeHtml(t("slip_hd_title"))}</span><span class="who">${escapeHtml(t("slip_hd_who"))}</span></div>
     <div class="done">
       <p>${escapeHtml(doneText)}</p>
-      <button type="button" class="btn btn-xs" data-slip-correct>${escapeHtml(t("slip_correct"))}</button>
+      <span class="slip-bloc"><button type="button" class="btn btn-xs" data-slip-correct>${escapeHtml(t("slip_correct"))}</button>
       <button type="button" class="btn btn-xs btn-quiet" data-slip-detach>${escapeHtml(t("slip_detach"))}</button>
-      ${forgetHtml}
+      ${forgetHtml}</span>
     </div>
   </div>`;
 }

@@ -598,8 +598,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-og.deux .esq
 #screen-app[data-module="debrief"] .stat:first-child{border-left:none;padding-left:0;}
 #screen-app[data-module="debrief"] .stat .v{font-family:var(--font-display);font-weight:700;font-size:var(--fs-xl);color:var(--ink);line-height:1;}
 #screen-app[data-module="debrief"] .stat .l{font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);margin-top:var(--sp-4);}
-#screen-app[data-module="debrief"] .stat .v.v-vit{font-size:var(--fs-lg);margin-top:var(--sp-8);}
-#screen-app[data-module="debrief"] .stat .v.v-agl{font-size:var(--fs-lg);margin-top:var(--sp-4);}
+#screen-app[data-module="debrief"] .stat .v2{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--ink);margin-top:var(--sp-4);}
 #screen-app[data-module="debrief"] .note{margin-top:var(--sp-12);font-family:var(--font-typed);font-size:var(--fs-xs);font-style:italic;color:var(--text-mute);}
 #screen-app[data-module="debrief"] .list{display:flex;flex-direction:column;}
 #screen-app[data-module="debrief"] .li{display:flex;align-items:center;gap:var(--sp-8);padding:var(--sp-8) 0;border-bottom:1px dotted color-mix(in srgb,var(--ink) 36%,transparent);}
@@ -791,8 +790,6 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .callsign{font-si
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stat{border-left:none;padding:.1rem 0;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stat .v{font-size:var(--fs-xl);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stat .l{font-size:var(--fs-xs);}
-html[data-layout="compact"] #screen-app[data-module="debrief"] .stat .v.v-vit{font-size:var(--fs-lg);}
-html[data-layout="compact"] #screen-app[data-module="debrief"] .stat .v.v-agl{font-size:var(--fs-lg);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .li{flex-wrap:wrap;gap:.35rem;padding:var(--sp-8) 0;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .li .d{font-size:var(--fs-xs);flex:0 0 6.5rem;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .li .t2{font-size:var(--fs-md);flex:0 0 100%;order:2;}
@@ -3326,36 +3323,6 @@ html[data-layout="compact"] #screen-app[data-module="command"] .sqn-liv-ligne .s
 }
 #screen-app[data-module="debrief"] .rr-pc>.rr-scotch>img{display:block;width:100%;height:auto;}
 
-/* ----- 7.4 Écusson : enfant direct de .sheet, jamais d'un cadre.
-   Non centré, exprès : left:50% place le bord gauche au centre de
-   la feuille, le tirage ne fait que décaler de ±24px (validé par le porteur,
-   ne pas ajouter translateX(-50%)). ----- */
-#screen-app[data-module="debrief"] .sheet>.rr-crest{
-  position:absolute; left:50%; top:0; width:13.5%; z-index:7;
-  line-height:0; pointer-events:none;
-  margin-left:var(--crest-dx,0px);
-  transform: translateY(-9.4%) rotate(var(--crest-rot,-5deg));
-}
-#screen-app[data-module="debrief"] .sheet>.rr-crest>img{
-  display:block; width:100%; height:auto;
-  filter:url(#rr-merrow) saturate(.90) contrast(1.08) var(--decor-shadow);
-}
-/* Correctif v0.9947 §4 : à intermediate (tablette portrait), l'écusson
-   recouvrait le tampon .c-stamp (mesuré : 72px de recouvrement à 743px
-   de feuille). Arbitrage du porteur : l'écusson recule d'une largeur pleine
-   (13.5%, exactement sa propre largeur) -- le tampon et le bloc NATO ne
-   bougent pas. Le tirage continue de s'appliquer : --crest-dx reste dans
-   le calcul, l'écusson garde son flottement ±24px autour de sa nouvelle
-   place. large/wide : aucune collision, pose inchangée. */
-html[data-layout="intermediate"] #screen-app[data-module="debrief"] .sheet>.rr-crest{
-  margin-left: calc(var(--crest-dx,0px) - 13.5%);
-}
-/* Correctif v0.9947 §5 : le badge agrafé sur la reliure ne fonctionnait
-   pas (arbitrage du porteur) -- remplacé par l'emplacement ci-dessous, à
-   cheval sur le coin haut-droit du cadre Synthèse du vol. L'ancien
-   emplacement disparaît (aucun objet restant). */
-html[data-layout="compact"] #screen-app[data-module="debrief"] .sheet>.rr-crest{ display:none; }
-
 /* Second emplacement de l'écusson (compact seul) : posé sur le cadre
    « Synthèse du vol », qui suit le nom du pilote tout seul -- un `top`
    en pixels dériverait, le bas du nom bougeant de 38px selon que la
@@ -3525,7 +3492,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .stat.jn1 .v{disp
 #screen-app[data-module="debrief"] .stat.jn1 .jn-g{white-space:nowrap;}
 #screen-app[data-module="debrief"] .stat.jn1 .jn-k{font-family:var(--font-label);font-weight:400;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);}
 #screen-app[data-module="debrief"] .stat.jn1 .jn-sep{font-weight:400;color:var(--text-mute);}
-#screen-app[data-module="debrief"] .stat.jn-vol .v{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--sp-4) var(--sp-8);white-space:nowrap;}
+#screen-app[data-module="debrief"] .stat.jn-vol .v{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4) var(--sp-8);white-space:nowrap;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .stat.jn-vol .v{flex-wrap:wrap;white-space:normal;}
 #screen-app[data-module="debrief"] .jn-tag{font-family:var(--font-label);font-weight:700;font-size:var(--fs-xs);letter-spacing:.1em;text-transform:uppercase;line-height:1.2;border:1.5px solid var(--ink-stamp-tx);color:var(--ink-stamp-tx);background:transparent;padding:.14rem var(--sp-8);}
 #screen-app[data-module="debrief"] button.jn-tag{cursor:pointer;}
@@ -5146,10 +5113,6 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 /* Organigramme : chef et adjoint l'un sous l'autre, à la largeur de la colonne, le nom entier. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-demi .og-head{flex-direction:column;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-demi .og-head>.og-pil{flex:0 0 auto;}
-/* L'écusson du vol : au milieu de l'en-tête de la page droite. */
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest{grid-area:1/2/2/3;left:50%;top:0;width:auto;height:100%;margin:0;transform:translateX(-50%) rotate(var(--crest-rot,-5deg));}
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest>img{width:auto;height:100%;max-width:92px;object-fit:contain;}
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet:has(>.rr-crest:not([hidden])) .courant b{max-width:calc(50% - 56px);}
 /* La tête d'une page : la méta passe entière sous le titre plutôt que de le tasser. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .idbar{flex-wrap:wrap;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .li.kv>.d{flex:0 0 11rem;}
@@ -5265,3 +5228,38 @@ html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"])
 html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc{display:flex;flex:1 1 auto;align-items:center;gap:var(--sp-8);max-width:100%;}
 html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc>.btn-sm{flex:1 1 auto;white-space:nowrap;padding-inline:var(--sp-8);}
 html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc>[data-recompute-all-stale]{white-space:normal;}
+
+/* La fiche de vol. Au téléphone : ni écusson de tête ni filaire, les six cases sur deux colonnes. */
+#view-flight :is(.vol-ecusson,.vol-plan){display:none;}
+#view-flight :is(.vol-corps,.slip-bloc,.tl-plus){display:contents;}
+html[data-layout="compact"] #view-flight .vol-stats{row-gap:var(--sp-8);}
+html[data-layout="compact"] #view-flight .tlrow>.tx{order:1;}
+/* Dès la tablette : l'écusson à gauche sur toute la hauteur de la tête ; l'appareil et les badges sur une ligne, « Voir
+   sur la carte » au bord droit. Sans écusson, la tête commence au bord gauche. */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-tete{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--sp-16);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .vol-ecusson:not([hidden]){display:block;flex:0 0 84px;line-height:0;transform:rotate(var(--crest-rot,-5deg));}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .vol-ecusson>img{display:block;width:100%;height:auto;filter:url(#rr-merrow) saturate(.90) contrast(1.08) var(--decor-shadow);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .vol-corps{display:block;flex:1 1 auto;min-width:0;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-corps>.meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-8) var(--sp-12);margin:var(--sp-8) 0 0;text-align:left;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-corps>.meta>b{display:inline;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .vol-corps>.meta>.carte-voir{margin:0 0 0 auto;}
+/* La synthèse : le filaire en tête, puis trois colonnes. */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .vol-plan{display:block;padding-bottom:var(--sp-12);margin-bottom:var(--sp-12);border-bottom:1px solid color-mix(in srgb,var(--ink) 30%,transparent);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-plan>.filaire{width:100%;max-width:420px;height:120px;aspect-ratio:auto;margin:0 auto;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:var(--sp-16);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-stats>.stat:nth-child(3n+1){border-left:none;padding-left:0;}
+/* Le journal : les sous-lignes prennent les colonnes des autres -- l'étiquette sous l'étiquette, le texte sous le texte. */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .page .tlrow>.tt2{flex:0 0 7.4rem;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .page :is(.tlrow,.tlsub)>:is(.tg,.fl){flex:0 0 5.6rem;text-align:center;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .tlsub{padding-left:calc(7.4rem + var(--sp-8));}
+/* « Collaboration » et « collatéral » suivent le texte : à côté quand il tient, sinon dessous, dans sa colonne. */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .tlrow:has(>.tl-plus){flex-wrap:wrap;padding-left:calc(13rem + var(--sp-16));}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .tlrow:has(>.tl-plus)>.tt2{margin-left:calc(-13rem - var(--sp-16));}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .tlrow:has(>.tl-plus)>.tx{flex:0 1 auto;max-width:calc(100% - 1px);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .tl .insec{white-space:nowrap;}
+/* Le bordereau : la phrase sur toute la largeur, les boutons sur une rangée. */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .slip .done>p{flex:1 1 100%;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-flight .slip-bloc{display:flex;flex:1 1 100%;gap:var(--sp-8);}
+/* Un journal long : les photos au bas de la page gauche du carnet ; sur une seule page, à la fin. */
+html[data-layout="intermediate"] #screen-app[data-module="debrief"] #view-flight .vol-photos-g{display:none;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-photos-d{display:none;}
