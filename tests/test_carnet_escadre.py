@@ -92,7 +92,7 @@ MESURES = r"""() => {
     while(w.nextNode()){ const e = w.currentNode.parentElement; if(!w.currentNode.textContent.trim() || !vu(e) || e.closest('[aria-hidden=true],svg')) continue;
       const r = document.createRange(); r.selectNodeContents(w.currentNode); [...r.getClientRects()].forEach(q => textes.push(q)); } });
   v.querySelectorAll('.courant > *').forEach(e => { if(vu(e)) textes.push(R(e)); });   // sa boîte : un nom coupé par « … » s'y arrête
-  const recouverts = [...v.querySelectorAll('.collees img, .pil-id img, .sheet > .rr-crest')].filter(vu).filter(i => { const r = R(i);
+  const recouverts = [...v.querySelectorAll('.collees img, .pil-id img, .vol-ecusson img')].filter(vu).filter(i => { const r = R(i);
     return textes.some(q => q.left < r.right - 3 && q.right > r.left + 3 && q.top < r.bottom - 3 && q.bottom > r.top + 3); }).length;
   return {ouvert: pages.length >= 2 && R(pages[0]).right <= R(pages[1]).left, boites: pages.length,
           filets: courant && vu(courant) ? Math.abs(R(tete).bottom - R(courant).bottom) : null, recouverts,
@@ -147,16 +147,15 @@ def test_aucune_photo_ni_ecusson_sur_un_texte(ecran):
             page = _ouvre(ecran, nom, taille).page
             assert page.locator(".view:not(.hidden) .collees img, .view:not(.hidden) .pil-id img").locator("visible=true").count(), nom
             assert page.evaluate(MESURES)["recouverts"] == 0, (nom, taille)
-        # L'écusson du vol : dans l'en-tête de la page droite, jamais à cheval sur le pli ni étiré sur la hauteur.
+        # L'écusson du vol : à gauche de la tête de la fiche, 84 px au plus, sans toucher au nom.
         long = {**REPONSES, "/api/debrief/sessions/S1/flights/F1": {**VOL, "pilote_nom": NOM_32, "pilot_callsign": NOM_32}}
         page = _ouvre(ecran, "vol", taille, reponses=long).page
         assert page.locator("#view-flight .courant b").inner_text() == NOM_32
         page.evaluate(ECUSSON)
         boite = page.evaluate("""() => { const R = s => document.querySelector('#view-flight ' + s).getBoundingClientRect();
-            const c = R('.sheet > .rr-crest > img'), t = R('.courant');
-            return {large: document.querySelector('#flight-crest img').offsetWidth, gauche: c.left - t.left, droite: t.right - c.right,
-                    bas: c.bottom - t.bottom}; }""")
-        assert 0 < boite["large"] <= 92 and boite["gauche"] >= 0 and boite["droite"] >= 0 and boite["bas"] <= 8, (boite, taille)
+            const c = R('#flight-crest > img'), p = R('.page.g'), n = R('.vol-corps .callsign');
+            return {large: document.querySelector('#flight-crest img').offsetWidth, gauche: c.left - p.left, avant: n.left - c.right}; }""")
+        assert 0 < boite["large"] <= 84 and boite["gauche"] >= -4 and boite["avant"] >= 0, (boite, taille)
         assert page.evaluate(MESURES)["recouverts"] == 0, taille
 
 
@@ -166,8 +165,8 @@ def test_les_barres_et_le_texte_du_journal_sont_alignes(ecran):
         abscisses = page.evaluate("""() => { const X = (s, c) => [...new Set([...document.querySelectorAll('#view-flight ' + s)]
             .map(e => Math.round(e.getBoundingClientRect()[c])))];
             return {etiquettes: X('.tlrow > .tg', 'left'), textes: X('.tlrow > .tx', 'left'), lignes: document.querySelectorAll('#view-flight .tlrow').length,
-                    debuts: X('.page.d :is(.bcat,.wpn) > .tk', 'left'), fins: X('.page.d :is(.bcat,.wpn) > .tk', 'right'),
-                    barres: document.querySelectorAll('#view-flight .page.d :is(.bcat,.wpn) > .tk').length}; }""")
+                    debuts: X('.page.g :is(.bcat,.wpn) > .tk', 'left'), fins: X('.page.g :is(.bcat,.wpn) > .tk', 'right'),
+                    barres: document.querySelectorAll('#view-flight .page.g :is(.bcat,.wpn) > .tk').length}; }""")
         assert abscisses["lignes"] >= 3 and abscisses["barres"] >= 2
         assert [len(abscisses[c]) for c in ("etiquettes", "textes", "debuts", "fins")] == [1, 1, 1, 1], abscisses
         # Une page sans arme : pas de colonne vide entre la barre et son total.
@@ -233,17 +232,14 @@ def test_le_tableau_des_cartes_tient_dans_sa_page(ecran):
 
 
 def test_dans_une_page_rien_ne_change_de_place(ecran):
-    # Une colonne « précision, destructions » bien plus haute que « menaces » : les cadres gardent leur ordre.
+    # Une précision bien plus haute que le reste : les cadres gardent leur ordre et leur page (ce qu'on compte à gauche,
+    # ce qui se passe à droite).
     armes = {f"Arme {i:02d}": {"shots": 4, "hits": 3} for i in range(14)}
     charge = {**REPONSES, "/api/debrief/sessions/S1/flights/F1": {**VOL, "stats": {**JOURNAL, "shots_by_weapon": armes}}}
     for taille in (PC, TABLETTE_PAYSAGE):
         page = _ouvre(ecran, "vol", taille, reponses=charge).page
-        titres = page.locator("#view-flight .page.d .framed > .sec").all_text_contents()
-        assert [t.strip()[:6] for t in titres] == ["Précis", "Bilan ", "Menace"], titres
-        colonnes = page.locator("#view-flight .page.d .duo").evaluate(
-            "d => [d.children[0].getBoundingClientRect().height, d.children[1].getBoundingClientRect().height, d.children[0].children.length]")
-        assert colonnes[0] > 2 * colonnes[1] and colonnes[2] == 2, colonnes
-        assert page.locator("#view-flight .page.d .duo > :nth-child(2)").evaluate("e => e.classList.contains('framed')")
+        titres = [[t.strip()[:6] for t in page.locator(f"#view-flight .page.{c} .framed > .sec").all_text_contents()] for c in "gd"]
+        assert titres == [["Synthè", "Précis", "Bilan "], ["Journa", "Menace"]], titres
     # La tête de la session avec tous ses boutons : un seul bloc, sur une rangée, sous le titre.
     pleine = {**REPONSES, "/api/debrief/sessions/S1": {**SEANCE, "nature": "training", "stale_count": 3, "theatre": "Caucasus",
                                                         "can_edit": True}}

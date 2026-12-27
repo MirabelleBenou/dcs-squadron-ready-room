@@ -15,8 +15,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 ## Unreleased
 
 **Squadron: a notebook**
-- On a PC or a tablet in landscape, the Squadron module opens as a notebook: two facing pages use the whole screen, with far less scrolling. A tablet held upright shows one page in the same cover. Phones do not change.
-- In Squadrons, two dividers on the edge of the notebook switch between the order of battle, with the DCS maps, and the organisation chart.
+- On a PC or a tablet in landscape, the Squadron module opens as a notebook: two facing pages use the whole screen, with far less scrolling. A tablet held upright shows one page in the same cover. On a very wide screen, the notebook grows with the window, text included.
+- In Squadrons, two dividers on the edge of the notebook switch between the order of battle, with the DCS maps, and the organisation chart. In your record, two dividers separate your career from your DCS maps.
+- The flight sheet puts what was counted first (summary, loadout, accuracy, kills), then what happened (log, threats), on phones too. A line drawing of the aircraft heads the summary when there is one.
 - Columns, bars and headings line up from one block to the next, and a photo never covers a line of text.
 
 **Mission Plan: photos of points**

@@ -71,19 +71,20 @@ def ouvrir(navigateur):  # noqa: F811
 
 
 def _altitudes(page):
-    """La case « Alt. max » de la Synthèse : `(classes, texte)` de chaque ligne au-dessus du libellé."""
-    case = page.locator('#flight-mount [data-decor="summary"] .stat').nth(2)
-    expect(case).to_be_visible()
-    return case.evaluate("""c => { const l = [...c.children]; return l.slice(0, l.findIndex(e => e.classList.contains('l')))
-        .map(e => [e.className, e.textContent]); }""")
+    """Les cases d'altitude de la Synthèse (« Alt. max », et « Haut. sol max » quand elle existe) : pour chacune,
+    `(classes, texte)` de chaque ligne au-dessus du libellé."""
+    cases = page.locator('#flight-mount [data-decor="summary"] .stat')
+    expect(cases.nth(3)).to_be_visible()
+    return cases.evaluate_all("""l => l.filter(c => /^(Alt|Haut)/.test(c.querySelector('.l').textContent)).map(c => {
+        const x = [...c.children]; return x.slice(0, x.findIndex(e => e.classList.contains('l'))).map(e => [e.className, e.textContent]); })""")
 
 
 def test_la_synthese_avec_et_sans_hauteur_sol(ouvrir) -> None:
-    asl = [["v", f"1{MILLE}590{NBSP}m"], ["v v-agl", f"5{MILLE}217{NBSP}ft{NBSP}ASL"]]
+    asl = [["v", f"1{MILLE}590{NBSP}m"], ["v2", f"5{MILLE}217{NBSP}ft{NBSP}ASL"]]
     for stats, attendu in (
-        ({"alt_max": 1590, "agl_max": 727}, [*asl, ["v v-agl", f"727{NBSP}m{NBSP}· 2{MILLE}385{NBSP}ft{NBSP}AGL"]]),
-        ({"alt_max": 1590}, asl),
-        ({}, [["v", "—"]]),
+        ({"alt_max": 1590, "agl_max": 727}, [asl, [["v", f"727{NBSP}m"], ["v2", f"2{MILLE}385{NBSP}ft{NBSP}AGL"]]]),
+        ({"alt_max": 1590}, [asl]),
+        ({}, [[["v", "—"]]]),
     ):
         serveur = _Serveur()
         serveur.stats = stats
