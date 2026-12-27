@@ -7,7 +7,10 @@ Hors ligne : les règles pures se jouent sur des objets simples ; les routes sur
 """
 from __future__ import annotations
 
+import json
+import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -518,3 +521,23 @@ def test_version_trente_deux_instances_sans_couper_une_ligne(banc, releases):
     assert all(x.endswith(" · à jour") for x in montrees)
     assert lignes[-2:] == [FR["dcs_statut_reste"].replace("{n}", str(32 - len(montrees))), "Agent à l'écoute"]
     assert lignes[0].startswith("Sur le serveur : ")
+
+
+# --- Les textes de Discord et du Centre --------------------------------------------------------------------------------
+
+
+def test_les_textes_de_discord_sont_ceux_du_centre():
+    """Chaque situation, instance et passage : la même phrase, mot pour mot, dans les deux langues."""
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
+
+    def centre(cle: str) -> list[str]:
+        trouvees = re.findall(r'(?m)(?:^|[\s,{])' + cle + r'\s*:\s*("(?:[^"\\]|\\.)*")', js)
+        assert len(trouvees) == 2, cle
+        return [json.loads(x) for x in trouvees]
+
+    propres = {"serveur", "instance", "a_lancer", "loin", "etat_ancien"}       # sans pendant mot pour mot au Centre
+    communes = {c.removeprefix("dcs_v_") for c in langue.TEXTES["fr"] if c.startswith("dcs_v_")} - propres
+    du_centre = set(re.findall(r'(?m)^ +cc_av_((?:[sip]_\w+)|requis):', js)) - {"s_a_lancer", "p_loin"}
+    assert communes == du_centre
+    for cle in sorted(communes):
+        assert [langue.TEXTES[l]["dcs_v_" + cle] for l in ("fr", "en")] == centre("cc_av_" + cle), cle

@@ -1573,41 +1573,62 @@ const I18N = {
     cc_jr_a_agent_jeton_emis:"Jeton du serveur DCS émis",
     cc_jr_a_agent_jeton_revoque:"Jeton du serveur DCS révoqué",
     cc_agent_maj_titre:"Version de l'agent",
-    cc_agent_maj_annonce:"Le serveur annonce {version}, en mode {mode}, {pilotage}.",
-    cc_agent_maj_pilote_oui:"la Ready Room peut le piloter",
-    cc_agent_maj_pilote_non:"sans pilotage par la Ready Room",
-    cc_agent_maj_mode_prevenir:"Prévenir",
+    // Lot « La version de l'agent, instance par instance » : la boîte, ligne par ligne.
+    cc_av_sortie:"{version} est sortie le {date}.",
+    cc_av_sortie_5min:"« Passer à » la désigne : le serveur l'installe dans les 5 minutes.",
+    cc_av_sortie_passage:"« Passer à » la désigne : le serveur l'installe au prochain passage de l'agent.",
+    cc_av_sortie_assistant:"Serveur non piloté d'ici : son assistant la proposera.",
+    cc_av_passer:"Passer à {version}",
+    cc_av_serveur:"Sur le serveur",
+    cc_av_maj:"Mise à jour",
+    cc_av_instances:"En service, par instance",
+    cc_av_s_a_jour:"à jour avec la version désignée",
+    cc_av_s_en_cours_5min:"{version} en cours d'installation, dans les 5 minutes",
+    cc_av_s_en_cours_heure:"{version} demandée, installée d'ici une heure",
+    cc_av_s_en_cours_passage:"{version} demandée, installée au prochain passage de l'agent",
+    cc_av_s_programmee_heure:"{version} programmée, installée d'ici une heure",
+    cc_av_s_programmee_passage:"{version} programmée, installée au prochain passage de l'agent",
+    cc_av_s_a_lancer:"{version} disponible, à lancer ci-dessous",
+    cc_av_s_assistant:"{version} à installer dans l'assistant, sur le serveur",
+    cc_av_s_manuelle:"{version} à installer dans l'assistant, sur le serveur : {detail}",
+    cc_av_s_echec:"échec de la mise à jour",
+    cc_av_s_echec_detail:"échec de la mise à jour : {detail}",
+    cc_av_s_plus_ancienne:"plus récente que la version désignée",
+    cc_av_s_sans_designee:"aucune version désignée",
+    cc_av_s_muet:"jamais annoncé",
+    cc_av_i_a_jour:"à jour",
+    cc_av_i_a_venir:"{version} à venir",
+    cc_av_i_mission:"{version} à la prochaine mission",
+    cc_av_i_demarrage:"{version} au démarrage de DCS",
+    cc_av_i_echec:"{version} non chargée : demander un diagnostic",
+    cc_av_i_inconnue:"version en service inconnue",
+    cc_av_requis:"Versions par instance : agent RRA-V1.11.0 ou plus requis.",
+    cc_av_p_ecoute:"Agent à l'écoute",
+    cc_av_p_proche:"Prochain passage de l'agent dans 5 min au plus",
+    cc_av_p_loin:"Dernier passage de l'agent le {date} à {heure}",
+    cc_av_p_jamais:"Agent jamais à l'écoute",
+    cc_av_verif_a:"dernière vérification à {heure}",
+    cc_av_verif_le:"dernière vérification le {date} à {heure}",
+    cc_av_sha:"SHA-256 {sha}, vérifié sur la release officielle",
+    cc_av_non_pilote:"« Laisser la Ready Room piloter » n'est pas cochée dans l'assistant : le serveur garde son mode.",
+    cc_av_mode_attend:"Le mode attend une version désignée.",
+    cc_av_conf_titre:"Passer à {version} ?",
+    cc_av_conf_5min:"Le serveur l'installe dans les 5 minutes. La mission en cours n'est pas coupée : chaque instance la prend à sa prochaine mission.",
+    cc_av_conf_passage:"Le serveur l'installe au prochain passage de l'agent. La mission en cours n'est pas coupée : chaque instance la prend à sa prochaine mission.",
+    cc_av_conf_ancienne:"Plus ancienne que celle du serveur : rien ne s'installe. Le retour en arrière se fait dans l'assistant, sur le serveur.",
+    cc_av_conf_egale:"Le serveur l'a déjà : rien à installer.",
     cc_agent_maj_mode_automatique:"Automatique",
     cc_agent_maj_mode_manuel:"Manuel",
-    cc_agent_maj_etat_disponible_pilote:"{version} l'attend : « Mettre à jour maintenant », ci-dessous, la fait installer.",
-    cc_agent_maj_etat_disponible_demandee:"{version} l'attend.",
-    cc_agent_maj_plus_recente:"{version}, publiée le {date}, est plus récente que la version désignée.",
-    cc_agent_maj_plus_recente_aucune:"La release la plus récente est {version}, publiée le {date}.",
-    cc_agent_maj_designer_version:"Désigner {version}",
-    cc_agent_maj_conf_texte_pilote:"En mode Automatique, le serveur l'installera à son prochain appel, dans l'heure ; en mode Manuel, « Mettre à jour maintenant » la fera installer.",
-    cc_agent_maj_sans_designee:"Aucune version n'est désignée : le mode et « Mettre à jour maintenant » attendent qu'une version le soit, ci-dessus.",
-    cc_agent_maj_vu:"Dernier appel le {date} à {heure}.",
-    cc_agent_maj_etat_a_jour:"À jour.",
-    cc_agent_maj_etat_disponible:"{version} l'attend : son assistant propose « Mettre à jour ».",
-    cc_agent_maj_etat_installee:"{version} installée : elle sert dès la mission suivante.",
-    cc_agent_maj_etat_manuelle:"Mise à jour à faire dans l'assistant du serveur : {detail}",
-    cc_agent_maj_etat_echec:"La mise à jour a échoué : {detail}",
-    cc_agent_maj_muet:"Le serveur ne s'est pas encore annoncé : son agent est antérieur à RRA-V1.3.0, ou n'a pas appelé depuis l'émission du jeton.",
     cc_agent_maj_designee:"Version désignée",
     cc_agent_maj_aucune:"Aucune — le serveur ne fait rien",
     cc_agent_maj_publiee:"{version} · {date}",
     cc_agent_maj_designer:"Désigner",
-    cc_agent_maj_sha:"SHA-256 {sha}, lu sur la release officielle. Le serveur n'installe que cette version.",
     cc_agent_maj_github_ko:"La liste des releases n'a pas pu être lue sur GitHub : la version désignée ne change pas.",
     cc_agent_maj_conf_titre:"Désigner {version} ?",
-    cc_agent_maj_conf_texte:"En mode Automatique, le serveur l'installera à son prochain appel, dans l'heure ; en mode Prévenir, son assistant la proposera.",
     cc_agent_maj_conf_aucune_titre:"Ne plus désigner de version ?",
     cc_agent_maj_conf_aucune_texte:"Le serveur n'installera plus rien de lui-même.",
     cc_agent_maj_retirer:"Ne plus désigner",
-    cc_agent_maj_mode:"Mode du serveur",
     cc_agent_maj_maintenant:"Mettre à jour maintenant",
-    cc_agent_maj_demande:"Mise à jour demandée le {date} à {heure} : le serveur la fera à son prochain appel, dans l'heure.",
-    cc_agent_maj_pas_pilote:"Le serveur n'a pas coché « Laisser la Ready Room piloter » dans son assistant : il garde son mode, et ne se met pas à jour sur demande d'ici.",
     // Lot « Le calque Battleground » : la ligne du dernier calque reçu.
     cc_agent_bg_recu:"Dessins de Battleground : dernier calque reçu le {date} à {heure}, {objets} objets",
     cc_agent_bg_recu_ignores:"Dessins de Battleground : dernier calque reçu le {date} à {heure}, {objets} objets ({n} sautés par l'agent)",
@@ -1784,15 +1805,6 @@ const I18N = {
     cc_srv_calque_conf:"Prendre les dessins de « {nom} » ?",
     cc_srv_calque_conf_texte:"Le dernier calque reçu s'efface. Le suivant arrive dans l'heure au plus.",
     cc_srv_calque_conf_ok:"Changer",
-    cc_srv_version_publiee:"{version} est publiée depuis le {date}.",
-    cc_srv_maj_mode:"Mode",
-    cc_srv_maj_a_jour:"à jour",
-    cc_srv_maj_disponible:"mise à jour {version} disponible",
-    cc_srv_maj_installee:"{version} installée, à la mission suivante",
-    cc_srv_maj_manuelle:"mise à jour manuelle requise",
-    cc_srv_maj_echec:"échec de la mise à jour",
-    cc_srv_maj_appel:"dernier appel le {date} à {heure}",
-    cc_srv_maj_muet:"jamais annoncé",
     cc_sum_serveurs:"{n} serveurs",
     cc_sum_ecoute_n:"{n} / {total} à l'écoute",
     cc_jr_a_agent_version_designee:"Version de l'agent désignée",
@@ -3445,41 +3457,62 @@ const I18N = {
     cc_jr_a_agent_jeton_emis:"DCS server token issued",
     cc_jr_a_agent_jeton_revoque:"DCS server token revoked",
     cc_agent_maj_titre:"Agent version",
-    cc_agent_maj_annonce:"The server reports {version}, in {mode} mode, {pilotage}.",
-    cc_agent_maj_pilote_oui:"the Ready Room may manage it",
-    cc_agent_maj_pilote_non:"not managed by the Ready Room",
-    cc_agent_maj_mode_prevenir:"Notify",
+    // Lot « La version de l'agent, instance par instance » : la boîte, ligne par ligne.
+    cc_av_sortie:"{version} was released on {date}.",
+    cc_av_sortie_5min:"“Switch to” designates it: the server installs it within 5 minutes.",
+    cc_av_sortie_passage:"“Switch to” designates it: the server installs it at the agent's next run.",
+    cc_av_sortie_assistant:"Server not managed from here: its assistant will offer it.",
+    cc_av_passer:"Switch to {version}",
+    cc_av_serveur:"On the server",
+    cc_av_maj:"Update",
+    cc_av_instances:"Running, by instance",
+    cc_av_s_a_jour:"up to date with the designated version",
+    cc_av_s_en_cours_5min:"{version} being installed, within 5 minutes",
+    cc_av_s_en_cours_heure:"{version} requested, installed within the hour",
+    cc_av_s_en_cours_passage:"{version} requested, installed at the agent's next run",
+    cc_av_s_programmee_heure:"{version} scheduled, installed within the hour",
+    cc_av_s_programmee_passage:"{version} scheduled, installed at the agent's next run",
+    cc_av_s_a_lancer:"{version} available, to start below",
+    cc_av_s_assistant:"{version} to install in the assistant, on the server",
+    cc_av_s_manuelle:"{version} to install in the assistant, on the server: {detail}",
+    cc_av_s_echec:"update failed",
+    cc_av_s_echec_detail:"update failed: {detail}",
+    cc_av_s_plus_ancienne:"newer than the designated version",
+    cc_av_s_sans_designee:"no designated version",
+    cc_av_s_muet:"never announced",
+    cc_av_i_a_jour:"up to date",
+    cc_av_i_a_venir:"{version} to come",
+    cc_av_i_mission:"{version} from the next mission",
+    cc_av_i_demarrage:"{version} when DCS starts",
+    cc_av_i_echec:"{version} not loaded: request a diagnostic",
+    cc_av_i_inconnue:"running version unknown",
+    cc_av_requis:"Versions by instance: agent RRA-V1.11.0 or later required.",
+    cc_av_p_ecoute:"Agent listening",
+    cc_av_p_proche:"Agent's next run within 5 min",
+    cc_av_p_loin:"Agent's last run on {date} at {heure}",
+    cc_av_p_jamais:"Agent never listening",
+    cc_av_verif_a:"last check at {heure}",
+    cc_av_verif_le:"last check on {date} at {heure}",
+    cc_av_sha:"SHA-256 {sha}, checked against the official release",
+    cc_av_non_pilote:"“Let the Ready Room manage” is not ticked in the assistant: the server keeps its mode.",
+    cc_av_mode_attend:"The mode awaits a designated version.",
+    cc_av_conf_titre:"Switch to {version}?",
+    cc_av_conf_5min:"The server installs it within 5 minutes. The running mission is not interrupted: each instance takes it at its next mission.",
+    cc_av_conf_passage:"The server installs it at the agent's next run. The running mission is not interrupted: each instance takes it at its next mission.",
+    cc_av_conf_ancienne:"Older than the server's: nothing is installed. Going back is done in the assistant, on the server.",
+    cc_av_conf_egale:"The server already has it: nothing to install.",
     cc_agent_maj_mode_automatique:"Automatic",
     cc_agent_maj_mode_manuel:"Manual",
-    cc_agent_maj_etat_disponible_pilote:"{version} is waiting: “Update now”, below, has it installed.",
-    cc_agent_maj_etat_disponible_demandee:"{version} is waiting.",
-    cc_agent_maj_plus_recente:"{version}, published on {date}, is newer than the designated version.",
-    cc_agent_maj_plus_recente_aucune:"The newest release is {version}, published on {date}.",
-    cc_agent_maj_designer_version:"Designate {version}",
-    cc_agent_maj_conf_texte_pilote:"In Automatic mode, the server will install it at its next call, within the hour; in Manual mode, “Update now” will have it installed.",
-    cc_agent_maj_sans_designee:"No version is designated: the mode and “Update now” wait until one is, above.",
-    cc_agent_maj_vu:"Last call on {date} at {heure}.",
-    cc_agent_maj_etat_a_jour:"Up to date.",
-    cc_agent_maj_etat_disponible:"{version} is waiting: its assistant offers “Update”.",
-    cc_agent_maj_etat_installee:"{version} installed: it is used from the next mission.",
-    cc_agent_maj_etat_manuelle:"Update to be done in the server’s assistant: {detail}",
-    cc_agent_maj_etat_echec:"The update failed: {detail}",
-    cc_agent_maj_muet:"The server has not reported yet: its agent is older than RRA-V1.3.0, or has not called since the token was issued.",
     cc_agent_maj_designee:"Designated version",
     cc_agent_maj_aucune:"None — the server does nothing",
     cc_agent_maj_publiee:"{version} · {date}",
     cc_agent_maj_designer:"Designate",
-    cc_agent_maj_sha:"SHA-256 {sha}, read from the official release. The server installs only this version.",
     cc_agent_maj_github_ko:"The list of releases could not be read from GitHub: the designated version does not change.",
     cc_agent_maj_conf_titre:"Designate {version}?",
-    cc_agent_maj_conf_texte:"In Automatic mode, the server will install it at its next call, within the hour; in Notify mode, its assistant will offer it.",
     cc_agent_maj_conf_aucune_titre:"Stop designating a version?",
     cc_agent_maj_conf_aucune_texte:"The server will no longer install anything by itself.",
     cc_agent_maj_retirer:"Stop designating",
-    cc_agent_maj_mode:"Server mode",
     cc_agent_maj_maintenant:"Update now",
-    cc_agent_maj_demande:"Update requested on {date} at {heure}: the server will do it at its next call, within the hour.",
-    cc_agent_maj_pas_pilote:"The server has not ticked “Let the Ready Room manage” in its assistant: it keeps its own mode, and does not update on request from here.",
     // Lot « Le calque Battleground » : the line for the last layer received.
     cc_agent_bg_recu:"Battleground drawings: last layer received {date} at {heure}, {objets} items",
     cc_agent_bg_recu_ignores:"Battleground drawings: last layer received {date} at {heure}, {objets} items ({n} skipped by the agent)",
@@ -3654,15 +3687,6 @@ const I18N = {
     cc_srv_calque_conf:"Take the drawings from “{nom}”?",
     cc_srv_calque_conf_texte:"The last layer received is erased. The next one arrives within the hour.",
     cc_srv_calque_conf_ok:"Change",
-    cc_srv_version_publiee:"{version} was released on {date}.",
-    cc_srv_maj_mode:"Mode",
-    cc_srv_maj_a_jour:"up to date",
-    cc_srv_maj_disponible:"update {version} available",
-    cc_srv_maj_installee:"{version} installed, from the next mission",
-    cc_srv_maj_manuelle:"manual update required",
-    cc_srv_maj_echec:"update failed",
-    cc_srv_maj_appel:"last call on {date} at {heure}",
-    cc_srv_maj_muet:"never announced",
     cc_sum_serveurs:"{n} servers",
     cc_sum_ecoute_n:"{n} / {total} listening",
     cc_jr_a_agent_version_designee:"Agent version designated",
@@ -20736,21 +20760,23 @@ let commandAgentOccupe = false;  // un appel est en cours : les boutons sont occ
 let commandAgentSaisie = null;   // null | {kind:"ajouter"|"renommer", serveur, valeur, err} : le champ « Nom du serveur »
 // Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » (rr-v1.3.0+12) : la partie « Version de l'agent ».
 let commandAgentReleases = null; // null : la liste des releases est en cours ; sinon {disponible, releases:[{version, publiee_le, sha256}]}
-let commandAgentMajConf = null;  // null | le serveur dont la note de confirmation de « Désigner » est ouverte
+let commandAgentMajConf = null;  // null | le serveur dont la note de confirmation de la version est ouverte
 let commandAgentMajOccupe = false; // un geste de la partie « Version de l'agent » est en cours
 let commandAgentGeneration = 0;  // monte au début et à la fin d'un geste : une relecture partie avant ne recouvre rien
 let commandAgentDessine = "";    // la signature de ce qui est à l'écran : une relecture ne redessine que si elle change
-const COMMAND_AGENT_MAJ_VIDE = {serveur: null, designee: null, mode_impose: null, maintenant: null};   // sans serveur
+const COMMAND_AGENT_MAJ_VIDE = {serveur: null, designee: null, mode_impose: null, maintenant: null,   // sans serveur
+  situation: "muet", delai: null, instances: null, instances_vu_le: null};
 
 function commandAgentServeurs(){ return (COMMAND_AGENT && COMMAND_AGENT.serveurs) || []; }
 function commandAgentPlusieurs(){ return commandAgentServeurs().length > 1; }
 function commandAgentServeur(id){ return commandAgentServeurs().find(s => s.id === id) || null; }
 
-// L'état propre d'un serveur. `choix` : le choix de la liste « Version désignée » s'il diffère de la désignée ("" : Aucune).
+// L'état propre d'un serveur. `choix` : le choix de la liste « Version désignée » s'il diffère de la désignée ("" : Aucune) ;
+// `carte` : ce choix vient de « Passer à », à qui le focus revient après « Annuler ».
 function commandAgentDe(id){
   let x = commandAgentPropre.get(id);
   if(!x){
-    x = {err: null, jeton: null, choix: undefined, majErr: null, ordreErr: null, calqueErr: null};
+    x = {err: null, jeton: null, choix: undefined, carte: false, majErr: null, ordreErr: null, calqueErr: null};
     commandAgentPropre.set(id, x);
   }
   return x;
@@ -20831,111 +20857,185 @@ function commandAgentRecuHtml(x, multi){
     <td>${commandAgentEtatHtml(x)}</td></tr>`;
 }
 
-// Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : la partie « Version de l'agent » d'un serveur --
-// ce qu'il annonce, sa version désignée (choisie parmi les releases officielles), puis, s'il s'est annoncé, le mode imposé
-// et « Mettre à jour maintenant » (grisés sans la case du serveur).
-// Lot « Le pilotage de l'agent en clair » : deux modes (Manuel par défaut), la raison d'un grisé dite dessous, et la release
-// la plus récente signalée.
-// Lot « Plusieurs serveurs DCS : l'écran » : les morceaux d'un serveur ; `multi` change l'ordre et le libellé du mode.
-function commandAgentMajParties(x, multi){
+// Lot « La Ready Room pilote la mise à jour de l'agent du serveur DCS » : la partie « Version de l'agent » d'un serveur.
+// Lot « La version de l'agent, instance par instance » : une ligne par sujet. Ce que le serveur a et où il en est, la version
+// désignée (choisir ouvre la confirmation), le mode, puis la version qui tourne dans chaque instance ; un encadré seulement
+// quand une release plus récente que la désignée existe. Les règles (situation, délai, instances) sont celles du serveur.
+function commandAgentMajNombres(v){ return String(v || "").replace(/^RRA-V/, "").split(".").map(Number); }
+
+// Négatif, nul ou positif : deux versions comparées en nombres.
+function commandAgentMajComparer(a, b){
+  const x = commandAgentMajNombres(a), y = commandAgentMajNombres(b);
+  for(let i = 0; i < Math.max(x.length, y.length); i++){
+    const ecart = (x[i] || 0) - (y[i] || 0);
+    if(ecart) return ecart;
+  }
+  return 0;
+}
+
+// Ce que ferait la désignation de `version` : « ancienne » et « egale » (rien ne s'installe), « assistant » (serveur non
+// piloté d'ici) ou « passer » (désignée et installée).
+function commandAgentMajCas(m, version){
+  const s = m.serveur;
+  const ecart = s ? commandAgentMajComparer(version, s.version) : 1;
+  if(ecart < 0) return "ancienne";
+  if(ecart === 0) return "egale";
+  return s && s.pilotage ? "passer" : "assistant";
+}
+
+// La phrase de ce cas ; « passer » dit le délai selon le passage de l'agent.
+function commandAgentMajPhrase(cas, x, titre){
+  if(cas === "ancienne" || cas === "egale") return t("cc_av_conf_" + cas);
+  if(cas === "assistant") return t("cc_av_sortie_assistant");
+  const bientot = x && (x.passage === "ecoute" || x.passage === "proche");
+  return t(titre + (bientot ? "_5min" : "_passage"));
+}
+
+// « … à {heure} » le jour même (de l'escadre), sinon « … le {date} à {heure} ».
+function commandAgentQuand(iso, aujourdhui, unAutreJour){
+  const p = partiesDansFuseau(Date.parse(iso), fuseauEscadre());
+  const cle = `${p.year}-${p.month}-${p.day}` === jourDeLEscadre() ? aujourdhui : unAutreJour;
+  return escFill(t(cle), {date: fmtLocalDate(iso), heure: fmtLocalTime(iso)});
+}
+
+function commandAgentMajPoint(classe, texte){
+  return `<span class="av-pt ${classe}">${escapeHtml(texte)}</span>`;
+}
+
+// La situation du serveur : sa phrase et la couleur de son point.
+function commandAgentMajSituation(m){
+  const s = m.serveur, d = m.designee, code = m.situation || "muet";
+  let cle = "cc_av_s_" + code.replace(/-/g, "_");
+  const detail = (s && s.detail) || "";
+  if(code === "en-cours" || code === "programmee") cle += "_" + m.delai;
+  else if(code === "manuelle" && !detail) cle = "cc_av_s_assistant";
+  else if(code === "echec" && detail) cle += "_detail";
+  const classe = code === "a-jour" ? "av-ok" : code === "echec" ? "av-ko" : code === "muet" || code === "sans-designee" ? "av-d" : "av-att";
+  return commandAgentMajPoint(classe, escFill(t(cle), {version: d ? d.version : "", detail}));
+}
+
+const COMMAND_AGENT_MAJ_COULEURS = {"a-jour": "av-ok", "a-venir": "av-att", "mission": "av-att", "demarrage": "av-d",
+  "echec": "av-ko", "inconnue": "av-d"};
+
+function commandAgentMajInstancesHtml(m){
+  const vu = m.instances_vu_le;
+  const titre = `<div class="av-t"><span class="av-k">${escapeHtml(t("cc_av_instances"))}</span>` +
+    (vu ? `<span class="av-d"${chezVousTitre(vu)}>${escapeHtml(commandAgentQuand(vu, "cc_srv_recu_a", "cc_srv_recu_le"))}</span>` : "") + `</div>`;
+  if(!m.instances) return titre + `<p class="av-d">${escapeHtml(t("cc_av_requis"))}</p>`;
+  return titre + m.instances.map(i => `<div class="av-i${vu ? " vieux" : ""}"><span class="av-n">${escapeHtml(i.nom)}</span>` +
+    `<span class="av-v">${escapeHtml(i.version || "—")}</span>` +
+    commandAgentMajPoint(COMMAND_AGENT_MAJ_COULEURS[i.code] || "av-d", escFill(t("cc_av_i_" + i.code.replace(/-/g, "_")), {version: i.cible || ""})) +
+    `</div>`).join("");
+}
+
+// Le pied : le passage de l'agent, la dernière vérification, l'empreinte de la désignée.
+function commandAgentMajPiedHtml(x, m, change){
+  const s = m.serveur, d = m.designee;
+  let passage = "";
+  if(x){
+    passage = x.passage === "loin"
+      ? escFill(t("cc_av_p_loin"), {date: fmtLocalDate(x.ecoute_le), heure: fmtLocalTime(x.ecoute_le)})
+      : t("cc_av_p_" + (x.passage || "jamais"));
+  }
+  const texte = uiJoin([passage, s ? commandAgentQuand(s.vu_le, "cc_av_verif_a", "cc_av_verif_le") : "",
+    d && !change ? escFill(t("cc_av_sha"), {sha: d.sha256.slice(0, 8) + "…" + d.sha256.slice(-8)}) : ""]);
+  return texte ? `<p class="av-pied"${chezVousTitre(s && s.vu_le)}>${escapeHtml(texte)}</p>` : "";
+}
+
+function commandAgentMajBoiteHtml(x){
   const id = x ? x.id : 0;
   const m = (x && x.maj) || COMMAND_AGENT_MAJ_VIDE;
   const propre = commandAgentDe(id);
   const s = m.serveur, d = m.designee;
   const rel = commandAgentReleases;
   const dispo = !!(rel && rel.disponible);
-  const pilote_ = !!(s && s.pilotage);
-  // Piloté, « prevenir » se dit Manuel (la mise à jour part d'ici) ; sans pilotage, le mot de l'assistant, Prévenir.
-  const modeNom = v => t(pilote_ && v === "prevenir" ? "cc_agent_maj_mode_manuel" : "cc_agent_maj_mode_" + v);
-  // 1 · Ce que le serveur annonce : à un serveur en note, à plusieurs sur la bande à son nom.
-  let annonce, bande = t("cc_srv_maj_muet"), detail = "";
-  if(!s){
-    annonce = `<div class="cc-note"><span>${escapeHtml(t("cc_agent_maj_muet"))}</span></div>`;
-  } else {
-    const phrase = escFill(t("cc_agent_maj_annonce"), {version: s.version, mode: modeNom(s.mode),
-      pilotage: t(s.pilotage ? "cc_agent_maj_pilote_oui" : "cc_agent_maj_pilote_non")});
-    const cle = s.etat === "disponible" && pilote_ ? (m.maintenant ? "disponible_demandee" : "disponible_pilote") : s.etat.replace("-", "_");
-    const etat = escFill(t("cc_agent_maj_etat_" + cle), {version: d ? d.version : "", detail: s.detail || ""});
-    const vu = escFill(t("cc_agent_maj_vu"), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)});
-    annonce = `<div class="cc-note${s.etat === "echec" ? " deny" : ""}"><span${chezVousTitre(s.vu_le)}>${escapeHtml(phrase)} ${escapeHtml(etat)} ${escapeHtml(vu)}</span></div>`;
-    // « Disponible » et « installée » nomment la version désignée : sans elle, la bande les tait.
-    const sansObjet = !d && (s.etat === "disponible" || s.etat === "installee");
-    bande = uiJoin([s.version, sansObjet ? "" : escFill(t("cc_srv_maj_" + s.etat.replace("-", "_")), {version: d ? d.version : ""}),
-      escFill(t("cc_srv_maj_appel"), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)})]);
-    if(s.etat === "echec" || s.etat === "manuelle") detail = `<div class="cc-note${s.etat === "echec" ? " deny" : ""}"><span>${escapeHtml(etat)}</span></div>`;
-  }
-  // 2 · La version désignée.
+  const occupe = commandAgentMajOccupe;
   const designee = d ? d.version : "";
   const choisie = propre.choix !== undefined ? propre.choix : designee;
-  const change = choisie !== designee;
   const conf = commandAgentMajConf === id;
-  const lignes = dispo ? rel.releases.slice() : [];
-  if(designee && !lignes.some(r => r.version === designee)) lignes.push({version: designee});
+  const ligne = (cle, corps) => `<div class="av-l"><span class="av-k">${escapeHtml(t(cle))}</span><div class="av-x">${corps}</div></div>`;
+  // L'encadré : la release la plus récente (la liste va de la plus récente à la plus ancienne), tant qu'aucune note n'est ouverte.
+  let encadre = "";
+  const r0 = dispo ? rel.releases[0] : null;
+  if(r0 && !conf && (!d || commandAgentMajComparer(r0.version, designee) > 0)){
+    const sortie = escFill(escapeHtml(t("cc_av_sortie")), {version: `<span class="av-v">${escapeHtml(r0.version)}</span>`,
+      date: escapeHtml(r0.publiee_le ? fmtLocalDate(r0.publiee_le) : "—")});
+    encadre = `<div class="av-neuf"><div><p>${sortie}</p>` +
+      `<p class="av-d">${escapeHtml(commandAgentMajPhrase(commandAgentMajCas(m, r0.version), x, "cc_av_sortie"))}</p></div>` +
+      `<button type="button" class="btn btn-accent" data-act="agent-maj-passer"${occupe ? " disabled" : ""}>${escapeHtml(escFill(t("cc_av_passer"), {version: r0.version}))}</button></div>`;
+  }
+  const serveur = ligne("cc_av_serveur", `<span class="av-v"${chezVousTitre(s && s.vu_le)}>${escapeHtml((s && s.version) || "—")}</span>` +
+    commandAgentMajSituation(m));
+  // La version désignée.
+  const releases = dispo ? rel.releases.slice() : [];
+  if(designee && !releases.some(r => r.version === designee)) releases.push({version: designee});
   const opts = [`<option value=""${choisie ? "" : " selected"}>${escapeHtml(t("cc_agent_maj_aucune"))}</option>`]
-    .concat(lignes.map(r => `<option value="${escapeAttr(r.version)}"${r.version === choisie ? " selected" : ""}>${escapeHtml(
+    .concat(releases.map(r => `<option value="${escapeAttr(r.version)}"${r.version === choisie ? " selected" : ""}>${escapeHtml(
       dispo && r.publiee_le ? escFill(t("cc_agent_maj_publiee"), {version: r.version, date: fmtLocalDate(r.publiee_le)}) : r.version)}</option>`)).join("");
-  const libelleDesignee = t("cc_agent_maj_designee");
-  const ligneDesignee = `<div class="cc-row"><span class="cc-office">${escapeHtml(libelleDesignee)}</span>` +
-    `<select class="cc-set" data-act="agent-maj-choix" aria-label="${escapeAttr(libelleDesignee)}"${dispo && !commandAgentMajOccupe ? "" : " disabled"}>${opts}</select>` +
-    `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-designer"${change && !conf ? "" : " disabled"}>${escapeHtml(t("cc_agent_maj_designer"))}</button></div>`;
-  const sha = d && !change
-    ? `<p class="cc-hint">${escapeHtml(escFill(t("cc_agent_maj_sha"), {sha: d.sha256.slice(0, 8) + "…" + d.sha256.slice(-8)}))}</p>` : "";
-  // 2 bis · Une release plus récente que la désignée (la liste est triée de la plus récente à la plus ancienne) : à un seul
-  // serveur, signalée et désignable en un clic, qui ouvre la confirmation de « Désigner ». Rien tant qu'un choix est en cours.
-  let plusRecente = "";
-  if(!multi && dispo && rel.releases.length && !change && !conf){
-    const r0 = rel.releases[0];
-    const rang = designee ? rel.releases.findIndex(r => r.version === designee) : -1;
-    if(!designee || rang !== 0){
-      const texte = escFill(t(designee ? "cc_agent_maj_plus_recente" : "cc_agent_maj_plus_recente_aucune"), {version: r0.version, date: fmtLocalDate(r0.publiee_le)});
-      plusRecente = `<div class="cc-row"><div class="cc-note"><span>${escapeHtml(texte)}</span></div>` +
-        `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-plus-recente"${commandAgentMajOccupe ? " disabled" : ""}>${escapeHtml(escFill(t("cc_agent_maj_designer_version"), {version: r0.version}))}</button></div>`;
+  const libelle = t("cc_agent_maj_designee");
+  const liste = ligne("cc_agent_maj_designee",
+    `<select class="av-s" data-act="agent-maj-choix" aria-label="${escapeAttr(libelle)}"${dispo && !occupe ? "" : " disabled"}>${opts}</select>`);
+  // La note sous la liste : retirer, désigner seulement (ancienne, déjà là, non piloté) ou passer à la version.
+  let confirmation = "";
+  if(conf){
+    const commun = {danger: false, annuler: "agent-maj-conf-annuler", ok: "agent-maj-conf-ok", occupe};
+    if(!choisie){
+      confirmation = ccConfirmHtml({...commun, titre: t("cc_agent_maj_conf_aucune_titre"),
+        texte: escapeHtml(t("cc_agent_maj_conf_aucune_texte")), libelle: t("cc_agent_maj_retirer")});
+    } else {
+      const cas = commandAgentMajCas(m, choisie);
+      const passer = cas === "passer";
+      confirmation = ccConfirmHtml({...commun,
+        titre: escFill(t(passer ? "cc_av_conf_titre" : "cc_agent_maj_conf_titre"), {version: choisie}),
+        texte: escapeHtml(commandAgentMajPhrase(cas, x, "cc_av_conf")),
+        libelle: passer ? escFill(t("cc_av_passer"), {version: choisie}) : t("cc_agent_maj_designer")});
     }
   }
-  const confirmation = conf ? (choisie
-    ? ccConfirmHtml({titre: escFill(t("cc_agent_maj_conf_titre"), {version: choisie}), texte: escapeHtml(t(pilote_ ? "cc_agent_maj_conf_texte_pilote" : "cc_agent_maj_conf_texte")), danger: false,
-        annuler: "agent-maj-conf-annuler", ok: "agent-maj-conf-ok", libelle: t("cc_agent_maj_designer"), occupe: commandAgentMajOccupe})
-    : ccConfirmHtml({titre: t("cc_agent_maj_conf_aucune_titre"), texte: escapeHtml(t("cc_agent_maj_conf_aucune_texte")), danger: false,
-        annuler: "agent-maj-conf-annuler", ok: "agent-maj-conf-ok", libelle: t("cc_agent_maj_retirer"), occupe: commandAgentMajOccupe})) : "";
-  // 3 · Le pilotage : deux modes, Manuel par défaut ; grisé sans la case ou sans version désignée, la raison dessous.
-  let rangeeMode = "", demande = "", raison = "";
-  if(s){
-    const sansCase = !s.pilotage;
-    const sansDesignee = !d;
-    const libelleMode = t(multi ? "cc_srv_maj_mode" : "cc_agent_maj_mode");
-    const modeChoisi = m.mode_impose || "prevenir";
-    const optsMode = [["prevenir", t("cc_agent_maj_mode_manuel")], ["automatique", t("cc_agent_maj_mode_automatique")]]
-      .map(([v, nom]) => `<option value="${v}"${modeChoisi === v ? " selected" : ""}>${escapeHtml(nom)}</option>`).join("");
-    const sansMode = sansCase || sansDesignee || commandAgentMajOccupe;
-    const sansBouton = sansMode || s.version === d.version || !!m.maintenant;
-    rangeeMode = `<div class="cc-row"><span class="cc-office">${escapeHtml(libelleMode)}</span>` +
-      `<select class="cc-set" data-act="agent-maj-mode" aria-label="${escapeAttr(libelleMode)}"${sansMode ? " disabled" : ""}>${optsMode}</select>` +
-      `<button type="button" class="btn btn-sm cc-act" data-act="agent-maj-maintenant"${sansBouton ? " disabled" : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button></div>`;
-    demande = m.maintenant ? `<div class="cc-note"><span${chezVousTitre(m.maintenant)}>${escapeHtml(escFill(t("cc_agent_maj_demande"), {date: fmtLocalDate(m.maintenant), heure: fmtLocalTime(m.maintenant)}))}</span></div>` : "";
-    raison = sansCase ? `<p class="cc-hint">${escapeHtml(t("cc_agent_maj_pas_pilote"))}</p>`
-      : sansDesignee ? `<p class="cc-hint">${escapeHtml(t("cc_agent_maj_sans_designee"))}</p>` : "";
-  }
-  return {annonce, bande, vu: s ? s.vu_le : null, ligneDesignee, sha, plusRecente, majRefus: commandAgentRefusHtml(propre.majErr),
-    confirmation, rangeeMode, demande, raison, detail};
+  // Le mode : deux boutons joints, grisés sans pilotage ou sans version désignée, la raison dessous ; « Mettre à jour
+  // maintenant » seulement quand il sert.
+  const pilote_ = !!(s && s.pilotage);
+  const grise = !pilote_ || !d || occupe;
+  const titreMode = t("cc_av_maj");
+  const modes = [["prevenir", "cc_agent_maj_mode_manuel"], ["automatique", "cc_agent_maj_mode_automatique"]]
+    .map(([v, cle]) => `<button type="button" data-act="agent-maj-mode" data-mode="${v}" aria-pressed="${m.mode_impose === v}"${grise ? " disabled" : ""}>${escapeHtml(t(cle))}</button>`).join("");
+  const sert = m.situation === "a-lancer" || m.situation === "programmee" || (m.situation === "echec" && pilote_)
+    || (m.situation === "en-cours" && m.delai === "heure");
+  const raison = s && !s.pilotage ? "cc_av_non_pilote" : !d ? "cc_av_mode_attend" : "";
+  const mode = ligne("cc_av_maj", `<span class="av-seg" role="group" aria-label="${escapeAttr(titreMode)}">${modes}</span>` +
+    (sert ? `<button type="button" class="btn" data-act="agent-maj-maintenant"${occupe ? " disabled" : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button>` : "") +
+    (raison ? `<p class="av-d av-raison">${escapeHtml(t(raison))}</p>` : ""));
+  return `<div class="av">${encadre}${serveur}${liste}${commandAgentRefusHtml(propre.majErr)}${confirmation}${mode}` +
+    `${commandAgentMajInstancesHtml(m)}${commandAgentMajPiedHtml(x, m, choisie !== designee)}</div>`;
 }
 
 function commandAgentMajHtml(){
   const serveurs = commandAgentServeurs();
   const rel = commandAgentReleases;
+  // GitHub injoignable se dit une fois, en tête.
   const githubKo = rel && !rel.disponible ? `<div class="cc-note deny"><span>${escapeHtml(t("cc_agent_maj_github_ko"))}</span></div>` : "";
-  if(serveurs.length < 2){
-    const p = commandAgentMajParties(serveurs[0] || null, false);
-    return `${p.annonce}${p.ligneDesignee}${p.sha}${githubKo}${p.plusRecente}${p.majRefus}${p.confirmation}${p.rangeeMode}${p.demande}${p.raison}`;
-  }
-  // Une seule fois en tête : GitHub injoignable, et la release la plus récente qu'un serveur au moins n'a pas désignée.
-  const r0 = rel && rel.disponible ? rel.releases[0] : null;
-  const publiee = r0 && serveurs.some(s => !(s.maj && s.maj.designee && s.maj.designee.version === r0.version))
-    ? `<div class="cc-note"><span>${escapeHtml(escFill(t("cc_srv_version_publiee"), {version: r0.version, date: fmtLocalDate(r0.publiee_le)}))}</span></div>` : "";
-  return githubKo + publiee + serveurs.map(s => {
-    const p = commandAgentMajParties(s, true);
-    return commandAgentBlocHtml(s, `<div class="srv-grp">${escapeHtml(s.nom)}<span class="age"${chezVousTitre(p.vu)}>${escapeHtml(p.bande)}</span></div>` +
-      `<div class="cc-agent-rang">${p.ligneDesignee}${p.rangeeMode}</div>${p.sha}${p.demande}${p.raison}${p.detail}${p.majRefus}${p.confirmation}`);
-  }).join("");
+  if(serveurs.length < 2) return githubKo + commandAgentMajBoiteHtml(serveurs[0] || null);
+  return githubKo + serveurs.map(s =>
+    commandAgentBlocHtml(s, `<div class="srv-grp">${escapeHtml(s.nom)}</div>${commandAgentMajBoiteHtml(s)}`)).join("");
+}
+
+// Ouvre (ou ferme, sans choix) la note de la version d'un serveur. `carte` : le geste est « Passer à », pas la liste.
+function commandAgentMajProposer(id, version, carte){
+  if(commandAgentMajConf !== null && commandAgentMajConf !== id) commandAgentDe(commandAgentMajConf).choix = undefined;
+  const propre = commandAgentDe(id);
+  propre.majErr = null;
+  propre.choix = version;
+  propre.carte = carte;
+  commandAgentMajConf = version === undefined ? null : id;
+  if(version !== undefined) commandSrvFermerNote();
+  renderCommandServeur();
+}
+
+// Après un geste de la boîte, le focus que le redessin a perdu revient à la commande `act` du serveur `id`.
+function commandAgentMajRendreFocus(act, id, mode){
+  if(document.activeElement && document.activeElement !== document.body) return;
+  const e = Array.from(document.querySelectorAll(`#view-cc-serveur [data-act="${act}"]`))
+    .find(x => commandAgentCible(x) === id && (mode === undefined || x.dataset.mode === mode));
+  if(e) e.focus({preventScroll: true});
 }
 
 // Lot « Plusieurs serveurs DCS : l'écran » : ce qui concerne un serveur, dans son bloc (les gestes y lisent leur serveur).
@@ -21405,9 +21505,7 @@ function commandSrvAge(s){
     return `<span class="age">${escapeHtml(age < 60 ? escFill(t("cc_srv_age_s"), {n: age}) : escFill(t("cc_srv_age_min"), {n: Math.floor(age / 60)}))}</span>`;
   }
   if(s.etat === "injoignable"){
-    const p = partiesDansFuseau(Date.parse(s.vu_le), fuseauEscadre());
-    const cle = `${p.year}-${p.month}-${p.day}` === jourDeLEscadre() ? "cc_srv_recu_a" : "cc_srv_recu_le";
-    const texte = escFill(t(cle), {date: fmtLocalDate(s.vu_le), heure: fmtLocalTime(s.vu_le)});
+    const texte = commandAgentQuand(s.vu_le, "cc_srv_recu_a", "cc_srv_recu_le");
     return `<span class="age"${chezVousTitre(s.vu_le)}>${escapeHtml(texte)}</span>`;
   }
   return `<span class="age"></span>`;
@@ -22007,7 +22105,7 @@ function commandAgentCle(el){
     return bloc && bloc.id ? "replier|" + bloc.id : "";
   }
   const d = el.dataset;
-  const propre = [d.act, d.type, d.champ, d.agentChamp, d.fold, d.ouvreSession];
+  const propre = [d.act, d.type, d.champ, d.agentChamp, d.fold, d.ouvreSession, d.mode];
   if(!propre.some(Boolean)) return "";
   const s = el.closest("[data-serveur]");
   return propre.concat(s ? s.dataset.serveur : "").join("|");
@@ -22091,17 +22189,10 @@ function wireCommandServeurEvents(){
     if(choix){
       if(commandAgentMajOccupe) return;
       const id = commandAgentCible(choix);
-      const s = commandAgentServeur(id);
-      const designee = s && s.maj && s.maj.designee;
-      commandAgentDe(id).choix = choix.value === (designee ? designee.version : "") ? undefined : choix.value;
-      if(commandAgentMajConf === id) commandAgentMajConf = null;   // changer la liste ferme la confirmation : elle ne vaut que pour le choix qu'elle nomme
-      renderCommandServeur();
-      return;
-    }
-    const mode = e.target.closest('[data-act="agent-maj-mode"]');
-    if(mode && !commandAgentMajOccupe){
-      const id = commandAgentCible(mode);
-      commandAgentMajEcrire(id, "/api/command/agent/mode", "PUT", {mode: mode.value});
+      const srv = commandAgentServeur(id);
+      const designee = srv && srv.maj && srv.maj.designee;
+      // Choisir ouvre la note sous la liste ; revenir à la désignée la ferme.
+      commandAgentMajProposer(id, choix.value === (designee ? designee.version : "") ? undefined : choix.value, false);
       return;
     }
     const ordre = e.target.closest('[data-act="agent-ordre-serveur"]');
@@ -22144,7 +22235,7 @@ function wireCommandServeurEvents(){
     const saisie = e.target.closest(".cc-agent-saisie");
     if(saisie && e.key === "Escape"){ e.preventDefault(); commandAgentSaisieFermer(); return; }
     if(e.target.id === "cc-agent-nom" && e.key === "Enter" && !e.isComposing){ e.preventDefault(); commandAgentSaisieValider(); return; }
-    const bloc = e.key === "Escape" && e.target.closest(".cc-agent-srv");
+    const bloc = e.key === "Escape" && e.target.closest(".cc-agent-srv, .av");
     const annuler = bloc && bloc.querySelector('[data-act$="conf-annuler"]');
     if(annuler && !annuler.disabled){ e.preventDefault(); annuler.click(); }
   });
@@ -22429,41 +22520,38 @@ function commandAgentClic(b){
     renderCommandServeur();
     return;
   }
-  // Lot « Le pilotage de l'agent en clair » : « Désigner <la plus récente> » ouvre la confirmation de « Désigner » sur elle.
-  if(act === "agent-maj-plus-recente"){
+  // Lot « La version de l'agent, instance par instance » : « Passer à » ouvre la note sur la release la plus récente.
+  if(act === "agent-maj-passer"){
     if(commandAgentMajOccupe || !(commandAgentReleases && commandAgentReleases.releases.length)) return;
-    commandAgentDe(id).majErr = null;
-    commandAgentDe(id).choix = commandAgentReleases.releases[0].version;
-    commandSrvFermerNote();
-    commandAgentMajConf = id;
-    renderCommandServeur();
-    return;
-  }
-  if(act === "agent-maj-designer"){
-    if(commandAgentMajOccupe) return;
-    commandAgentDe(id).majErr = null;
-    commandSrvFermerNote();
-    commandAgentMajConf = id;
-    renderCommandServeur();
+    commandAgentMajProposer(id, commandAgentReleases.releases[0].version, true);
+    commandAgentFocus("agent-maj-conf-annuler", id);
     return;
   }
   if(act === "agent-maj-conf-annuler"){
-    commandAgentMajConf = null;
-    commandAgentDe(id).choix = undefined;
-    renderCommandServeur();
-    if(commandAgentPlusieurs()) commandAgentFocus("agent-maj-choix", id);
+    const carte = commandAgentDe(id).carte;
+    commandAgentMajProposer(id, undefined, false);
+    commandAgentFocus(carte ? "agent-maj-passer" : "agent-maj-choix", id);
     return;
   }
   if(act === "agent-maj-conf-ok" && commandAgentMajConf === id){
     // Un seul geste à la fois ; sans choix (la liste n'a pas changé), rien à désigner ni à retirer.
     const choix = commandAgentDe(id).choix;
     if(commandAgentMajOccupe || choix === undefined) return;
-    commandAgentMajEcrire(id, "/api/command/agent/version", "PUT", {version: choix || null});
+    const srv = commandAgentServeur(id);
+    const corps = {version: choix || null};
+    if(choix && commandAgentMajCas((srv && srv.maj) || COMMAND_AGENT_MAJ_VIDE, choix) === "passer") corps.maintenant = true;
+    commandAgentMajEcrire(id, "/api/command/agent/version", "PUT", corps).then(() => commandAgentMajRendreFocus("agent-maj-choix", id));
+    return;
+  }
+  if(act === "agent-maj-mode"){
+    const mode = b.dataset.mode;
+    if(commandAgentMajOccupe || b.getAttribute("aria-pressed") === "true") return;
+    commandAgentMajEcrire(id, "/api/command/agent/mode", "PUT", {mode}).then(() => commandAgentMajRendreFocus("agent-maj-mode", id, mode));
     return;
   }
   if(act === "agent-maj-maintenant"){
     if(commandAgentMajOccupe) return;
-    commandAgentMajEcrire(id, "/api/command/agent/maintenant", "POST");
+    commandAgentMajEcrire(id, "/api/command/agent/maintenant", "POST").then(() => commandAgentMajRendreFocus("agent-maj-choix", id));
     return;
   }
   const conf = commandAgentConf;

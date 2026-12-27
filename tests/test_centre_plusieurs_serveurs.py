@@ -291,17 +291,22 @@ def test_designer_et_changer_le_mode_d_un_serveur_sans_l_autre(banc, ecran, larg
     expect(bloc(page, "cc-srv-jeton", 1)).to_contain_text("Pilotage du serveur : autorisé.")
     expect(bloc(page, "cc-srv-jeton", 2)).to_contain_text("non autorisé")
     premier, second = bloc(page, "cc-srv-version", 1), bloc(page, "cc-srv-version", 2)
-    expect(premier.locator(".srv-grp .age")).to_contain_text("dernier appel")
-    expect(premier.locator(".srv-grp .age")).not_to_contain_text("mise à jour")   # aucune désignée : rien à nommer
+    # La boîte redessinée : « dernier appel » quitte la bande du serveur pour le pied, « Désigner » disparaît (choisir ouvre
+    # la note) et le mode passe de la liste aux deux boutons joints.
+    expect(premier.locator(".srv-grp")).to_have_text("Alpha")
+    expect(premier.locator(".av-pied")).to_contain_text("dernière vérification")
+    expect(geste(second, "agent-maj-designer")).to_have_count(0)
     geste(second, "agent-maj-choix").select_option(VERSIONS[1])
-    geste(second, "agent-maj-designer").click()
     geste(second, "agent-maj-conf-ok").click()
     expect(second.locator(".rr-confirm")).to_have_count(0)
-    geste(second, "agent-maj-mode").select_option("automatique")
-    expect(geste(second, "agent-maj-mode")).to_be_enabled()
-    expect(geste(second, "agent-maj-mode")).to_have_value("automatique")
+    automatique, manuel = (second.locator(f'[data-mode="{m}"]') for m in ("automatique", "prevenir"))
+    automatique.click()
+    expect(automatique).to_be_enabled()
+    expect(automatique).to_have_attribute("aria-pressed", "true")
+    expect(manuel).to_have_attribute("aria-pressed", "false")
     expect(geste(premier, "agent-maj-choix")).to_have_value("")
-    expect(geste(premier, "agent-maj-mode")).to_have_value("prevenir")
+    for bouton in geste(premier, "agent-maj-mode").all():
+        expect(bouton).to_be_disabled()                                   # aucune désignée
     assert ecritures(vu) == [f"PUT {CENTRE}/version?serveur=2", f"PUT {CENTRE}/mode?serveur=2"]
     sans_debordement(page)
 
