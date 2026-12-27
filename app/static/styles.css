@@ -4563,11 +4563,14 @@ html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-dos{grid-are
 /* Une colonne sans contenu n'existe pas (un droit qui manque, un chargement, une panne) : ni filet ni vide, l'autre prend
    toute la feuille. */
 html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.cote):not(:has(>.cote>:not(.hidden,[hidden],:empty))),
-html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.d):not(:has(>.d>:not(.hidden,[hidden]))){grid-template-columns:minmax(0,1fr);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.d):not(:has(>.d>:not(.hidden,[hidden]))),
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.g):not(:has(>.g>:not(.hidden,[hidden]))){grid-template-columns:minmax(0,1fr);}
 html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>.cote:not(:has(>:not(.hidden,[hidden],:empty))),
-html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>.d:not(:has(>:not(.hidden,[hidden]))){display:none;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>.d:not(:has(>:not(.hidden,[hidden]))),
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>.g:not(:has(>:not(.hidden,[hidden]))){display:none;}
 html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.cote):not(:has(>.cote>:not(.hidden,[hidden],:empty)))>.large,
 html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.d):not(:has(>.d>:not(.hidden,[hidden])))>.g{padding-right:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.g):not(:has(>.g>:not(.hidden,[hidden])))>.d{grid-area:1/1;padding-left:0;border-left:0;}
 /* Une rangée de tableau : tout centré sur sa ligne ; les noms en corps courant ; à Membres, « Non » comme les dates. */
 html[data-layout="wide"] #screen-app[data-module="command"] table.cc-table tbody td{vertical-align:middle;font-size:var(--fs-sm);}
 html[data-layout="wide"] #screen-app[data-module="command"] table.cc-table tbody td>:is(.mbr-name,.sqn-cell){display:flex;}
@@ -4585,6 +4588,8 @@ html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-champ{widt
 html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-champ>:is(input:not([type="checkbox"]),select,#cc-sqn-new-role-wrap),
 html[data-layout="wide"] #screen-app[data-module="command"] .cote #cc-sqn-new-role-wrap>select{display:block;width:100%;max-width:none;box-sizing:border-box;}
 html[data-layout="wide"] #screen-app[data-module="command"] .cote label.cc-champ:has(>input[type="checkbox"]){flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:var(--sp-8);}
+/* Les deux étiquettes d'une rangée à la même hauteur, que le champ soit une saisie ou une liste. */
+html[data-layout="wide"] #screen-app[data-module="command"] .cote :is(#cc-sqn-create,#cc-camp-create)>.cc-row{align-items:start;}
 html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-champ:has(>#cc-camp-desc){grid-column:1/-1;}
 html[data-layout="wide"] #screen-app[data-module="command"] .cote #cc-sqn-create-btn{grid-column:2;justify-self:end;}
 

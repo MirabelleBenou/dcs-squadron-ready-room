@@ -65,6 +65,13 @@ def _reponses(admin: bool) -> dict:
         "/api/command/members": {"appel": None, "hors_effectif": [],
                                  "members": [{"id": str(n), "name": f"Pilote {n}", **membre} for n in range(1, 9)]},
         "/api/command/relances": {"retards": [], "destinataires": [], "refus": []},
+        "/api/command/campaigns": {"campaigns": []},
+        "/api/command/rights": {"you": {"is_admin": admin, "leads_squadron_ids": [], "deputy_squadron_id": None},
+                                "chef_role_id": None, "squadrons": [], "role_reference": [],
+                                "event_editors": {"role_ids": [], "profile_ids": []},
+                                "content_rights": {cle: {"role_ids": []} for cle in
+                                                   ("session_edit", "event_edit_any", "campaign_manage",
+                                                    "campaign_delete")}},
         "/api/command/reglages": {"cle_presente": True, "reglages": []},
         "/api/command/administrateurs": {"fondateurs": [{"id": MOI, "nom": "Kestrel"}], "nommes": []},
         "/api/command/reglages/dossiers": {"dossiers": []},
@@ -78,7 +85,7 @@ def ecran(navigateur):
 
     def ouvrir(adresse, largeur, *, hauteur=900, admin=True):
         moi = {"id": MOI, "name": "Kestrel", "avatar_hash": None, "lang": "fr", "squadron": "ESSAI-11",
-               "capabilities": ["command.access"], "is_admin": admin, "name_prefixes": [],
+               "capabilities": ["command.access", "campaign.manage"], "is_admin": admin, "name_prefixes": [],
                "command_rank": {"rank": "deputy", "squadron": "ESSAI-11"}, "invite": None,
                "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None,
                         "tag": "Ready Room", "emblem_sha": None},
@@ -142,6 +149,12 @@ def test_le_centre_et_la_planche_prennent_l_echelle_sans_deborder(ecran):
 
 
 def test_deux_colonnes_a_1600_une_seule_a_1366(ecran):
+    # Dans le formulaire de droite, les deux étiquettes d'une rangée sont à la même hauteur.
+    for adresse, champs in (("#centre/escadrilles", ("cc-sqn-new-fullname", "cc-sqn-new-role-wrap")),
+                            ("#centre/campagnes", ("cc-camp-theater", "cc-camp-status"))):
+        page = ecran(adresse, 1600)
+        gauche, droite = (boite(page, f".cc-champ:has(> #{champ}) > .cc-champ-l") for champ in champs)
+        assert abs(gauche["y"] - droite["y"]) <= 1, (adresse, gauche, droite)
     page = ecran("#centre/escadrilles", 1600)
     creer, table = boite(page, "#cc-sqn-create"), boite(page, "#cc-sqn-table")
     assert table["x"] + table["width"] <= creer["x"]
@@ -171,6 +184,10 @@ def test_sans_le_droit_de_creer_le_tableau_prend_la_feuille(ecran):
     assert not page.locator("#cc-sqn-create").is_visible()
     marge = table["x"] - feuille["x"]
     assert abs((feuille["x"] + feuille["width"]) - (table["x"] + table["width"]) - marge) <= 2
+    # Droits sans aucun bloc à gauche : « Rôles Discord » va d'un bord à l'autre.
+    page = ecran("#centre/droits", 1920, admin=False)
+    bloc, colonnes = boite(page, "#blk-ref"), boite(page, "#view-cc-droits .cc-cols")
+    assert abs(bloc["x"] - colonnes["x"]) <= 2 and abs(bloc["width"] - colonnes["width"]) <= 2, (bloc, colonnes)
 
 
 def test_les_boutons_d_une_rangee_tiennent_sur_une_ligne(ecran):
@@ -188,3 +205,4 @@ def test_la_fiche_d_un_evenement_couvre_a_venir(ecran):
     fiche, panneau = boite(page, "#modal-overlay .modal"), boite(page, "#pl-aside")
     for cle in ("x", "y", "width", "height"):
         assert abs(fiche[cle] - panneau[cle]) <= 2, (cle, fiche, panneau)
+    assert page.locator("#modal-overlay .modal").evaluate("e => getComputedStyle(e).zoom") == "1.4"
