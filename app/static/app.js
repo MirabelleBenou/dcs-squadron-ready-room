@@ -16666,7 +16666,7 @@ function escadreHtml(d){
   const colonnesOg = actives.map(sq => branche(sq, false)).concat(colLibres ? [colLibres] : []);
   const coupe = Math.max(1, Math.floor(colonnesOg.length / 2));
   const demi = (liste, gauche) => `<div class="framed og-demi">
-    <div class="sec ink og-titre">${gauche ? `<img src="${wingEmblemSrc()}" alt="" data-wing-emblem>` : ""}<span>${escapeHtml(t("escadre_org_title"))}</span>${gauche ? `<span class="og-n">${escapeHtml(activesN)} · ${escapeHtml(pilotesN(effectif))}</span>` : ""}</div>
+    <div class="sec ink og-titre">${gauche ? `<img src="${wingEmblemSrc()}" alt="" data-wing-emblem>` : ""}<span>${escapeHtml(t("escadre_tab_org"))}</span>${gauche ? `<span class="og-n">${escapeHtml(activesN)} · ${escapeHtml(pilotesN(effectif))}</span>` : ""}</div>
     <div class="og"><div class="og-rail">${liste.join("")}</div></div>
   </div>`;
 

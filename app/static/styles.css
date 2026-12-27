@@ -5194,9 +5194,9 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert.montre-org .page:not(.onglet-org),
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-entier{display:none;}
 /* La double page « Organigramme » : une même ligne de titre des deux côtés, les deux traits à la même hauteur. */
-#screen-app[data-module="debrief"] .og-titre{min-height:2.75rem;}
+#screen-app[data-module="debrief"] .og-titre{height:2.75rem;white-space:nowrap;}
 #screen-app[data-module="debrief"] .og-titre img{width:32px;height:32px;object-fit:contain;}
-#screen-app[data-module="debrief"] .og-titre .og-n{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;}
+#screen-app[data-module="debrief"] .og-titre .og-n{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-label);text-transform:none;letter-spacing:0;font-weight:400;}
 #screen-app[data-module="debrief"] .og-demi .og-rail{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));}
 
 /* Un cartouche étroit : le bloc « NATO / COLD WAR » s'efface, puis le tampon passe en seconde ligne. */
