@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
-from app import agent_etat, agent_missions, agent_ordres, agent_rapport
+from app import agent_etat, agent_missions, agent_ordres, agent_rapport, agent_versions
 from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
@@ -3820,20 +3820,23 @@ async def post_agent_ordre(
                 attendue_depuis=attendue_depuis, preavis_s=preavis_s, demandee=payload.langue,
                 maintenant=agent_ordres._maintenant(),
             )
-    nom = str(user["id"])
-    try:
-        profil = await db.get(Profile, int(user["id"]))
-    except ValueError:
-        profil = None
-    if profil is not None:
-        nom = profil.global_name or profil.username
     await agent_ordres.poser(
-        db, payload.type, serveur_id=cible.id, par_id=str(user["id"]), par_nom=nom, source="centre", **mission
+        db, payload.type, serveur_id=cible.id, par_id=str(user["id"]), par_nom=await _nom_de_l_auteur(db, user),
+        source="centre", **mission
     )
     await _consigner_l_ordre(db, user, cible, payload.type, mission.get("instance_nom"), mission.get("mission_nom"))
     await db.commit()
     agent_ordres.signaler()
     return await _ordres_du_centre(db)
+
+
+async def _nom_de_l_auteur(db: AsyncSession, user: dict) -> str:
+    """Le nom que garde un ordre posé au Centre : celui du profil, sinon l'identifiant du compte."""
+    try:
+        profil = await db.get(Profile, int(user["id"]))
+    except ValueError:
+        profil = None
+    return str(user["id"]) if profil is None else profil.global_name or profil.username
 
 
 async def _consigner_l_ordre(
@@ -3946,7 +3949,9 @@ def _iso_utc(dt: Optional[datetime]) -> Optional[str]:
 async def _agent_maj(db: AsyncSession, serveur_id: int | None, jeton: AgentJeton | None) -> dict:
     """L'objet `maj` d'un serveur (`GET /agent` et la réponse des trois routes d'écriture) : `serveur` (l'annonce de son
     jeton actif, `null` sans jeton actif ou sans annonce), `designee` (sa ligne désignée, `null` sans ligne), `mode_impose`
-    (`prevenir` quand aucun mode n'a été choisi ; `null` sans jeton actif) et `maintenant` (`null` sans jeton actif)."""
+    (`prevenir` quand aucun mode n'a été choisi ; `null` sans jeton actif) et `maintenant` (`null` sans jeton actif).
+    Lot « La version de l'agent, instance par instance » : `situation`, `delai`, `instances` et `instances_vu_le`
+    (`agent_versions.lire`)."""
     ligne = await agent_mod.version_designee(db, serveur_id)
     designee = None
     if ligne is not None:
@@ -3973,12 +3978,33 @@ async def _agent_maj(db: AsyncSession, serveur_id: int | None, jeton: AgentJeton
             "detail": jeton.annonce_detail,
             "vu_le": _iso_utc(jeton.annonce_le),
         }
+    lue = await agent_versions.lire(db, jeton, ligne, agent_ordres._maintenant())
     return {
         "serveur": serveur,
         "designee": designee,
         "mode_impose": (jeton.mode_impose or "prevenir") if jeton is not None else None,
         "maintenant": _iso_utc(jeton.maintenant_le) if jeton is not None else None,
+        **{cle: lue[cle] for cle in ("situation", "delai", "instances", "instances_vu_le")},
     }
+
+
+async def _demander_la_maj(
+    db: AsyncSession, user: dict, cible: AgentServeur, jeton: AgentJeton, version: str
+) -> None:
+    """Lot « La version de l'agent, instance par instance » : « mettre à jour maintenant ». La demande prend l'heure du
+    geste (une nouvelle demande la renouvelle) ; un ordre `agent-maj` se pose au nom de l'auteur, sauf si un autre attend
+    encore l'agent ou si l'agent n'a jamais appelé le canal. Le journal garde la seule demande. Sous
+    `verrouiller_emission` ; sans commit : l'appelant le fait, puis `agent_ordres.signaler()`."""
+    maintenant = agent_ordres._maintenant()
+    jeton.maintenant_le = maintenant
+    if jeton.ordres_appel_le is not None and "pose" not in await agent_versions.ordres_de_maj(db, cible.id, maintenant):
+        await agent_ordres.poser(
+            db, "agent-maj", serveur_id=cible.id, par_id=str(user["id"]), par_nom=await _nom_de_l_auteur(db, user),
+            source="centre",
+        )
+    journal.consigner(
+        db, user, "agent.maj.demandee", objet=await agent_mod.objet_du_geste(db, cible, version), toujours=True
+    )
 
 
 @router.get("/agent/releases")
@@ -3997,7 +4023,9 @@ async def put_agent_version(
     db: AsyncSession = Depends(get_db),
 ):
     """Désigne la version de l'agent d'un serveur, ou la retire (`null`). Administrateur seul : le 403 vient avant toute lecture
-    du corps, qui se lit ensuite -- `{"version": <texte ou null>}`, la clé requise (422 sinon). La version doit être
+    du corps, qui se lit ensuite -- `{"version": <texte ou null>}`, la clé requise (422 sinon), et `maintenant`, un booléen
+    facultatif (422 pour un autre type) : vrai, la mise à jour se demande dans la même transaction quand le serveur se
+    laisse piloter et que la version désignée est plus récente que l'annoncée ; sinon elle se désigne seulement. La version doit être
     une release officielle (422 sinon ; 502 si GitHub ne répond pas) et son sha256 est celui de la liste, jamais celui
     du corps. Une version désignée neuve, ou retirée, annule la demande « maintenant » du jeton actif. Rend `maj`."""
     _admin_seul(user)
@@ -4005,6 +4033,8 @@ async def put_agent_version(
         payload["version"] is None or isinstance(payload["version"], str)
     ):
         raise HTTPException(status_code=422, detail="Corps attendu : {\"version\": texte ou null}.")
+    if not isinstance(payload.get("maintenant", False), bool):
+        raise HTTPException(status_code=422, detail="Corps attendu : {\"maintenant\": booléen}.")
     version = payload["version"]
     serveur_id = serveur
     release = None
@@ -4058,7 +4088,15 @@ async def put_agent_version(
     journal.consigner(
         db, user, "agent.version.designee", objet=await agent_mod.objet_du_geste(db, cible, release["version"]), toujours=True
     )
+    demande = (
+        payload.get("maintenant", False) and jeton is not None and jeton.annonce_pilotage is True
+        and agent_versions.triplet(release["version"]) > agent_versions.triplet(jeton.annonce_version)
+    )
+    if demande:
+        await _demander_la_maj(db, user, cible, jeton, release["version"])
     await db.commit()
+    if demande:
+        agent_ordres.signaler()
     return await _agent_maj(db, serveur_id, jeton)
 
 
@@ -4093,10 +4131,11 @@ async def post_agent_maintenant(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Demande « Mettre à jour maintenant » : le serveur installera la version désignée à son prochain appel.
+    """Demande « Mettre à jour maintenant » (`_demander_la_maj`) : un ordre `agent-maj` part à l'agent.
     Administrateur seul. 409 sans jeton actif, sans version désignée, ou quand le serveur n'a pas autorisé le
-    pilotage. Une demande déjà posée reste inchangée, mais se consigne. Rend `maj`."""
+    pilotage. Une demande répétée renouvelle son heure et se consigne. Rend `maj`."""
     _admin_seul(user)
+    await agent_mod.verrouiller_emission(db)
     cible = await _serveur_vise(db, serveur)
     jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
     if jeton is None:
@@ -4106,12 +4145,9 @@ async def post_agent_maintenant(
         raise HTTPException(status_code=409, detail="Aucune version désignée.")
     if jeton.annonce_pilotage is not True:
         raise HTTPException(status_code=409, detail="Le serveur n'a pas autorisé le pilotage par la Ready Room.")
-    if jeton.maintenant_le is None:
-        jeton.maintenant_le = datetime.now(timezone.utc)
-    journal.consigner(
-        db, user, "agent.maj.demandee", objet=await agent_mod.objet_du_geste(db, cible, ligne.version), toujours=True
-    )
+    await _demander_la_maj(db, user, cible, jeton, ligne.version)
     await db.commit()
+    agent_ordres.signaler()
     return await _agent_maj(db, cible.id, jeton)
 
 

@@ -784,7 +784,7 @@ def test_centre_pilote_pose_et_lit(banc):
     r = banc.centre.get(CENTRE)
     assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs", "rapports"}
     assert r.json()["serveurs"] == [{"id": 1, "nom": "Serveur DCS", "jeton_actif": True, "a_l_ecoute": False, "ecoute_le": None,
-                                     "diagnostic": False,
+                                     "passage": None, "diagnostic": False,
                                      "pilotage_serveur": None, "ordres_missions": []}]   # lot « Piloter les missions »
     assert [x["type"] for x in r.json()["ordres"]["liste"]] == ["agent-version"]
     banc.db.jetons[0].revoque_le = T0

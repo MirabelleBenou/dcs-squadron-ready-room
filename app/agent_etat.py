@@ -4,7 +4,8 @@ d'historique), l'en-tête qui dit « rien n'a changé », les comptes, les duré
 (`GET /api/command/agent`, clé `etat`) et Discord (`/rr-agent statut`).
 
 Seules les clés du contrat se gardent (`cle`, `nom`, `etat`, `depuis`, `mission`, `joueurs`, et `cause`, lot « Le
-diagnostic de l'agent », et `pilotable`, lot « Piloter les missions : le socle ») : toute autre est ignorée, jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
+diagnostic de l'agent », et `pilotable`, lot « Piloter les missions : le socle », et `agent_service`, `agent_pose`,
+`agent_attend`, lot « La version de l'agent, instance par instance ») : toute autre est ignorée, jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
 `agent_ordres._maintenant`, que les routes passent.
 """
 from __future__ import annotations
@@ -32,6 +33,10 @@ ETATS = ("en-cours", "en-pause", "mission-arretee", "dcs-arrete", "inconnu")
 _AVEC_MISSION = ("en-cours", "en-pause")        # hors de ces deux états, `mission` et `joueurs` sont nuls
 # Lot « Le diagnostic de l'agent » : pourquoi l'état d'une instance est `inconnu`.
 CAUSES = ("attend-mission", "erreur-hook", "fige", "dossier", "illisible", "sans-fichier")
+# Lot « La version de l'agent, instance par instance » : les trois clés de plus d'une instance, dès la 1.11.0 de l'agent.
+_CLES_AGENT = ("agent_service", "agent_pose", "agent_attend")
+_ATTENTES = ("mission", "demarrage", "echec")
+_FORME_VERSION_AGENT = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")
 
 _FORME_ETAT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
@@ -105,9 +110,28 @@ def _instance(brute, vues: set) -> dict:
     if etat != "inconnu" or not isinstance(cause, str) or cause not in CAUSES:
         cause = None
     # Lot « Piloter les missions : le socle » : `pilotable` n'est vrai que s'il vaut exactement `true` ; jamais un refus.
-    return {
+    gardee = {
         "cle": cle, "nom": nom, "etat": etat, "depuis": depuis, "mission": mission, "joueurs": joueurs, "cause": cause,
         "pilotable": brute.get("pilotable") is True,
+    }
+    return gardee | _versions_de_l_agent(brute)
+
+
+def _versions_de_l_agent(brute: dict) -> dict:
+    """Lot « La version de l'agent, instance par instance » : les trois clés, gardées si une au moins est présente, rien
+    sinon. Une valeur hors forme vaut nul, jamais un refus."""
+    if not any(cle in brute for cle in _CLES_AGENT):
+        return {}
+
+    def version(cle: str) -> str | None:
+        valeur = brute.get(cle)
+        return valeur if isinstance(valeur, str) and _FORME_VERSION_AGENT.fullmatch(valeur) else None
+
+    attend = brute.get("agent_attend")
+    return {
+        "agent_service": version("agent_service"),
+        "agent_pose": version("agent_pose"),
+        "agent_attend": attend if isinstance(attend, str) and attend in _ATTENTES else None,
     }
 
 
@@ -216,6 +240,11 @@ def injoignable(ligne: AgentEtat, maintenant: datetime) -> bool:
     return maintenant - _aware(ligne.vu_le) >= INJOIGNABLE_APRES
 
 
+def ordonner(instances: list[dict]) -> list[dict]:
+    """L'ordre des instances : celui des `cle`, casse ignorée ; il ne dépend jamais de l'état."""
+    return sorted(instances, key=lambda i: (i["cle"].casefold(), i["cle"]))
+
+
 def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str | None) -> dict:
     if ligne is None:
         return {
@@ -224,8 +253,7 @@ def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str
     vu_le, recu_le, releve_le = _aware(ligne.vu_le), _aware(ligne.recu_le), _aware(ligne.releve_le)
     muet = injoignable(ligne, maintenant)
     fin = vu_le if muet else maintenant
-    # L'ordre : celui des `cle`, casse ignorée ; il ne dépend jamais de l'état.
-    instances = sorted(ligne.instances, key=lambda i: (i["cle"].casefold(), i["cle"]))
+    instances = ordonner(ligne.instances)
     return {
         "id": ident,
         "nom": nom,

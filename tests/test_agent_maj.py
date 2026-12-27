@@ -576,7 +576,8 @@ def test_maintenant_refus_et_succes(banc):
     pose = j.maintenant_le
     assert pose is not None and r.json()["maintenant"] == pose.astimezone(timezone.utc).isoformat()
     assert appeler(banc, jeton, **ANNONCE).json()["maintenant"] is True
-    # 200 encore : déjà posée, elle reste telle quelle, mais le geste se consigne.
+    # 200 encore : une nouvelle demande renouvelle son heure (avant : « déjà posée, elle reste telle quelle »,
+    # `j.maintenant_le == pose`), et le geste se consigne.
     r = banc.centre.post("/api/command/agent/maintenant")
-    assert r.status_code == 200 and j.maintenant_le == pose
+    assert r.status_code == 200 and j.maintenant_le > pose
     assert [(x.action, x.objet) for x in banc.db.journal] == [("agent.maj.demandee", "RRA-V1.3.1")] * 2

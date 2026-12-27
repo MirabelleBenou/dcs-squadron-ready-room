@@ -406,10 +406,14 @@ async def purger(db: AsyncSession) -> None:
 
 
 def ecoute(jeton: AgentJeton | None, maintenant: datetime) -> dict:
-    """`a_l_ecoute` (le jeton a appelé le canal dans les `ECOUTE` dernières secondes) et `ecoute_le` (son dernier appel,
-    `None` s'il n'y en a jamais eu, ou sans jeton)."""
+    """`a_l_ecoute` (le jeton a appelé le canal dans les `ECOUTE` dernières secondes), `ecoute_le` (son dernier appel,
+    `None` s'il n'y en a jamais eu, ou sans jeton) et `passage` (lot « La version de l'agent, instance par instance » :
+    `agent_versions.passage`)."""
+    from app import agent_versions      # local : `agent_versions` importe ce module
+
     appel = jeton.ordres_appel_le if jeton is not None else None
-    return {"a_l_ecoute": appel is not None and maintenant - _aware(appel) <= ECOUTE, "ecoute_le": _iso(appel)}
+    passage = agent_versions.passage(appel, maintenant)
+    return {"a_l_ecoute": passage == "ecoute", "ecoute_le": _iso(appel), "passage": passage}
 
 
 async def vue_centre(db: AsyncSession, maintenant: datetime, serveurs: list) -> dict:
