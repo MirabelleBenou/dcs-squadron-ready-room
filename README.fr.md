@@ -9,7 +9,7 @@ ses débriefings, le Centre de Commandement et le Manuel Pilote, derrière une c
 
 ![Licence](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue) ![Plateforme](https://img.shields.io/badge/plateforme-Web-green) ![Tablette et téléphone](https://img.shields.io/badge/tablette%20et%20t%C3%A9l%C3%A9phone-oui-success)
 
-> ☕ **La Ready Room est gratuite et libre, et le restera.** Si elle rend service à votre escadre, vous pouvez [soutenir le projet sur Ko-fi](https://ko-fi.com/mirabellebenou), sans rien attendre en retour.
+> ☕ **La Ready Room est gratuite et libre, et le restera.** Si elle rend service à votre escadre, vous pouvez [soutenir le projet sur Ko-fi](https://ko-fi.com/mirabellebenou).
 
 ## Ce qu'elle fait
 
