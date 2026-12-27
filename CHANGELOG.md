@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Mission Plan: photos of points**
+- The Ready Room can keep the photos a pilot attaches to a point of the Route Planner, and shows them to members only. Location and camera data are removed from each photo. A photo nobody opens for 180 days is deleted. Mission Plan will use it in a coming version.
+
 **DCS server: the agent version, instance by instance**
 - The "Agent version" box is redrawn: one line per subject, and the version running in each DCS instance, with what a new one is waiting for: a mission, or a start of DCS. It needs agent RRA-V1.11.0 or later.
 - "Switch to" designates a release and installs it within 5 minutes, without interrupting the running mission. "Update now" no longer waits for the hourly check.
