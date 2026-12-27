@@ -31,6 +31,14 @@ def test_un_dessin_par_silhouette_du_plus_de_vols_au_moins(ecran):
     dessins = cadre.locator(".filaire").evaluate_all("l => l.map(e => e.className.replace('filaire ', ''))")
     assert dessins == ["ac-mi24", "ac-f1", "ac-f16", "ac-a10"], dessins
     assert cadre.locator(".ses-ac-aussi").count() == 0
+    # Un même libellé au référentiel ne s'écrit qu'une fois, avec ou sans dessin ; les vols s'additionnent.
+    libelles = {"types": {"Mirage-F1EE": "Mirage F1", "Mirage-F1CE": "Mirage F1", "Essai-A": "Essai", "Essai-B": "Essai"},
+                "armes": {}}
+    reponses = {**_seance(["Mirage-F1EE", "Mirage-F1CE", "Essai-A", "Mirage-F1CE", "Essai-B"]),
+                "/api/referentiels/libelles": libelles}
+    cadre = _cadre(_ouvre(ecran, "session", PC, reponses=reponses).page)
+    assert cadre.locator("figcaption").all_text_contents() == ["Mirage F1 3 vols"]
+    assert cadre.locator(".ses-ac-aussi").text_content() == "Aussi : Essai 2 vols"
 
 
 def test_un_type_sans_dessin_se_lit_dessous_et_aucun_dessin_ne_laisse_pas_de_cadre(ecran):

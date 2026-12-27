@@ -10003,23 +10003,25 @@ function sessionMixedBurstsPanelHtml(s){
 }
 
 // Lot « Les appareils de la session » : un filaire par type volé, du plus nombreux au moins nombreux ; les types d'un même
-// dessin se partagent la place. Un type sans dessin se lit sous le filet, pour que les vols fassent le compte ; aucun
-// dessin, pas de cadre. Émis deux fois, une seule copie s'affiche (CSS) : page gauche sous le roster, ou page droite en tête.
+// dessin se partagent la place, et un libellé du référentiel ne s'écrit qu'une fois. Un type sans dessin se lit sous le
+// filet, pour que les vols fassent le compte ; aucun dessin, pas de cadre. Émis deux fois, une seule copie s'affiche (CSS) : page gauche sous le roster, ou page droite en tête.
 function sessionAppareilsHtml(s, page){
   const groupes = new Map();
   (s.flights||[]).forEach(f=>{
     const type = f.aircraft_type;
     if(!type) return;
     const hit = AIRCRAFT_SILHOUETTE.find(([re]) => re.test(type));
-    const cle = hit ? hit[1] : "sans:" + type;
-    if(!groupes.has(cle)) groupes.set(cle, {dessin: hit ? hit[1] : null, types: new Set(), n: 0});
+    const lib = libType(type);
+    const cle = hit ? hit[1] : "sans:" + lib;
+    if(!groupes.has(cle)) groupes.set(cle, {dessin: hit ? hit[1] : null, types: new Map(), n: 0});
     const g = groupes.get(cle);
-    g.types.add(type); g.n++;
+    if(!g.types.has(lib)) g.types.set(lib, type);
+    g.n++;
   });
   const tous = [...groupes.values()].sort((a,b)=> b.n - a.n);
   const avec = tous.filter(g=> g.dessin), sans = tous.filter(g=> !g.dessin);
   if(!avec.length) return "";
-  const nom = g=> `${[...g.types].map(ty=> `<b>${libTypeHtml(ty)}</b>`).join(" / ")} ${escapeHtml(precNombre(g.n, "session_ac_vol", "acc_vols"))}`;
+  const nom = g=> `${[...g.types.values()].map(ty=> `<b>${libTypeHtml(ty)}</b>`).join(" / ")} ${escapeHtml(precNombre(g.n, "session_ac_vol", "acc_vols"))}`;
   const pilotes = groupFlightsByPilot(s.flights).length;
   // La jauge « Documentation » allonge la page gauche : sans journal du serveur, le cadre va à droite.
   const taille = !s.serveur_fait_foi || pilotes > 10 ? " long" : pilotes <= 4 ? " court" : "";
