@@ -569,6 +569,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-visa{left:0;
 #screen-app[data-module="debrief"] .acc-mis-l1 .a{margin-left:auto;}
 #screen-app[data-module="debrief"] .acc-mis-titre{font-family:var(--font-label);font-weight:500;font-size:var(--fs-base);color:var(--text);}
 html[data-layout="intermediate"] #screen-app[data-module="debrief"] .acc-chiffres .stats{grid-template-columns:1fr 1fr;row-gap:var(--sp-8);}
+html[data-layout="intermediate"] #screen-app[data-module="debrief"] .acc-chiffres .stat:nth-child(2n+1){border-left:none;padding-left:0;}
 #screen-app[data-module="debrief"] .acc-cs{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--ink);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-missions{grid-template-columns:minmax(0,1fr);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-missions::before{content:none;}
@@ -4074,9 +4075,6 @@ html[data-layout="compact"] .rr-liste li{min-height:44px;font-size:var(--fs-xs);
 #view-session .sous{display:block;font-family:var(--font-mono);font-weight:400;font-size:var(--fs-xs);letter-spacing:0;text-transform:none;color:var(--text-mute);margin:.12rem 0 0 calc(11px + .35rem);overflow-wrap:anywhere;}
 #view-session .badge2.ident{border-color:var(--sev-down-tx);color:var(--sev-down-tx);margin-left:var(--sp-8);}
 #view-flight .sous-vol{display:block;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);margin-top:var(--sp-4);overflow-wrap:anywhere;}
-/* Lot « Le vol multiplace » (rr-v1.2.0+2) : les lignes de l'équipage allongent la tête de la fiche ; son type et sa
-   fiabilité restent en haut, hors de la photo posée sur la synthèse (§12.6 : une pièce ne couvre jamais un badge). */
-#view-flight .idbar.idbar-equipage .meta{align-self:flex-start;}
 #view-flight .slip .contra .ct{font-family:var(--font-label);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:var(--fs-xs);color:var(--sev-down-tx);margin-bottom:var(--sp-4);}
 #view-flight .slip .contra p{margin:0 0 var(--sp-8);font-size:var(--fs-sm);color:var(--text-dim);}
 #view-flight .slip .contra .acts{justify-content:flex-start;margin-bottom:var(--sp-8);}
@@ -5098,9 +5096,8 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .duo{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-16);}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .duo>*{margin:0;}
 #screen-app[data-module="debrief"] .page .duo>div:empty{display:none;}
-/* Les colonnes : la date ou l'heure à largeur fixe, l'étiquette du journal centrée, une même grille pour toutes les barres. */
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page :is(.li:not(.kv)>.d,.tlrow>.tt2){flex:0 0 7.4rem;}
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .tlrow>.tg{flex:0 0 5rem;text-align:center;}
+/* Les colonnes : la date à largeur fixe, une même grille pour toutes les barres. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .li:not(.kv)>.d{flex:0 0 7.4rem;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page :is(.bcat,.wpn){display:grid;grid-template-columns:44px 6.4rem minmax(0,1fr) 3.6rem 3rem;align-items:center;column-gap:var(--sp-8);}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.wn{grid-column:1/3;min-width:0;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.tk{grid-column:3;}
@@ -5267,8 +5264,12 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 /* Lot « Les retouches du carnet » : le Dossier à deux doubles pages (les deux titres à la même hauteur, le compte à droite),
    et les appareils d'une escadrille sur leur ligne à l'accueil, sous le nom. */
 #view-pilotes .onglet-org .cd-tete .sec{min-height:44px;align-items:flex-end;}
-#view-accueil .acc-esq:has(>.acc-ac){flex-wrap:wrap;}
-#screen-app #view-accueil .acc-esq:has(>.acc-ac)>.t2{flex:1 1 0;min-width:0;order:0;}
+#view-accueil .acc-esq{flex-wrap:wrap;}
+#screen-app #view-accueil .acc-esq>.t2{flex:1 1 0;min-width:0;order:0;}
 #view-accueil .acc-ac{flex:1 0 100%;order:3;padding-left:calc(26px + var(--sp-8));font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.6;color:var(--text-dim);}
 #view-accueil .acc-ac>span{white-space:nowrap;}
 html[data-layout="compact"] #view-accueil .acc-ac{padding-left:calc(26px + .35rem);}
+/* « Cartes DCS » au carnet : trois vignettes par rangée au plus. */
+#view-pilotes .onglet-org .cd-insignes{grid-template-columns:repeat(auto-fill,minmax(max(10.5rem,calc((100% - 2 * var(--sp-16)) / 3 - 1px)),1fr));}
+/* Une arme dite en largages : la dernière colonne prend la largeur du mot, qui s'arrête à la marge du cadre. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn:has(>.wp):not(:has(>.tk)){grid-template-columns:44px 6.4rem minmax(0,1fr) 3.6rem minmax(3rem,max-content);}

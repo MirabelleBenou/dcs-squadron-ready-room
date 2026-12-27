@@ -11163,7 +11163,7 @@ function flightViewHtml(f){
   const bilanText = bilan>0 ? `+${bilan}` : String(bilan);
   const issue = flightIssue(stats);
   // Lot « Les retouches du carnet » : une mesure par case -- la valeur, sa seconde unité dessous, puis le libellé.
-  // Lot rr-v1.3.0+16 : sans hauteur sol connue (`.rrlog` avant la v6), sa case n'existe pas (R1381).
+  // Lot rr-v1.3.0+16 : sans hauteur sol connue (`.rrlog` avant la v6), sa case n'existe pas.
   const altFmt = fmtAltM(synth.alt_max), aglFmt = fmtAltM(synth.agl_max), vitesse = fmtVitesseMax(synth.vitesse_max);
   const metres = v => v!=null ? `${v}&nbsp;<small>m</small>` : "—";
   const seconde = v => v ? `<div class="v2">${v}</div>` : "";
@@ -11200,7 +11200,7 @@ function flightViewHtml(f){
   const journalLong = (journal.match(/class="tl(?:row|sub)/g) || []).length >= 20;
   const photos = classe => `<div class="collees${classe}" aria-hidden="true">${decorumPhotoHtml(f, "flight", "rr-photo")}${decorumPhotoHtml(f, "flight", "rr-photo-bas")}</div>`;
 
-  return carnetPagesHtml(flightHeaderName(f), "cart_title_flight", `<div class="idbar vol-tete${(f.equipage || []).length ? " idbar-equipage" : ""}">
+  return carnetPagesHtml(flightHeaderName(f), "cart_title_flight", `<div class="idbar vol-tete">
     <span class="vol-ecusson" id="flight-crest" hidden aria-hidden="true"></span>
     <div class="vol-corps">
       <div>
@@ -16297,9 +16297,9 @@ function pilotesHtml(d){
     </div>`;
   const tete_cartes = (compte, bouton) => `<div class="cd-tete"><div class="sec ink">${escapeHtml(t("cd_mes_cartes"))}${compte}</div>${bouton}</div>`;
   const modifier = declare && !estInviteEcran() ? `<button type="button" class="btn btn-sm" data-cd-modifier aria-expanded="${cdEdition}">${escapeHtml(t(cdEdition ? "cd_replier" : "cd_modifier"))}</button>` : "";
-  // Lot « Les retouches du carnet » : `.og-entier` est le bloc d'une seule feuille, que le carnet ouvert remplace par les
-  // deux pages de son intercalaire « Cartes DCS ».
-  const cartes = `<div class="framed cd-dossier og-entier">${tete_cartes("", modifier)}${declare ? cartesVueHtml(d.cartes_dcs) : ""}${cdEdition ? edition : pied}</div>`;
+  // Lot « Les retouches du carnet » : au Dossier à intercalaires, `.og-entier` est le bloc d'une seule feuille, que le
+  // carnet ouvert remplace par les deux pages de « Cartes DCS ». Un Dossier sans vol n'a pas d'intercalaire : le bloc reste.
+  const cartes = `<div class="framed cd-dossier${ds.vols ? " og-entier" : ""}">${tete_cartes("", modifier)}${declare ? cartesVueHtml(d.cartes_dcs) : ""}${cdEdition ? edition : pied}</div>`;
 
   // 9 · Le lien vers F : le dernier enfant du montage.
   const lien = `<div class="pil-lien"><a href="#" data-ouvre-membre="${escapeAttr(String(d.id))}">${escapeHtml(t("pil_voir_f"))}</a></div>`;

@@ -9,7 +9,7 @@ from __future__ import annotations
 from test_carnet_escadre import ACCUEIL, DOSSIER, ESCADRE, PC, REPONSES, SEANCE, TABLETTE_DEBOUT, TELEPHONE, VOL, _ouvre
 from test_escadre_centre_acces import ecran, navigateur  # noqa: F401 -- fixtures de ce module, importées
 
-TRES_GRAND, TABLETTE_PAYSAGE = (3427, 1290), (1024, 768)
+TRES_GRAND, TABLETTE_PAYSAGE, TABLETTE_EN_LONG = (3427, 1290), (1024, 768), (1180, 820)
 MISSIONS = {
     "/api/debrief/sessions": {"annee": "tout", "sessions": [{
         "id": "S1", "title": "Essai", "display_title": "Essai", "mission_date": "2026-12-12", "sim": "dcs", "squadrons": ["Alpha"],
@@ -66,6 +66,14 @@ def test_l_ordre_des_cadres_du_vol_au_carnet_et_au_telephone(ecran):
     assert pages == [ordre[:3], ordre[3:]], pages
     page = _ouvre(ecran, "vol", TELEPHONE).page
     assert [t for _, t in sorted(page.locator("#view-flight .framed > .sec").evaluate_all(titres))] == ordre
+    # Des largages : le mot s'arrête à la marge de son cadre.
+    largages = {**VOL["stats"], "shots_by_weapon": {"CBU-87": {"releases": 4}}}
+    for taille in (PC, TABLETTE_PAYSAGE):
+        page = _ouvre(ecran, "vol", taille, reponses=_vol(stats=largages)).page
+        reste = page.locator("#view-flight .wpn > .wp").first.evaluate("""e => { const c = e.closest('.framed');
+            return c.getBoundingClientRect().right - parseFloat(getComputedStyle(c).paddingRight)
+                - parseFloat(getComputedStyle(c).borderRightWidth) - (e.getBoundingClientRect().left + e.scrollWidth); }""")
+        assert reste >= -1, (taille, reste)
 
 
 def test_les_photos_passent_a_gauche_a_partir_de_vingt_lignes(ecran):
@@ -104,6 +112,8 @@ def test_les_intercalaires_du_dossier_leur_choix_et_la_modification_a_la_rotatio
     bouton("Cartes DCS").click()
     deux = [dossier.locator(f".page.{c}.onglet-org .cd-insigne").count() for c in "gd"]
     assert deux == [2, 1] and dossier.locator(".page.g.onglet-org .tot").inner_text().upper() == "3 SUR 14", deux
+    colonnes = dossier.locator(".page.g.onglet-org .cd-insignes").evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length")
+    assert colonnes == 3, colonnes
     filets = dossier.locator(".onglet-org .cd-tete .sec").evaluate_all("l => l.map(e => e.getBoundingClientRect().bottom)")
     assert abs(filets[0] - filets[1]) <= 1, filets
     page.evaluate("location.hash = '#debrief/escadrilles'")
@@ -127,10 +137,23 @@ def test_les_intercalaires_du_dossier_leur_choix_et_la_modification_a_la_rotatio
     assert page.locator("#view-pilotes [data-es-onglet][aria-pressed=true]").inner_text().upper() == "CARRIÈRE"
 
 
+def test_un_dossier_sans_vol_garde_ses_cartes_au_carnet(ecran):
+    neuf = {**DOSSIER, "cartes_dcs": None, "cartes_dcs_le": None, "dossier": {"vols": 0}}
+    for taille in (PC, TABLETTE_EN_LONG):
+        page = _ouvre(ecran, "dossier", taille, reponses={**REPONSES, "/api/debrief/dossier": neuf},
+                      doigt=taille == TABLETTE_EN_LONG).page
+        dossier = page.locator("#view-pilotes")
+        assert "carnet-ouvert" in dossier.get_attribute("class"), taille
+        assert dossier.locator(".cd-dossier").locator("visible=true").count() == 1, taille
+        assert dossier.locator("[data-cd-enregistrer]").locator("visible=true").count() == 1, taille
+        assert dossier.locator(".intercalaires, .onglet-org").count() == 0, taille
+
+
 def test_a_l_accueil_les_appareils_sur_leur_ligne_au_telephone(ecran):
     sept = ["F-14B", "F-4E-45MC", "F-5E-3", "Mirage-F1EE", "F-104G", "F-100D", "A-4E-C"]
     premiere = {**ESCADRE["squadrons"][0], "designation": "Charlie-Ouest", "callsign": "Essai", "aircraft": sept}
-    reponses = {**REPONSES, "/api/debrief/escadre": {**ESCADRE, "squadrons": [premiere] + ESCADRE["squadrons"][1:]},
+    sans = {**ESCADRE["squadrons"][1], "aircraft": []}
+    reponses = {**REPONSES, "/api/debrief/escadre": {**ESCADRE, "squadrons": [premiere, sans] + ESCADRE["squadrons"][2:]},
                 "/api/debrief/accueil": ACCUEIL}
     page = _ouvre(ecran, "accueil", TELEPHONE, reponses=reponses).page
     ligne = page.locator("#view-accueil .acc-esq").first
@@ -141,3 +164,6 @@ def test_a_l_accueil_les_appareils_sur_leur_ligne_au_telephone(ecran):
     assert m["nom"]["height"] < 45 and m["compte"]["left"] >= m["nom"]["right"] - 1 and m["compte"]["top"] < m["nom"]["bottom"], m
     assert m["appareils"]["top"] >= m["nom"]["bottom"] - 1 and abs(m["retrait"]) <= 1, m
     assert m["lignes"] == [1] * 7 and all(x.endswith("·") for x in m["fin"][:-1]) and not m["fin"][-1].endswith("·"), m
+    # Une seule forme : sans appareil aussi, le nom et le compte sur une ligne.
+    nom, compte = (page.locator("#view-accueil .acc-esq").nth(1).locator(c).bounding_box() for c in (".t2", ".a"))
+    assert compte["x"] >= nom["x"] + nom["width"] - 1 and abs((compte["y"] + compte["height"] / 2) - (nom["y"] + nom["height"] / 2)) <= 6, (nom, compte)
