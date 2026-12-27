@@ -662,6 +662,9 @@ const I18N = {
     src_rrlog_remplace_1:"Remplace 1 débrief déposé",
     src_rrlog_remplace_n:"Remplace {n} débriefs déposés",
     session_roster_title:"Roster",
+    session_ac_title:"Appareils engagés",
+    session_ac_vol:"{n} vol",
+    session_ac_aussi:"Aussi",
     session_roster_flights_word:"vols",
     session_th_pilot:"Pilote",
     session_th_aircraft:"Appareil",
@@ -2563,6 +2566,9 @@ const I18N = {
     src_rrlog_remplace_1:"Replaces 1 uploaded debrief",
     src_rrlog_remplace_n:"Replaces {n} uploaded debriefs",
     session_roster_title:"Roster",
+    session_ac_title:"Aircraft flown",
+    session_ac_vol:"{n} flight",
+    session_ac_aussi:"Also",
     session_roster_flights_word:"flights",
     session_th_pilot:"Pilot",
     session_th_aircraft:"Aircraft",
@@ -9996,13 +10002,43 @@ function sessionMixedBurstsPanelHtml(s){
   </div>`;
 }
 
+// Lot « Les appareils de la session » : un filaire par type volé, du plus nombreux au moins nombreux ; les types d'un même
+// dessin se partagent la place. Un type sans dessin se lit sous le filet, pour que les vols fassent le compte ; aucun
+// dessin, pas de cadre. Émis deux fois, une seule copie s'affiche (CSS) : page gauche sous le roster, ou page droite en tête.
+function sessionAppareilsHtml(s, page){
+  const groupes = new Map();
+  (s.flights||[]).forEach(f=>{
+    const type = f.aircraft_type;
+    if(!type) return;
+    const hit = AIRCRAFT_SILHOUETTE.find(([re]) => re.test(type));
+    const cle = hit ? hit[1] : "sans:" + type;
+    if(!groupes.has(cle)) groupes.set(cle, {dessin: hit ? hit[1] : null, types: new Set(), n: 0});
+    const g = groupes.get(cle);
+    g.types.add(type); g.n++;
+  });
+  const tous = [...groupes.values()].sort((a,b)=> b.n - a.n);
+  const avec = tous.filter(g=> g.dessin), sans = tous.filter(g=> !g.dessin);
+  if(!avec.length) return "";
+  const nom = g=> `${[...g.types].map(ty=> `<b>${libTypeHtml(ty)}</b>`).join(" / ")} ${escapeHtml(precNombre(g.n, "session_ac_vol", "acc_vols"))}`;
+  const pilotes = groupFlightsByPilot(s.flights).length;
+  // La jauge « Documentation » allonge la page gauche : sans journal du serveur, le cadre va à droite.
+  const taille = !s.serveur_fait_foi || pilotes > 10 ? " long" : pilotes <= 4 ? " court" : "";
+  return `<div class="framed ses-ac ${page}${taille}">
+    <div class="sec ink">${escapeHtml(t("session_ac_title"))}</div>
+    <div class="ses-ac-plans">${avec.map(g=> `<figure><span class="filaire ac-${g.dessin}" aria-hidden="true"></span><figcaption>${nom(g)}</figcaption></figure>`).join("")}</div>
+    ${sans.length ? `<div class="ses-ac-aussi">${escapeHtml(t("session_ac_aussi"))} : ${sans.map(nom).join(" · ")}</div>` : ""}
+  </div>`;
+}
+
 function sessionViewHtml(s){
   // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : la jauge est masquée quand le `.rrlog` fait foi.
   return carnetPagesHtml(s.display_title, "cart_title_session",
     sessionHeaderHtml(s)
       + (s.serveur_fait_foi ? "" : sessionDocPanelHtml(s))
-      + sessionRosterPanelHtml(s),
-    sessionDocSourcesPanelHtml(s)
+      + sessionRosterPanelHtml(s)
+      + sessionAppareilsHtml(s, "g"),
+    sessionAppareilsHtml(s, "d")
+      + sessionDocSourcesPanelHtml(s)
       + sessionMixedBurstsPanelHtml(s)
       + `<div class="duo">${sessionGraveyardPanelHtml(s, undefined, s.pistes_impacts || [])}${sessionFactsPanelHtml(s)}</div>`
       + `<div class="collees" aria-hidden="true">${decorumPhotoHtml(s, "session", "rr-photo")}</div>`);

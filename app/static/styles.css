@@ -5300,6 +5300,26 @@ html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"])
 html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc>.btn-sm{flex:1 1 auto;white-space:nowrap;padding-inline:var(--sp-8);}
 html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc>[data-recompute-all-stale]{white-space:normal;}
 
+/* Les appareils de la session : un filaire par type. Une seule des deux copies s'affiche : sous le roster (une seule page ;
+   quatre pilotes au plus au carnet ; dix au plus au très large, sans la jauge de documentation), sinon en tête de la page droite. Rien au téléphone. */
+#view-session .ses-ac{display:none;}
+html[data-layout="intermediate"] #view-session .ses-ac.g,
+html[data-layout="large"] #view-session .ses-ac:is(.g.court,.d:not(.court)),
+html[data-layout="wide"] #view-session .ses-ac:is(.g:not(.long),.d.long){display:block;}
+html[data-layout="large"] #view-session .ses-ac.d.court+.framed,
+html[data-layout="wide"] #view-session .ses-ac.d:not(.long)+.framed{margin-top:0;}
+#view-session .ses-ac-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-16) var(--sp-20);}
+html[data-layout="wide"] #view-session .ses-ac-plans{grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));}
+#view-session .ses-ac-plans>figure{display:flex;flex-direction:column;align-items:center;gap:var(--sp-8);min-width:0;margin:0;}
+#view-session .ses-ac-plans>figure:only-child{grid-column:1/-1;}
+html:is([data-layout="intermediate"],[data-layout="large"]) #view-session .ses-ac-plans>figure:last-child:nth-child(odd){grid-column:1/-1;}
+#screen-app[data-module="debrief"] #view-session .ses-ac .filaire{width:100%;max-width:230px;height:72px;aspect-ratio:auto;}
+#screen-app[data-module="debrief"] #view-session .ses-ac figure:only-child>.filaire{max-width:420px;height:120px;}
+#view-session .ses-ac :is(figcaption,.ses-ac-aussi){font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.08em;color:var(--text-dim);}
+#view-session .ses-ac figcaption{text-align:center;}
+#view-session .ses-ac b{color:var(--ink);font-weight:700;white-space:nowrap;}
+#view-session .ses-ac-aussi{margin-top:var(--sp-12);padding-top:var(--sp-8);border-top:1px solid color-mix(in srgb,var(--ink) 30%,transparent);}
+
 /* La fiche de vol. Au téléphone : ni écusson de tête ni filaire, les six cases sur deux colonnes. */
 #view-flight :is(.vol-ecusson,.vol-plan){display:none;}
 #view-flight :is(.vol-corps,.slip-bloc,.tl-plus){display:contents;}
