@@ -550,11 +550,9 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .idbar.mbr-multi{
 #screen-app[data-module="debrief"] .acc-scotch.d{right:0;transform:translate(32%,-18%) rotate(36deg);}
 #screen-app[data-module="debrief"] .acc-visa{position:absolute;left:118px;top:44px;width:108px;transform:rotate(var(--rot,-10deg));color:var(--ink-stamp);opacity:.66;font-family:var(--font-label);}
 #screen-app[data-module="debrief"] .acc-visa svg{display:block;width:100%;height:auto;}
-#screen-app[data-module="debrief"] .framed>.rr-pc.acc-photo-haut{top:0;right:var(--decor-photo-x);width:var(--decor-photo-w);transform:translateY(-18%) rotate(var(--rot,0deg));}
 #screen-app[data-module="debrief"] .acc-trombone{position:absolute;left:75%;top:0;width:15%;z-index:8;transform:translate(-50%,-42%);}
 #screen-app[data-module="debrief"]{overflow-x:clip;}
 #screen-app[data-module="debrief"] .acc-trombone>img{display:block;width:100%;height:auto;}
-html[data-layout="compact"] #screen-app[data-module="debrief"] .framed>.rr-pc.acc-photo-haut{display:none;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-souvenir{width:96px;height:96px;margin-left:var(--sp-8);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-photo{display:none;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-visa{left:0;top:4px;width:88px;}
@@ -571,7 +569,6 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-visa{left:0;
 #screen-app[data-module="debrief"] .acc-mis-l1 .a{margin-left:auto;}
 #screen-app[data-module="debrief"] .acc-mis-titre{font-family:var(--font-label);font-weight:500;font-size:var(--fs-base);color:var(--text);}
 html[data-layout="intermediate"] #screen-app[data-module="debrief"] .acc-chiffres .stats{grid-template-columns:1fr 1fr;row-gap:var(--sp-8);}
-html[data-layout="intermediate"] #screen-app[data-module="debrief"] .framed>.rr-pc.acc-photo-haut{width:max(var(--decor-photo-w),190px);}
 #screen-app[data-module="debrief"] .acc-cs{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--ink);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-missions{grid-template-columns:minmax(0,1fr);}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-missions::before{content:none;}
@@ -3315,38 +3312,10 @@ html[data-layout="compact"] #screen-app[data-module="command"] .sqn-liv-ligne .s
    aria-hidden, pointer-events:none. Voir BRIEF_SONNET_LOT_D_v1.
    ============================================================ */
 
-/* ----- 7.1 Jetons : un cadre vaut la feuille moins 69,2px aux trois
-   paliers concernés (large/intermediate/wide) ; ces calc() redonnent
-   donc 18,45% de la feuille sans branche par palier. */
+/* ----- 7.1 Jeton de l'ombre des décors. */
 #screen-app:is([data-module="debrief"],[data-module="command"],[data-module="planif"]) .sheet{
-  --decor-photo-w: calc(18.45% + 12.8px);
-  --decor-photo-x: calc(-6.256% - 21px);
-  --decor-photo2-x: calc(-5.506% - 21px);
   --decor-shadow: drop-shadow(0 1px 1px rgba(0,0,0,.34));
 }
-
-/* ----- 7.2 Photo : enfant direct d'un .framed, doit gagner en
-   spécificité sur .framed>*{position:relative} (piège §2①). ----- */
-#screen-app[data-module="debrief"] .framed>.rr-pc{
-  position:absolute; z-index:7; line-height:0; pointer-events:none;
-  filter:var(--decor-shadow);
-}
-#screen-app[data-module="debrief"] .framed>.rr-pc>img{display:block;width:100%;height:auto;}
-
-#screen-app[data-module="debrief"] .framed>.rr-pc.rr-photo{
-  top:0; right:var(--decor-photo-x); width:var(--decor-photo-w);
-  transform: translateY(-15.03%) rotate(var(--rot,0deg));
-}
-#screen-app[data-module="debrief"] .framed>.rr-pc.rr-photo-bas{
-  top:auto; bottom:0; right:var(--decor-photo2-x);
-  width:var(--decor-photo-w);
-  transform: translateY(43.55%) rotate(var(--rot,0deg));
-}
-/* Budget par palier (§3, correctif v0.9947 : arbitrage du porteur -- la photo
-   du bas entre aussi en intermediate et en large. Seul compact reste à
-   0 photo). Sélecteurs positifs, aucune négation. */
-html[data-layout="compact"] #screen-app[data-module="debrief"] .framed>.rr-pc.rr-photo{ display:none; }
-html[data-layout="compact"] #screen-app[data-module="debrief"] .framed>.rr-pc.rr-photo-bas{ display:none; }
 
 /* ----- 7.3 Scotch : enfant de la photo, %/translate pour tenir
    malgré les quatre ratios différents des scotchs. ----- */
@@ -3495,10 +3464,6 @@ html[data-layout="compact"] #view-pilotes .pil-vol .etat{margin-left:auto;}
 #view-campagne .cmp-tete .rib{flex-basis:64px;width:64px;height:20px;}
 /* La description saisie au Centre, sous les deux colonnes : tapée à la machine, retours à la ligne gardés. */
 #view-campagne .cmp-desc{margin-top:var(--sp-12);padding-top:var(--sp-8);border-top:1px dotted color-mix(in srgb,var(--ink) 36%,transparent);white-space:pre-line;font-family:var(--font-typed);font-size:var(--fs-md);line-height:1.5;color:var(--text);}
-/* La photo au trombone de B, sur le cadre « Ordre d'opérations » : descendue pour dégager la période et le théâtre
-   de la tête (à droite au grand écran) ; en intermédiaire, poussée vers le bord pour dégager les valeurs de droite. */
-#view-campagne #campagne-mount .framed>.rr-pc.acc-photo-haut{transform:translateY(12%) rotate(var(--rot,0deg));}
-html[data-layout="intermediate"] #view-campagne #campagne-mount .framed>.rr-pc.acc-photo-haut{right:calc(var(--decor-photo-x) - 20px);}
 /* Les missions au-delà de dix, repliées (la règle de .li l'emporterait sur [hidden]), et « Tout afficher ». */
 #view-campagne .cmp-mis[hidden]{display:none;}
 #view-campagne #campagne-mount .btn.cmp-tout{min-height:44px;margin-top:var(--sp-12);}
@@ -5125,7 +5090,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
    la même couverture ; téléphone, rien ne change. Aucun script ne mesure.
    =================================================================== */
 #screen-app[data-module="debrief"] :is(.courant,.intercalaires,.page.onglet-org,.collees){display:none;}
-#screen-app[data-module="debrief"] .page{display:contents;}
+#screen-app[data-module="debrief"] :is(.page,.idacts-bloc){display:contents;}
 /* Les marges entre deux cadres voisins ne passent pas la frontière d'une page. */
 #screen-app[data-module="debrief"] .page.d>:is(.framed,.duo):first-child{margin-top:var(--sp-16);}
 
@@ -5175,6 +5140,17 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.wv{grid-column:4;text-align:right;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.pil-larg{grid-column:4/-1;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page :is(.bcat>.v,.wpn>.wp){grid-column:5;text-align:right;}
+/* Une page sans arme n'a pas la colonne du compte : la barre va jusqu'au total. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page:not(:has(.wpn)) .bcat{grid-template-columns:44px 6.4rem minmax(0,1fr) 3rem;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page:not(:has(.wpn)) .bcat>.v{grid-column:4;}
+/* Organigramme : chef et adjoint l'un sous l'autre, à la largeur de la colonne, le nom entier. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-demi .og-head{flex-direction:column;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-demi .og-head>.og-pil{flex:0 0 auto;}
+/* La tête de la session : les boutons forment un bloc qui ne se coupe pas et passe entier à la ligne ; seul le libellé
+   de « recalculer les sessions périmées » se plie quand la page ne les porte pas tous. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .idacts-bloc{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:var(--sp-8);max-width:100%;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .idacts-bloc>.btn-sm{flex:0 0 auto;white-space:nowrap;padding-inline:var(--sp-8);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .idacts-bloc>[data-recompute-all-stale]{flex:0 1 auto;white-space:normal;}
 /* L'écusson du vol : au milieu de l'en-tête de la page droite. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest{grid-area:1/2/2/3;left:50%;top:0;width:auto;height:100%;margin:0;transform:translateX(-50%) rotate(var(--crest-rot,-5deg));}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest>img{width:auto;height:100%;max-width:92px;object-fit:contain;}
@@ -5186,7 +5162,8 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .pil-vol>.mbr-mis-t{flex:1 1 0;min-width:0;}
 /* Le tableau des cartes : le code seul en tête de colonne, le nom restant lu et donné en `title`. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-col-nom{font-size:0;}
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-tab :is(th,td){padding-inline:2px;min-width:0;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-tab :is(th,td){padding-inline:1px;min-width:0;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-tab .cd-pil th{padding-left:var(--sp-16);}
 
 /* Les intercalaires, sur la tranche droite ; le choix est la classe `montre-org` de la vue. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .intercalaires{display:flex;flex-direction:column;gap:var(--sp-8);position:absolute;top:var(--sp-32);right:-30px;z-index:8;}
@@ -5226,7 +5203,7 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
   #view-session .page .rost-cards .hc>:is(.h-ac,.h-t,.h-k,.h-s,.h-i){order:3;}
   #view-session .page .rost-cards .hc>.rost-group-meta{order:4;flex-basis:100%;margin:0;}
   #view-session .page .rost-cards .hrow>.hl{flex:0 0 auto;}
-  #view-session .page .rost-cards .hrow:is(.h-ac,.h-t,.h-i,.h-d)>.hl{display:none;}
+  #view-session .page .rost-cards .hrow:is(.h-ac,.h-t,.h-i,.h-d)>.hl{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);white-space:nowrap;}   /* masqués à la vue, lus */
   #view-session .page .rost-cards .hrow:is(.h-k,.h-s)>.hl{order:1;text-transform:lowercase;}
   #view-pilotes .page .pil-part>.stats{grid-template-columns:repeat(2,minmax(0,1fr));}
   #screen-app[data-module="debrief"] .page .pil-part .stat.jn1 .v{flex-wrap:wrap;}
@@ -5241,6 +5218,7 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 }
 @container (max-width:640px){
   #screen-app[data-module="debrief"] .page .cd-col-code{writing-mode:vertical-rl;transform:rotate(180deg);width:fit-content;margin:0 auto;line-height:1.1;}
+  #screen-app[data-module="debrief"] .page .cd-tab thead th{overflow:hidden;}   /* sans lui, la boîte de ligne d'un code vertical fait défiler d'un pixel */
   #screen-app[data-module="debrief"] .page .cd-sq-n{display:block;margin-left:var(--sp-16);}
   #screen-app[data-module="debrief"] .page .cd-pil th{white-space:normal;word-break:break-word;}
 }

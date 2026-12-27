@@ -9200,11 +9200,13 @@ function sessionHeaderHtml(s){
       <span class="sim-badge">${escapeHtml((s.sim||"").toUpperCase())}</span>
       <div class="idacts">
         ${natureStampHtml(s)}
-        <button type="button" class="btn btn-sm" data-open-report>${escapeHtml(t("session_report_cta"))}</button>
-        ${carteBtnHtml}
-        ${editBtnHtml}
-        ${recomputeBtnHtml}
-        ${recomputeAllBtnHtml}
+        <span class="idacts-bloc">
+          <button type="button" class="btn btn-sm" data-open-report>${escapeHtml(t("session_report_cta"))}</button>
+          ${carteBtnHtml}
+          ${editBtnHtml}
+          ${recomputeBtnHtml}
+          ${recomputeAllBtnHtml}
+        </span>
       </div>
     </div>
   </div>
@@ -10047,10 +10049,10 @@ function decorumValues(entityId, screenName){
 }
 
 // Rend une pièce photo+scotch (positionClass: "rr-photo" ou "rr-photo-bas").
-// Pièce entièrement décorative : alt="", aria-hidden, pointer-events:none
-// (porté par la règle CSS partagée .framed>.rr-pc). Budget par palier
-// (compact 0, photo-bas wide seul) : géré en CSS pur (data-layout), pas
-// ici -- le marquage est toujours émis, jamais conditionné au palier.
+// Pièce entièrement décorative : alt="", aria-hidden. Elle sort dans la bande
+// `.collees` au bas de sa page, sur aucun texte ; au téléphone la bande est
+// cachée (CSS, data-layout) -- le marquage est toujours émis, jamais
+// conditionné au palier.
 function decorumPhotoHtml(f, screenName, positionClass){
   const dv = decorumValues(f.id, screenName);
   const photoIdx = positionClass === "rr-photo-bas" ? dv.photo2 : dv.photo1;
@@ -10224,7 +10226,10 @@ function equilibrerDuo(duo){
   duoRemettre(duo);
   duo.dataset.duoLargeur = String(Math.round(duo.getBoundingClientRect().width));
   if(!duo.isConnected || !duo.offsetParent) return;   // cachée : rien ne bouge, l'observateur la reprendra
-  if(getComputedStyle(duo).gridTemplateColumns.trim().split(/\s+/).length < 2) return;   // une colonne : rien ne bouge
+  // Lot « L'Escadre devient un carnet » : dans une page la paire s'empile en flex, où la valeur calculée de
+  // grid-template-columns reste la valeur déclarée (deux jetons) -- hors d'une grille, rien ne bouge non plus.
+  const style = getComputedStyle(duo);
+  if(style.display !== "grid" || style.gridTemplateColumns.trim().split(/\s+/).length < 2) return;   // une colonne : rien ne bouge
   const gauche = duo.children[0];
   let droite = duo.children[1];
   if(!gauche || !droite || gauche.classList.contains("framed")) return;
@@ -15888,8 +15893,8 @@ document.addEventListener("click", async e => {
    Lot « L'écran A » (R208, R209, R211, R212, R213) — l'onglet « Pilotes » du
    Débrief : le dossier personnel du pilote connecté. LUI SEUL le voit, admins
    compris : la route (GET /api/debrief/dossier) ne prend aucun identifiant,
-   l'écran n'a rien à filtrer. Neuf blocs dans l'ordre de R208, enfants directs
-   de #pilotes-mount (contrat du banc v5, R211) : la tête et la participation de
+   l'écran n'a rien à filtrer. Neuf blocs dans un ordre fixe, écrits dans les deux
+   pages du carnet de #pilotes-mount (`.page`) : la tête et la participation de
    F ; le bilan de carrière et son panneau de destructions (celui de la session) ;
    la précision et les menaces (le vocabulaire de l'écran Vol) ; les appareils
    servis et les barrettes de F ; le carnet de vol ; le lien vers F. Les cadres
@@ -16701,7 +16706,7 @@ function escadreHtml(d){
 }
 
 // Les deux intercalaires du carnet ouvert : le choix tient pendant la visite et ne s'écrit pas dans l'adresse. La vue porte
-// `.onglet-org` ; la feuille de style montre l'une ou l'autre double page, sans redessin.
+// `.montre-org` ; la feuille de style montre l'une ou l'autre double page, sans redessin.
 let esOnglet = "ordre";
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-es-onglet]");

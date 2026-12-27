@@ -222,16 +222,20 @@ def test_la_ligne_ouvre_encore_et_le_navigateur_garde_les_clics_modifies(ecran):
         ouverte.value.close()
         assert page.evaluate("window.__retenu") is False
         assert page.url == f"{ORIGINE}/{ADRESSE_SEANCE}"
-    # Au doigt, sur tablette : le haut et le bas de chaque ligne de la table, sous le nom, sont bien à elle.
-    page = _seance(ecran, taille=LARGE, doigt=True).page
-    _deplier(page, table)
-    a_elle = page.evaluate("""() => [...document.querySelectorAll('#session-mount table.rost tr:has(td)')].map(tr => {
-        tr.scrollIntoView({block: 'center'});
-        const nom = tr.querySelector('.vol-lien, .pn').getBoundingClientRect(), ligne = tr.getBoundingClientRect();
-        const x = nom.left + nom.width / 2;
-        return [ligne.top + 2, ligne.bottom - 3].every(y => tr.contains(document.elementFromPoint(x, y)));
-    })""")
-    assert a_elle == [True] * 6
+    # Au doigt, sur tablette : la page du carnet fait moins de 760 px, les cartes remplacent la table ; chacune fait
+    # 44 px au moins et ouvre son vol, et ses valeurs gardent leur libellé pour les lecteurs d'écran.
+    vu = _seance(ecran, taille=(1180, 820), doigt=True)
+    page = vu.page
+    cartes = "#session-mount .rost-cards"
+    assert page.locator(table).is_hidden() and page.locator(cartes).is_visible()
+    _deplier(page, cartes)
+    hauteurs = page.locator(f"{cartes} .hc").evaluate_all("l => l.map(e => e.getBoundingClientRect().height)")
+    assert len(hauteurs) == 6 and min(hauteurs) >= 44, hauteurs
+    libelle = page.locator(f"{cartes} .h-ac > .hl").first
+    assert libelle.evaluate("e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width <= 1")
+    assert libelle.text_content() == "Appareil"
+    for i, vol in enumerate(["F1", "F2", "F3", "F4", "F5"]):
+        _ouvre_une_fois(vu, page.locator(f"{cartes} .hc[data-open-flight]").nth(i), vol, lambda e: e.tap())
 
 
 # --- Le Centre de Commandement -------------------------------------------------------------------------------------
