@@ -12,6 +12,7 @@ import logging
 import os
 import struct
 import sys
+import threading
 import time
 import warnings
 from base64 import b64encode
@@ -125,6 +126,30 @@ def envoyer(client: TestClient, octets: bytes):
     return client.post("/api/photos", content=octets, headers={"content-type": "image/jpeg"})
 
 
+class _Requete:
+    """Ce que la route de dépôt attend d'une requête, appelée sans le serveur."""
+
+    def __init__(self, *morceaux: bytes, faits: list | None = None):
+        self.morceaux, self.faits = morceaux, faits if faits is not None else []
+
+    async def stream(self):
+        for morceau in self.morceaux:
+            self.faits.append("lecture")
+            yield morceau
+
+
+class _Session:
+    def __init__(self, faits: list | None = None):
+        self.faits = faits if faits is not None else []
+
+    async def rollback(self):
+        self.faits.append("rendue")
+
+
+def deposer_sans_serveur(requete: _Requete, session: _Session | None = None):
+    return photos.recevoir_une_photo(requete, MEMBRE, session or _Session())
+
+
 # --- Le nettoyage -----------------------------------------------------------------------------
 
 
@@ -184,6 +209,30 @@ def test_nettoyer_refuse_les_dimensions_avant_de_decoder(dimensions, monkeypatch
     assert not decodages
 
 
+def test_nettoyer_accepte_la_limite_exacte_des_pixels():
+    assert taille(photos.nettoyer(jpeg(4096, 4096))) == (1600, 1600)
+
+
+def _a_passes(nombre: int) -> bytes:
+    """Un JPEG d'une seule passe dont les octets portent `nombre` marqueurs `FF DA` (le reste dans un commentaire)."""
+    octets = jpeg(comment=b"\xff\xda" * (nombre - 1))
+    assert octets.count(b"\xff\xda") == nombre
+    return octets
+
+
+def test_nettoyer_borne_le_nombre_de_passes(monkeypatch):
+    assert taille(photos.nettoyer(_a_passes(100))) == (40, 30)
+    progressif = jpeg(64, 48, progressive=True)
+    assert 1 < progressif.count(b"\xff\xda") < 100
+    assert taille(photos.nettoyer(progressif)) == (64, 48)
+    trop = _a_passes(101)
+    decodages = []
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: decodages.append(1))
+    with pytest.raises(photos.PhotoIllisible):
+        photos.nettoyer(trop)
+    assert not decodages
+
+
 def test_nettoyer_rend_toujours_les_memes_octets():
     source = jpeg_bavard()
     assert photos.nettoyer(source) == photos.nettoyer(source)
@@ -226,14 +275,8 @@ def test_deposer_413(stockage):
 
 def test_deposer_413_de_la_route(stockage):
     """La route borne sa lecture elle-même, sans le middleware."""
-
-    class _Requete:
-        async def stream(self):
-            yield b"x" * 2_097_152
-            yield b"x"
-
     with pytest.raises(photos.HTTPException) as refus:
-        asyncio.run(photos.recevoir_une_photo(_Requete(), MEMBRE))
+        asyncio.run(deposer_sans_serveur(_Requete(b"x" * 2_097_152, b"x")))
     assert refus.value.status_code == 413
     assert contenu(stockage) == []
 
@@ -269,13 +312,7 @@ def test_deposer_503(stockage, monkeypatch, panne):
         raise OSError("disque")
 
     if panne == "ecriture":
-        ecrire = Path.write_bytes
-
-        def ecriture_coupee(chemin, octets):
-            ecrire(chemin, octets[:10])
-            raise OSError("disque plein")
-
-        monkeypatch.setattr(Path, "write_bytes", ecriture_coupee)
+        monkeypatch.setattr(photos.os, "fsync", echoue)
     elif panne == "lien":
         monkeypatch.setattr(photos.os, "link", echoue)
     else:
@@ -318,6 +355,103 @@ def test_deposer_refuse_qui_n_est_pas_membre(stockage, monkeypatch):
     monkeypatch.setattr(settings, "MODE_DEMO", True)
     assert envoyer(TestClient(app, follow_redirects=False), jpeg()).status_code == 403
     assert contenu(stockage) == []
+
+
+def test_deposer_rend_la_session_avant_de_lire_le_corps():
+    faits = []
+    source = jpeg()
+    reponse = asyncio.run(deposer_sans_serveur(_Requete(source[:10], source[10:], faits=faits), _Session(faits)))
+    assert reponse.status_code == 201
+    assert faits == ["rendue", "lecture", "lecture"]
+
+
+def test_deposer_traite_hors_de_la_boucle_une_photo_a_la_fois(monkeypatch):
+    nettoyer, ranger = photos.nettoyer, photos._ranger
+    fils, en_cours, ensemble = [], [], []
+
+    def nettoyer_lent(octets):
+        en_cours.append(1)
+        ensemble.append(len(en_cours))
+        fils.append(threading.current_thread())
+        time.sleep(0.05)
+        return nettoyer(octets)
+
+    def ranger_note(sha, octets):
+        fils.append(threading.current_thread())
+        try:
+            return ranger(sha, octets)
+        finally:
+            en_cours.pop()
+
+    monkeypatch.setattr(photos, "nettoyer", nettoyer_lent)
+    monkeypatch.setattr(photos, "_ranger", ranger_note)
+
+    async def deux_envois():
+        boucle = threading.current_thread()
+        reponses = await asyncio.gather(
+            *(deposer_sans_serveur(_Requete(jpeg(couleur=(n, n, n)))) for n in (10, 200))
+        )
+        return boucle, [r.status_code for r in reponses]
+
+    boucle, codes = asyncio.run(deux_envois())
+    assert codes == [201, 201]
+    assert ensemble == [1, 1]
+    assert len(fils) == 4 and len(set(fils)) == 1 and fils[0] is not boucle
+    assert fils[0].name.startswith("photos")
+
+
+def test_deposer_vide_sur_le_disque_avant_de_lier(stockage, monkeypatch):
+    faits = []
+    vider, lier = os.fsync, os.link
+
+    def vide(descripteur):
+        faits.append(("vide", os.fstat(descripteur).st_size))
+        vider(descripteur)
+
+    def lie(source, cible):
+        faits.append(("lie", os.stat(source).st_size))
+        lier(source, cible)
+
+    monkeypatch.setattr(photos.os, "fsync", vide)
+    monkeypatch.setattr(photos.os, "link", lie)
+    assert envoyer(client_de(MEMBRE), jpeg()).status_code == 201
+    poids = len(photos.nettoyer(jpeg()))
+    assert faits == [("vide", poids), ("lie", poids)]
+
+
+def test_un_disque_en_echec_se_voit_au_journal(stockage, monkeypatch, caplog):
+    client = client_de(MEMBRE)
+    source = jpeg()
+    empreinte = hashlib.sha256(photos.nettoyer(source)).hexdigest()
+
+    def avertissements() -> list[str]:
+        lignes = [r.getMessage() for r in caplog.records if r.name == "app.photos" and r.levelno == logging.WARNING]
+        traces = [r for r in caplog.records if r.name == "app.photos" and r.exc_info]
+        assert not traces
+        caplog.clear()
+        return lignes
+
+    def echoue(*_a, **_k):
+        raise PermissionError(13, "disque", str(stockage / f"{empreinte}.jpg"))
+
+    with caplog.at_level(logging.DEBUG, logger="app"):
+        with monkeypatch.context() as panne:
+            panne.setattr(photos.os, "link", echoue)
+            assert envoyer(client, source).status_code == 503
+        assert avertissements() == ["Photos : écriture impossible"]
+        with monkeypatch.context() as panne:
+            panne.setattr(photos, "QUOTA", 0)
+            assert envoyer(client, source).status_code == 507
+        assert avertissements() == ["Photos : plus de place"]
+        # Une photo absente n'est pas une panne.
+        assert client.get(f"/api/photos/{empreinte}").status_code == 404
+        assert avertissements() == []
+        assert envoyer(client, source).status_code == 201
+        with monkeypatch.context() as panne:
+            panne.setattr(Path, "read_bytes", echoue)
+            refus = client.get(f"/api/photos/{empreinte}")
+        assert refus.status_code == 404 and refus.json() == {"detail": "Aucune photo."}
+        assert avertissements() == ["Photos : une photo gardée ne se lit pas"]
 
 
 # --- La lecture --------------------------------------------------------------------------------

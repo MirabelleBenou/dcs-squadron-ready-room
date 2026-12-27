@@ -10,7 +10,11 @@ La photo est toujours réécrite (`nettoyer`) : redressée, en RVB, 1 600 px de 
 métadonnée ; son empreinte est celle des octets réécrits. Pas de table : le disque suffit, `<sha256>.jpg` dans
 `DEPOT_STORAGE_DIR/_photos/`, 512 Mio en tout. La purge (`purger_photos`, jouée par la boucle quotidienne de
 `app/discord_rsvp.py`) efface une photo que personne n'a ouverte ni renvoyée depuis 180 jours : la date du fichier
-est celle de sa dernière lecture, à 24 h près. Le journal ne nomme ni pilote, ni photo, ni empreinte."""
+est celle de sa dernière lecture, à 24 h près.
+
+Le dépôt traite une seule photo à la fois (un exécuteur d'un seul fil) : la mémoire est bornée et le quota se vérifie
+sans course. Le journal de l'App (les messages de ce module) ne nomme ni pilote, ni photo, ni empreinte ; le journal
+d'accès d'uvicorn, lui, porte toutes les adresses demandées, celles des photos comprises."""
 from __future__ import annotations
 
 import asyncio
@@ -21,15 +25,18 @@ import os
 import re
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from PIL import Image, ImageOps
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.capabilities import est_invite
 from app.config import settings
+from app.db import get_db
 from app.defense import PLAFOND_PHOTO
 from app.depots import _correspond
 
@@ -37,6 +44,9 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 PIXELS_MAX = 4096 * 4096
+# Un JPEG progressif se décode en autant de passes qu'il porte de marqueurs de balayage (`FF DA`), et le plafond en
+# pixels ne borne pas ce temps ; un JPEG normal en a une dizaine.
+PASSES_MAX = 100
 COTE_MAX = 1600
 QUALITE = 85
 QUOTA = 536_870_912  # 512 Mio
@@ -48,6 +58,8 @@ RAFRAICHIR_APRES_S = 24 * 3600
 _DOSSIER = "_photos"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _NOM_DE_PHOTO = re.compile(r"[0-9a-f]{64}\.jpg")
+# Le seul fil qui nettoie et range : les `asyncio.to_thread` du reste de l'App ne sont jamais pris par un envoi.
+_EXECUTEUR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photos")
 
 
 class PhotoIllisible(Exception):
@@ -58,6 +70,8 @@ def nettoyer(octets: bytes) -> bytes:
     """Pure. Le JPEG à garder, tiré des seuls pixels de celui qui est reçu : redressé selon l'orientation EXIF, en
     RVB, réduit à `COTE_MAX` px de grand côté (jamais agrandi), qualité `QUALITE`, sans aucune métadonnée. Lève
     `PhotoIllisible`."""
+    if octets.count(b"\xff\xda") > PASSES_MAX:
+        raise PhotoIllisible
     try:
         with Image.open(io.BytesIO(octets), formats=["JPEG"]) as image:
             # Les dimensions se lisent à l'en-tête, avant tout décodage des pixels.
@@ -115,7 +129,11 @@ def _ranger(sha: str, octets: bytes) -> int:
         return 507
     temporaire = dossier / f".tmp-{uuid.uuid4().hex}"
     try:
-        temporaire.write_bytes(octets)
+        with temporaire.open("wb") as fichier:
+            fichier.write(octets)
+            # Sur le disque avant d'être liés : une coupure ne laisse jamais une photo vide sous son nom.
+            fichier.flush()
+            os.fsync(fichier.fileno())
         try:
             os.link(temporaire, chemin)
         except FileExistsError:
@@ -128,6 +146,14 @@ def _ranger(sha: str, octets: bytes) -> int:
             pass  # la purge l'effacera
 
 
+def _traiter(recu: bytes) -> tuple[str, int]:
+    """Nettoie, prend l'empreinte et range, d'un seul tenant dans le fil de `_EXECUTEUR`. Rend (sha256, code). Lève
+    `PhotoIllisible` ou `OSError`."""
+    octets = nettoyer(recu)
+    sha = hashlib.sha256(octets).hexdigest()
+    return sha, _ranger(sha, octets)
+
+
 def _ouvrir(sha: str, avec_les_octets: bool) -> bytes | None:
     """Les octets de la photo (vides quand on ne les demande pas), ou `None` quand elle n'est pas là. La lecture
     rafraîchit sa date quand elle a plus de `RAFRAICHIR_APRES_S` ; un échec à cet endroit n'empêche pas de servir."""
@@ -135,7 +161,10 @@ def _ouvrir(sha: str, avec_les_octets: bool) -> bytes | None:
     try:
         date_du_fichier = chemin.stat().st_mtime
         octets = chemin.read_bytes() if avec_les_octets else b""
+    except FileNotFoundError:
+        return None
     except OSError:
+        logger.warning("Photos : une photo gardée ne se lit pas")
         return None
     if time.time() - date_du_fichier > RAFRAICHIR_APRES_S:
         try:
@@ -180,23 +209,28 @@ def _exiger_membre(user: dict) -> None:
 
 
 @router.post("/photos")
-async def recevoir_une_photo(request: Request, user: dict = Depends(get_current_user)):
+async def recevoir_une_photo(
+    request: Request, user: dict = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
     _exiger_membre(user)
+    # La session est celle de `get_current_user` : sa transaction se clôt, la connexion ne reste pas prise pendant
+    # l'envoi du corps.
+    await db.rollback()
     recu = bytearray()
     async for morceau in request.stream():
         recu += morceau
         if len(recu) > PLAFOND_PHOTO:
             raise HTTPException(status_code=413, detail="Photo trop lourde.")
     try:
-        octets = await asyncio.to_thread(nettoyer, bytes(recu))
+        sha, code = await asyncio.get_running_loop().run_in_executor(_EXECUTEUR, _traiter, bytes(recu))
     except PhotoIllisible:
         raise HTTPException(status_code=422, detail="Photo illisible.")
-    sha = hashlib.sha256(octets).hexdigest()
-    try:
-        code = await asyncio.to_thread(_ranger, sha, octets)
     except OSError:
+        # Jamais le texte de l'erreur : il porte le chemin, donc l'empreinte.
+        logger.warning("Photos : écriture impossible")
         raise HTTPException(status_code=503, detail="Écriture de la photo impossible, réessayer.")
     if code == 507:
+        logger.warning("Photos : plus de place")
         raise HTTPException(status_code=507, detail="Plus de place pour les photos.")
     return JSONResponse({"sha256": sha, "type": "image/jpeg", "url": f"/api/photos/{sha}"}, status_code=code)
 
