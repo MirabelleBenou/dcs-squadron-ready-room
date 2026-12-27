@@ -164,7 +164,7 @@ CASES = """() => [...document.querySelectorAll('#cal-grid .cal-day:not(.outside)
     const r = chip.getBoundingClientRect();
     if(chip.scrollHeight > chip.clientHeight + 1) coupes.push('étiquette');
     chip.querySelectorAll('.mr-time, .mr-titre').forEach(t => {
-      const s = t.getBoundingClientRect(), ligne = parseFloat(getComputedStyle(t).lineHeight);
+      const s = t.getBoundingClientRect(), ligne = parseFloat(getComputedStyle(t).lineHeight) * r.width / chip.offsetWidth;
       if(s.top < r.top - .5 || s.bottom > r.bottom + .5 || s.height < ligne - 1
          || Math.abs(s.height / ligne - Math.round(s.height / ligne)) * ligne > 1) coupes.push(t.className);
     });
@@ -189,7 +189,7 @@ def test_au_grand_ecran_aucune_etiquette_n_est_tranchee(ecran):
             assert page.locator("#cal-grid .cal-day").count() == semaines * 7
             feuille, colonne = page.evaluate("""() => {
               const planche = document.querySelector('#view-planche');
-              return [planche.querySelector('.stage').getBoundingClientRect().width,
+              return [planche.querySelector('.stage').offsetWidth,
                       parseFloat(getComputedStyle(planche).gridTemplateColumns)];
             }""")
             assert abs(feuille - colonne) <= 1, (annee_mois, largeur, feuille, colonne)

@@ -3263,11 +3263,9 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
 
 
 /* Lot E2 (v0.9930) : quatrième palier `wide` (>= 1600px depuis). Le papier
-   de l'Escadre s'élargit, et celui du Commandement depuis le rr-v1.3.0+33
-   (R1501 : sa scène de 1440px était bornée par la .view de 1180px) ; la
-   Planification ne bouge pas. */
-html[data-layout="wide"] #screen-app:is([data-module="debrief"],[data-module="command"]) .view{ max-width:1560px; }
-html[data-layout="wide"] #screen-app:is([data-module="debrief"],[data-module="command"]) .stage{ max-width:1440px; padding:var(--sp-20) 3rem 3.4rem; }
+   de l'Escadre s'élargit ; celui du Centre et de la Planification a ses règles plus bas. */
+html[data-layout="wide"] #screen-app[data-module="debrief"] .view{ max-width:1560px; }
+html[data-layout="wide"] #screen-app[data-module="debrief"] .stage{ max-width:1440px; padding:var(--sp-20) 3rem 3.4rem; }
 
 /* Lot M4 (v0.9933) : en tablette portrait la rangée s'empile, comme en
    compact. La tablette de référence fait 720px CSS en portrait -- le
@@ -3447,6 +3445,9 @@ html[data-layout="compact"] #view-campagne #campagne-souvenir{display:none;}
    valeurs en lecture seule) et son repli au palier compact. */
 #screen-app[data-module="command"] .cc-esc-tete{display:flex;align-items:center;gap:var(--sp-16);margin:var(--sp-4) 0 var(--sp-24);}
 #screen-app[data-module="command"] .cc-esc-emb{width:96px;height:96px;object-fit:contain;flex:0 0 auto;}
+/* Lot « Le Centre et la Planche au grand écran » : seul dans sa colonne, l'emblème prend sa taille. */
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-esc-tete{flex-direction:column;justify-content:center;text-align:center;min-height:100%;margin:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-esc-emb{width:260px;height:260px;}
 #screen-app[data-module="command"] .cc-esc-nom{font-family:var(--font-title);font-weight:600;font-size:var(--fs-lg);letter-spacing:.08em;text-transform:uppercase;color:var(--text);}
 #screen-app[data-module="command"] .cc-fiche{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:var(--sp-8) var(--sp-16);align-items:center;max-width:38rem;}
 #screen-app[data-module="command"] .cc-fiche > label{font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-xs);color:var(--text-mute);}
@@ -3556,8 +3557,8 @@ html[data-layout="wide"] #screen-app[data-module="planif"][data-view="planche"],
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="planche"] > .topbar,html[data-layout="wide"] #screen-app[data-module="planif"][data-view="planche"] > .guest-strip,html[data-layout="wide"] #screen-app[data-module="planif"][data-view="planche"] > .app-footer,html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] > .topbar,html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] > .guest-strip,html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] > .app-footer{flex:none;}
 html[data-layout="wide"] #view-planche.view{
   --pl-aside-w:clamp(380px, 22vw, 440px);
-  max-width:none;padding:var(--sp-12) var(--sp-8) 0;display:grid;flex:1 1 auto;min-height:0;
-  grid-template-columns:minmax(0,1fr) var(--pl-aside-w);grid-template-rows:minmax(0,1fr);column-gap:var(--sp-20);
+  max-width:none;width:calc(100% - 2 * var(--sp-8));margin:var(--sp-12) var(--sp-8);padding:0;display:grid;flex:1 1 auto;min-height:0;
+  grid-template-columns:minmax(0,1fr) var(--pl-aside-w);grid-template-rows:minmax(0,1fr);
 }
 html[data-layout="wide"] #view-planche .body{
   display:grid;flex:1 1 auto;min-height:0;
@@ -3606,7 +3607,7 @@ html[data-layout="wide"][data-pl-seul] #cal-grid .cal-chip.mr-todo{opacity:1;}
   html[data-layout="wide"] #cal-grid .cal-chip:nth-child(n+2){display:none;}
   html[data-layout="wide"] #cal-grid .cal-replie::after{content:attr(data-r1);}
 }
-html[data-layout="wide"] .pl-aside{anchor-name:--pl-aside;grid-area:aside;display:flex;flex-direction:column;min-height:0;margin-bottom:var(--sp-12);background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+html[data-layout="wide"] .pl-aside{anchor-name:--pl-aside;grid-area:aside;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
 .pl-aside-head{padding:var(--sp-16) var(--sp-16) var(--sp-12);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:var(--sp-8);}
 .pl-aside-titre{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-8);}
 .pl-aside-titre h3{font-family:var(--font-title);font-weight:600;font-size:var(--fs-xl);letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin:0;}
@@ -3643,7 +3644,7 @@ html[data-layout="wide"] .pl-aside{anchor-name:--pl-aside;grid-area:aside;displa
 .pl-vide{font:400 var(--fs-sm)/1.4 var(--font-mono);color:var(--text-mute);padding:var(--sp-16) var(--sp-4);}
 @supports (anchor-name: --a){
   html[data-layout="wide"]:has(#screen-landing.hidden):has(#screen-app[data-module="planif"][data-view="planche"]) #modal-overlay{position-anchor:--pl-aside;inset:anchor(top) anchor(right) anchor(bottom) anchor(left);padding:0;background:transparent;align-items:stretch;justify-content:stretch;z-index:450;}
-  html[data-layout="wide"]:has(#screen-landing.hidden):has(#screen-app[data-module="planif"][data-view="planche"]) #modal-overlay .modal{max-width:none;max-height:none;height:100%;border-radius:var(--radius);box-shadow:none;}
+  html[data-layout="wide"]:has(#screen-landing.hidden):has(#screen-app[data-module="planif"][data-view="planche"]) #modal-overlay .modal{max-width:none;max-height:none;height:100%;border-radius:var(--radius);box-shadow:none;zoom:var(--loupe,1);}
 }
 html[data-layout="wide"] #view-hebdo.view{max-width:none;padding:var(--sp-12) var(--sp-24) var(--sp-32);}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] > #view-hebdo{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding-bottom:var(--sp-12);}
@@ -4539,8 +4540,53 @@ html[data-layout="compact"] .rr-actions > .rr-principal{flex:1 1 100%;order:9;mi
 html[data-theme="light"] #screen-app[data-module="command"]{--sobre-voile:rgba(244,238,224,.78);}
 #screen-app[data-module="command"] .cartouche .c-title{font-size:var(--fs-xl);}
 #screen-app[data-module="command"] .stage{max-width:1180px;}
-html[data-layout="wide"] #screen-app[data-module="command"] .stage{max-width:1440px;}
 html[data-layout="compact"] #screen-app[data-module="command"] .cartouche{grid-template-columns:1fr;grid-template-areas:"titre" "sub";}
+
+/* Lot « Le Centre et la Planche au grand écran » : la feuille du Centre a la largeur et le bord haut du carnet, à la même
+   échelle. Deux enveloppes, .cc-cols et .cc-col : sans boîte sous le grand écran (leurs blocs restent ceux de la page, dans
+   le même ordre), une grille à deux colonnes et un filet au-delà. « liste » : la liste à gauche, ce qui se règle à droite ;
+   sinon deux moitiés. */
+#screen-app[data-module="command"] :is(.cc-cols,.cc-col){display:contents;}
+html[data-layout="wide"] #screen-app[data-module="command"] .view{max-width:none;padding:var(--sp-12) 0 var(--sp-24);}
+html[data-layout="wide"] #screen-app[data-module="command"] .stage{max-width:1904px;padding:0 var(--sp-20) var(--sp-24);zoom:var(--loupe,1);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:var(--sp-12);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols.liste{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-col{display:block;min-width:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>:is(.g,.large){grid-area:1/1;padding-right:var(--sp-32);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>:is(.d,.cote){grid-area:1/2;padding-left:var(--sp-32);border-left:1px solid var(--border);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-col>:first-child{margin-top:0;}
+/* Configuration : les paramètres, longs, dans la grande colonne ; les administrateurs puis les dossiers à droite. */
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols.reglages{grid-template-rows:auto auto 1fr;}
+html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-reg{grid-area:1/1/4/2;margin-top:0;padding-right:var(--sp-32);border-right:1px solid var(--border);}
+html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-adm{grid-area:1/2;margin-top:0;padding-left:var(--sp-32);}
+html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-dos{grid-area:2/2;padding-left:var(--sp-32);}
+/* Une colonne sans contenu n'existe pas (un droit qui manque, un chargement, une panne) : ni filet ni vide, l'autre prend
+   toute la feuille. */
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.cote):not(:has(>.cote>:not(.hidden,[hidden],:empty))),
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.d):not(:has(>.d>:not(.hidden,[hidden]))){grid-template-columns:minmax(0,1fr);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>.cote:not(:has(>:not(.hidden,[hidden],:empty))),
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols>.d:not(:has(>:not(.hidden,[hidden]))){display:none;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.cote):not(:has(>.cote>:not(.hidden,[hidden],:empty)))>.large,
+html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.d):not(:has(>.d>:not(.hidden,[hidden])))>.g{padding-right:0;}
+/* Une rangée de tableau : tout centré sur sa ligne ; les noms en corps courant ; à Membres, « Non » comme les dates. */
+html[data-layout="wide"] #screen-app[data-module="command"] table.cc-table tbody td{vertical-align:middle;font-size:var(--fs-sm);}
+html[data-layout="wide"] #screen-app[data-module="command"] table.cc-table tbody td>:is(.mbr-name,.sqn-cell){display:flex;}
+html[data-layout="wide"] #screen-app[data-module="command"] #cc-mbr-table tbody td:is(.mbr-rank+td,.mbr-seen){font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);}
+html[data-layout="wide"] #screen-app[data-module="command"] :is(.cote,#cc-cfg-adm,#cc-cfg-dos) table.cc-table{min-width:0;}
+/* Les boutons d'une rangée restent sur une ligne : ce sont les noms longs qui passent à la ligne. Sous 1800 px, pendant
+   qu'une escadrille est en modification, ils peuvent passer dessous. */
+html[data-layout="wide"] #screen-app[data-module="command"] .large table.cc-table tbody td:last-child:not([colspan]) :is(.cc-row,.rr-actions){flex-wrap:nowrap;}
+html[data-layout="wide"] #screen-app[data-module="command"] #cc-camp-table td:nth-child(4){white-space:nowrap;}
+@media (max-width:1799px){html[data-layout="wide"] #screen-app[data-module="command"] #cc-sqn-table:has(tr.sqn-liv-edition) tbody td:last-child:not([colspan]) :is(.cc-row,.rr-actions){flex-wrap:wrap;}}
+/* Dans la colonne de droite, un formulaire tient sur deux champs par ligne, qui la remplissent. */
+html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-block>.cc-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-12) var(--sp-16);align-items:end;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-block>.cc-row.rr-actions{display:flex;justify-content:flex-end;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-champ{width:100%;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-champ>:is(input:not([type="checkbox"]),select,#cc-sqn-new-role-wrap),
+html[data-layout="wide"] #screen-app[data-module="command"] .cote #cc-sqn-new-role-wrap>select{display:block;width:100%;max-width:none;box-sizing:border-box;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cote label.cc-champ:has(>input[type="checkbox"]){flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:var(--sp-8);}
+html[data-layout="wide"] #screen-app[data-module="command"] .cote .cc-champ:has(>#cc-camp-desc){grid-column:1/-1;}
+html[data-layout="wide"] #screen-app[data-module="command"] .cote #cc-sqn-create-btn{grid-column:2;justify-self:end;}
 
 /* ===== rr-v1.3.0+34 — la Planification en dossier sobre (R1500) =====
    La Planche et le Tableau hebdo sur la feuille sobre du Commandement (rr-v1.3.0+32) : mêmes jetons, posés sur
@@ -4569,10 +4615,12 @@ html[data-layout="intermediate"] #screen-app[data-module="planif"] .body{margin-
 html[data-layout="compact"] #screen-app[data-module="planif"] .stage{padding:0 0 var(--sp-16);}
 html[data-layout="compact"] #screen-app[data-module="planif"] .sheet{padding:var(--sp-8) 0 var(--sp-12);border-left:0;border-right:0;box-shadow:none;}
 /* Grand écran : la feuille de la Planche remplit la hauteur, son corps porte la barre et la grille. */
-html[data-layout="wide"] #view-planche .stage{width:100%;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 0 var(--sp-12);}
+html[data-layout="wide"] #view-planche .stage{width:100%;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0;}
 html[data-layout="wide"] #view-planche .sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:var(--sp-16) var(--sp-20) var(--sp-8);}
 html[data-layout="wide"] #view-planche .cartouche{flex:none;}
 html[data-layout="wide"] #view-hebdo .stage{padding:0;}
+/* Lot « Le Centre et la Planche au grand écran » : la Planche et le Tableau hebdo à l'échelle du carnet. */
+html[data-layout="wide"] #screen-app[data-module="planif"] .view{zoom:var(--loupe,1);}
 /* rr-v1.3.0+35, revu au +36 : la feuille de l'Hebdo prend au moins la hauteur de la .view ; au-delà, la page défile
    (aucun ascenseur dans les tableaux, au PC) et la chemise la suit. */
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"]{height:auto;min-height:100dvh;}
@@ -4581,9 +4629,22 @@ html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #v
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .cartouche{flex:none;}
 html[data-layout="wide"] #screen-app[data-module="planif"][data-view="hebdo"] #view-hebdo .body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
-/* « À venir », la seconde feuille : titre et double filet de la cartouche. */
-html[data-layout="wide"] #view-planche .pl-aside.sheet{grid-area:auto;margin-bottom:var(--sp-12);padding:0;border-radius:0;
-  border:1px solid color-mix(in srgb,var(--ink) 26%,transparent);overflow:hidden;}
+/* « À venir », la seconde colonne : titre et double filet de la cartouche. */
+html[data-layout="wide"] #view-planche .pl-aside.sheet{grid-area:auto;padding:0;overflow:hidden;}
+/* Lot « Le Centre et la Planche au grand écran » : Serveur DCS et La Planche, une seule feuille. Le papier, le bord et
+   l'ombre sont peints une fois, sous les colonnes ; les feuilles y sont des colonnes transparentes, séparées par un filet. */
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage,
+html[data-layout="wide"] #view-planche.view{
+  position:relative;isolation:isolate;
+  background-image:linear-gradient(var(--sobre-voile),var(--sobre-voile)),var(--paper-img);background-size:auto,640px auto;
+  border:1px solid color-mix(in srgb,var(--ink) 26%,transparent);box-shadow:0 3px 14px rgba(0,0,0,.42),inset 0 0 110px var(--edge);
+}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet,
+html[data-layout="wide"] #view-planche .sheet{background:none;border:0;box-shadow:none;margin:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet::after,
+html[data-layout="wide"] #view-planche .sheet::after{display:none;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet:not(:first-child)::before,
+html[data-layout="wide"] #view-planche .pl-aside.sheet::before{content:"";position:absolute;left:0;top:var(--sp-20);bottom:var(--sp-20);border-left:1px solid color-mix(in srgb,var(--ink) 34%,transparent);z-index:3;}
 html[data-layout="wide"] #view-planche .pl-aside.sheet > *{position:relative;z-index:2;}
 html[data-layout="wide"] #view-planche .pl-aside.sheet .pl-aside-head{border-bottom:3px double var(--ink);margin:0 var(--sp-16);padding:var(--sp-16) 0 var(--sp-12);}
 html[data-layout="wide"] #view-planche .pl-aside.sheet .pl-aside-titre h3{font-family:var(--font-display);font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink);}
@@ -4744,7 +4805,8 @@ html[data-layout="compact"] #screen-app[data-module="command"] .cc-sub>.ui-fold-
 html[data-layout="compact"] #screen-app[data-module="command"] .cc-sub>.ui-fold-head > span:first-child{grid-column:2;grid-row:1;min-width:0;text-wrap:pretty;}
 html[data-layout="compact"] #screen-app[data-module="command"] .cc-sub>.ui-fold-head > .ui-sum{grid-column:2;grid-row:2;margin:0;padding-left:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
 html[data-layout="compact"] #screen-app[data-module="command"] .sheet > .body > .cc-block:first-child,
-html[data-layout="compact"] #screen-app[data-module="command"] .sheet > .body > div:first-child > .cc-block:first-child{margin-top:0;}
+html[data-layout="compact"] #screen-app[data-module="command"] .sheet > .body > div:first-child > .cc-block:first-child,
+html[data-layout="compact"] #screen-app[data-module="command"] #cc-arch-fiche > .cc-cols > .cc-col:first-child > .cc-block:first-child{margin-top:0;}
 
 /* RR-V1.3.0+41 — le pied « DCS Squadron Ready Room · … » au téléphone, dans les trois modules (21 : tout en bas de
    l'écran). La réserve de fin de page passe de la vue au pied : la vue n'a plus de marge basse et la scène descend à
@@ -4988,11 +5050,12 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-m .rr-confirm{grid-column:1/-1;margin-bottom:var(--sp-8);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-l+.cc-row{margin:var(--sp-8) 0;}
 #screen-app[data-module="command"] #view-cc-serveur #cc-srv-inst-nom{overflow-wrap:anywhere;}
-/* au grand écran, toute la largeur : les feuilles se rangent d'elles-mêmes */
-html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur.view{max-width:none;}
-html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage{max-width:none;padding-left:var(--sp-24);padding-right:var(--sp-24);display:flex;flex-wrap:wrap;gap:var(--sp-20);align-items:flex-start;}
-html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet{flex:1 1 460px;min-width:0;max-width:none;width:auto;margin:0;}
-html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet:first-child{flex:1.7 1 640px;}
+/* Lot « Le Centre et la Planche au grand écran » : « Serveur DCS », l'instance et « Agent » en colonnes (deux quand aucune
+   instance n'est montrée). La rangée des cartouches est commune : les doubles filets restent à la même hauteur, quel que
+   soit le nombre de serveurs dans la bande. */
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage{width:calc(100% - 2 * var(--sp-20));max-width:1864px;margin:0 auto var(--sp-24);padding:0;display:grid;grid-template-columns:minmax(0,1.4fr);grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;grid-template-rows:auto 1fr;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet:not([hidden]){display:grid;grid-row:1 / span 2;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;min-width:0;}
+html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .cartouche{align-items:flex-end;}
 html[data-layout="wide"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));}
 #screen-app[data-module="command"] #view-cc-serveur .stage>.sheet+.sheet .cc-block:first-child{margin-top:0;}
 
@@ -5199,12 +5262,12 @@ html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"])
    =================================================================== */
 
 /* Le très grand écran : le carnet entier grandit par paliers, texte et espaces compris ; les photos collées gardent leur
-   taille. Une seule variable, `--loupe`, posée ici. La liste d'une puce est hors de `.stage` : ses tailles sont
+   taille. Une seule variable, `--loupe`, posée ici, à la racine : le Centre et la Planification la reprennent. La liste d'une puce est hors de `.stage` : ses tailles sont
    calculées, son placement écrit des pixels de fenêtre. */
-@media (min-width:2360px){#screen-app[data-module="debrief"]{--loupe:1.1;}}
-@media (min-width:2640px){#screen-app[data-module="debrief"]{--loupe:1.2;}}
-@media (min-width:2960px){#screen-app[data-module="debrief"]{--loupe:1.3;}}
-@media (min-width:3280px){#screen-app[data-module="debrief"]{--loupe:1.4;}}
+@media (min-width:2360px){html{--loupe:1.1;}}
+@media (min-width:2640px){html{--loupe:1.2;}}
+@media (min-width:2960px){html{--loupe:1.3;}}
+@media (min-width:3280px){html{--loupe:1.4;}}
 html[data-layout="wide"] #screen-app[data-module="debrief"] .stage{zoom:var(--loupe,1);}
 html[data-layout="wide"] #screen-app[data-module="debrief"] .collees>.rr-pc{zoom:calc(1 / var(--loupe,1));}
 html[data-layout="wide"] #screen-app[data-module="debrief"] .view:not(.carnet-ouvert):not(#view-carte){max-width:calc(1560px * var(--loupe,1));}

@@ -20170,8 +20170,9 @@ function renderCommandEscadre(){
   const emblemBtn = admin
     ? `<label class="btn btn-sm cc-act">${escapeHtml(t("cc_esc_emblem_btn"))}<input type="file" class="hidden" accept="image/png,image/webp" data-act="esc-emblem-pick"></label>`
     : "";
+  // Lot « Le Centre et la Planche au grand écran » : deux moitiés, l'emblème et le nom à gauche, l'identité à droite.
   box.innerHTML = `
-    <div class="cc-esc-tete">
+    <div class="cc-cols"><div class="cc-col g"><div class="cc-esc-tete">
       ${emb}
       <div>
         <div class="cc-esc-nom">${escapeHtml(w.designation)}</div>
@@ -20179,13 +20180,13 @@ function renderCommandEscadre(){
         ${emblemBtn}
       </div>
     </div>
-    <h3 class="cc-sub">${escapeHtml(t("cc_esc_id_title"))}</h3>
+    </div><div class="cc-col d"><h3 class="cc-sub">${escapeHtml(t("cc_esc_id_title"))}</h3>
     <p class="cc-hint">${escapeHtml((admin ? t("cc_esc_admin_only") + " " : "") + t("cc_esc_id_hint"))}</p>
     <div class="cc-fiche">${ESC_FIELDS.map(champ).join("")}</div>
     ${admin ? `<div class="cc-row rr-actions" style="margin-top:var(--sp-16)">
       ${commandEscadreNote && commandEscadreNote.kind === "confirm" ? `<button type="button" class="btn btn-sm cc-act rr-pousse" data-act="esc-cancel">${escapeHtml(t("cc_rights_cancel"))}</button>` : ""}
       <button type="button" class="btn btn-sm btn-accent cc-act rr-principal" id="cc-esc-save" data-act="esc-save"${dirty ? "" : " disabled"}>${escapeHtml(t("cc_esc_save"))}</button>
-    </div>` : ""}`;
+    </div>` : ""}</div></div>`;
   renderCommandEscadreNote();
 }
 
@@ -20533,7 +20534,8 @@ function renderCommandRefBlocs(){
   const box = $("#cc-ref-blocs");
   if(!box || !COMMAND_REF) return;
   const admin = commandRefIsAdmin();
-  box.innerHTML = commandRefBloc("types", admin) + commandRefBloc("armes", admin);
+  // Lot « Le Centre et la Planche au grand écran » : les types d'unités à gauche, les armes à droite.
+  box.innerHTML = `<div class="cc-cols"><div class="cc-col g">${commandRefBloc("types", admin)}</div><div class="cc-col d">${commandRefBloc("armes", admin)}</div></div>`;
   ccStampLabels(box);
 }
 
@@ -22725,10 +22727,11 @@ function renderCommandArchivesDessin(box){
   const journal = d.you.is_admin ? commandJrHtml() : "";
   // Lot « Les boîtes repliables du Centre » : les membres archivés ont leur boîte, comme les sauvegardes et le journal (rr-v1.3.0+60 :
   // le serveur DCS a son écran).
-  box.innerHTML = `<div class="cc-block" id="cc-arch-mbr">${ccFoldBox("cc-arch-mbr", "cc_arch_mbr_title", `<p class="cc-hint">${escapeHtml(t("cc_arch_mbr_hint"))}</p>
-    ${membres}`)}</div>
-    ${sauv}
-    ${journal}`;
+  // Lot « Le Centre et la Planche au grand écran » : les membres archivés et les sauvegardes à gauche, le journal à droite.
+  box.innerHTML = `<div class="cc-cols"><div class="cc-col g"><div class="cc-block" id="cc-arch-mbr">${ccFoldBox("cc-arch-mbr", "cc_arch_mbr_title", `<p class="cc-hint">${escapeHtml(t("cc_arch_mbr_hint"))}</p>
+     ${membres}`)}</div>
+    ${sauv}</div><div class="cc-col d">
+    ${journal}</div></div>`;
   ccStampLabels(box);
   ccFoldApply($("#view-cc-archives"));
 }
@@ -23228,9 +23231,10 @@ function renderCommandConfigDessin(box){
     return;
   }
   box.innerHTML = `<p class="cc-hint">${escapeHtml(t("cc_cfg_hint"))}</p>`
-    + `<div class="cc-block" id="cc-cfg-adm">${commandCfgAdmHtml()}</div>`
+    // Lot « Le Centre et la Planche au grand écran » : la grille des réglages ; l'ordre du document ne change pas.
+    + `<div class="cc-cols liste reglages"><div class="cc-block" id="cc-cfg-adm">${commandCfgAdmHtml()}</div>`
     + `<div class="cc-block" id="cc-cfg-reg">${commandCfgRegHtml()}</div>`
-    + `<div class="cc-block" id="cc-cfg-dos">${commandCfgDossiersHtml()}</div>`;
+    + `<div class="cc-block" id="cc-cfg-dos">${commandCfgDossiersHtml()}</div></div>`;
   ccFoldApply($("#view-cc-configuration"));   // lot « Les boîtes repliables du Centre » : l'état, le résumé et l'icône des trois boîtes
 }
 
