@@ -123,15 +123,18 @@ def test_commande_dcs_et_enregistrement(monkeypatch):
     assert (c["name"], c["type"]) == ("rr-agent", 1)
     assert c["description"] == "DCS server: status, missions, agent orders" and c["description_localizations"] == {"fr": "Serveur DCS : état, missions, ordres à l'agent"}
     assert [(o["type"], o["name"]) for o in c["options"]] == [(1, "statut"), (1, "missions"), (1, "rrlog"), (1, "maj"), (1, "version")]
-    assert agent_discord.SOUS_COMMANDES == {"rrlog": "rrlog", "maj": "agent-maj", "version": "agent-version"}
-    # Discord ne propose ni le diagnostic ni les ordres de mission.
+    # Avant : la table portait aussi `"version": "agent-version"` ; `version` ne pose plus d'ordre.
+    assert agent_discord.SOUS_COMMANDES == {"rrlog": "rrlog", "maj": "agent-maj"}
+    assert agent_discord.SOUS_VERSION == "version"
+    # Discord ne pose ni le diagnostic, ni les ordres de mission, ni (avant : il le posait) `agent-version`.
     assert set(agent_discord.SOUS_COMMANDES.values()) == (
-        set(agent_ordres.TYPES) - {"diagnostic"} - set(agent_ordres.TYPES_MISSION))
+        set(agent_ordres.TYPES) - {"diagnostic", "agent-version"} - set(agent_ordres.TYPES_MISSION))
     assert [o["description"] for o in c["options"]] == [
-        "DCS server status", "Control the server's missions", "Send .rrlog files", "Check for updates", "Read the agent version"]
+        "DCS server status", "Control the server's missions", "Send .rrlog files", "Check for updates",
+        "Agent version, by instance"]      # avant : "Read the agent version"
     assert [o["description_localizations"]["fr"] for o in c["options"]] == [
         "État du serveur DCS", "Piloter les missions du serveur", "Envoyer les .rrlog", "Vérifier les mises à jour",
-        "Lire la version de l'agent"]
+        "Version de l'agent, instance par instance"]      # avant : "Lire la version de l'agent"
     assert all(set(o) == {"type", "name", "description", "description_localizations"} for o in c["options"])
     assert set(c) == {"name", "type", "description", "description_localizations", "options"}   # ni permissions, ni autre option
 
@@ -316,20 +319,24 @@ def test_pose_reussie(banc):
     assert banc.suivis[0] == (o.id, "agent-maj", JETON_INTERACTION, "fr", None)
 
 
-def test_pose_version_et_anglais(banc):
+def test_version_repond_sans_poser_et_en_anglais(banc, monkeypatch):
+    """Avant (`test_pose_version_et_anglais`) : un ordre `agent-version` posé, « {ordre}: order posted… », la dernière version
+    annoncée et un suivi. Désormais : la réponse immédiate, sans ordre ni suivi (le détail est dans `test_agent_versions`)."""
     donner_un_jeton(banc.db, annonce_version="RRA-V1.7.0", annonce_le=T0 - timedelta(hours=3))
-    unix = int((T0 - timedelta(hours=3)).timestamp())
+
+    async def lire(db, jeton, designee, maintenant):
+        return {"situation": "sans-designee", "delai": None, "instances": None, "instances_vu_le": None, "passage": None}
+
+    async def designee(db, serveur_id):
+        return None
+
+    monkeypatch.setattr(agent_discord.agent_versions, "lire", lire)
+    monkeypatch.setattr(agent_discord.agent_mod, "version_designee", designee)
     rep = traiter(banc.db, corps("version", permissions="8", locale="en-US"))
-    assert texte(rep) == ("Read the agent version: order posted, waiting for the agent.\n"
-                          f"Last version announced: RRA-V1.7.0, <t:{unix}:f>.")
-    assert banc.suivis[0][1:] == ("agent-version", JETON_INTERACTION, "en", None)
-    # Sans annonce : une seule ligne ; les deux autres ordres n'ajoutent jamais la ligne de version.
-    banc.db.jetons.clear()
-    donner_un_jeton(banc.db)
-    assert "\n" not in texte(traiter(banc.db, corps("version", permissions="8")))
-    banc.db.jetons.clear()
-    donner_un_jeton(banc.db, annonce_version="RRA-V1.7.0", annonce_le=T0)
-    assert "\n" not in texte(traiter(banc.db, corps("rrlog", permissions="8")))
+    assert texte(rep) == ("On the server: RRA-V1.7.0 · no designated version\n"
+                          "Versions by instance: agent RRA-V1.11.0 or later required.\nAgent never listening")
+    assert rep["data"]["allowed_mentions"] == {"parse": []}
+    assert banc.db.ordres == [] and banc.suivis == [] and banc.db.commits == 0 and banc.db.journal == []
 
 
 def test_journal_seulement_avec_un_profil(banc):
@@ -416,20 +423,16 @@ def test_suivi_fait(suivi):
     assert suivi.attentes == [30]
 
 
-def test_suivi_fait_version_et_maj(suivi):
-    o = ordre_en_base(suivi.banc, "agent-version", etat="fait", remis_le=T0, detail="a-jour", version="RRA-V1.7.0")
-    suivre(o)
-    o.type, o.detail = "agent-maj", "installee"
+def test_suivi_fait_maj(suivi):
+    """Avant (`test_suivi_fait_version_et_maj`) : aussi « Lire la version de l'agent : fait. RRA-V1.7.0 · À jour » ; Discord ne
+    pose plus `agent-version`, son résultat n'a plus de forme."""
+    o = ordre_en_base(suivi.banc, "agent-maj", etat="fait", remis_le=T0, detail="installee")
     suivre(o, "en")
-    o.type, o.detail = "agent-maj", "un texte de l'agent"
-    suivre(o)
-    o.type, o.detail, o.version = "agent-version", None, "RRA-V1.7.0"
+    o.detail = "un texte de l'agent"
     suivre(o)
     assert [c[2]["content"] for c in suivi.appels] == [
-        "Lire la version de l'agent : fait. RRA-V1.7.0 · À jour",
         "Check for updates: done. Update installed",
         "Vérifier les mises à jour : fait. un texte de l'agent",
-        "Lire la version de l'agent : fait. RRA-V1.7.0",
     ]
 
 
@@ -953,16 +956,17 @@ def test_ordre_au_bon_serveur(banc):
     serveur(banc.db, "Essai B", annonce_version="RRA-V2.0.0", annonce_le=T0)
     serveur(banc.db, "Sans jeton", jeton=False)
     banc.db.profils[int(MEMBRE_ID)] = SimpleNamespace()
-    rep = traiter(banc.db, ordre("version", " essai b "))
+    # Avant : `version` posait l'ordre `agent-version` (« Lire la version de l'agent · Essai B : ordre posé… ») ; l'option
+    # `serveur` se vérifie ici sur `maj`.
+    rep = traiter(banc.db, ordre("maj", " essai b "))
     assert rep == {"type": 4, "data": {
         "flags": 64, "allowed_mentions": SANS_MENTION,
-        "content": "Lire la version de l'agent · Essai B : ordre posé, en attente de l'agent.\n"
-                   f"Dernière version annoncée : RRA-V2.0.0, <t:{int(T0.timestamp())}:f>.",
+        "content": "Vérifier les mises à jour · Essai B : ordre posé, en attente de l'agent.",
     }}
     [o] = banc.db.ordres
     assert o.serveur_id == 2 and banc.db.commits == 1
-    assert [j.objet for j in banc.db.journal] == ["agent-version · Essai B"]
-    assert banc.suivis == [(o.id, "agent-version", JETON_INTERACTION, "fr", "Essai B")]
+    assert [j.objet for j in banc.db.journal] == ["agent-maj · Essai B"]
+    assert banc.suivis == [(o.id, "agent-maj", JETON_INTERACTION, "fr", "Essai B")]
     assert texte(traiter(banc.db, ordre(nom="Alpha", locale="en-US"))) == (
         "Send .rrlog files · Alpha: order posted, waiting for the agent.")
     assert banc.db.ordres[1].serveur_id == 1

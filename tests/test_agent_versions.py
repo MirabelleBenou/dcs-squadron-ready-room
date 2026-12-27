@@ -13,11 +13,12 @@ from types import SimpleNamespace
 import pytest
 
 import test_agent_serveurs as serveurs_dcs
+from test_agent_discord import corps as interaction, texte, traiter
 from test_agent_serveurs import (
     CENTRE, SHA, T0, AgentJeton, AgentOrdre, actifs, ajouter, bearer, etat, journal, lire_les_ordres,
 )
 
-from app import agent_etat, agent_versions
+from app import agent_etat, agent_versions, langue
 
 banc = serveurs_dcs.banc   # la même fixture : la vraie App sur la base en mémoire
 
@@ -383,3 +384,137 @@ def test_un_resultat_d_un_jeton_jamais_annonce_ne_change_rien(banc, releases):
     lire_les_ordres(banc, s.jeton)
     rendre(banc, s, ordre_remis(banc, s), detail="installee")
     assert le_jeton(banc).annonce_etat is None
+
+
+# --- `/rr-agent version` --------------------------------------------------------------------------------------------------
+
+
+FR, EN = langue.TEXTES["fr"], langue.TEXTES["en"]
+
+
+def demander_version(banc, serveur_=None, *, locale="fr", permissions="8"):
+    b = interaction("version", permissions=permissions, locale=locale)
+    if serveur_ is not None:
+        b["data"]["options"][0]["options"] = [{"name": "serveur", "type": 3, "value": serveur_}]
+    return traiter(banc.db, b)
+
+
+def heure(quand: datetime) -> str:
+    return f"<t:{int(quand.timestamp())}:f>"
+
+
+def instance_etat(cle, service="1.9.0", pose="1.10.0", attend=None, **plus) -> dict:
+    return {"cle": cle, "nom": cle, "etat": "inconnu", "agent_service": service, "agent_pose": pose,
+            "agent_attend": attend} | plus
+
+
+def rien_ne_s_ecrit(banc, avant):
+    assert (banc.db.commits, len(journal(banc)), len(banc.db[AgentOrdre])) == avant
+    assert "verrou" not in banc.db.gestes and "commit" not in banc.db.gestes
+
+
+def test_version_a_un_serveur(banc, releases):
+    s = serveur(banc)
+    designer(banc, V10)
+    envoyer_l_etat(banc, s, instance_etat("Syrie", attend="mission"), instance_etat("Caucase", "1.10.0"),
+                   instance_etat("Essais", None, "1.10.0", "demarrage"))
+    avant = (banc.db.commits, len(journal(banc)), len(banc.db[AgentOrdre]))
+    banc.db.gestes.clear()
+    rep = demander_version(banc)
+    assert texte(rep) == "\n".join([
+        "Sur le serveur : RRA-V1.10.0 · à jour avec la version désignée",
+        "- **Caucase** : 1.10.0 · à jour",
+        "- **Essais** : — · 1.10.0 au démarrage de DCS",
+        "- **Syrie** : 1.9.0 · 1.10.0 à la prochaine mission",
+        "Agent à l'écoute",
+    ])
+    assert rep["data"]["allowed_mentions"] == {"parse": []}
+    rien_ne_s_ecrit(banc, avant)
+
+
+@pytest.mark.parametrize("apres, passage", [(T0 + 2 * MIN, "Agent's next run within 5 min"), (T0 + 10 * MIN, None)])
+def test_version_le_passage_et_l_etat_ancien(banc, releases, apres, passage):
+    s = serveur(banc)
+    envoyer_l_etat(banc, s, instance_etat("Caucase"))
+    banc.horloge["t"] = apres
+    lignes = texte(demander_version(banc, locale="en-US")).split("\n")
+    assert lignes[0] == "On the server: RRA-V1.10.0 · no designated version"
+    assert lignes[-1] == (passage or f"Agent's last run: {heure(T0)}")
+    assert (f"Last status received: {heure(T0)}" in lignes) is (passage is None)
+
+
+def test_version_requis_et_jamais(banc, releases):
+    s = serveur(banc, canal=False)
+    designer(banc, V11)
+    assert texte(demander_version(banc)).split("\n") == [
+        "Sur le serveur : RRA-V1.10.0 · RRA-V1.11.0 disponible, à lancer depuis la Ready Room",
+        FR["dcs_v_requis"], "Agent jamais à l'écoute"]
+    s.jeton = ajoute_jeton(banc)
+    le_jeton(banc).annonce_le = None
+    assert texte(demander_version(banc)).startswith("Sur le serveur : — · jamais annoncé\n")
+
+
+@pytest.mark.parametrize("champs, delai_passage, attendu", [
+    ({"maintenant_le": T0}, True, "RRA-V1.11.0 demandée, installée d'ici une heure"),
+    ({"mode_impose": "automatique"}, True, "RRA-V1.11.0 programmée, installée d'ici une heure"),
+    ({"mode_impose": "automatique"}, False, "RRA-V1.11.0 programmée, installée au prochain passage de l'agent"),
+    ({"annonce_pilotage": False}, True, "RRA-V1.11.0 à installer dans l'assistant, sur le serveur"),
+    ({"annonce_etat": "manuelle"}, True, "RRA-V1.11.0 à installer dans l'assistant, sur le serveur"),
+    ({"annonce_etat": "manuelle", "annonce_detail": "à la *main*"}, True,
+     "RRA-V1.11.0 à installer dans l'assistant, sur le serveur : à la \\*main\\*"),
+    ({"annonce_etat": "echec"}, True, "échec de la mise à jour"),
+    ({"annonce_etat": "echec", "annonce_detail": "disque plein"}, True, "échec de la mise à jour : disque plein"),
+    ({"annonce_version": "RRA-V2.0.0"}, True, "plus récente que la version désignée"),
+])
+def test_version_les_situations(banc, releases, champs, delai_passage, attendu):
+    serveur(banc)
+    designer(banc, V11)
+    j = le_jeton(banc)
+    # L'annonce suit la désignation, à l'heure réelle de celle-ci.
+    j.annonce_le = datetime.now(timezone.utc) + timedelta(days=1)
+    for cle, valeur in champs.items():
+        setattr(j, cle, valeur)
+    if not delai_passage:
+        banc.horloge["t"] = T0 + 11 * MIN
+    assert texte(demander_version(banc)).split("\n")[0].split(" · ", 1)[1] == attendu
+
+
+def test_version_en_cours_dans_les_cinq_minutes(banc, releases):
+    serveur(banc)
+    designer(banc, V11, maintenant=True)
+    assert "RRA-V1.11.0 en cours d'installation, dans les 5 minutes" in texte(demander_version(banc))
+
+
+def test_version_a_deux_serveurs_et_ses_refus(banc, releases):
+    a, b = ajouter(banc, "Alpha"), ajouter(banc, "Essai_B")
+    annoncer(banc, a)
+    annoncer(banc, b, version=V9)
+    avant = (banc.db.commits, len(journal(banc)), len(banc.db[AgentOrdre]))
+    banc.db.gestes.clear()
+    assert texte(demander_version(banc, "essai_b")).split("\n")[:2] == [
+        "**Essai\\_B**", "Sur le serveur : RRA-V1.9.0 · aucune version désignée"]
+    assert texte(demander_version(banc)) == FR["dcs_serveur_a_preciser"]
+    assert texte(demander_version(banc, "Zoulou")) == FR["dcs_serveur_inconnu"]
+    assert texte(traiter(banc.db, interaction("version"))) == FR["dcs_refus_droit"]
+    rien_ne_s_ecrit(banc, avant)
+
+
+def test_version_sans_jeton(banc):
+    assert texte(demander_version(banc)) == FR["dcs_statut_sans_jeton"]
+    s = ajouter(banc, "Alpha")
+    banc.centre.delete(CENTRE + "/jeton")
+    assert texte(demander_version(banc, locale="en-US")) == EN["dcs_statut_sans_jeton"]
+    assert s.id == 1
+
+
+def test_version_trente_deux_instances_sans_couper_une_ligne(banc, releases):
+    s = serveur(banc)
+    noms = [f"{n:02d} " + "Caucase du Nord " * 6 for n in range(32)]
+    envoyer_l_etat(banc, s, *[instance_etat(f"c{n:02d}", nom=nom) for n, nom in enumerate(noms)])
+    message = texte(demander_version(banc))
+    lignes = message.split("\n")
+    montrees = [x for x in lignes if x.startswith("- **")]
+    assert len(message) <= 2000 and 0 < len(montrees) < 32
+    assert all(x.endswith(" · à jour") for x in montrees)
+    assert lignes[-2:] == [FR["dcs_statut_reste"].replace("{n}", str(32 - len(montrees))), "Agent à l'écoute"]
+    assert lignes[0].startswith("Sur le serveur : ")
