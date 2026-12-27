@@ -5146,11 +5146,6 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
 /* Organigramme : chef et adjoint l'un sous l'autre, à la largeur de la colonne, le nom entier. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-demi .og-head{flex-direction:column;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-demi .og-head>.og-pil{flex:0 0 auto;}
-/* La tête de la session : les boutons forment un bloc qui ne se coupe pas et passe entier à la ligne ; seul le libellé
-   de « recalculer les sessions périmées » se plie quand la page ne les porte pas tous. */
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .idacts-bloc{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:var(--sp-8);max-width:100%;}
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .idacts-bloc>.btn-sm{flex:0 0 auto;white-space:nowrap;padding-inline:var(--sp-8);}
-html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .idacts-bloc>[data-recompute-all-stale]{flex:0 1 auto;white-space:normal;}
 /* L'écusson du vol : au milieu de l'en-tête de la page droite. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest{grid-area:1/2/2/3;left:50%;top:0;width:auto;height:100%;margin:0;transform:translateX(-50%) rotate(var(--crest-rot,-5deg));}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest>img{width:auto;height:100%;max-width:92px;object-fit:contain;}
@@ -5191,20 +5186,22 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
   html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .c-sub{grid-area:2/2;align-self:center;line-height:1.3;}
   html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .c-stamp{grid-area:2/3;width:100px;height:38px;}
 }
+/* Les fiches de pilotes condensées, dès l'intermédiaire : deux lignes. Seul l'affichage des fiches à la place du tableau
+   dépend de la largeur de la page (ci-dessous). */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hc{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--sp-12);row-gap:var(--sp-4);min-height:44px;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hc>.hpn{flex:1 1 0;min-width:0;margin:0;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hc::after{content:"";flex-basis:100%;order:2;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hc>.h-d{order:1;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hc>.hrow{margin:0;gap:var(--sp-4);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hc>:is(.h-ac,.h-t,.h-k,.h-s,.h-i){order:3;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hc>.rost-group-meta{order:4;flex-basis:100%;margin:0;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hrow>.hl{flex:0 0 auto;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hrow:is(.h-ac,.h-t,.h-i,.h-d)>.hl{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);white-space:nowrap;}   /* masqués à la vue, lus */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #view-session .page .rost-cards .hrow:is(.h-k,.h-s)>.hl{order:1;text-transform:lowercase;}
 /* Une page étroite. */
 @container (max-width:760px){
   #view-session .page .rost-wrap{display:none;}
   #view-session .page .rost-cards{display:flex;}
-  #view-session .page .rost-cards .hc{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--sp-12);row-gap:var(--sp-4);min-height:44px;}
-  #view-session .page .rost-cards .hc>.hpn{flex:1 1 0;min-width:0;margin:0;}
-  #view-session .page .rost-cards .hc::after{content:"";flex-basis:100%;order:2;}
-  #view-session .page .rost-cards .hc>.h-d{order:1;}
-  #view-session .page .rost-cards .hc>.hrow{margin:0;gap:var(--sp-4);}
-  #view-session .page .rost-cards .hc>:is(.h-ac,.h-t,.h-k,.h-s,.h-i){order:3;}
-  #view-session .page .rost-cards .hc>.rost-group-meta{order:4;flex-basis:100%;margin:0;}
-  #view-session .page .rost-cards .hrow>.hl{flex:0 0 auto;}
-  #view-session .page .rost-cards .hrow:is(.h-ac,.h-t,.h-i,.h-d)>.hl{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);white-space:nowrap;}   /* masqués à la vue, lus */
-  #view-session .page .rost-cards .hrow:is(.h-k,.h-s)>.hl{order:1;text-transform:lowercase;}
   #view-pilotes .page .pil-part>.stats{grid-template-columns:repeat(2,minmax(0,1fr));}
   #screen-app[data-module="debrief"] .page .pil-part .stat.jn1 .v{flex-wrap:wrap;}
   #view-pilotes .page .idbar{align-items:center;}
@@ -5235,3 +5232,36 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
   #view-pilotes .page .pil-part .stat.jn1 .jn-sep{display:none;}
   #screen-app[data-module="debrief"] .page .li>.t2:has(>.pil-app-s){flex:1 1 0;min-width:0;}
 }
+
+/* ===================================================================
+   Lot « Les retouches du carnet » (rr-v2.0.1+27). Le très grand écran, la
+   tête de la session, la fiche de vol, le Dossier, l'accueil.
+   =================================================================== */
+
+/* Le très grand écran : le carnet entier grandit par paliers, texte et espaces compris ; les photos collées gardent leur
+   taille. Une seule variable, `--loupe`, posée ici. La liste d'une puce est hors de `.stage` : ses tailles sont
+   calculées, son placement écrit des pixels de fenêtre. */
+@media (min-width:2360px){#screen-app[data-module="debrief"]{--loupe:1.1;}}
+@media (min-width:2640px){#screen-app[data-module="debrief"]{--loupe:1.2;}}
+@media (min-width:2960px){#screen-app[data-module="debrief"]{--loupe:1.3;}}
+@media (min-width:3280px){#screen-app[data-module="debrief"]{--loupe:1.4;}}
+html[data-layout="wide"] #screen-app[data-module="debrief"] .stage{zoom:var(--loupe,1);}
+html[data-layout="wide"] #screen-app[data-module="debrief"] .collees>.rr-pc{zoom:calc(1 / var(--loupe,1));}
+html[data-layout="wide"] #screen-app[data-module="debrief"] .view:not(.carnet-ouvert):not(#view-carte){max-width:calc(1560px * var(--loupe,1));}
+@media (min-width:2360px){
+  html[data-layout="wide"] #screen-app[data-module="debrief"] .view:not(#view-carte) .rr-liste{max-width:min(calc(22rem * var(--loupe)),calc(100vw - 1.5rem));max-height:min(calc(18rem * var(--loupe)),60vh);}
+  html[data-layout="wide"] #screen-app[data-module="debrief"] .view:not(#view-carte) .rr-liste li{gap:calc(var(--sp-20) * var(--loupe));padding:calc(var(--sp-8) * var(--loupe)) calc(var(--sp-12) * var(--loupe));font-size:calc(var(--fs-xs) * var(--loupe));}
+  html[data-layout="wide"] #screen-app[data-module="debrief"] .view:not(#view-carte) .rr-liste li .n{font-size:calc(var(--fs-xs) * var(--loupe));}
+}
+
+/* La tête de la session : la date, le titre, les conditions, puis une ligne -- le compte à gauche, les boutons au bord
+   droit. Quand la ligne ne suffit pas, les boutons passent dessous, ensemble, et la remplissent : le badge du jeu prend
+   presque toute la place libre de sa ligne, le bloc des boutons prend toute la sienne quand il y est seul. */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idbar{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--sp-12);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idbar>.meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-8) var(--sp-12);margin:0;text-align:left;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idbar>.meta>b{display:inline;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idbar>.meta>.sim-badge{flex:999 1 auto;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idbar .idacts{flex:1 1 auto;margin:0;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc{display:flex;flex:1 1 auto;align-items:center;gap:var(--sp-8);max-width:100%;}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc>.btn-sm{flex:1 1 auto;white-space:nowrap;padding-inline:var(--sp-8);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-session .idacts-bloc>[data-recompute-all-stale]{white-space:normal;}
