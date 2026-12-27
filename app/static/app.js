@@ -832,6 +832,9 @@ const I18N = {
     pil_eff_n_n:"{d} détruites sur {n} touchées",
     pil_tout:"Tout afficher ({n})",
     pil_voir_f:"Ce que l'escadre voit de vous →",
+    pil_tab_carriere:"Carrière",
+    pil_tab_cartes:"Cartes DCS",
+    cd_compte:"{n} sur {total}",
     cd_mes_cartes:"Mes cartes DCS",
     cd_cartes:"Cartes DCS",
     cd_escadre_titre:"Cartes DCS de l'escadre",
@@ -2726,6 +2729,9 @@ const I18N = {
     pil_eff_n_n:"{d} destroyed of {n} hit",
     pil_tout:"Show all ({n})",
     pil_voir_f:"What the wing sees of you →",
+    pil_tab_carriere:"Career",
+    pil_tab_cartes:"DCS maps",
+    cd_compte:"{n} of {total}",
     cd_mes_cartes:"My DCS maps",
     cd_cartes:"DCS maps",
     cd_escadre_titre:"Wing DCS maps",
@@ -4807,6 +4813,8 @@ function rrOccupe(conteneur, occupe){
 
 // Lot « L'Escadre devient un carnet » : un écran à deux pages écrit son en-tête courant, sa page gauche et sa page droite ;
 // seule la feuille de style ouvre le carnet, au palier large. Aucun script ne mesure ni ne déplace un bloc.
+// La seconde double page choisie, vue par vue (les intercalaires, plus bas).
+const carnetSecond = {};
 function carnetPagesHtml(nom, cleTitre, gauche, droite){
   return `<div class="courant" aria-hidden="true"><b>${escapeHtml(nom)}</b><span>${escapeHtml(t(cleTitre))}</span></div>`
     + `<div class="page g">${gauche}</div><div class="page d">${droite}</div>`;
@@ -4815,8 +4823,25 @@ function carnetPagesHtml(nom, cleTitre, gauche, droite){
 function carnetPoser(mount, html){
   mount.innerHTML = html;
   const vue = mount.closest(".view");
-  if(vue) vue.classList.toggle("carnet-ouvert", !!mount.querySelector(":scope > .page"));
+  if(!vue) return;
+  vue.classList.toggle("carnet-ouvert", !!mount.querySelector(":scope > .page"));
+  vue.classList.toggle("montre-org", !!carnetSecond[vue.id] && !!mount.querySelector(":scope > .intercalaires"));
 }
+// Lot « Les retouches du carnet » : les intercalaires sont communs aux écrans à deux doubles pages. Chaque vue garde son
+// propre choix pendant la visite, qui ne s'écrit pas dans l'adresse ; la vue porte `.montre-org` quand la seconde double
+// page est à l'écran, et la feuille de style montre l'une ou l'autre, sans redessin.
+function intercalairesHtml(vue, premier, second){
+  const b = (i, cle) => `<button type="button" data-es-onglet="${i}" aria-pressed="${!!carnetSecond[vue] === (i === 1)}">${escapeHtml(t(cle))}</button>`;
+  return `<div class="intercalaires" role="group" aria-label="${escapeAttr(t("escadre_tabs_aria"))}">${b(0, premier)}${b(1, second)}</div>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-es-onglet]");
+  if(!b) return;
+  const vue = b.closest(".view");
+  carnetSecond[vue.id] = b.dataset.esOnglet === "1";
+  vue.classList.toggle("montre-org", carnetSecond[vue.id]);
+  vue.querySelectorAll("[data-es-onglet]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+});
 
 // Les parties d'un résumé : `{n}` et `{s}` (« s » au-delà de 1) se remplissent chacun par split/join -- une clé peut en porter plusieurs.
 function ccSumFill(cle, vars){
@@ -15575,9 +15600,12 @@ function accueilHtml(a, d){
     <div class="sec ink">${escapeHtml(t("acc_missions_title"))}</div>
     <div class="acc-missions">${(a.missions || []).map(x => `<a class="acc-mis" href="#" data-ouvre-session="${escapeAttr(String(x.session_id))}"><span class="acc-mis-l1"><span class="d">${escapeHtml((x.date ? new Date(x.date + "T12:00:00Z").toLocaleDateString(lang, {day: "2-digit", month: "short", timeZone: "UTC"}) : "—") + " · " + fmtDuree(x.duree_s))}</span><span class="a">${escapeHtml(pilotesN(x.pilotes || 0))}</span></span><span class="acc-mis-titre">${escapeHtml(x.titre || "—")}</span></a>`).join("")}</div>
   </div>`;
+  // Lot « Les retouches du carnet » : les appareils sur leur ligne ; un type ne se coupe pas et le « · » reste au bout
+  // de celui qu'il suit.
+  const appareilsDe = types => types.length ? `<span class="acc-ac">${types.map((x, i) => `<span>${escapeHtml(x)}${i < types.length - 1 ? "&nbsp;·" : ""}</span>`).join(" ")}</span>` : "";
   const escadrilles = `<div class="framed">
     <div class="sec ink">${escapeHtml(t("acc_escadrilles_title"))}</div>
-    <div class="list">${actives.map(sq => `<a class="li acc-esq" href="#" data-ouvre-escadrille="${sq.id}">${escadreCrestHtml(sq, "es-crest")}<span class="t2">${escapeHtml(sq.designation)}${sq.callsign ? ` <span class="acc-cs">« ${escapeHtml(sq.callsign)} »</span>` : ""}</span><span class="a">${escapeHtml([(sq.aircraft || []).join(" · "), pilotesN((sq.members || []).length)].filter(Boolean).join(" · "))}</span></a>`).join("")}</div>
+    <div class="list">${actives.map(sq => `<a class="li acc-esq" href="#" data-ouvre-escadrille="${sq.id}">${escadreCrestHtml(sq, "es-crest")}<span class="t2">${escapeHtml(sq.designation)}${sq.callsign ? ` <span class="acc-cs">« ${escapeHtml(sq.callsign)} »</span>` : ""}</span><span class="a">${escapeHtml(pilotesN((sq.members || []).length))}</span>${appareilsDe(sq.aircraft || [])}</a>`).join("")}</div>
   </div>`;
   const de = a.destructions || {};
   const destructions = sessionGraveyardPanelHtml(de, t("acc_destructions_title").replace("{n}", de.jours || 30));
@@ -15954,14 +15982,14 @@ document.addEventListener("click", async e => {
     const c = carte.dataset.cdCarte;
     if(cdBrouillon.has(c)) cdBrouillon.delete(c); else cdBrouillon.add(c);
     renderPilotes();
-    if(auClavier){ const b = Array.from(document.querySelectorAll("[data-cd-carte]")).find(x => x.dataset.cdCarte === c); if(b) b.focus(); }
+    if(auClavier){ const b = Array.from(document.querySelectorAll("[data-cd-carte]")).find(x => x.dataset.cdCarte === c && x.getClientRects().length); if(b) b.focus(); }
     return;
   }
   if(e.target.closest && e.target.closest("[data-cd-modifier]")){
     cdEdition = !cdEdition;
     cdBrouillon = new Set((DOSSIER && DOSSIER.cartes_dcs) || []);
     renderPilotes();
-    if(auClavier){ const b = document.querySelector("[data-cd-modifier]"); if(b) b.focus(); }
+    if(auClavier){ const b = Array.from(document.querySelectorAll("[data-cd-modifier]")).find(x => x.getClientRects().length); if(b) b.focus(); }
     return;
   }
   if(e.target.closest && e.target.closest("[data-cd-enregistrer]")){
@@ -16260,12 +16288,18 @@ function pilotesHtml(d){
     return `<button type="button" class="btn btn-sm${coche ? " btn-accent" : ""}" data-cd-carte="${escapeAttr(c)}" aria-pressed="${coche}">${coche ? "✓ " : ""}${carteNomHtml(c)}</button>`;
   };
   const pied = `<div class="cd-pied"><span class="cd-etat">${escapeHtml(etat)}</span>${cdEdition ? `<button type="button" class="btn btn-accent btn-sm" data-cd-enregistrer>${escapeHtml(t("cd_enregistrer"))}</button>` : ""}</div>`;
+  const groupe = (cle, gratuites) => `<div class="subsec">${escapeHtml(t(cle))}</div><div class="cd-choix">${MAPS.filter(c => CARTES_GRATUITES.has(c) === gratuites).map(choix).join("")}</div>`;
+  const payantes = groupe("cd_payantes", false), gratuites = groupe("cd_gratuites", true);
   const edition = `<div class="cd-edition">
-      <div class="subsec">${escapeHtml(t("cd_payantes"))}</div><div class="cd-choix">${MAPS.filter(c => !CARTES_GRATUITES.has(c)).map(choix).join("")}</div>
-      <div class="subsec">${escapeHtml(t("cd_gratuites"))}</div><div class="cd-choix">${MAPS.filter(c => CARTES_GRATUITES.has(c)).map(choix).join("")}</div>
+      ${payantes}
+      ${gratuites}
       ${pied}
     </div>`;
-  const cartes = `<div class="framed cd-dossier"><div class="cd-tete"><div class="sec ink">${escapeHtml(t("cd_mes_cartes"))}</div>${declare && !estInviteEcran() ? `<button type="button" class="btn btn-sm" data-cd-modifier aria-expanded="${cdEdition}">${escapeHtml(t(cdEdition ? "cd_replier" : "cd_modifier"))}</button>` : ""}</div>${declare ? cartesVueHtml(d.cartes_dcs) : ""}${cdEdition ? edition : pied}</div>`;
+  const tete_cartes = (compte, bouton) => `<div class="cd-tete"><div class="sec ink">${escapeHtml(t("cd_mes_cartes"))}${compte}</div>${bouton}</div>`;
+  const modifier = declare && !estInviteEcran() ? `<button type="button" class="btn btn-sm" data-cd-modifier aria-expanded="${cdEdition}">${escapeHtml(t(cdEdition ? "cd_replier" : "cd_modifier"))}</button>` : "";
+  // Lot « Les retouches du carnet » : `.og-entier` est le bloc d'une seule feuille, que le carnet ouvert remplace par les
+  // deux pages de son intercalaire « Cartes DCS ».
+  const cartes = `<div class="framed cd-dossier og-entier">${tete_cartes("", modifier)}${declare ? cartesVueHtml(d.cartes_dcs) : ""}${cdEdition ? edition : pied}</div>`;
 
   // 9 · Le lien vers F : le dernier enfant du montage.
   const lien = `<div class="pil-lien"><a href="#" data-ouvre-membre="${escapeAttr(String(d.id))}">${escapeHtml(t("pil_voir_f"))}</a></div>`;
@@ -16305,11 +16339,21 @@ function pilotesHtml(d){
     ${rubans ? `<div class="ribs">${rubans}</div>` : `<p class="muted">${escapeHtml(t("mbr_aucune_barrette"))}</p>`}
   </div>`;
 
-  return carnetPagesHtml(nom, "cart_title_pilotes",
+  // Les vignettes partagées au pli, la moitié haute à gauche ; en modification, les cartes payantes à gauche, les gratuites
+  // et « Enregistrer » à droite.
+  const liste = MAPS.filter(c => (d.cartes_dcs || []).includes(c));
+  const pli = Math.ceil(liste.length / 2);
+  const compte = declare ? `<span class="tot">${escapeHtml(ccSumFill("cd_compte", {n: liste.length, total: MAPS.length}))}</span>` : "";
+  const gauche = cdEdition ? payantes : declare ? cartesVueHtml(liste.slice(0, pli)) : "";
+  const droite = cdEdition ? gratuites + pied : (liste.length > pli ? cartesVueHtml(liste.slice(pli)) : "") + pied;
+
+  return intercalairesHtml("view-pilotes", "pil_tab_carriere", "pil_tab_cartes") + carnetPagesHtml(nom, "cart_title_pilotes",
     tete + participation + pilotesNatureFiltreHtml(d)
       + `<div class="duo">${bilan}${destructions}</div>`
       + pilotesPrecisionHtml(dn),
-    pilotesMenacesHtml(ds) + appareils + pilotesCarnetHtml(ds) + cartes + lien);
+    pilotesMenacesHtml(ds) + appareils + pilotesCarnetHtml(ds) + cartes + lien)
+    + `<div class="page g onglet-org"><div class="framed cd-dossier">${tete_cartes(compte, "")}${gauche}</div></div>`
+    + `<div class="page d onglet-org"><div class="framed cd-dossier">${tete_cartes("", modifier)}${droite}</div></div>`;
 }
 
 // Le carnet : une ligne ouvre son vol, au clic et à Entrée ; « Tout afficher » déplie la suite sur place.
@@ -16717,23 +16761,10 @@ function escadreHtml(d){
   const pied = `<tr class="cd-total"><th scope="row">${escapeHtml(t("cd_escadre"))}<span class="cd-sq-n">${tous.filter(declare).length}/${tous.length}</span></th>${colonnes.map(c => `<td>${nb(compte(tous, c))}</td>`).join("")}</tr>`;
   const cartes = `<div class="framed"><div class="sec ink">${escapeHtml(t("cd_escadre_titre"))}</div><div class="cd-defile"><table class="cd-tab"><thead><tr><th scope="col" class="cd-coin">${escapeHtml(t("cd_pilote"))}</th>${entete}</tr></thead><tbody>${lignes}</tbody><tfoot>${pied}</tfoot></table></div></div>`;
 
-  const intercalaire = (cle, libelle) => `<button type="button" data-es-onglet="${cle}" aria-pressed="${esOnglet === cle}">${escapeHtml(t(libelle))}</button>`;
-  const intercalaires = `<div class="intercalaires" role="group" aria-label="${escapeAttr(t("escadre_tabs_aria"))}">${intercalaire("ordre", "escadre_tab_orbat")}${intercalaire("org", "escadre_tab_org")}</div>`;
   const reste = colonnesOg.slice(coupe);
-  return intercalaires + carnetPagesHtml(designation, "cart_title_escadre", idbar + etat + orbat + organigramme, cartes)
+  return intercalairesHtml("view-escadrilles", "escadre_tab_orbat", "escadre_tab_org") + carnetPagesHtml(designation, "cart_title_escadre", idbar + etat + orbat + organigramme, cartes)
     + `<div class="page g onglet-org">${demi(colonnesOg.slice(0, coupe), true)}</div><div class="page d onglet-org">${reste.length ? demi(reste, false) : ""}</div>`;
 }
-
-// Les deux intercalaires du carnet ouvert : le choix tient pendant la visite et ne s'écrit pas dans l'adresse. La vue porte
-// `.montre-org` ; la feuille de style montre l'une ou l'autre double page, sans redessin.
-let esOnglet = "ordre";
-document.addEventListener("click", e => {
-  const b = e.target.closest && e.target.closest("[data-es-onglet]");
-  if(!b) return;
-  esOnglet = b.dataset.esOnglet;
-  $("#view-escadrilles").classList.toggle("montre-org", esOnglet === "org");
-  document.querySelectorAll("[data-es-onglet]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.esOnglet === esOnglet)));
-});
 
 // Lot « Les cartes DCS de chaque pilote » : une ligne d'escadrille du tableau se déplie et se replie, au clic
 // et à Entrée quand elle a le focus.

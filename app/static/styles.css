@@ -5263,3 +5263,12 @@ html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"])
 /* Un journal long : les photos au bas de la page gauche du carnet ; sur une seule page, à la fin. */
 html[data-layout="intermediate"] #screen-app[data-module="debrief"] #view-flight .vol-photos-g{display:none;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight .vol-photos-d{display:none;}
+
+/* Lot « Les retouches du carnet » : le Dossier à deux doubles pages (les deux titres à la même hauteur, le compte à droite),
+   et les appareils d'une escadrille sur leur ligne à l'accueil, sous le nom. */
+#view-pilotes .onglet-org .cd-tete .sec{min-height:44px;align-items:flex-end;}
+#view-accueil .acc-esq:has(>.acc-ac){flex-wrap:wrap;}
+#screen-app #view-accueil .acc-esq:has(>.acc-ac)>.t2{flex:1 1 0;min-width:0;order:0;}
+#view-accueil .acc-ac{flex:1 0 100%;order:3;padding-left:calc(26px + var(--sp-8));font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.6;color:var(--text-dim);}
+#view-accueil .acc-ac>span{white-space:nowrap;}
+html[data-layout="compact"] #view-accueil .acc-ac{padding-left:calc(26px + .35rem);}
