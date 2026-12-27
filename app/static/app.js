@@ -708,6 +708,9 @@ const I18N = {
     escadre_act_missions:"Missions",
     escadre_act_campagnes:"Campagnes",
     escadre_org_title:"Organigramme de l'escadre",
+    escadre_tab_orbat:"Ordre de bataille",
+    escadre_tab_org:"Organigramme",
+    escadre_tabs_aria:"Pages du carnet",
     escadre_role_leader:"Chef",
     escadre_role_deputy:"Adjoint",
     escadre_free:"Free agents",
@@ -2599,6 +2602,9 @@ const I18N = {
     escadre_act_missions:"Missions",
     escadre_act_campagnes:"Campaigns",
     escadre_org_title:"Wing organisation chart",
+    escadre_tab_orbat:"Order of battle",
+    escadre_tab_org:"Organisation chart",
+    escadre_tabs_aria:"Notebook pages",
     escadre_role_leader:"Leader",
     escadre_role_deputy:"Deputy",
     escadre_free:"Free agents",
@@ -4795,6 +4801,19 @@ function rrOccupe(conteneur, occupe){
   if(!conteneur) return;
   if(occupe) conteneur.setAttribute("aria-busy", "true");
   else conteneur.removeAttribute("aria-busy");
+}
+
+// Lot « L'Escadre devient un carnet » : un écran à deux pages écrit son en-tête courant, sa page gauche et sa page droite ;
+// seule la feuille de style ouvre le carnet, au palier large. Aucun script ne mesure ni ne déplace un bloc.
+function carnetPagesHtml(nom, cleTitre, gauche, droite){
+  return `<div class="courant" aria-hidden="true"><b>${escapeHtml(nom)}</b><span>${escapeHtml(t(cleTitre))}</span></div>`
+    + `<div class="page g">${gauche}</div><div class="page d">${droite}</div>`;
+}
+// La vue porte `.carnet-ouvert` quand son montage a des pages ; chargement, panne et écran vide restent un carnet fermé.
+function carnetPoser(mount, html){
+  mount.innerHTML = html;
+  const vue = mount.closest(".view");
+  if(vue) vue.classList.toggle("carnet-ouvert", !!mount.querySelector(":scope > .page"));
 }
 
 // Les parties d'un résumé : `{n}` et `{s}` (« s » au-delà de 1) se remplissent chacun par split/join -- une clé peut en porter plusieurs.
@@ -8734,20 +8753,20 @@ function renderSession(){
 
   if(sessionDetailLoadState === "loading" && !(CURRENT_SESSION && CURRENT_SESSION.id===CURRENT_SESSION_ID)){
     rrOccupe(mount, true);
-    mount.innerHTML = sessionSkeletonHtml();
+    carnetPoser(mount, sessionSkeletonHtml());
     return;
   }
   if(sessionDetailLoadState === "error"){
-    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-session-retry", sessionDetailError);
+    carnetPoser(mount, rrEtatErreurHtml(t("error_generic"), "data-session-retry", sessionDetailError));
     return;
   }
   if(!CURRENT_SESSION || CURRENT_SESSION.id !== CURRENT_SESSION_ID){
     rrOccupe(mount, true);
-    mount.innerHTML = sessionSkeletonHtml();
+    carnetPoser(mount, sessionSkeletonHtml());
     return;
   }
 
-  mount.innerHTML = sessionViewHtml(CURRENT_SESSION);
+  carnetPoser(mount, sessionViewHtml(CURRENT_SESSION));
   equilibrerDuos(mount);
 }
 
@@ -9064,15 +9083,16 @@ function soireePlanifieeDe(s){
 // La note termine l'en-tête : après le filet, le panneau d'édition et la note à l'escadre, qui sont ses frères directs.
 function soireeNoteMettre(s){
   const mount = $("#session-mount");
-  if(!mount || sessionDetailLoadState !== "ready" || !mount.querySelector(":scope > .idbar [data-open-report]")) return;
+  const tete = mount && mount.querySelector(":scope > .page.g");
+  if(!tete || sessionDetailLoadState !== "ready" || !tete.querySelector(":scope > .idbar [data-open-report]")) return;
   const html = soireePlanifieeHtml(s);
-  const ancienne = mount.querySelector(":scope > .soiree-note");
+  const ancienne = tete.querySelector(":scope > .soiree-note");
   if(ancienne){
     if(html) ancienne.outerHTML = html; else ancienne.remove();
     return;
   }
   if(!html) return;
-  let fin = mount.querySelector(":scope > .rule2");
+  let fin = tete.querySelector(":scope > .rule2");
   if(!fin) return;
   while(fin.nextElementSibling && (fin.nextElementSibling.id === "session-edit-panel"
         || (fin.nextElementSibling.classList.contains("note") && !fin.nextElementSibling.classList.contains("soiree-note")))){
@@ -9747,12 +9767,12 @@ function rosterCardHtml(f, s){
   const badge = rosterBadge(f.identity_state, !!(f.stats && f.stats.pilot_deposited), !!(f.stats && f.stats.serveur_complet));
   return `<div class="hc" data-open-flight="${escapeHtml(f.id)}">
     <div class="hpn">${cmHtml(f.coalition)}${nomHtml}${equipageRosterHtml([f])}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acTypeHtml(f.aircraft_type)}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${(f.stats&&f.stats.kills&&f.stats.kills.length)||(!f.object_id?"—":0)}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_shots"))}</span>${totalShots(f.stats)>0?totalShots(f.stats):"—"}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_issue"))}</span>${escapeHtml(flightIssue(f.stats).label)}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_data"))}</span><span class="badge2 ${badge2Mod(badge.cls)}">${escapeHtml(badge.label)}</span>${flightStampHtml(f)}</div>
+    <div class="hrow h-ac"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acTypeHtml(f.aircraft_type)}</div>
+    <div class="hrow h-t"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
+    <div class="hrow h-k"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${(f.stats&&f.stats.kills&&f.stats.kills.length)||(!f.object_id?"—":0)}</div>
+    <div class="hrow h-s"><span class="hl">${escapeHtml(t("session_th_shots"))}</span>${totalShots(f.stats)>0?totalShots(f.stats):"—"}</div>
+    <div class="hrow h-i"><span class="hl">${escapeHtml(t("session_th_issue"))}</span>${escapeHtml(flightIssue(f.stats).label)}</div>
+    <div class="hrow h-d"><span class="hl">${escapeHtml(t("session_th_data"))}</span><span class="badge2 ${badge2Mod(badge.cls)}">${escapeHtml(badge.label)}</span>${flightStampHtml(f)}</div>
   </div>`;
 }
 
@@ -9761,10 +9781,10 @@ function rosterDetailCardHtml(f, idx, s, pilote){
   const killsN = (f.stats && f.stats.kills) ? f.stats.kills.length : 0;
   const killsDisplay = (killsN===0 && !f.object_id) ? "—" : String(killsN);
   return `<div class="hc sub" data-open-flight="${escapeHtml(f.id)}">
-    <div class="hrow"><span class="hl">${rosterLienHtml(s, f, flightLabel, "", rosterNomDetail(flightLabel, f, pilote))}</span>${acTypeHtml(f.aircraft_type)}${multiplacePuceHtml([f])}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_issue"))}</span>${escapeHtml(flightIssue(f.stats).label)}${flightStampHtml(f)}</div>
+    <div class="hrow h-vol"><span class="hl">${rosterLienHtml(s, f, flightLabel, "", rosterNomDetail(flightLabel, f, pilote))}</span>${acTypeHtml(f.aircraft_type)}${multiplacePuceHtml([f])}</div>
+    <div class="hrow h-t"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(flightDurationS(f))}</div>
+    <div class="hrow h-k"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
+    <div class="hrow h-i"><span class="hl">${escapeHtml(t("session_th_issue"))}</span>${escapeHtml(flightIssue(f.stats).label)}${flightStampHtml(f)}</div>
   </div>`;
 }
 
@@ -9786,11 +9806,11 @@ function rosterGroupCardHtml(g, s){
   const details = expanded ? flights.map((f,idx)=> rosterDetailCardHtml(f, idx, s, rosterNomAffiche(rep))).join("") : "";
   return `<div class="hc" data-group-toggle="${escapeHtml(g.key)}" role="button" tabindex="0" aria-expanded="${expanded}">
     <div class="hpn"><span class="rost-chevron">${SVG_ICON_CHEVRON}</span>${cmHtml(groupCoalition(flights))}${rosterNomHtml(rep, multiplacePuceHtml(flights))}${equipageRosterHtml(flights)}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acDisplay}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(sumTime)}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_shots"))}</span>${shotsDisplay}</div>
-    <div class="hrow"><span class="hl">${escapeHtml(t("session_th_data"))}</span><span class="badge2 ${badge2Mod(badge.cls)}">${escapeHtml(badge.label)}</span></div>
+    <div class="hrow h-ac"><span class="hl">${escapeHtml(t("session_th_aircraft"))}</span>${acDisplay}</div>
+    <div class="hrow h-t"><span class="hl">${escapeHtml(t("session_th_time"))}</span>${fmtDuree(sumTime)}</div>
+    <div class="hrow h-k"><span class="hl">${escapeHtml(t("session_th_kills"))}</span>${killsDisplay}</div>
+    <div class="hrow h-s"><span class="hl">${escapeHtml(t("session_th_shots"))}</span>${shotsDisplay}</div>
+    <div class="hrow h-d"><span class="hl">${escapeHtml(t("session_th_data"))}</span><span class="badge2 ${badge2Mod(badge.cls)}">${escapeHtml(badge.label)}</span></div>
     <div class="rost-group-meta">${escapeHtml(respawnLabelText(flights.length, nKia))}</div>
   </div>${details}`;
 }
@@ -9819,7 +9839,6 @@ function sessionRosterPanelHtml(s){
       </table>
     </div>
     <div class="rost-cards">${cards}</div>
-    ${decorumPhotoHtml(s, "session", "rr-photo")}
   </div>`;
 }
 
@@ -9950,12 +9969,14 @@ function sessionMixedBurstsPanelHtml(s){
 
 function sessionViewHtml(s){
   // Lot « Le bloc Sources quand le journal du serveur DCS fait foi » : la jauge est masquée quand le `.rrlog` fait foi.
-  return sessionHeaderHtml(s)
-    + (s.serveur_fait_foi ? "" : sessionDocPanelHtml(s))
-    + sessionRosterPanelHtml(s)
-    + sessionDocSourcesPanelHtml(s)
-    + sessionMixedBurstsPanelHtml(s)
-    + `<div class="duo">${sessionGraveyardPanelHtml(s, undefined, s.pistes_impacts || [])}${sessionFactsPanelHtml(s)}</div>`;
+  return carnetPagesHtml(s.display_title, "cart_title_session",
+    sessionHeaderHtml(s)
+      + (s.serveur_fait_foi ? "" : sessionDocPanelHtml(s))
+      + sessionRosterPanelHtml(s),
+    sessionDocSourcesPanelHtml(s)
+      + sessionMixedBurstsPanelHtml(s)
+      + `<div class="duo">${sessionGraveyardPanelHtml(s, undefined, s.pistes_impacts || [])}${sessionFactsPanelHtml(s)}</div>`
+      + `<div class="collees" aria-hidden="true">${decorumPhotoHtml(s, "session", "rr-photo")}</div>`);
 }
 
 // Lot « Le vol multiplace » (rr-v1.2.0+2, R7) : le vol ouvert depuis le carnet du dossier d'un
@@ -10262,24 +10283,24 @@ function renderFlight(){
 
   if(flightDetailLoadState === "loading" && !(CURRENT_FLIGHT && CURRENT_FLIGHT.id===CURRENT_FLIGHT_ID)){
     rrOccupe(mount, true);
-    mount.innerHTML = flightSkeletonHtml();
+    carnetPoser(mount, flightSkeletonHtml());
     updateFlightCrest(null);
     return;
   }
   if(flightDetailLoadState === "error"){
-    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-flight-retry", flightDetailError);
+    carnetPoser(mount, rrEtatErreurHtml(t("error_generic"), "data-flight-retry", flightDetailError));
     updateFlightCrest(null);
     return;
   }
   if(!CURRENT_FLIGHT || CURRENT_FLIGHT.id !== CURRENT_FLIGHT_ID){
     rrOccupe(mount, true);
-    mount.innerHTML = flightSkeletonHtml();
+    carnetPoser(mount, flightSkeletonHtml());
     updateFlightCrest(null);
     return;
   }
 
   const f = CURRENT_FLIGHT;
-  mount.innerHTML = flightViewHtml(f);
+  carnetPoser(mount, flightViewHtml(f));
   equilibrerDuos(mount);
   updateFlightCrest(f);
 }
@@ -11132,7 +11153,7 @@ function flightViewHtml(f){
   // d'identité, à côté de .etat (jamais en travers du contenu).
   const stampHtml = flightStampHtml(f);
 
-  return `<div class="idbar${(f.equipage || []).length ? " idbar-equipage" : ""}">
+  return carnetPagesHtml(flightHeaderName(f), "cart_title_flight", `<div class="idbar${(f.equipage || []).length ? " idbar-equipage" : ""}">
     <div>
       <div class="kick">${kickHtml}</div>
       <div class="callsign ink worn">${f.pilote_profile_id ? `<a href="#" class="vol-pilote" data-ouvre-membre="${escapeAttr(String(f.pilote_profile_id))}">${escapeHtml(flightHeaderName(f))}</a>` : escapeHtml(flightHeaderName(f))}<span class="etat ${issue.key}">${escapeHtml(issue.label)}</span>${stampHtml}${natureStampHtml(CURRENT_SESSION)}</div>
@@ -11153,20 +11174,16 @@ function flightViewHtml(f){
       <div class="stat"><div class="v">${escapeHtml(bilanText)}</div><div class="l">${escapeHtml(t("flight_stat_bilan"))}</div></div>
     </div>
     ${auSiege ? `<p class="note">${escapeHtml(t("eq_synthese").replace("{de}", fmtTplus(auSiege.t_debut)).replace("{a}", fmtTplus(auSiege.t_fin)))} · ${escapeHtml(siegeLibelle(f.aircraft_type, auSiege.siege))}</p>` : ""}
-    ${decorumPhotoHtml(f, "flight", "rr-photo")}
     <span class="rr-crest-compact" id="flight-crest-compact" aria-hidden="true"></span>
   </div>
 
   <div class="framed" data-decor="timeline">
     <div class="sec ink${f.atterrissages > 0 ? " att-sec" : ""}">${aircraftSilhouetteHtml(f.aircraft_type)}${escapeHtml(t("flight_timeline_title"))}${f.atterrissages > 0 ? `<span class="att-bouton"><button type="button" class="btn btn-sm" data-att-ouvrir>${escapeHtml(t("att_bouton"))}</button></span>` : ""}</div>
     ${flightTimelineHtml(f)}
-    ${decorumPhotoHtml(f, "flight", "rr-photo-bas")}
-  </div>
-
-  <div class="duo">
+  </div>`, `<div class="duo">
     <div>${emportPanelHtml(f)}${precisionPanelHtml(f)}${flightKillsPanelHtml(f)}</div>
     ${threatPanelHtml(f)}
-  </div>`;
+  </div><div class="collees" aria-hidden="true">${decorumPhotoHtml(f, "flight", "rr-photo")}${decorumPhotoHtml(f, "flight", "rr-photo-bas")}</div>`);
 }
 
 // Lot « Le nom qu'on retient » v0.9917 -- bordereau d'identification
@@ -15431,14 +15448,14 @@ function renderAccueil(){
   if(!mount) return;
   if(accueilLoadState === "ready" && escadreLoadState === "ready" && ACCUEIL && ESCADRE){
     rrOccupe(mount, false);
-    mount.innerHTML = accueilHtml(ACCUEIL, ESCADRE);
+    carnetPoser(mount, accueilHtml(ACCUEIL, ESCADRE));
     const souvenir = $("#accueil-souvenir");
     if(souvenir) souvenir.innerHTML = accueilDecorHtml();
     return;
   }
   const erreur = accueilLoadState === "error" || escadreLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-accueil-retry", accueilLoadState === "error" ? rrErreurs.accueil : rrErreurs.escadre) : rrSqueletteHtml();
+  carnetPoser(mount, erreur ? rrEtatErreurHtml(t("escadre_error"), "data-accueil-retry", accueilLoadState === "error" ? rrErreurs.accueil : rrErreurs.escadre) : rrSqueletteHtml());
 }
 
 // La photo du haut (le porteur, 1er octobre) : en haut à droite, elle chevauche le cadre
@@ -15519,7 +15536,6 @@ function accueilHtml(a, d){
     <div class="sec ink">${escapeHtml(t("acc_chiffres_title"))}</div>
     <div class="stats">${stat(effectif, t("escadre_act_pilotes"))}${stat(act.hours != null ? act.hours + " h" : "—", t("escadre_act_heures"))}${stat(act.missions ?? "—", t("escadre_act_missions"))}${stat(act.campaigns ?? "—", t("escadre_act_campagnes"))}</div>
   </div>`;
-  const chiffresDeco = chiffres.replace('<div class="framed acc-chiffres">', `<div class="framed acc-chiffres">${accueilPhotoHautHtml()}`);
   const msn = n => t("acc_msn").replace("{n}", n);
   // Correctifs (le porteur, 1er octobre) : une ou deux campagnes en cours au plus -- une ligne suffit.
   // Finitions (le porteur, 1er octobre) : le cadre ne montre que les campagnes en cours.
@@ -15541,7 +15557,9 @@ function accueilHtml(a, d){
   </div>`;
   const de = a.destructions || {};
   const destructions = sessionGraveyardPanelHtml(de, t("acc_destructions_title").replace("{n}", de.jours || 30));
-  return chiffresDeco + campagnes + missions + escadrilles + destructions;
+  return carnetPagesHtml(wingDesignation(), "cart_title_accueil",
+    chiffres + campagnes + missions + `<div class="collees acc-collees" aria-hidden="true">${accueilPhotoHautHtml()}</div>`,
+    escadrilles + destructions);
 }
 
 function renderEscadre(){
@@ -15550,10 +15568,10 @@ function renderEscadre(){
   renderEscadrille(); // Lot « Les écrans E et F » : E se lit dans la même charge.
   const mount = $("#escadrilles-mount");
   if(!mount) return;
-  if(escadreLoadState === "ready" && ESCADRE){ rrOccupe(mount, false); mount.innerHTML = escadreHtml(ESCADRE); return; }
+  if(escadreLoadState === "ready" && ESCADRE){ rrOccupe(mount, false); carnetPoser(mount, escadreHtml(ESCADRE)); return; }
   const erreur = escadreLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry", rrErreurs.escadre) : rrSqueletteHtml();
+  carnetPoser(mount, erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry", rrErreurs.escadre) : rrSqueletteHtml());
 }
 
 
@@ -15574,10 +15592,10 @@ function renderEscadrille(){
   // Lot « Le retour et l'adresse » : l'escadrille se lit dans la charge de D ; ouverte par l'adresse, une escadrille absente
   // de la charge vaut une 404 (retour à Escadrilles).
   if(escadreLoadState === "ready" && !sq && rrChargeRefusee("escadrille", CURRENT_SQUADRON_ID, {status:404})) return;
-  if(escadreLoadState === "ready" && sq){ rrChargeFaite("escadrille", CURRENT_SQUADRON_ID); rrOccupe(mount, false); mount.innerHTML = escadrilleHtml(sq, ESCADRE); return; }
+  if(escadreLoadState === "ready" && sq){ rrChargeFaite("escadrille", CURRENT_SQUADRON_ID); rrOccupe(mount, false); carnetPoser(mount, escadrilleHtml(sq, ESCADRE)); return; }
   const erreur = escadreLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry", rrErreurs.escadre) : rrSqueletteHtml();
+  carnetPoser(mount, erreur ? rrEtatErreurHtml(t("escadre_error"), "data-escadre-retry", rrErreurs.escadre) : rrSqueletteHtml());
 }
 
 function fmtHeures(h){
@@ -15647,7 +15665,7 @@ function escadrilleHtml(sq, d){
   </div>`;
   // Le bilan de l'unité : le panneau même de la session, le calcul même côté serveur (R167).
   const bilan = sq.bilan ? sessionGraveyardPanelHtml(sq.bilan) : "";
-  return idbar + etat + organigramme + activite + bilan;
+  return carnetPagesHtml(sq.designation, "cart_title_escadrille", idbar + etat + organigramme, activite + bilan);
 }
 
 async function ensureMembreLoaded(id){
@@ -15671,10 +15689,10 @@ function renderMembre(){
   const mount = $("#membre-mount");
   if(!mount) return;
   const id = CURRENT_MEMBER_ID;
-  if(membreLoadState[id] === "ready" && MEMBRES[id]){ rrOccupe(mount, false); mount.innerHTML = membreHtml(MEMBRES[id]); equilibrerDuos(mount); return; }
+  if(membreLoadState[id] === "ready" && MEMBRES[id]){ rrOccupe(mount, false); carnetPoser(mount, membreHtml(MEMBRES[id])); equilibrerDuos(mount); return; }
   const erreur = membreLoadState[id] === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("mbr_error"), "data-membre-retry", rrErreurs["membre:" + id]) : rrSqueletteHtml();
+  carnetPoser(mount, erreur ? rrEtatErreurHtml(t("mbr_error"), "data-membre-retry", rrErreurs["membre:" + id]) : rrSqueletteHtml());
 }
 
 // Une barrette par campagne : sa teinte, tirée de la palette de la maquette
@@ -15770,7 +15788,7 @@ function membreHtml(m){
   </div>`;
   // Lot « Les cartes DCS de chaque pilote » : le bloc des cartes, entre la participation et le duo.
   const cartes = `<div class="framed"><div class="sec ink">${escapeHtml(t("cd_cartes"))}</div>${cartesVueHtml(m.cartes_dcs)}</div>`;
-  return idbar + participation + cartes + membreCompteHtml(m) + `<div class="duo">${gauche}${droite}</div>`;
+  return carnetPagesHtml(nom, "cart_title_membre", idbar + participation + cartes + membreCompteHtml(m), `<div class="duo">${gauche}${droite}</div>`);
 }
 
 // Lot « Le joueur du serveur DCS lié à son pilote par son ucid » (U8) : le compte DCS lié, après
@@ -15977,20 +15995,20 @@ function renderPilotes(){
   // sans escadre, la photo se tire alors parmi les douze).
   const escadreRepondue = escadreLoadState === "ready" || escadreLoadState === "error";
   if(dossierLoadState === "ready" && DOSSIER && escadreRepondue){
-    mount.innerHTML = pilotesHtml(DOSSIER);
+    carnetPoser(mount, pilotesHtml(DOSSIER));
     equilibrerDuos(mount);
     if(attente) attente.hidden = true;
     return;
   }
   if(dossierLoadState === "error"){
-    mount.innerHTML = dossierErreur === 404
+    carnetPoser(mount, dossierErreur === 404
       ? `<div class="state empty dossier-vide"><p>${escapeHtml(t("dossier_sans_pilote"))}</p></div>`
-      : rrEtatErreurHtml(t("dossier_erreur"), "data-pil-retry", rrErreurs.dossier);
+      : rrEtatErreurHtml(t("dossier_erreur"), "data-pil-retry", rrErreurs.dossier));
     if(attente) attente.hidden = true;
     return;
   }
   rrOccupe(mount, true);
-  mount.innerHTML = "";
+  carnetPoser(mount, "");
   if(attente) attente.hidden = false;
 }
 
@@ -16230,7 +16248,7 @@ function pilotesHtml(d){
 
   // Le dossier vide : la tête, la participation à zéro, une mention, le lien.
   if(!ds.vols){
-    return tete + participation + `<div class="framed"><p class="muted">${escapeHtml(t("pil_vide"))}</p></div>` + cartes + lien;
+    return carnetPagesHtml(nom, "cart_title_pilotes", tete + participation + `<div class="framed"><p class="muted">${escapeHtml(t("pil_vide"))}</p></div>`, cartes + lien);
   }
 
   // 3a · Le bilan de carrière : les bâtonnets, le ratio, quatre chiffres.
@@ -16263,10 +16281,11 @@ function pilotesHtml(d){
     ${rubans ? `<div class="ribs">${rubans}</div>` : `<p class="muted">${escapeHtml(t("mbr_aucune_barrette"))}</p>`}
   </div>`;
 
-  return tete + participation + pilotesNatureFiltreHtml(d)
-    + `<div class="duo">${bilan}${destructions}</div>`
-    + `<div class="duo">${pilotesPrecisionHtml(dn)}${pilotesMenacesHtml(ds)}</div>`
-    + appareils + pilotesCarnetHtml(ds) + cartes + lien;
+  return carnetPagesHtml(nom, "cart_title_pilotes",
+    tete + participation + pilotesNatureFiltreHtml(d)
+      + `<div class="duo">${bilan}${destructions}</div>`
+      + pilotesPrecisionHtml(dn),
+    pilotesMenacesHtml(ds) + appareils + pilotesCarnetHtml(ds) + cartes + lien);
 }
 
 // Le carnet : une ligne ouvre son vol, au clic et à Entrée ; « Tout afficher » déplie la suite sur place.
@@ -16394,7 +16413,7 @@ function renderCampagne(){
   if(campagneLoadState[id] === "ready" && c){
     if(mref) mref.textContent = mrefText("CMP/" + String(c.rang).padStart(4, "0"));
     rrOccupe(mount, false);
-    mount.innerHTML = campagneHtml(c);
+    carnetPoser(mount, campagneHtml(c));
     equilibrerDuos(mount);
     if(souvenir) souvenir.innerHTML = decorPhotoBasHtml(`campagne|${c.id}`);
     return;
@@ -16403,8 +16422,8 @@ function renderCampagne(){
   if(souvenir) souvenir.innerHTML = "";
   const etat = campagneLoadState[id];
   rrOccupe(mount, etat !== "introuvable" && etat !== "error");
-  mount.innerHTML = etat === "introuvable" ? `<p class="muted">${escapeHtml(t("cmp_introuvable"))}</p>`
-    : (etat === "error" ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagne-retry", rrErreurs["campagne:" + id]) : rrSqueletteHtml());
+  carnetPoser(mount, etat === "introuvable" ? `<p class="muted">${escapeHtml(t("cmp_introuvable"))}</p>`
+    : (etat === "error" ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagne-retry", rrErreurs["campagne:" + id]) : rrSqueletteHtml()));
 }
 
 // Lot « L'accessibilité et les patrons communs » : « Réessayer » des écrans de l'Escadre qui lisent la charge de D ou une route à eux
@@ -16477,7 +16496,7 @@ function campagneHtml(c){
   const kv = (l, v) => `<div class="li kv"><span class="d">${escapeHtml(l)}</span><span class="t2">${escapeHtml(v)}</span></div>`;
   const act = c.activite || {};
   const description = (c.description || "").trim() ? `<div class="cmp-desc">${escapeHtml(c.description)}</div>` : "";
-  const ordre = `<div class="framed">${decorPhotoHautHtml(`campagne|${c.id}`)}
+  const ordre = `<div class="framed">
     <div class="sec ink">${escapeHtml(t("cmp_ordre_title"))}</div>
     <div class="es-duo">
       <div class="list">${kv(t("cmp_theatre"), c.map_name || "—")}${kv(t("cmp_periode"), periode)}${kv(t("cmp_sim"), (c.sim || "—").toUpperCase())}</div>
@@ -16505,7 +16524,8 @@ function campagneHtml(c){
   </div>`;
   const bilan = sessionGraveyardPanelHtml(c.bilan || {}, t("cmp_bilan_title"));
 
-  return tete + ordre + missions + `<div class="duo">${participants}${bilan}</div>`;
+  return carnetPagesHtml(c.name, "cart_title_campagne", tete + ordre + missions,
+    `<div class="duo">${participants}${bilan}</div><div class="collees" aria-hidden="true">${decorPhotoHautHtml(`campagne|${c.id}`)}</div>`);
 }
 
 // « Tout afficher » : la suite des missions se déplie sur place, le geste du carnet de A.
@@ -16618,11 +16638,11 @@ function escadreHtml(d){
     ${reserves.length ? `<div class="subsec">${escapeHtml(t("escadre_orbat_reserve"))}</div><div class="list">${reserves.map(ligne).join("")}</div>` : ""}
   </div>`;
 
-  const branche = sq => {
+  const branche = (sq, avecId) => {
     const ms = sq.members || [];
     const tete = ms.filter(m => m.role === "leader" || m.role === "deputy");
     const reste = ms.filter(m => m.role !== "leader" && m.role !== "deputy");
-    return `<div class="og-col" id="og-${sq.id}">
+    return `<div class="og-col"${avecId ? ` id="og-${sq.id}"` : ""}>
       <div class="og-sq" data-ouvre-escadrille="${sq.id}" role="link" tabindex="0">${escadreCrestHtml(sq, "og-crest")}<div class="og-sqt"><div class="og-id"><b>${escapeHtml(sq.designation)}</b><span class="og-sils">${escadreSilhouettesHtml(sq)}</span></div><span class="og-ac">${escapeHtml((sq.aircraft || []).join(" · "))}</span></div></div>
       ${tete.length ? `<div class="og-head">${tete.map(escadrePiloteHtml).join("")}</div>` : ""}
       ${reste.length ? `<div class="og-mem">${reste.map(escadrePiloteHtml).join("")}</div>` : ""}
@@ -16633,12 +16653,21 @@ function escadreHtml(d){
       <div class="og-sq"><div class="og-sqt"><b>${escapeHtml(t("escadre_free"))}</b><span class="og-ac">${escapeHtml(t("escadre_free_sub"))}</span></div></div>
       <div class="og-mem">${libres.map(escadrePiloteHtml).join("")}</div>
     </div>` : "";
-  const organigramme = `<div class="framed">
+  const organigramme = `<div class="framed og-entier">
     <div class="sec ink">${escapeHtml(t("escadre_org_title"))}</div>
     <div class="og">
       <div class="og-top"><img src="${wingEmblemSrc()}" alt="" data-wing-emblem><b>${escapeHtml(designation)}</b><span class="og-n">${escapeHtml(activesN)} · ${escapeHtml(pilotesN(effectif))}</span></div>
-      <div class="og-rail">${actives.map(branche).join("")}${colLibres}</div>
+      <div class="og-rail">${actives.map(sq => branche(sq, true)).join("")}${colLibres}</div>
     </div>
+  </div>`;
+  // Lot « L'Escadre devient un carnet » : la double page « Organigramme » du carnet ouvert. Les colonnes se partagent au
+  // pli, max(1, ⌊n/2⌋) à gauche ; l'emblème et le compte tiennent sur la ligne du titre de gauche, et la ligne de droite
+  // garde la même hauteur, pour que les deux traits qui portent les colonnes se répondent.
+  const colonnesOg = actives.map(sq => branche(sq, false)).concat(colLibres ? [colLibres] : []);
+  const coupe = Math.max(1, Math.floor(colonnesOg.length / 2));
+  const demi = (liste, gauche) => `<div class="framed og-demi">
+    <div class="sec ink og-titre">${gauche ? `<img src="${wingEmblemSrc()}" alt="" data-wing-emblem>` : ""}<span>${escapeHtml(t("escadre_org_title"))}</span>${gauche ? `<span class="og-n">${escapeHtml(activesN)} · ${escapeHtml(pilotesN(effectif))}</span>` : ""}</div>
+    <div class="og"><div class="og-rail">${liste.join("")}</div></div>
   </div>`;
 
   // Lot « Les cartes DCS de chaque pilote » : la synthèse. Un groupe par escadrille active, puis les
@@ -16664,8 +16693,23 @@ function escadreHtml(d){
   const pied = `<tr class="cd-total"><th scope="row">${escapeHtml(t("cd_escadre"))}<span class="cd-sq-n">${tous.filter(declare).length}/${tous.length}</span></th>${colonnes.map(c => `<td>${nb(compte(tous, c))}</td>`).join("")}</tr>`;
   const cartes = `<div class="framed"><div class="sec ink">${escapeHtml(t("cd_escadre_titre"))}</div><div class="cd-defile"><table class="cd-tab"><thead><tr><th scope="col" class="cd-coin">${escapeHtml(t("cd_pilote"))}</th>${entete}</tr></thead><tbody>${lignes}</tbody><tfoot>${pied}</tfoot></table></div></div>`;
 
-  return idbar + etat + orbat + organigramme + cartes;
+  const intercalaire = (cle, libelle) => `<button type="button" data-es-onglet="${cle}" aria-pressed="${esOnglet === cle}">${escapeHtml(t(libelle))}</button>`;
+  const intercalaires = `<div class="intercalaires" role="group" aria-label="${escapeAttr(t("escadre_tabs_aria"))}">${intercalaire("ordre", "escadre_tab_orbat")}${intercalaire("org", "escadre_tab_org")}</div>`;
+  const reste = colonnesOg.slice(coupe);
+  return intercalaires + carnetPagesHtml(designation, "cart_title_escadre", idbar + etat + orbat + organigramme, cartes)
+    + `<div class="page g onglet-org">${demi(colonnesOg.slice(0, coupe), true)}</div><div class="page d onglet-org">${reste.length ? demi(reste, false) : ""}</div>`;
 }
+
+// Les deux intercalaires du carnet ouvert : le choix tient pendant la visite et ne s'écrit pas dans l'adresse. La vue porte
+// `.onglet-org` ; la feuille de style montre l'une ou l'autre double page, sans redessin.
+let esOnglet = "ordre";
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-es-onglet]");
+  if(!b) return;
+  esOnglet = b.dataset.esOnglet;
+  $("#view-escadrilles").classList.toggle("montre-org", esOnglet === "org");
+  document.querySelectorAll("[data-es-onglet]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.esOnglet === esOnglet)));
+});
 
 // Lot « Les cartes DCS de chaque pilote » : une ligne d'escadrille du tableau se déplie et se replie, au clic
 // et à Entrée quand elle a le focus.

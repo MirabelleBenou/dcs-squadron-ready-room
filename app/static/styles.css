@@ -155,6 +155,10 @@ html[data-theme="light"]{
      déclaration pour les deux thèmes : la couleur vient de --ink-stamp. */
   --mask-secret:url(/static/assets/img/rr_stamp_secret.webp);
   --mask-copie:url(/static/assets/img/rr_stamp_copie.webp);
+  /* Le carnet de l'Escadre : la toile de la couverture, la tranche du papier, l'ombre du pli. */
+  --toile:#2B2F1E;
+  --tranche:#5A5038;
+  --pli:rgba(0,0,0,.62);
 }
 /* Lot 1.3bis §4.1 — fond « chemise cartonnée ». --surface est déjà
    redéfini ci-dessus (sombre/clair) : rien d'autre à déclarer. La topbar
@@ -188,6 +192,9 @@ html[data-theme="light"] #modal-atterrissage{
   --paper-form-rule:color-mix(in srgb, var(--ink) 55%, transparent);
   /* Lot « L'appareil du vol » — idem sombre, valeur thème clair (rr_wire_light.webp). */
   --wire-ink:#1D2C50;
+  --toile:#4A4E33;
+  --tranche:#CDBF9A;
+  --pli:rgba(60,42,16,.42);
 }
 
 /* ===== Lot 1.2 — DA « Dossier OTAN » (module Débrief) — chassis imprimé =====
@@ -5109,3 +5116,130 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .av-seg{width:100%;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .av-seg button{flex:1;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur select.av-s{width:100%;font-size:var(--fs-base);padding:0 var(--sp-8);text-overflow:ellipsis;letter-spacing:-.05em;}
+
+/* ===================================================================
+   L'Escadre devient un carnet (rr-v2.0.1+26). Chaque écran à deux pages
+   écrit `.courant` (l'en-tête de la page droite), `.page.g` et `.page.d` ;
+   la vue porte alors `.carnet-ouvert`. Le palier seul décide : large et
+   grand écran, carnet ouvert sur deux pages ; intermédiaire, une page dans
+   la même couverture ; téléphone, rien ne change. Aucun script ne mesure.
+   =================================================================== */
+#screen-app[data-module="debrief"] :is(.courant,.intercalaires,.page.onglet-org,.collees){display:none;}
+#screen-app[data-module="debrief"] .page{display:contents;}
+/* Les marges entre deux cadres voisins ne passent pas la frontière d'une page. */
+#screen-app[data-module="debrief"] .page.d>:is(.framed,.duo):first-child{margin-top:var(--sp-16);}
+
+/* Les photos décollées des cadres : une bande au bas de leur page, sur aucun texte. */
+html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .collees{display:flex;flex:1 1 auto;align-items:center;justify-content:space-evenly;gap:var(--sp-24);padding-top:var(--sp-24);}
+html[data-layout="intermediate"] #screen-app[data-module="debrief"] .acc-collees{display:none;}
+#screen-app[data-module="debrief"] .collees>.rr-pc{position:relative;flex:0 1 230px;line-height:0;transform:rotate(var(--rot,0deg));filter:var(--decor-shadow);}
+#screen-app[data-module="debrief"] .collees>.rr-pc>img{display:block;width:100%;height:auto;}
+html:not([data-layout="compact"]) #view-pilotes #pilotes-mount .pil-id{display:flex;align-items:center;justify-content:center;}
+html:not([data-layout="compact"]) #view-pilotes #pilotes-mount .pil-id>.acc-photo{position:relative;top:auto;left:auto;transform:rotate(var(--rot,0deg));}
+
+/* La couverture, dès la tablette : la largeur du papier reste celle d'aujourd'hui. */
+html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .stage>.sheet{border:12px solid var(--toile);box-shadow:0 3px 14px rgba(0,0,0,.42),inset 0 0 0 2px var(--tranche),inset 0 0 110px var(--edge);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .stage>.sheet{border-width:14px;}
+html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .perfo{display:none;}
+html:not([data-layout="compact"]) #screen-app[data-module="debrief"] .stage>.sheet::before{content:"";position:absolute;top:0;bottom:0;left:0;width:22px;z-index:1;pointer-events:none;background:linear-gradient(90deg,var(--pli),transparent);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .mref{display:none;}
+html[data-layout="intermediate"] #screen-app[data-module="debrief"] .stage{padding-inline:calc(var(--sp-24) - 11px);}
+html[data-layout="large"] #screen-app[data-module="debrief"] .stage{padding-inline:calc(2.4rem - 13px);}
+html[data-layout="wide"] #screen-app[data-module="debrief"] .stage{padding-inline:calc(3rem - 13px);}
+
+/* Le carnet ouvert. La feuille est le carnet : trois rangées (en-têtes, pages, pied), le pli au milieu. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert{max-width:none;padding:var(--sp-12) 0 0;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .stage{max-width:1904px;padding:0 var(--sp-20) var(--sp-24);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .sheet{--marge:var(--sp-24);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr auto;column-gap:calc(2 * var(--marge));padding:var(--sp-16) var(--marge) var(--sp-24);}
+html[data-layout="wide"] #screen-app[data-module="debrief"] .view.carnet-ouvert .sheet{--marge:var(--sp-32);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .sheet::before{left:calc(50% - 28px);width:56px;background:linear-gradient(90deg,transparent,var(--pli) 50%,transparent);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert :is(.body,.body>div){display:contents;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cartouche{grid-area:1/1;container-type:inline-size;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .courant{grid-area:1/2;position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:var(--sp-16);padding-bottom:var(--sp-8);border-bottom:3px double var(--ink);color:var(--ink);}
+#screen-app[data-module="debrief"] .courant b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-display);font-size:var(--fs-lg);line-height:1.2;}
+#screen-app[data-module="debrief"] .courant span{flex:0 0 auto;font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.12em;text-transform:uppercase;line-height:1.6;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page{grid-area:2/2;display:flex;flex-direction:column;position:relative;z-index:2;min-width:0;padding-top:var(--sp-16);container-type:inline-size;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page.g{grid-area:2/1/4/2;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .sheet>.foot{grid-area:3/2;position:relative;z-index:2;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page>:first-child{margin-top:0;}
+/* Dans une page, une paire s'empile. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .duo{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-16);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .duo>*{margin:0;}
+#screen-app[data-module="debrief"] .page .duo>div:empty{display:none;}
+/* Les colonnes : la date ou l'heure à largeur fixe, l'étiquette du journal centrée, une même grille pour toutes les barres. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page :is(.li:not(.kv)>.d,.tlrow>.tt2){flex:0 0 7.4rem;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .tlrow>.tg{flex:0 0 5rem;text-align:center;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page :is(.bcat,.wpn){display:grid;grid-template-columns:44px 6.4rem minmax(0,1fr) 3.6rem 3rem;align-items:center;column-gap:var(--sp-8);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.wn{grid-column:1/3;min-width:0;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.tk{grid-column:3;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.wv{grid-column:4;text-align:right;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn>.pil-larg{grid-column:4/-1;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page :is(.bcat>.v,.wpn>.wp){grid-column:5;text-align:right;}
+/* L'écusson du vol : au milieu de l'en-tête de la page droite. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest{grid-area:1/2;left:50%;top:0;width:auto;height:100%;margin:0;transform:translateX(-50%) rotate(var(--crest-rot,-5deg));}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .sheet>.rr-crest>img{width:auto;height:100%;max-width:92px;object-fit:contain;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-flight.carnet-ouvert .courant b{max-width:calc(50% - 56px);}
+/* La tête d'une page : la méta passe entière sous le titre plutôt que de le tasser. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .idbar{flex-wrap:wrap;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .li.kv>.d{flex:0 0 11rem;}
+/* Le tableau des cartes : le code seul en tête de colonne, le nom restant lu et donné en `title`. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-col-nom{font-size:0;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .cd-tab :is(th,td){padding-inline:2px;min-width:0;}
+
+/* Les intercalaires, sur la tranche droite ; le choix est la classe `montre-org` de la vue. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .intercalaires{display:flex;flex-direction:column;gap:var(--sp-8);position:absolute;top:var(--sp-32);right:-30px;z-index:8;}
+#screen-app[data-module="debrief"] .intercalaires button{writing-mode:vertical-rl;width:44px;min-height:11rem;padding:var(--sp-12) 0;border:1px solid var(--tranche);border-left:0;border-radius:0 6px 6px 0;background:var(--toile);color:var(--tx-chemise);font-family:var(--font-label);font-weight:700;font-size:var(--fs-xs);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;}
+#screen-app[data-module="debrief"] .intercalaires button[aria-pressed="true"]{background:var(--knock) var(--paper-img);color:var(--ink);}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert:not(.montre-org) .page.onglet-org,
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert.montre-org .page:not(.onglet-org),
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .og-entier{display:none;}
+/* La double page « Organigramme » : une même ligne de titre des deux côtés, les deux traits à la même hauteur. */
+#screen-app[data-module="debrief"] .og-titre{min-height:2.75rem;}
+#screen-app[data-module="debrief"] .og-titre img{width:32px;height:32px;object-fit:contain;}
+#screen-app[data-module="debrief"] .og-titre .og-n{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;}
+#screen-app[data-module="debrief"] .og-demi .og-rail{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));}
+
+/* Un cartouche étroit : le bloc « NATO / COLD WAR » s'efface, puis le tampon passe en seconde ligne. */
+@container (max-width:600px){
+  #screen-app[data-module="debrief"] .cartouche .c-right{display:none;}
+}
+/* Sous 1100 px de fenêtre, le cartouche d'une page fait moins de 470 px : le tampon passe à la seconde ligne. */
+@media (max-width:1100px){
+  html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .cartouche{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 var(--sp-12);}
+  html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .c-tt{display:contents;}
+  html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .emb{grid-area:1/1/3/2;}
+  html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .c-title{grid-area:1/2/2/4;}
+  html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .c-sub{grid-area:2/2;align-self:center;line-height:1.3;}
+  html[data-layout="large"] #screen-app[data-module="debrief"] .view.carnet-ouvert .c-stamp{grid-area:2/3;width:100px;height:38px;}
+}
+/* Une page étroite. */
+@container (max-width:760px){
+  #view-session .page .rost-wrap{display:none;}
+  #view-session .page .rost-cards{display:flex;}
+  #view-session .page .rost-cards .hc{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--sp-12);row-gap:var(--sp-4);min-height:44px;}
+  #view-session .page .rost-cards .hc>.hpn{flex:1 1 0;min-width:0;margin:0;}
+  #view-session .page .rost-cards .hc::after{content:"";flex-basis:100%;order:2;}
+  #view-session .page .rost-cards .hc>.h-d{order:1;}
+  #view-session .page .rost-cards .hc>.hrow{margin:0;gap:var(--sp-4);}
+  #view-session .page .rost-cards .hc>:is(.h-ac,.h-t,.h-k,.h-s,.h-i){order:3;}
+  #view-session .page .rost-cards .hc>.rost-group-meta{order:4;flex-basis:100%;margin:0;}
+  #view-session .page .rost-cards .hrow>.hl{flex:0 0 auto;}
+  #view-session .page .rost-cards .hrow:is(.h-ac,.h-t,.h-i,.h-d)>.hl{display:none;}
+  #view-session .page .rost-cards .hrow:is(.h-k,.h-s)>.hl{order:1;text-transform:lowercase;}
+  #view-pilotes .page .pil-part>.stats{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #screen-app[data-module="debrief"] .page .pil-part .stat.jn1 .v{flex-wrap:wrap;}
+  #view-pilotes .page .idbar{align-items:center;}
+  #view-pilotes .page .mbr-tete{display:contents;}
+  #view-pilotes .page .mbr-tete>div:not(.pil-tampon){flex:1 1 60%;min-width:0;}
+  #view-pilotes .page .pil-tampon{order:1;}
+  #view-pilotes .page .idbar>.meta{order:2;flex:1 1 0;}
+}
+@container (max-width:640px){
+  #screen-app[data-module="debrief"] .page .cd-col-code{writing-mode:vertical-rl;transform:rotate(180deg);width:fit-content;margin:0 auto;line-height:1.1;}
+  #screen-app[data-module="debrief"] .page .cd-sq-n{display:block;margin-left:var(--sp-16);}
+  #screen-app[data-module="debrief"] .page .cd-pil th{white-space:normal;word-break:break-word;}
+}
+@container (max-width:560px){
+  #screen-app[data-module="debrief"] .page :is(.es-duo,.acc-missions){grid-template-columns:1fr;}
+  #screen-app[data-module="debrief"] .page .acc-missions::before{content:none;}
+}
