@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**DCS server: the agent version, instance by instance**
+- The "Agent version" box is redrawn: one line per subject, and the version running in each DCS instance, with what a new one is waiting for: a mission, or a start of DCS. It needs agent RRA-V1.11.0 or later.
+- "Switch to" designates a release and installs it within 5 minutes, without interrupting the running mission. "Update now" no longer waits for the hourly check.
+- On Discord, `/rr-agent version` answers at once, with the server and each instance.
+
 **Easier to read and to reach**
 - In a mission report, each flight in the roster opens from the keyboard: the pilot's name is a link.
 - On a large screen, the Command Center tabs are written in full.
