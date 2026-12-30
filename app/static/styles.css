@@ -4693,6 +4693,58 @@ html[data-layout="compact"] .station-tile{min-height:0;}
 html[data-layout="compact"] .station-body{margin-top:0;}
 html[data-layout="compact"] .station-tile .btn{margin-top:0;}
 
+/* Lot « La prochaine mission, à l'accueil » : la bande au-dessus des stations. */
+.pm{position:relative;width:100%;max-width:888px;display:grid;grid-template-columns:148px minmax(0,1fr) auto;text-align:left;border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--shadow);
+ background-color:var(--station-fond);background-image:linear-gradient(var(--station-voile),var(--station-voile)),var(--station-papier);background-size:auto,640px auto;color:var(--station-encre);}
+.pm-quand{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:var(--sp-12) var(--sp-8);border-right:1px solid var(--edge,rgba(0,0,0,.5));background:rgba(0,0,0,.16);font-family:var(--font-mono);}
+html[data-theme="light"] .pm-quand{background:rgba(138,90,16,.08);border-right-color:var(--border);}
+.pm-jour{font-size:var(--fs-sm);color:var(--station-encre-dim);text-transform:uppercase;letter-spacing:.06em;}
+.pm-heure{font-family:var(--font-title,Oswald);font-size:1.75rem;line-height:1.1;}
+.pm-dans{font-size:var(--fs-xs);color:var(--accent);}
+/* la hauteur plancher couvre une carte absente et, au téléphone, une réponse sur deux lignes : l'attente a la taille de la bande */
+.pm-corps{padding:var(--sp-12) var(--sp-16);min-width:0;min-height:7.25rem;display:flex;flex-direction:column;justify-content:center;gap:var(--sp-4);}
+.pm-k{font-family:var(--font-stencil);color:var(--accent);letter-spacing:.1em;font-size:var(--fs-xs);text-transform:uppercase;}
+/* le titre est un lien : sa cible dépasse d'une demi-ligne en haut et en bas, sans rien déplacer */
+.pm-lien{position:relative;text-decoration:none;color:var(--station-encre);}
+.pm-lien::after{content:"";position:absolute;inset:-12px 0;}
+.pm-t{font-family:var(--font-title,Oswald);font-size:var(--fs-xl);line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;}
+.pm-s{font-family:var(--font-mono);font-size:var(--fs-sm);line-height:1.4;color:var(--station-encre-dim);}
+.pm-s b{font-weight:600;color:var(--c);}
+.pm-act{display:flex;align-items:center;gap:var(--sp-8);padding:var(--sp-12) var(--sp-16) var(--sp-12) 0;}
+.pm-act .btn{white-space:nowrap;min-height:44px;}
+.pm-rep{display:flex;gap:var(--sp-8);}
+.pm-rep .btn::before{content:"";width:.6em;height:.6em;border-radius:50%;background:var(--c);}
+.pm .p{--c:var(--rsvp-present);}.pm .m{--c:var(--rsvp-maybe);}.pm .a{--c:var(--rsvp-absent-tx);}
+/* en attente, la place est tenue */
+.pm[aria-busy="true"]>*,.pm-att>*{visibility:hidden;}
+html[data-layout="compact"] .pm{grid-template-columns:112px minmax(0,1fr);max-width:480px;}
+html[data-layout="compact"] .pm-heure{font-size:1.35rem;}
+html[data-layout="compact"] .pm-t{font-size:var(--fs-lg);-webkit-line-clamp:1;}
+html[data-layout="compact"] .pm-s{font-size:var(--fs-xs);}
+html[data-layout="compact"] .pm-corps{padding:var(--sp-8) var(--sp-12);gap:2px;min-height:7rem;}
+html[data-layout="compact"] .pm-act{grid-column:1/-1;padding:var(--sp-8);border-top:1px solid var(--edge,rgba(0,0,0,.5));}
+html[data-layout="compact"] .pm-act .btn,html[data-layout="compact"] .pm-rep,html[data-layout="compact"] .pm-rep .btn{flex:1 1 0;justify-content:center;padding-inline:.4em;}
+/* au téléphone, sans bouton, le texte prend la place de la rangée : la bande garde sa hauteur */
+html[data-layout="compact"] .pm-nu>.pm-corps{min-height:calc(7rem + 61px);}
+/* le sous-titre cède sa place, l'identité et la déconnexion sur une ligne */
+#screen-landing:has(.pm) .landing-sub{display:none;}
+/* le lien du crédit, insécable, dépasse des deux côtés comme sans la bande, jamais de la fenêtre (`margin-inline`) */
+#landing-stations:has(.pm)>*,#landing-stations:has(.pm) .rr-credit{grid-column:1/-1;margin-inline:0;}
+#landing-stations:has(.pm)>.connected-pill{grid-column:1;align-self:center;justify-self:start;}
+#landing-stations:has(.pm)>#landing-logout{grid-column:2;margin:0;justify-self:end;}
+/* au téléphone, l'en-tête rend la place que prend la bande */
+html[data-layout="compact"] #screen-landing:has(.pm) .landing-logo{width:64px;height:64px;margin-bottom:var(--sp-8);}
+html[data-layout="compact"] #screen-landing:has(.pm) .landing-title{margin-bottom:var(--sp-12);}
+html[data-layout="compact"] #screen-landing:has(.pm){padding-top:var(--sp-16);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #landing-stations:has(.pm)>.external-tools{justify-self:center;}
+html[data-layout="compact"] #landing-stations:has(.pm){display:grid;grid-template-columns:1fr auto;gap:var(--sp-12);width:100%;max-width:480px;}
+/* au PC et à la tablette, les trois stations restent dans l'écran */
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-landing:has(.pm) .landing-title{margin-bottom:var(--sp-16);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #screen-landing:has(.pm) .landing-logo{width:104px;height:104px;margin-bottom:var(--sp-8);}
+html:is([data-layout="intermediate"],[data-layout="large"],[data-layout="wide"]) #landing-stations:has(.pm){display:grid;grid-template-columns:auto auto;justify-content:center;column-gap:var(--sp-12);row-gap:var(--sp-16);}
+@media (max-height:779.98px){html[data-layout="compact"] #screen-landing:has(.pm) .landing-eyebrow{display:none;}html[data-layout="compact"] #screen-landing:has(.pm){padding-top:var(--sp-8);}html[data-layout="compact"] #screen-landing:has(.pm) .landing-logo{width:52px;height:52px;}}
+html[data-layout="compact"] .pm-jour{font-size:var(--fs-xs);letter-spacing:0;white-space:nowrap;}
+
 /* rr-v1.3.0+39 — la fiche au téléphone. En-tête : l'icône de type passe sur la ligne du kicker (20 px), le titre part du
    bord du corps et prend toute la largeur (seule la croix réserve sa place), la date, « Récurrent » et la pastille des
    présences tiennent sur une ligne. Pied : une rangée (portée, Supprimer, Modifier), « Fermer » masqué (la croix ferme),

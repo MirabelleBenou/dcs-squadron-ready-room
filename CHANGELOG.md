@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Home: your next mission**
+- Above the stations, the home page shows your next mission: the date, the map, your answer and how many are present. Answer from there, or open the briefing and the mission map once they are uploaded.
+
 **Squadron: a notebook**
 - On a PC or a tablet in landscape, the Squadron module opens as a notebook: two facing pages use the whole screen, with far less scrolling. A tablet held upright shows one page in the same cover. On a very wide screen, the notebook grows with the window, text included.
 - In Squadrons, two dividers on the edge of the notebook switch between the order of battle, with the DCS maps, and the organisation chart. In your record, two dividers separate your career from your DCS maps.

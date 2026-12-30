@@ -233,6 +233,15 @@ const I18N = {
     fuseau_chez_vous:"soit {h} chez vous",
     fuseau_chez_vous_jour:"soit {h} le {d} chez vous",
     to_answer:"À répondre",
+    // Lot « La prochaine mission, à l'accueil » : la bande au-dessus des stations.
+    pm_titre:"Prochaine mission",
+    pm_demain:"demain",
+    pm_dans:"dans {n} jours",
+    pm_commencee:"commencée",
+    pm_vous:"Vous : {etat}",
+    pm_present_un:"{n} présent",
+    pm_presents:"{n} présents",
+    pm_briefings:"Briefings · {n}",
     my_answer:"Ma réponse",
     my_choices:"Mes choix",
     prefs_facultatif:"facultatif",
@@ -2146,6 +2155,15 @@ const I18N = {
     fuseau_chez_vous:"{h} your time",
     fuseau_chez_vous_jour:"{h} on {d} your time",
     to_answer:"To answer",
+    // Lot « La prochaine mission, à l'accueil » : la bande au-dessus des stations.
+    pm_titre:"Next mission",
+    pm_demain:"tomorrow",
+    pm_dans:"in {n} days",
+    pm_commencee:"started",
+    pm_vous:"You: {etat}",
+    pm_present_un:"{n} present",
+    pm_presents:"{n} present",
+    pm_briefings:"Briefings · {n}",
     my_answer:"My answer",
     my_choices:"My choices",
     prefs_facultatif:"optional",
@@ -5097,6 +5115,7 @@ function setLang(lang){
   $("#back-to-landing").setAttribute("aria-label", t("back"));
   $("#back-to-landing").setAttribute("title", t("back"));
   renderGuestStrip();
+  pmDessiner();   // lot « La prochaine mission, à l'accueil » : la bande se retraduit sur place, sans relecture
   renderInvitesChamp();
   renderAll();
   // Lot « La fenêtre d'un évènement réorganisée » : fiche ouverte, les puces de « Mes choix » et son résumé se retraduisent.
@@ -5234,6 +5253,8 @@ async function flushRefetch(){
   pendingRefetch = { events:false, presences:false, lastEventId:null, lastOccDate:null, report:false, lastReportSessionId:null, depots:false, lastDepotsEventId:null, lastDepotsOccDate:null };
 
   const appVisible = !$("#screen-app").classList.contains("hidden");
+  // Lot « La prochaine mission, à l'accueil » : aux stations, la bande se relit.
+  if(!appVisible && (doEvents || doPresences || doDepots)) pmLire();
   if(appVisible && (doEvents || doPresences)){
     await refreshCurrentCalendarView();
     // Lot 4 §4 : le hebdo doit se rafraîchir en direct dès lors qu'il est
@@ -24343,7 +24364,9 @@ function rrAfficher(et, opts){
       fen = (opts && opts.sansFen) ? null : rrFenNorm(et);
     } else {
       $("#screen-app").classList.add("hidden");
+      const revient = !pmStations();
       $("#screen-landing").classList.remove("hidden");
+      if(revient){ pmGardee = null; pmLire(); }   // lot « La prochaine mission, à l'accueil »
     }
     Object.keys(RR_CADRES).forEach(o=>{
       if(fen && RR_FEN[fen.t].o === o) return;
@@ -24484,7 +24507,180 @@ function toastChefSansRole(genre){
   showToast(t("cc_station_sans_role_toast").split("{squadron}").join(ME.command_rank.squadron), genre);   // lot « Le retour et l'adresse » : « erreur » à l'ouverture par l'adresse
 }
 
+/* ---------- Lot « La prochaine mission, à l'accueil » : la bande au-dessus des stations ----------
+   `GET /api/events` d'hier à dans quatorze jours (jours de l'escadre) ; la mission montrée est la plus proche de
+   maintenant parmi les miennes. La clé `rr_prochaine` dit si la dernière visite avait une bande : sa place est alors
+   tenue dès le chargement. Une relecture garde la bande affichée ; la dernière lecture demandée l'emporte (`pmSeq`). */
+const PM_CLE = "rr_prochaine";
+const PM_HEURE = 3600*1000;
+const PM_REPONSES = {present:["✓","p"], maybe:["~","m"], absent:["✗","a"]};
+let pmBande = null;    // null (pas de bande) · {attente:true} · {occ, depots} (`depots` : undefined en lecture, null sans bouton)
+let pmSeq = 0;
+let pmGardee = null;   // l'occurrence à laquelle la bande vient de répondre « Absent » : montrée jusqu'au retour aux stations
+let pmEnvoi = false;   // un seul `PUT` à la fois
+
+function pmStations(){ return !$("#screen-landing").classList.contains("hidden"); }
+function pmCleLue(){ try { return localStorage.getItem(PM_CLE) === "1"; } catch(e){ return false; } }
+function pmCleEcrire(oui){
+  try { if(oui) localStorage.setItem(PM_CLE, "1"); else localStorage.removeItem(PM_CLE); } catch(e){ /* stockage indisponible */ }
+}
+function pmChoisir(occs, maintenant){
+  const gardee = occs.find(o=> occKey(o.event_id, o.occ_date) === pmGardee);
+  if(gardee) return gardee;
+  const ecart = o=> Math.abs(Date.parse(o.start_at_utc) - maintenant);
+  return occs.filter(o=>{
+    const debut = Date.parse(o.start_at_utc);
+    if(!isStructuredType(o.type) || debut < maintenant - 12*PM_HEURE || debut > maintenant + 14*24*PM_HEURE) return false;
+    return o.my_state ? o.my_state !== "absent" : debut > maintenant;
+  }).sort((a, b)=> ecart(a) - ecart(b) || Date.parse(b.start_at_utc) - Date.parse(a.start_at_utc))[0] || null;
+}
+async function pmLire(){
+  if(!ME || estInviteEcran() || !pmStations()) return;
+  const seq = ++pmSeq;
+  const du = dateDuJour(jourDeLEscadre()), au = dateDuJour(jourDeLEscadre());
+  du.setDate(du.getDate() - 1);
+  au.setDate(au.getDate() + 14);
+  let occ;
+  try {
+    const liste = await apiFetch(`/api/events?from=${toISODate(du)}&to=${toISODate(au)}`);
+    if(seq !== pmSeq) return;
+    occ = pmChoisir(liste || [], Date.now());
+  } catch(e){
+    if(seq === pmSeq){ pmBande = null; pmDessiner(); }   // la clé est gardée
+    return;
+  }
+  if(!occ){ pmCleEcrire(false); pmBande = null; pmDessiner(); return; }
+  const inscrit = occ.my_state === "present" || occ.my_state === "maybe";
+  // La même occurrence relue garde ses boutons jusqu'à la nouvelle réponse des dépôts.
+  const avant = pmBande && pmBande.inscrit && occKey(pmBande.occ.event_id, pmBande.occ.occ_date) === occKey(occ.event_id, occ.occ_date)
+    ? pmBande.depots : undefined;
+  pmBande = {occ, inscrit, depots: inscrit ? avant : null};
+  pmCleEcrire(true);
+  pmDessiner();
+  if(!inscrit || !pmStations()) return;
+  let depots = null;
+  try {
+    const rep = await apiFetch(`/api/events/${occ.event_id}/occurrences/${occ.occ_date}/depots`);
+    const tous = (rep && rep.lecteur && rep.depots) || [];
+    const briefings = tous.filter(d=> d.kind === "briefing");
+    const carte = tous.some(d=> d.kind === "paquet" || d.kind === "calque");
+    if(briefings.length || carte) depots = {briefings, carte};
+  } catch(e){ /* lecture en échec : pas de bouton */ }
+  if(seq !== pmSeq) return;
+  pmBande.depots = depots;
+  pmDessiner();
+}
+// Au démarrage : la lecture part dès que `ME` est là, si l'adresse mène aux stations.
+function pmDemarrer(gardee){
+  if(estInviteEcran()){ pmBande = null; pmDessiner(); return; }
+  const s = history.state;
+  const mod = rrEtatValide(s) ? s.mod : rrLire(location.hash || gardee).mod;
+  const m = mod ? RR_MODULES[mod] : null;
+  if(!m || (m.refus && m.refus())) pmLire();
+}
+function pmActionsHtml(occ, depots){
+  if(!occ.my_state){
+    return `<div class="pm-act"><div class="pm-rep">` + ["present", "maybe", "absent"].map(etat=>
+      `<button type="button" class="btn btn-sm ${PM_REPONSES[etat][1]}" data-pm="${etat}">${escapeHtml(t("rsvp_" + etat))}</button>`
+    ).join("") + `</div></div>`;
+  }
+  if(occ.my_state === "absent" || depots === null) return "";
+  // En lecture : la place des boutons est tenue.
+  if(!depots) return `<div class="pm-act pm-att"><span class="btn btn-sm">${escapeHtml(t("depots_section_briefing"))}</span></div>`;
+  const fiche = escapeAttr(rrAdresseEcran("planif", "fiche", {ev: occ.event_id, date: occ.occ_date}));
+  const onglet = `target="_blank" rel="noopener noreferrer"`;
+  let html = "";
+  if(depots.briefings.length === 1){
+    const d = depots.briefings[0];
+    html += `<a class="btn btn-sm" data-pm="briefing" href="/api/depots/${encodeURIComponent(d.id)}" ${onglet} aria-label="${escapeAttr(escFill(t("depots_ouvrir_briefing"), {nom: callsign(d.par.nom)}))}">${escapeHtml(t("depots_section_briefing"))}</a>`;
+  } else if(depots.briefings.length){
+    html += `<a class="btn btn-sm" data-pm="briefing" data-pm-fiche href="${fiche}">${escapeHtml(escFill(t("pm_briefings"), {n: depots.briefings.length}))}</a>`;
+  }
+  if(depots.carte){
+    html += `<a class="btn btn-sm" data-pm="carte" href="/outils/mission-map/?event=${encodeURIComponent(occ.event_id)}&amp;occ=${encodeURIComponent(occ.occ_date)}" ${onglet} aria-label="${escapeAttr(t("depots_carte") + " · " + t("depots_ouvrir_carte"))}">${escapeHtml(t("carte_cta"))}</a>`;
+  }
+  return `<div class="pm-act">${html}</div>`;
+}
+function pmCompte(n){ return escFill(t(n > 1 ? "pm_presents" : "pm_present_un"), {n}); }
+function pmContenuHtml(occ, quand, reponse, actions){
+  const titre = escapeAttr(occ.title);
+  return `<div class="pm-quand"><span class="pm-jour">${escapeHtml(quand.jour)}</span><span class="pm-heure">${escapeHtml(quand.heure)}</span><span class="pm-dans">${escapeHtml(quand.dans)}</span></div>`
+    + `<div class="pm-corps"><span class="pm-k" id="pm-k">${escapeHtml(t("pm_titre"))}</span>`
+    + `<a class="pm-lien" data-pm="titre" data-pm-fiche href="${escapeAttr(rrAdresseEcran("planif", "fiche", {ev: occ.event_id, date: occ.occ_date}))}" title="${titre}"><span class="pm-t">${escapeHtml(occ.title)}</span></a>`
+    + (occ.map_name ? `<span class="pm-s">${carteNomHtml(occ.map_name)}</span>` : "")
+    + `<span class="pm-s">${reponse} · ${escapeHtml(pmCompte((occ.presence_counts || {}).present || 0))}</span></div>`
+    + actions;
+}
+// La bande en attente : les lignes et les dimensions de la vraie (un titre d'une ligne), rien de visible.
+function pmAttenteHtml(){
+  const occ = {title:"—", map_name:"—", presence_counts:{present:10}, event_id:"", occ_date:""};
+  const reponse = escapeHtml("✓ " + escFill(t("pm_vous"), {etat: t("rsvp_present").toLocaleLowerCase()}));
+  return pmContenuHtml(occ, {jour:"—", heure:"—", dans:"—"}, reponse,
+    `<div class="pm-act"><span class="btn btn-sm">${escapeHtml(t("depots_section_briefing"))}</span></div>`);
+}
+function pmBandeHtml(occ, depots){
+  const debut = Date.parse(occ.start_at_utc);
+  const jours = Math.round((Date.parse(occ.occ_date) - Date.parse(jourDeLEscadre())) / (24*PM_HEURE));
+  const quand = {
+    jour: new Date(occ.occ_date + "T12:00:00Z").toLocaleDateString(currentLang === "fr" ? "fr-FR" : "en-GB",
+      {weekday:"short", day:"numeric", month:"short", timeZone:"UTC"}),
+    heure: fmtParisTime(occ.start_at_utc),
+    dans: debut <= Date.now() ? t("pm_commencee") : jours <= 0 ? t("today").toLocaleLowerCase()
+      : jours === 1 ? t("pm_demain") : escFill(t("pm_dans"), {n: jours}),
+  };
+  const r = PM_REPONSES[occ.my_state];
+  const reponse = r
+    ? `<b class="${r[1]}"><span aria-hidden="true">${r[0]}</span> ${escapeHtml(escFill(t("pm_vous"), {etat: t("rsvp_" + occ.my_state).toLocaleLowerCase()}))}</b>`
+    : escapeHtml(t("to_answer"));
+  return pmContenuHtml(occ, quand, reponse, pmActionsHtml(occ, depots));
+}
+function pmDessiner(){
+  const zone = $("#landing-stations");
+  let el = zone.querySelector(".pm");
+  if(!pmBande){ if(el) el.remove(); return; }
+  if(!el){
+    el = document.createElement("section");
+    el.setAttribute("aria-labelledby", "pm-k");
+    zone.insertBefore(el, zone.querySelector(".stations-grid"));
+  }
+  const focus = el.contains(document.activeElement) ? document.activeElement.dataset.pm : null;
+  el.innerHTML = pmBande.attente ? pmAttenteHtml() : pmBandeHtml(pmBande.occ, pmBande.depots);
+  el.className = el.querySelector(".pm-act") ? "pm" : "pm pm-nu";
+  rrOccupe(el, !!pmBande.attente);
+  // Le focus reste dans la bande : sur le même geste, sinon sur le titre.
+  if(focus) (el.querySelector(`[data-pm="${focus}"]`) || el.querySelector(".pm-lien")).focus();
+}
+async function pmRepondre(etat){
+  if(pmEnvoi || !pmBande || !pmBande.occ) return;
+  const {event_id, occ_date} = pmBande.occ;
+  pmEnvoi = true;
+  pmGardee = etat === "absent" ? occKey(event_id, occ_date) : null;
+  try {
+    await apiFetch("/api/presences", {
+      method:"PUT",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({event_id, occ_date, state: etat})
+    });
+    showToast(t("rsvp_" + etat) + " ✓");
+    await pmLire();
+  } catch(e){
+    pmGardee = null;
+    showToast(t("error_generic"), "erreur");
+  } finally {
+    pmEnvoi = false;
+  }
+}
+function initProchaine(){
+  if(pmCleLue()){ pmBande = {attente:true}; pmDessiner(); }
+  $("#landing-stations").addEventListener("click", (e)=>{
+    const bouton = e.target.closest(".pm button[data-pm]");
+    if(bouton) pmRepondre(bouton.dataset.pm);
+  });
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible") pmLire(); });
+}
+
 function initLanding(){
+  initProchaine();   // lot « La prochaine mission, à l'accueil »
   $("#discord-signin").addEventListener("click", ()=>{ window.location.href = "/auth/login"; });
   $("#station-planif-open").addEventListener("click", ()=>{
     $("#screen-app").dataset.module = "planif";
@@ -24588,7 +24784,7 @@ function wireStaticUI(){
   // avec Ctrl, ⌘, Maj ou un autre bouton, le navigateur ouvre l'adresse à sa façon.
   document.addEventListener("click", (e)=>{
     if(e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    const a = e.target && e.target.closest ? e.target.closest("#fiche-soiree a.soiree-ligne, .soiree-note a") : null;
+    const a = e.target && e.target.closest ? e.target.closest("#fiche-soiree a.soiree-ligne, .soiree-note a, .pm a[data-pm-fiche]") : null;
     if(!a) return;
     e.preventDefault();
     rrOuvrirLien(rrLire(a.getAttribute("href")));
@@ -24913,6 +25109,7 @@ async function init(){
   syncWingConfigSuite();
   // Lot « Le miroir des tuiles DCS » : juste après, sans attente ; muette.
   syncCartesSuite();
+  pmDemarrer(adresseGardee);   // lot « La prochaine mission, à l'accueil » : sans attente
   applyWingIdentity(false); // lot « L'écran Escadre du Centre » : setLang(initialLang()) suit plus bas
   await loadLibelles(); // lot « Les référentiels » : avant tout rendu du Débrief
 
