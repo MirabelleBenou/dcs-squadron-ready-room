@@ -60,12 +60,32 @@ def test_la_bande_montre_la_mission_la_plus_proche_parmi_les_miennes(ecran):
     _relire(v.page)
     bande.locator(".pm-t").filter(has_text="Vol apres").wait_for()
     assert "~ Vous : peut-être · 1 présent" in bande.inner_text() and "1 présents" not in bande.inner_text()
+    page = v.page
+
+    def lire(*liste):
+        occs[:] = liste
+        with page.expect_response("**/api/events?*"):
+            _relire(page)
+        page.wait_for_timeout(150)
+        return page.locator(".pm-t").all_inner_texts()
+
+    reste = list(occs)
+    assert lire(_occ("tot", -13, etat="present")) == [] and lire(_occ("tard", 15 * 24, etat="present")) == []
+    assert lire(_occ("dedans", -11, etat="present")) == ["Vol dedans"]
+    assert lire(_occ("bord", 14 * 24 - 1)) == ["Vol bord"]
+    maintenant = datetime.now(timezone.utc).replace(microsecond=0)
+    page.clock.set_fixed_time(maintenant)
+    paire = [_occ("avant", 0, etat="present"), _occ("avenir", 0, etat="present")]
+    for occ, heures in zip(paire, (-2, 2)):
+        occ["start_at_utc"] = (maintenant + timedelta(hours=heures)).isoformat()
+    assert lire(*paire) == ["Vol avenir"]
+    lire(*reste)
     v.page.click("#landing-settings-btn")
     v.page.click("#landing-theme-control [data-lang='en']")
     assert "Next mission".upper() in bande.inner_text().upper() and "You: maybe · 1 present" in bande.inner_text()
 
 
-def test_repondre_envoie_un_seul_put_et_absent_reste_jusqu_au_retour(ecran):
+def test_repondre_et_relire_aux_stations_la_derniere_lecture_l_emporte(ecran):
     proche, suivante = _occ("proche", 30, titre="Proche"), _occ("suivante", 60, titre="Suivante")
     occs = [proche, suivante]
     v = ecran("", reponses={"/api/events": occs, "/api/presences": {}})
@@ -92,6 +112,41 @@ def test_repondre_envoie_un_seul_put_et_absent_reste_jusqu_au_retour(ecran):
     v.page.click("#back-to-landing")
     v.page.locator(".pm-t").filter(has_text="Suivante").wait_for()
 
+    # Le temps réel relit aux stations seulement, et la dernière lecture demandée l'emporte.
+    v = ecran("", reponses={"/api/events": [_occ("flux", 30, titre="Flux")]})
+    page = v.page
+    page.add_init_script("window.EventSource = class { constructor(){ window.__flux = this; } close(){} };")
+    lues = []
+    hier = (datetime.now(PARIS).date() - timedelta(days=1)).isoformat()
+    page.on("request", lambda r: lues.append(r.url) if f"/api/events?from={hier}&" in r.url else None)
+    page.reload()
+    page.locator(".pm-rep").wait_for()
+    signal = ("window.__flux.onmessage({data: JSON.stringify("
+              "{type: 'invalidate', scope: 'presences', event_id: 'flux', occ_date: ''})})")
+    avant = len(lues)
+    page.evaluate(signal)
+    page.wait_for_timeout(700)
+    assert len(lues) == avant + 1
+    page.click("#station-planif-open")
+    page.evaluate(signal)
+    page.wait_for_timeout(700)
+    assert len(lues) == avant + 1
+    page.click("#back-to-landing")
+    page.locator(".pm-rep").wait_for()
+    page.wait_for_timeout(300)
+
+    retenues = []
+    page.route("**/api/events?*", lambda r: retenues.append(r))
+    for _ in range(2):
+        _relire(page)
+        page.wait_for_timeout(150)
+    assert len(retenues) == 2
+    for rang, titre in ((1, "Seconde"), (0, "Premiere")):
+        retenues[rang].fulfill(status=200, content_type="application/json",
+                               body=json.dumps([_occ("flux", 30, titre=titre)]))
+        page.wait_for_timeout(300)
+        assert page.locator(".pm-t").inner_text() == "Seconde"
+
 
 def test_les_boutons_suivent_les_depots_de_l_occurrence(ecran):
     occ = _occ("depots", 30, etat="present")
@@ -115,6 +170,9 @@ def test_les_boutons_suivent_les_depots_de_l_occurrence(ecran):
     assert actions.first.get_attribute("href") == f"#planif/evenement/depots/{occ['occ_date']}"
     assert actions.last.get_attribute("href") == f"/outils/mission-map/?event=depots&occ={occ['occ_date']}"
     assert apres([_depot("c", "calque")]) == ["Carte"]
+    page.route("**/depots", lambda r: r.fulfill(status=500, body="{}"))
+    assert apres([]) == ["Carte"]
+    page.unroute("**/depots")
     lues = v.demandes.count(_chemin_depots(occ))
     occ["my_state"] = None
     _relire(page)
@@ -135,12 +193,14 @@ def test_ni_invite_ni_mission_ni_lecture_en_echec_l_accueil_ne_change_pas(ecran)
     accueil_nu(v.page)
     urls = []
     v.page.on("request", lambda r: urls.append(r.url))
+    v.page.evaluate("localStorage.setItem('rr_prochaine', '1')")
     v.page.reload()
     v.page.wait_for_load_state("networkidle")
     _relire(v.page)
     accueil_nu(v.page)
     hier = (datetime.now(PARIS).date() - timedelta(days=1)).isoformat()
     assert [u for u in urls if f"from={hier}&" in u and "/api/events?" in u] == []
+    assert v.page.evaluate("localStorage.getItem('rr_prochaine')") is None
 
     occs = [_occ("vue", 30)]
     v = ecran("", reponses={"/api/events": occs})
@@ -148,7 +208,11 @@ def test_ni_invite_ni_mission_ni_lecture_en_echec_l_accueil_ne_change_pas(ecran)
     cle = "localStorage.getItem('rr_prochaine')"
     assert v.page.evaluate(cle) == "1"
     v.page.route("**/api/events?*", lambda r: r.fulfill(status=500, body="{}"))
-    _relire(v.page)
+    with v.page.expect_response("**/api/events?*"):
+        _relire(v.page)
+    v.page.wait_for_timeout(300)
+    assert v.page.locator(".pm-rep button").count() == 3   # à la relecture, la bande reste
+    v.page.reload()                                        # au premier chargement, pas de bande
     accueil_nu(v.page)
     assert v.page.evaluate(cle) == "1"
     v.page.unroute("**/api/events?*")
@@ -173,6 +237,7 @@ def test_la_place_est_tenue_et_les_stations_restent_entieres(ecran):
             retenues.clear()
             page.reload()
             page.locator(".pm[aria-busy='true']").wait_for()
+            assert page.locator(".pm-act .btn").count() == 2   # la place de « Briefing » et de « Carte »
             page.wait_for_timeout(600)
             attente = page.evaluate(hauts)
             for route in retenues:

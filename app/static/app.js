@@ -24510,7 +24510,8 @@ function toastChefSansRole(genre){
 /* ---------- Lot « La prochaine mission, à l'accueil » : la bande au-dessus des stations ----------
    `GET /api/events` d'hier à dans quatorze jours (jours de l'escadre) ; la mission montrée est la plus proche de
    maintenant parmi les miennes. La clé `rr_prochaine` dit si la dernière visite avait une bande : sa place est alors
-   tenue dès le chargement. Une relecture garde la bande affichée ; la dernière lecture demandée l'emporte (`pmSeq`). */
+   tenue dès le chargement. Une relecture garde la bande affichée, même en échec ; la dernière lecture demandée l'emporte
+   (`pmSeq`). */
 const PM_CLE = "rr_prochaine";
 const PM_HEURE = 3600*1000;
 const PM_REPONSES = {present:["✓","p"], maybe:["~","m"], absent:["✗","a"]};
@@ -24546,7 +24547,10 @@ async function pmLire(){
     if(seq !== pmSeq) return;
     occ = pmChoisir(liste || [], Date.now());
   } catch(e){
-    if(seq === pmSeq){ pmBande = null; pmDessiner(); }   // la clé est gardée
+    if(seq !== pmSeq) return;
+    // Une bande affichée reste telle quelle, boutons compris ; seule la bande en attente se retire. La clé est gardée.
+    if(pmBande && pmBande.attente){ pmBande = null; pmDessiner(); }
+    else if(pmBande && pmBande.depots === undefined){ pmBande.depots = null; pmDessiner(); }   // une lecture des dépôts dépassée
     return;
   }
   if(!occ){ pmCleEcrire(false); pmBande = null; pmDessiner(); return; }
@@ -24565,18 +24569,22 @@ async function pmLire(){
     const briefings = tous.filter(d=> d.kind === "briefing");
     const carte = tous.some(d=> d.kind === "paquet" || d.kind === "calque");
     if(briefings.length || carte) depots = {briefings, carte};
-  } catch(e){ /* lecture en échec : pas de bouton */ }
+  } catch(e){ depots = avant || null; }   // en échec : la même occurrence garde ses boutons, sinon aucun
   if(seq !== pmSeq) return;
   pmBande.depots = depots;
   pmDessiner();
 }
 // Au démarrage : la lecture part dès que `ME` est là, si l'adresse mène aux stations.
 function pmDemarrer(gardee){
-  if(estInviteEcran()){ pmBande = null; pmDessiner(); return; }
+  if(estInviteEcran()){ pmCleEcrire(false); pmBande = null; pmDessiner(); return; }
   const s = history.state;
   const mod = rrEtatValide(s) ? s.mod : rrLire(location.hash || gardee).mod;
   const m = mod ? RR_MODULES[mod] : null;
   if(!m || (m.refus && m.refus())) pmLire();
+}
+// La place tenue pendant une lecture : celle de « Briefing » et de « Carte ».
+function pmPlaceHtml(){
+  return ["depots_section_briefing", "carte_cta"].map(cle=> `<span class="btn btn-sm">${escapeHtml(t(cle))}</span>`).join("");
 }
 function pmActionsHtml(occ, depots){
   if(!occ.my_state){
@@ -24586,7 +24594,7 @@ function pmActionsHtml(occ, depots){
   }
   if(occ.my_state === "absent" || depots === null) return "";
   // En lecture : la place des boutons est tenue.
-  if(!depots) return `<div class="pm-act pm-att"><span class="btn btn-sm">${escapeHtml(t("depots_section_briefing"))}</span></div>`;
+  if(!depots) return `<div class="pm-act pm-att">${pmPlaceHtml()}</div>`;
   const fiche = escapeAttr(rrAdresseEcran("planif", "fiche", {ev: occ.event_id, date: occ.occ_date}));
   const onglet = `target="_blank" rel="noopener noreferrer"`;
   let html = "";
@@ -24615,8 +24623,7 @@ function pmContenuHtml(occ, quand, reponse, actions){
 function pmAttenteHtml(){
   const occ = {title:"—", map_name:"—", presence_counts:{present:10}, event_id:"", occ_date:""};
   const reponse = escapeHtml("✓ " + escFill(t("pm_vous"), {etat: t("rsvp_present").toLocaleLowerCase()}));
-  return pmContenuHtml(occ, {jour:"—", heure:"—", dans:"—"}, reponse,
-    `<div class="pm-act"><span class="btn btn-sm">${escapeHtml(t("depots_section_briefing"))}</span></div>`);
+  return pmContenuHtml(occ, {jour:"—", heure:"—", dans:"—"}, reponse, `<div class="pm-act">${pmPlaceHtml()}</div>`);
 }
 function pmBandeHtml(occ, depots){
   const debut = Date.parse(occ.start_at_utc);

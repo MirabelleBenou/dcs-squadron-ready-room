@@ -4697,7 +4697,9 @@ html[data-layout="compact"] .station-tile .btn{margin-top:0;}
 .pm{position:relative;width:100%;max-width:888px;display:grid;grid-template-columns:148px minmax(0,1fr) auto;text-align:left;border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--shadow);
  background-color:var(--station-fond);background-image:linear-gradient(var(--station-voile),var(--station-voile)),var(--station-papier);background-size:auto,640px auto;color:var(--station-encre);}
 .pm-quand{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:var(--sp-12) var(--sp-8);border-right:1px solid var(--edge,rgba(0,0,0,.5));background:rgba(0,0,0,.16);font-family:var(--font-mono);}
-html[data-theme="light"] .pm-quand{background:rgba(138,90,16,.08);border-right-color:var(--border);}
+html[data-theme="light"] .pm-quand{background:none;border-right-color:var(--border);}
+/* en clair, la même encre un ton plus bas : 4,5:1 jusque sur le grain le plus sombre du papier */
+html[data-theme="light"] .pm{--accent:#7E520E;--rsvp-maybe:#7E520E;}
 .pm-jour{font-size:var(--fs-sm);color:var(--station-encre-dim);text-transform:uppercase;letter-spacing:.06em;}
 .pm-heure{font-family:var(--font-title,Oswald);font-size:1.75rem;line-height:1.1;}
 .pm-dans{font-size:var(--fs-xs);color:var(--accent);}
