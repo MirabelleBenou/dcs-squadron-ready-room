@@ -22,7 +22,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - In Squadrons, two dividers on the edge of the notebook switch between the order of battle, with the DCS maps, and the organisation chart. In your record, two dividers separate your career from your DCS maps.
 - The flight sheet puts what was counted first (summary, loadout, accuracy, kills), then what happened (log, threats), on phones too. A line drawing of the aircraft heads the summary when there is one.
 - On a PC or a tablet, a session shows a line drawing of each type of aircraft flown, with its number of flights.
-- Missions and Campaigns join the notebook: the list on the left, the sheet of the one you pick on the right; tap it again to open it. On every screen, a mission takes one line, with the outlines of its aircraft.
+- Missions and Campaigns join the notebook: the list on the left, the sheet of the one you pick on the right; tap it again to open it. Both pages scroll together, and the sheet you pick comes to the top of the screen. On every screen, a mission takes one line, with the outlines of its aircraft.
 - Administrators delete a mission from its sheet, or from "Edit" in the session: the bin leaves the list.
 - Columns, bars and headings line up from one block to the next, and a photo never covers a line of text.
 - The F-104 joins the aircraft of squadrons and sign-ups, with its drawings. Debriefings count a destroyed F-104G as an aircraft instead of an unknown type, in past sessions too.
