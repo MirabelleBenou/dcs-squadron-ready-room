@@ -36,7 +36,7 @@ import uuid
 
 from app import agent as agent_mod
 from app import agent_etat, agent_missions, agent_ordres, agent_rapport, agent_versions
-from app import appel, connexion_secours, crests, effectif, relances, reglages, sauvegardes, sauvegardes_auto
+from app import appel, connexion_secours, crests, discord_etat, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     _app_access_role_ids,
     echeance_initiale,
@@ -4696,12 +4696,26 @@ async def lire_reglages(
     db: AsyncSession = Depends(get_db),
 ):
     """Les quinze réglages en base, dans l'ordre des définitions ; jamais un secret en
-    clair. Administrateur seul."""
+    clair. Administrateur seul.
+
+    Lot « L'état chez Discord » : `discord` dit ce que Discord a accepté ou refusé, sans l'appeler."""
     _admin_seul(user)
     return {
         "cle_presente": reglages.cle_valide(settings.CONFIG_KEY),
         "reglages": [await _element_reglage(db, d) for d in reglages.DEFINITIONS],
+        "discord": discord_etat.instantane(),
     }
+
+
+@router.post("/reglages/discord/essai")
+async def essayer_discord(user: dict = Depends(get_current_user)):
+    """Lot « L'état chez Discord » : joue maintenant le passage de la boucle (`discord_etat.passage`), attend son
+    résultat et rend l'état. 409 `rien_a_essayer` quand aucun sujet n'est essayable. Administrateur seul."""
+    _admin_seul(user)
+    if not any(discord_etat.essayable(sujet) for sujet in discord_etat.SUJETS):
+        raise HTTPException(status_code=409, detail={"code": "rien_a_essayer"})
+    await discord_etat.passage()
+    return {"discord": discord_etat.instantane()}
 
 
 @router.get("/reglages/modeles")

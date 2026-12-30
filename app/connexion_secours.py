@@ -32,7 +32,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent as agent_mod
-from app import taches
+from app import discord_etat, taches
 from app.auth import _app_access_role_ids, _ouvrir_session, has_app_access
 from app.command import journal
 from app.config import settings
@@ -248,10 +248,13 @@ async def _plusieurs_serveurs() -> bool | None:
 
 
 async def _declarer(commandes: list[tuple[str, dict]]) -> None:
-    """Un `POST` par commande, un journal chacune ; ne propage jamais d'exception."""
+    """Un `POST` par commande, un journal chacune ; ne propage jamais d'exception.
+
+    Lot « L'état chez Discord » : la réponse à `readyroom`, et à elle seule, se note (`discord_etat.noter_commande`)."""
     from app.discord_rsvp import _bot_request
 
     for nom, commande in commandes:
+        reponse = None
         try:
             reponse = await _bot_request(
                 "POST",
@@ -269,6 +272,8 @@ async def _declarer(commandes: list[tuple[str, dict]]) -> None:
                 )
         except Exception:
             logger.exception("Commande /%s : erreur à l'enregistrement", nom)
+        if nom == "readyroom":
+            discord_etat.noter_commande(reponse)
 
 
 # Un verrou par boucle d'évènements (l'App n'en a qu'une) : un `asyncio.Lock` qui a fait attendre reste lié à sa boucle.

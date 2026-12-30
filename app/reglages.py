@@ -502,6 +502,11 @@ async def ecrire(db, definition: Definition, brut: Any, user: dict) -> None:
         db.expire(ligne)
     await db.commit()
     setattr(settings, definition.cle, definition.defaut if vide else valeur)
+    # Lot « L'état chez Discord » : un sujet que ce réglage rend impossible à essayer revient à `inconnu`, avant que
+    # la réconciliation et la commande relancées ci-dessous ne le notent de nouveau.
+    from app import discord_etat
+
+    discord_etat.actualiser()
 
     if definition.cle in _CLES_DISCORD_SURFACE:
         taches.lancer(_reconcilier_surface())

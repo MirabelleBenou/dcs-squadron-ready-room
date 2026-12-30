@@ -37,7 +37,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_discord, agent_discord_missions, connexion_secours, discord_notify, taches
+from app import agent_discord, agent_discord_missions, connexion_secours, discord_etat, discord_notify, taches
 from app import squadron as squadron_module
 from app.auth import _app_access_role_ids
 from app.capabilities import has_capability
@@ -381,21 +381,34 @@ async def post_message(channel_id: str, payload: dict) -> Optional[str]:
     """POST d'un nouveau message dans `channel_id`. Retourne le
     `message_id` ou `None` en cas d'échec (jamais fatal). No-op silencieux
     si `settings.rsvp_bot_ready` est faux."""
+    message_id, _ = await _poster(channel_id, payload)
+    return message_id
+
+
+async def _poster(channel_id: str, payload: dict) -> tuple[Optional[str], Optional[httpx.Response]]:
+    """Le corps de `post_message`, qui rend aussi la réponse de Discord (`None` : pas de réponse)."""
     if not settings.rsvp_bot_ready:
-        return None
+        return None, None
     response = await _bot_request("POST", f"/channels/{channel_id}/messages", json_body=payload)
     if response is None:
-        return None
+        return None, None
     if 200 <= response.status_code < 300:
         try:
-            return str(response.json()["id"])
+            return str(response.json()["id"]), response
         except (KeyError, ValueError):
             logger.warning("Bot Discord : réponse POST message sans id exploitable")
-            return None
+            return None, response
     logger.warning(
         "Bot Discord : échec POST message (status=%s%s)", response.status_code, _raison_discord(response)
     )
-    return None
+    return None, response
+
+
+async def _poster_seance(channel_id: str, payload: dict, event_id: UUID, occ_date: date) -> Optional[str]:
+    """Lot « L'état chez Discord » : l'envoi du message d'une séance, son issue notée (`discord_etat`)."""
+    message_id, response = await _poster(channel_id, payload)
+    discord_etat.noter_message(event_id, occ_date, message_id is not None, response)
+    return message_id
 
 
 async def edit_message(channel_id: str, message_id: str, payload: dict) -> Optional[bool]:
@@ -492,10 +505,20 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
     Depuis le Lot 2b-2 §3b : une ligne INFO par issue (`posted` / `edited`
     / `deleted` / `skipped:past` / `skipped:no-occurrence` /
     `skipped:beyond-horizon` / `failed:post` / `failed:edit`) — le contrat
-    de retour (`None`, jamais d'exception) est strictement inchangé."""
+    de retour (`None`, jamais d'exception) est strictement inchangé.
+
+    Lot « L'état chez Discord » : la séance sort de l'attente en entrant ; seul un envoi refusé l'y remet."""
     if not settings.rsvp_bot_ready:
         return
+    discord_etat.retirer_seance(event_id, occ_date)
+    try:
+        await _projeter_occurrence(db, event_id, occ_date)
+    finally:
+        discord_etat.conclure_seance()
 
+
+async def _projeter_occurrence(db: AsyncSession, event_id: UUID, occ_date: date) -> None:
+    """Le corps de `reproject_occurrence`."""
     event = await db.get(Event, event_id)
     occurrence = None
     if event is not None:
@@ -539,7 +562,7 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
     deplace = False
 
     if row is not None and row.channel_id != channel_id:
-        nouveau = await post_message(channel_id, payload)
+        nouveau = await _poster_seance(channel_id, payload, event_id, occ_date)
         if nouveau is None:
             _log_reproject("failed:move", event_id, occ_date)
             return
@@ -552,10 +575,10 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
 
     if row is None:
         if message_id is None:
-            message_id = await post_message(channel_id, payload)
+            message_id = await _poster_seance(channel_id, payload, event_id, occ_date)
         if message_id is None:
             # Échec non fatal : le statut HTTP est déjà en WARNING juste
-            # au-dessus (cf. `_bot_request`/`post_message`) ; cette ligne
+            # au-dessus (cf. `_bot_request`/`_poster`) ; cette ligne
             # donne l'issue au niveau reproject.
             _log_reproject("failed:post", event_id, occ_date)
             return  # Rien à persister.

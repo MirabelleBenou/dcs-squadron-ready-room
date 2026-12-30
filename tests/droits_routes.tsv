@@ -128,6 +128,7 @@ GET	/api/command/reglages	401	403	403	403	403	403	403	403	403	L
 GET	/api/command/reglages/modeles	401	403	403	403	403	403	403	403	403	L
 GET	/api/command/reglages/dossiers	401	403	403	403	403	403	403	403	403	L
 PUT	/api/command/reglages/{cle}	401	403	403	403	403	403	403	403	403	E
+POST	/api/command/reglages/discord/essai	401	403	403	403	403	403	403	403	403	E
 GET	/api/command/administrateurs	401	403	403	403	403	403	403	403	403	L
 PUT	/api/command/administrateurs/{profile_id}	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/command/administrateurs/{profile_id}	401	403	403	403	403	403	403	403	403	E

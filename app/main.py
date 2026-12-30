@@ -54,7 +54,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agenda, agent, api, appel, auth, connexion_secours, crests, defense, discord_digest, discord_rsvp, langue, reglages, sauvegardes_auto, taches, tuiles_dcs, wing_config
+from app import agenda, agent, api, appel, auth, connexion_secours, crests, defense, discord_digest, discord_etat, discord_rsvp, langue, reglages, sauvegardes_auto, taches, tuiles_dcs, wing_config
 from app.auth import get_current_user_optional
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
@@ -180,7 +180,7 @@ async def lifespan(app: FastAPI):
     await reglages.charger_au_demarrage()
     # Lot « Le mode démo » : une instance de démonstration ne lance rien de ce qui parle à Discord
     # (la surface des RSVP, la commande `/readyroom`, la boucle de l'appel, le passage quotidien et
-    # sa purge des dépôts) ; ses données restent telles quelles. Le reste démarre comme d'habitude.
+    # sa purge des dépôts, le réessai de ce que Discord refuse) ; ses données restent telles quelles. Le reste démarre comme d'habitude.
     demo = settings.MODE_DEMO
     if demo:
         _main_logger.info(
@@ -199,6 +199,8 @@ async def lifespan(app: FastAPI):
     tache_sauvegardes = taches.lancer(sauvegardes_auto.boucle())
     # Lot « rr-env-epure » : le passage quotidien de 6 h (Paris), annulé de la même façon.
     tache_quotidienne = None if demo else taches.lancer(discord_rsvp.boucle_quotidienne())
+    # Lot « L'état chez Discord » : le réessai de ce que Discord refuse, toutes les dix minutes, annulé de la même façon.
+    tache_reessai = None if demo else taches.lancer(discord_etat.boucle())
     yield
     # Lot « Le mode démo » : les tâches non lancées en mode démo ne s'annulent pas.
     if tache_appel is not None:
@@ -206,6 +208,8 @@ async def lifespan(app: FastAPI):
     tache_sauvegardes.cancel()
     if tache_quotidienne is not None:
         tache_quotidienne.cancel()
+    if tache_reessai is not None:
+        tache_reessai.cancel()
 
 
 class _Application(FastAPI):

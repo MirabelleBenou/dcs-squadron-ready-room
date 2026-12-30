@@ -170,6 +170,7 @@
    "valeur": "x"
   }
  },
+ "POST /api/command/reglages/discord/essai": {},
  "GET /api/events": {
   "query": "from=2026-09-01&to=2026-09-30"
  },
