@@ -55,7 +55,8 @@ Ready Room".
 **Cause**: the command could not be registered — bot not on the server, invited without the `applications.commands`
 scope, or bot token missing; or, for the answer, the member has no access role.
 
-**Show it**:
+**Show it**: **Command Center › Configuration**, box **Discord — replies**, line **Discord status**: it says whether
+the command is registered or refused, and why. The log says it too:
 
 ```sh
 docker compose logs app | grep "Commande /readyroom"
@@ -64,9 +65,9 @@ docker compose logs app | grep "Commande /readyroom"
 `Commande /readyroom enregistrée sur le serveur.`: the command is registered. `enregistrement refusé (403) : … Missing
 Access`: the bot is not on the server, or lacks `applications.commands`.
 
-**Remedy**: invite the bot again with both scopes ([§3.5](03-discord-application.md#invite-bot)), then, in
-**Configuration**, save the **Bot token** again: with the public key saved, the command is registered again at once.
-For the "no access" answer: see [§13.3](#access-denied).
+**Remedy**: invite the bot again with both scopes ([§3.5](03-discord-application.md#invite-bot)), then **Try again**
+on the **Discord status** line (or wait 10 minutes: the Ready Room tries again on its own). For the "no access" answer:
+see [§13.3](#access-denied).
 
 ![The /readyroom command offered by Discord](../images/discord-readyroom-command-fr.png)
 
@@ -125,7 +126,7 @@ simply stays empty. After an outage, the Ready Room asks the tile server again w
 
 **Cause**: the **Wing time zone** is not yours.
 
-**Show it**: **Configuration › Server settings**, group **Time zone**.
+**Show it**: **Command Center › Configuration**, box **Time zone**.
 
 **Remedy**: see [§7.5](07-first-start.md#time-zone). Changing the time zone recalculates nothing already saved.
 

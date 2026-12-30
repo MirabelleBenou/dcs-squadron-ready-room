@@ -161,7 +161,7 @@ The link opens their session **once, within 24 hours**; issuing a new one cancel
 ## 8.7 · Optional settings { #optional-settings }
 
 **The mission report narrative**: an AI writes a prose narrative for each debriefed mission. **Command Center ›
-Configuration**, table **Server settings**, group **Mission report narrative**: **Anthropic API key**, **Writing
+Configuration**, box **Mission report narrative**: **Anthropic API key**, **Writing
 model**, **Writing effort** ("Medium" is the proven setting). Without a key or without a model, no narrative is
 written. What is then sent to Anthropic is described in [§14.4](14-security.md#third-parties).
 

@@ -72,8 +72,8 @@ if you do not want to wait, for example right after switching on the digest or r
 - **the digest alone**, posted again: only if **Replies in Discord** is off.
 
 They are in [appendix C](c-commands.md#discord-triggers). **The token is optional**: left empty, those commands are
-refused, and nothing else changes. To use them, set it once: **Configuration › Server settings**, group **Discord —
-digest**, **Manual update token**, **Enter**, a long random string, **Save**. Without a terminal, your password
+refused, and nothing else changes. To use them, set it once: **Command Center ›
+Configuration**, box **Discord — digest**, **Manual update token**, **Enter**, a long random string, **Save**. Without a terminal, your password
 manager's generator makes one (40 characters, letters and digits); on the server, `openssl rand -hex 32`. The Ready
 Room does not show it again: keep it in your password manager; if lost, **Replace** saves a new one.
 

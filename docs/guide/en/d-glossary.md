@@ -71,7 +71,6 @@ In the Command Center menu, **Archives**, **Configuration** and **Reference list
 | **Latest files received** | **Derniers fichiers reçus** | DCS server |
 | **Awaiting reading** | **En attente de lecture** | DCS server |
 | **Administrators** | **Administrateurs** | Configuration |
-| **Server settings** | **Paramètres du serveur** | Configuration |
 | **Server folders** | **Dossiers du serveur** | Configuration |
 | **Wing time zone** | **Fuseau de l'escadre** | Configuration |
 | **Discord — digest**, **Discord — replies** | **Discord — le digest**, **Discord — les réponses** | Configuration |

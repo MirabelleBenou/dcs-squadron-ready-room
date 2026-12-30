@@ -45,7 +45,7 @@ Après un changement : `docker compose up -d` (pour un dossier, après y avoir d
 
 ## A.3 · Les réglages, dans la Ready Room { #settings }
 
-À l'écran **Centre de Commandement › Configuration › Paramètres du serveur**, par un administrateur ; ils
+À l'écran **Centre de Commandement › Configuration**, une boîte par groupe, par un administrateur ; ils
 s'appliquent **sans redémarrer**. Vider un réglage lui rend son défaut. Un secret n'est jamais réaffiché : l'écran dit
 seulement **Renseigné**, **Vide** ou **Remplacé**.
 

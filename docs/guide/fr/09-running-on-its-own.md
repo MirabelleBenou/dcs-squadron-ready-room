@@ -74,8 +74,8 @@ si vous ne voulez pas attendre, par exemple juste après avoir branché le diges
 - **le digest seul**, reposté : seulement si **Réponses dans Discord** est éteint.
 
 Elles sont à l'[annexe C](c-commands.md#discord-triggers). **Le jeton est facultatif** : vide, ces commandes sont
-refusées, et rien d'autre ne change. Pour vous en servir, réglez-le une fois : **Configuration › Paramètres du
-serveur**, groupe **Discord — le digest**, **Jeton des mises à jour manuelles**, **Saisir**, une longue chaîne
+refusées, et rien d'autre ne change. Pour vous en servir, réglez-le une fois : **Centre de Commandement ›
+Configuration**, boîte **Discord — le digest**, **Jeton des mises à jour manuelles**, **Saisir**, une longue chaîne
 aléatoire, **Enregistrer**. Sans terminal, le générateur de votre gestionnaire de mots de passe la fabrique (40
 caractères, lettres et chiffres) ; sur le serveur, `openssl rand -hex 32`. La Ready Room ne la réaffiche pas : gardez-la
 dans votre gestionnaire de mots de passe ; perdue, **Remplacer** en enregistre une nouvelle.

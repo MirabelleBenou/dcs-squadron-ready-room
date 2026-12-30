@@ -56,7 +56,8 @@ accès à la Ready Room ».
 **Cause** : la commande n'a pas pu être déclarée — bot absent du serveur, invité sans la portée
 `applications.commands`, ou jeton du bot manquant ; ou, pour la réponse, le membre n'a aucun rôle d'accès.
 
-**Montrer** :
+**Montrer** : **Centre de Commandement › Configuration**, boîte **Discord — les réponses**, ligne **État chez
+Discord** : elle dit si la commande est enregistrée ou refusée, et pourquoi. Le journal le dit aussi :
 
 ```sh
 docker compose logs app | grep "Commande /readyroom"
@@ -65,10 +66,9 @@ docker compose logs app | grep "Commande /readyroom"
 `Commande /readyroom enregistrée sur le serveur.` : la commande est déclarée. `enregistrement refusé (403) : … Missing
 Access` : le bot n'est pas sur le serveur, ou sans `applications.commands`.
 
-**Remède** : réinvitez le bot avec les deux portées ([§3.5](03-discord-application.md#invite-bot)), puis, dans
-**Configuration**, enregistrez de nouveau le **Jeton du bot** : avec la clé publique enregistrée, la commande est
-redéclarée aussitôt. Pour la réponse
-« pas accès » : le [§13.3](#access-denied).
+**Remède** : réinvitez le bot avec les deux portées ([§3.5](03-discord-application.md#invite-bot)), puis
+**Réessayer** sur la ligne **État chez Discord** (ou attendez 10 minutes : la Ready Room réessaie seule). Pour la
+réponse « pas accès » : le [§13.3](#access-denied).
 
 ![La commande /readyroom proposée par Discord](../images/discord-readyroom-command-fr.png)
 
@@ -129,7 +129,7 @@ heures.
 
 **Cause** : le **Fuseau de l'escadre** n'est pas le vôtre.
 
-**Montrer** : **Configuration › Paramètres du serveur**, groupe **Fuseau horaire**.
+**Montrer** : **Centre de Commandement › Configuration**, boîte **Fuseau horaire**.
 
 **Remède** : le [§7.5](07-first-start.md#time-zone). Changer le fuseau ne recalcule rien de ce qui est déjà enregistré.
 

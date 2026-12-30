@@ -102,7 +102,7 @@ La Ready Room range les jours, déroule les évènements qui se répètent, écr
 passage quotidien de 6 h dans **le fuseau de l'escadre** ; les messages Discord, eux, montrent chaque heure au fuseau
 de celui qui les lit. Réglez-le **maintenant**, avant de créer le premier évènement :
 
-1. **Centre de Commandement › Configuration**, tableau **Paramètres du serveur**, groupe **Fuseau horaire**.
+1. **Centre de Commandement › Configuration**, boîte **Fuseau horaire**.
 2. **Fuseau de l'escadre** : choisissez le vôtre (par exemple `Europe/Paris` ou `America/New_York`), **Enregistrer**.
 
 ![La page Configuration](../images/rr-configuration-fr.png)
@@ -113,13 +113,14 @@ de celui qui les lit. Réglez-le **maintenant**, avant de créer le premier év�
 
 ## 7.6 · Brancher le bot et les interactions { #discord-settings }
 
-*Le jeton du bot est **obligatoire** avant le chapitre 8 : la Ready Room lit avec lui les rôles et les membres de votre serveur. La clé publique et l'adresse des interactions (étapes 3 à 5) ne servent qu'à `/readyroom` et aux boutons de présence.*
+*Le jeton du bot est **obligatoire** avant le chapitre 8 : la Ready Room lit avec lui les rôles et les membres de votre serveur. La clé publique et l'adresse des interactions (étapes 4 à 6) ne servent qu'à `/readyroom` et aux boutons de présence.*
 
-1. Toujours dans **Configuration › Paramètres du serveur**, groupe **Discord — les réponses**.
-2. **Jeton du bot** : **Saisir**, collez le jeton du [§3.4](03-discord-application.md#bot), **Enregistrer**.
-3. **Clé publique de l'application** : **Saisir**, collez la *Public Key* du
+1. Le bot est sur votre serveur Discord ([§3.5](03-discord-application.md#invite-bot)) : invitez-le d'abord.
+2. Toujours dans **Centre de Commandement › Configuration**, boîte **Discord — les réponses**.
+3. **Jeton du bot** : **Saisir**, collez le jeton du [§3.4](03-discord-application.md#bot), **Enregistrer**.
+4. **Clé publique de l'application** : **Saisir**, collez la *Public Key* du
    [§3.2](03-discord-application.md#create-application) (portail, page **Informations générales**), **Enregistrer**.
-4. Au portail développeur de Discord, page **Informations générales** (*General Information*), **Interactions Endpoint URL** :
+5. Au portail développeur de Discord, page **Informations générales** (*General Information*), **Interactions Endpoint URL** :
 
     ```text
     https://<adresse>/discord/interactions
@@ -129,7 +130,7 @@ de celui qui les lit. Réglez-le **maintenant**, avant de créer le premier év�
 
     ![L'Interactions Endpoint URL remplie](../images/discord-interactions-endpoint-fr.png)
 
-5. Dans votre serveur Discord, tapez `/readyroom`.
+6. Dans votre serveur Discord, tapez `/readyroom`.
 
     ![La commande /readyroom proposée par Discord](../images/discord-readyroom-command-fr.png)
 
@@ -142,8 +143,10 @@ de celui qui les lit. Réglez-le **maintenant**, avant de créer le premier év�
 !!! failure "Si ça ne marche pas"
     - Discord refuse l'adresse (*The specified interactions endpoint URL could not be verified*) : la clé publique
       n'est pas enregistrée dans la Ready Room, ou n'est pas celle de cette application.
-    - `/readyroom` n'apparaît pas : le bot n'a pas été invité avec la portée `applications.commands`
-      ([§3.5](03-discord-application.md#invite-bot)) ; réinvitez-le, puis enregistrez de nouveau la clé publique.
+    - `/readyroom` n'apparaît pas : **Configuration**, boîte **Discord — les réponses**, **État chez Discord** dit
+      pourquoi. Bot absent, ou invité sans la portée `applications.commands` : réinvitez-le
+      ([§3.5](03-discord-application.md#invite-bot)) ; la Ready Room réessaie seule toutes les 10 minutes, ou tout de
+      suite par **Réessayer**.
 
 **Le planning dans Discord**, si vous le voulez, l'un ou l'autre ([§3.7](03-discord-application.md#webhook)) : **le digest** — groupe **Discord — le digest**, **Adresse du webhook du digest** (celle du [§3.7](03-discord-application.md#webhook)) et **Langue du digest** ; **ou les réponses dans Discord** — groupe **Discord — les réponses**, **Salon des réponses** (l'identifiant du salon du [§3.1](03-discord-application.md#developer-mode)), puis **Réponses dans Discord** : le Manuel Pilote décrit les boutons à vos membres. Le **Jeton des mises à jour manuelles**, dans le groupe **Discord — le digest**, est **facultatif** : laissez-le vide ; il ne sert qu'aux commandes du [§9.5](09-running-on-its-own.md#manual-triggers).
 

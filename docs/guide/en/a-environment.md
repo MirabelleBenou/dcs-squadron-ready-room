@@ -46,7 +46,7 @@ After a change: `docker compose up -d` (for a folder, after moving its content).
 
 ## A.3 · Settings, inside the Ready Room { #settings }
 
-In **Command Center › Configuration › Server settings**, by an administrator; they apply **without restarting**.
+In **Command Center › Configuration**, one box per group, by an administrator; they apply **without restarting**.
 Emptying a setting gives it back its default. A secret is never shown again: the screen only says **Set**, **Empty** or
 **Replaced**.
 

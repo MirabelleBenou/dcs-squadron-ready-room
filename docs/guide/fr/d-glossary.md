@@ -71,7 +71,6 @@ Dans le menu du Centre, **Archives**, **Configuration** et **Référentiels** s'
 | **Derniers fichiers reçus** | **Latest files received** | Serveur DCS |
 | **En attente de lecture** | **Awaiting reading** | Serveur DCS |
 | **Administrateurs** | **Administrators** | Configuration |
-| **Paramètres du serveur** | **Server settings** | Configuration |
 | **Dossiers du serveur** | **Server folders** | Configuration |
 | **Fuseau de l'escadre** | **Wing time zone** | Configuration |
 | **Discord — le digest**, **Discord — les réponses** | **Discord — digest**, **Discord — replies** | Configuration |

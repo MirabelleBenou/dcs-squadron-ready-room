@@ -101,7 +101,7 @@ The Ready Room sorts days, unrolls repeating events, writes the times of reports
 **the wing's time zone**; Discord messages show each time in the reader's own time zone. Set it **now**, before
 creating the first event:
 
-1. **Command Center › Configuration**, **Server settings** table, **Time zone** group.
+1. **Command Center › Configuration**, box **Time zone**.
 2. **Wing time zone**: choose yours (for example `Europe/Paris` or `America/New_York`), **Save**.
 
 ![The Configuration page](../images/rr-configuration-en.png)
@@ -112,13 +112,14 @@ creating the first event:
 
 ## 7.6 · Connect the bot and the interactions { #discord-settings }
 
-*The bot token is **required** before chapter 8: the Ready Room reads your server's roles and members with it. The public key and the interactions address (steps 3 to 5) are only needed for `/readyroom` and the attendance buttons.*
+*The bot token is **required** before chapter 8: the Ready Room reads your server's roles and members with it. The public key and the interactions address (steps 4 to 6) are only needed for `/readyroom` and the attendance buttons.*
 
-1. Still in **Configuration › Server settings**, **Discord — replies** group.
-2. **Bot token**: **Enter**, paste the token from [§3.4](03-discord-application.md#bot), **Save**.
-3. **Application public key**: **Enter**, paste the *Public Key* from
+1. The bot is on your Discord server ([§3.5](03-discord-application.md#invite-bot)): invite it first.
+2. Still in **Command Center › Configuration**, box **Discord — replies**.
+3. **Bot token**: **Enter**, paste the token from [§3.4](03-discord-application.md#bot), **Save**.
+4. **Application public key**: **Enter**, paste the *Public Key* from
    [§3.2](03-discord-application.md#create-application) (portal, **General Information** page), **Save**.
-4. In the Discord Developer Portal, **General Information** page, **Interactions Endpoint URL**:
+5. In the Discord Developer Portal, **General Information** page, **Interactions Endpoint URL**:
 
     ```text
     https://<address>/discord/interactions
@@ -128,7 +129,7 @@ creating the first event:
 
     ![The Interactions Endpoint URL filled in](../images/discord-interactions-endpoint-fr.png)
 
-5. In your Discord server, type `/readyroom`.
+6. In your Discord server, type `/readyroom`.
 
     ![The /readyroom command offered by Discord](../images/discord-readyroom-command-fr.png)
 
@@ -141,8 +142,10 @@ creating the first event:
 !!! failure "If it does not work"
     - Discord rejects the address (*The specified interactions endpoint URL could not be verified*): the public key is
       not saved in the Ready Room, or it is not this application's key.
-    - `/readyroom` does not appear: the bot was not invited with the `applications.commands` scope
-      ([§3.5](03-discord-application.md#invite-bot)); invite it again, then save the public key again.
+    - `/readyroom` does not appear: **Configuration**, box **Discord — replies**, **Discord status** says why. Bot
+      missing, or invited without the `applications.commands` scope: invite it again
+      ([§3.5](03-discord-application.md#invite-bot)); the Ready Room tries again on its own every 10 minutes, or right
+      away with **Try again**.
 
 **The schedule in Discord**, if you want it, one or the other ([§3.7](03-discord-application.md#webhook)): **the digest** — **Discord — digest** group, **Digest webhook URL** (the one from [§3.7](03-discord-application.md#webhook)) and **Digest language**; **or replies in Discord** — **Discord — replies** group, **Replies channel** (the channel ID of [§3.1](03-discord-application.md#developer-mode)), then **Replies in Discord**: the Pilot’s Manual describes the buttons to your members. The **Manual update token**, in the **Discord — digest** group, is **optional**: leave it empty; it only serves the commands of [§9.5](09-running-on-its-own.md#manual-triggers).
 

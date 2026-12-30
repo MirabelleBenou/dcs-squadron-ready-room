@@ -166,7 +166,7 @@ Le lien ouvre sa session **une seule fois, pendant 24 heures** ; en émettre un 
 ## 8.7 · Les réglages facultatifs { #optional-settings }
 
 **Le Récit du Rapport de mission** : une IA rédige, pour chaque mission débriefée, un récit en prose. **Centre de
-Commandement › Configuration**, tableau **Paramètres du serveur**, groupe **Le Récit du Rapport de mission** : **Clé de
+Commandement › Configuration**, boîte **Le Récit du Rapport de mission** : **Clé de
 l'API Anthropic**, **Modèle de rédaction**, **Effort de rédaction** (« Moyen » est le réglage éprouvé). Sans clé ou sans
 modèle, le Récit ne se rédige pas. Ce qui part alors chez Anthropic est dit au
 [§14.4](14-security.md#third-parties).
