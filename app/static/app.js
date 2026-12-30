@@ -8594,7 +8594,7 @@ function missionFicheHtml(l){
   const note = (s.wing_note && s.wing_note.trim()) ? `<div class="note"><b>${escapeHtml(t("session_wing_note_label"))}</b> ${escapeHtml(s.wing_note)}</div>` : "";
   const pilotes = groupes.length ? `<div class="framed fiche-pilotes"><div class="sec ink">${escapeHtml(t("cmp_pilotes"))}<b class="tot">${groupes.length}</b></div><div class="list">${groupes.map(g=> {
     const types = [...new Set(g.flights.map(f=> f.aircraft_type).filter(Boolean))];
-    return `<div class="li"><span class="t2">${escapeHtml(g.kind === "anon" ? flightLabelOf(g.flights[0]) : rosterNomAffiche(g.flights[0]))}</span><span class="a">${types.map(ty=> libTypeHtml(ty)).join(" · ")}</span></div>`;
+    return `<div class="li"><span class="t2">${escapeHtml(g.kind === "anon" ? flightLabelOf(g.flights[0]) : rosterNomAffiche(g.flights[0]))}</span><span class="a">${types.map(ty=> `<span>${libTypeHtml(ty)}</span>`).join("&nbsp;· ")}</span></div>`;
   }).join("")}</div></div>` : "";
   return tete + note + ficheAppareilsHtml(s.flights) + pilotes + sessionGraveyardPanelHtml(s);
 }
