@@ -20,6 +20,8 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - The flight sheet puts what was counted first (summary, loadout, accuracy, kills), then what happened (log, threats), on phones too. A line drawing of the aircraft heads the summary when there is one.
 - On a PC or a tablet, a session shows a line drawing of each type of aircraft flown, with its number of flights.
 - Columns, bars and headings line up from one block to the next, and a photo never covers a line of text.
+- The F-104 joins the aircraft of squadrons and sign-ups, with its drawings. Debriefings count a destroyed F-104G as an aircraft instead of an unknown type, in past sessions too.
+- In a list of aircraft flown, the names stay aligned when an aircraft has no drawing.
 
 **Mission Plan: photos of points**
 - The Ready Room can keep the photos a pilot attaches to a point of the Route Planner, and shows them to members only. Location and camera data are removed from each photo. A photo nobody opens for 180 days is deleted. Mission Plan will use it in a coming version.

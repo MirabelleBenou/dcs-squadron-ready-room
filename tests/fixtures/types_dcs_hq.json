@@ -1,5 +1,5 @@
 {
- "source": "pydcs 1.0.0 (LGPL-3.0-or-later) — dcs/helicopters.py and dcs/planes.py, the classes with flyable = True; each entry is the class id, the aircraft type name written in a .miz",
+ "source": "pydcs 1.0.0 (LGPL-3.0-or-later) — dcs/helicopters.py and dcs/planes.py, the classes with flyable = True; each entry is the class id, the aircraft type name written in a .miz; F-104G added by hand (released after pydcs 1.0.0)",
  "helicopters": [
   "AH-64D_BLK_II",
   "CH-47Fbl1",
@@ -26,6 +26,7 @@
   "C-130J-30",
   "Christen Eagle II",
   "F-100D",
+  "F-104G",
   "F-14A-135-GR",
   "F-14A-135-GR-Early",
   "F-14A-95-GR",

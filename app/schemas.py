@@ -32,7 +32,7 @@ AIRCRAFT_CODES: frozenset[str] = frozenset(
     {
         "A-10A", "A-10C", "A-10C II", "AH-64", "AJS-37",
         "AV-8B", "C-101", "C-130", "CH-47", "Christen Eagle II",
-        "F-100", "F-14A", "F-14B", "F-15C", "F-15E",
+        "F-100", "F-104", "F-14A", "F-14B", "F-15C", "F-15E",
         "F-16C", "F/A-18", "F-4E", "F-5E", "F-86F",
         "Hawk", "J-11A", "JF-17", "Ka-50", "L-39",
         "M-2000C", "MB-339", "Mi-24P", "Mi-8", "MIG-15Bis",

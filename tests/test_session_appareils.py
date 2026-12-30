@@ -42,10 +42,10 @@ def test_un_dessin_par_silhouette_du_plus_de_vols_au_moins(ecran):
 
 
 def test_un_type_sans_dessin_se_lit_dessous_et_aucun_dessin_ne_laisse_pas_de_cadre(ecran):
-    cadre = _cadre(_ouvre(ecran, "session", PC, reponses=_seance(["F-104G", "Mi-24P"])).page)
+    cadre = _cadre(_ouvre(ecran, "session", PC, reponses=_seance(["A-4E-C", "Mi-24P"])).page)
     assert cadre.locator("figcaption").all_text_contents() == ["Mi-24P 1 vol"]
-    assert cadre.locator(".ses-ac-aussi").text_content() == "Aussi : F-104G 1 vol"
-    page = _ouvre(ecran, "session", PC, reponses=_seance(["F-104G", "F-104G"])).page
+    assert cadre.locator(".ses-ac-aussi").text_content() == "Aussi : A-4E-C 1 vol"
+    page = _ouvre(ecran, "session", PC, reponses=_seance(["A-4E-C", "A-4E-C"])).page
     assert page.locator("#view-session .ses-ac").count() == 0
 
 
@@ -67,5 +67,5 @@ def test_la_place_du_cadre_selon_les_pilotes_et_le_journal_du_serveur(ecran):
 
 
 def test_rien_au_telephone(ecran):
-    page = _ouvre(ecran, "session", TELEPHONE, reponses=_seance(["Mi-24P", "F-104G"])).page
+    page = _ouvre(ecran, "session", TELEPHONE, reponses=_seance(["Mi-24P", "A-4E-C"])).page
     assert page.locator("#view-session .ses-ac").count() == 2 and _cadre(page).count() == 0

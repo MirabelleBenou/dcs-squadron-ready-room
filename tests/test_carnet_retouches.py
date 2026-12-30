@@ -88,7 +88,7 @@ def test_les_photos_passent_a_gauche_a_partir_de_vingt_lignes(ecran):
 def test_un_appareil_sans_dessin_ne_laisse_ni_cadre_ni_mention(ecran):
     page = _ouvre(ecran, "vol", PC).page
     assert page.locator("#view-flight .vol-plan .filaire").is_visible()
-    page = _ouvre(ecran, "vol", PC, reponses=_vol(aircraft_type="F-104G")).page
+    page = _ouvre(ecran, "vol", PC, reponses=_vol(aircraft_type="A-4E-C")).page
     assert page.locator("#view-flight .vol-plan, #view-flight .filaire").count() == 0
     assert page.locator("#view-flight .vol-stats").evaluate("s => s.parentElement.querySelector('.sec') === s.previousElementSibling")
 

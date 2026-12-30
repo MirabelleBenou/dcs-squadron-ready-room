@@ -206,6 +206,7 @@ _CATEGORIE_PAR_CLE: dict[str, str] = {
     'EWR 55G6': 'Air Defence',
     'Elefant_SdKfz_184': 'Tanks',
     'F-100D': 'Planes',
+    'F-104G': 'Planes',
     'F-117A': 'Planes',
     'F-14A': 'Planes',
     'F-14A-135-GR': 'Planes',

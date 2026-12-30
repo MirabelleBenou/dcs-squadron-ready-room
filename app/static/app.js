@@ -79,7 +79,7 @@ const PIP_RAW = {present:SVG_PIP_PRESENT, maybe:SVG_PIP_MAYBE, absent:SVG_PIP_AB
    pourtant proposees par ce menu. */
 const AIRCRAFT_CODES = [
   "A-10A","A-10C","A-10C II","AH-64","AJS-37","AV-8B",
-  "C-101","C-130","CH-47","Christen Eagle II","F-100","F-14A",
+  "C-101","C-130","CH-47","Christen Eagle II","F-100","F-104","F-14A",
   "F-14B","F-15C","F-15E","F-16C","F/A-18","F-4E",
   "F-5E","F-86F","Hawk","J-11A","JF-17","Ka-50",
   "L-39","M-2000C","MB-339","Mi-24P","Mi-8","MIG-15Bis",
@@ -10829,6 +10829,7 @@ const AIRCRAFT_SILHOUETTE = [
   [/^Christen/, "ce2"],
   [/^CH-47/, "ch47"],
   [/^F-100/, "f100"],
+  [/^F-104/, "f104"],
   [/^F-14/, "f14"],
   [/^F-15C/, "f15"],
   [/^F-15E/, "f15e"],
@@ -10873,6 +10874,7 @@ const SILHOUETTE_DU_CENTRE = {
   "Christen Eagle II": "ce2",
   "CH-47": "ch47",
   "F-100": "f100",
+  "F-104": "f104",
   "F-14A": "f14",
   "F-14B": "f14",
   "F-15C": "f15",
@@ -10910,6 +10912,13 @@ const SILHOUETTE_DU_CENTRE = {
 function aircraftSilhouetteHtml(aircraftType){
   const hit = AIRCRAFT_SILHOUETTE.find(([re]) => re.test(aircraftType || ""));
   return hit ? `<span class="ic wire ac-${hit[1]}"></span>` : "";
+}
+// Une liste d'appareils : celui qui n'a pas de dessin garde la place vide, pour que les noms restent alignés ;
+// si aucun n'en a, aucune place.
+function silhouettesDeListe(appareils){
+  const dessins = appareils.map(a=> aircraftSilhouetteHtml(a.type));
+  const vide = dessins.some(Boolean) ? `<span class="ic sans-dessin" aria-hidden="true"></span>` : "";
+  return dessins.map(d=> d || vide);
 }
 
 /* ---------- Précision par arme ---------- */
@@ -15862,7 +15871,8 @@ function membreHtml(m){
     <div class="sec ink">${escapeHtml(t("mbr_part_title"))}</div>
     ${membreStatsHtml(m.participation || {}, lang)}
   </div>`;
-  const servis = (m.appareils || []).map(a => `<div class="li">${aircraftSilhouetteHtml(a.type)}<span class="t2">${libTypeHtml(a.type)}</span><span class="a">${escapeHtml(t("mbr_msn").replace("{n}", a.missions).replace("{h}", fmtHeures(a.heures)))}</span></div>`).join("");
+  const dessins = silhouettesDeListe(m.appareils || []);
+  const servis = (m.appareils || []).map((a, i) => `<div class="li">${dessins[i]}<span class="t2">${libTypeHtml(a.type)}</span><span class="a">${escapeHtml(t("mbr_msn").replace("{n}", a.missions).replace("{h}", fmtHeures(a.heures)))}</span></div>`).join("");
   // Lot « L'écran C » : une barrette ouvre la fiche de sa campagne.
   const rubans = (m.campagnes || []).map(c => `<a class="ribw" href="#" data-ouvre-campagne="${escapeAttr(String(c.id))}">${rubanHtml(c.rang)}<span class="rn">${escapeHtml(c.name)}</span></a>`).join("");
   const gauche = `<div class="framed">
@@ -16110,7 +16120,7 @@ function renderPilotes(){
 const PILOTE_PHOTOS = ["h1","h2","h3","h4","h5","h6","j1","j2","j3","j4","j5","j6"];
 const PILOTE_FAMILLES = {
   h: ["AH-64","CH-47","Ka-50","Mi-24P","Mi-8","OH-58D","SA-342 Gazelle","UH-1H"],
-  j: ["A-10A","A-10C","A-10C II","AJS-37","AV-8B","C-101","C-130","Christen Eagle II","F-100","F-14A",
+  j: ["A-10A","A-10C","A-10C II","AJS-37","AV-8B","C-101","C-130","Christen Eagle II","F-100","F-104","F-14A",
       "F-14B","F-15C","F-15E","F-16C","F/A-18","F-4E","F-5E","F-86F","Hawk","J-11A",
       "JF-17","L-39","M-2000C","MB-339","MIG-15Bis","MIG-19P","MIG-21Bis","MIG-29 FC3","MIG-29 FF","Mirage F1 BE",
       "Mirage F1 CE","Mirage F1 EE","SU-25","SU-27","SU-33","Yak-52"],
@@ -16362,11 +16372,12 @@ function pilotesHtml(d){
   // 6 · Les appareils de F, avec leurs victoires, leurs pertes et leur dernier vol (jointure par type) ;
   // 7 · les barrettes de F, dans le même cadre.
   const parAppareil = ds.par_appareil || {};
-  const servis = (d.appareils || []).map(a => {
+  const dessins = silhouettesDeListe(d.appareils || []);
+  const servis = (d.appareils || []).map((a, i) => {
     const x = parAppareil[a.type] || {};
     const dernier = x.dernier ? new Date(x.dernier + "T12:00:00Z").toLocaleDateString(lang, {day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"}) : "—";
     const bilanAppareil = [pilotesNombreMot(x.victoires || 0, "pil_vic_un", "pil_vic_n"), pilotesNombreMot(x.pertes || 0, "pil_perte_un", "pil_perte_n"), t("pil_dernier").replace("{d}", dernier)].join(" · ");
-    return `<div class="li">${aircraftSilhouetteHtml(a.type)}<span class="t2">${libTypeHtml(a.type)}<span class="pil-app-s">${escapeHtml(bilanAppareil)}</span></span><span class="a">${escapeHtml(t("mbr_msn").replace("{n}", a.missions).replace("{h}", fmtHeures(a.heures)))}</span></div>`;
+    return `<div class="li">${dessins[i]}<span class="t2">${libTypeHtml(a.type)}<span class="pil-app-s">${escapeHtml(bilanAppareil)}</span></span><span class="a">${escapeHtml(t("mbr_msn").replace("{n}", a.missions).replace("{h}", fmtHeures(a.heures)))}</span></div>`;
   }).join("");
   // Lot « L'écran C » : une barrette ouvre la fiche de sa campagne.
   const rubans = (d.campagnes || []).map(c => `<a class="ribw" href="#" data-ouvre-campagne="${escapeAttr(String(c.id))}">${rubanHtml(c.rang)}<span class="rn">${escapeHtml(c.name)}</span></a>`).join("");
@@ -16731,7 +16742,7 @@ function escadreHtml(d){
   </div>`;
 
   const ligne = sq => {
-    const corps = `${escadreCrestHtml(sq, "es-crest")}<span class="es-tag">${escapeHtml(sq.designation)}</span><span class="es-sils">${escadreSilhouettesHtml(sq)}</span><span class="es-ac">${escapeHtml((sq.aircraft || []).join(" · "))}</span><span class="es-n">${sq.status === "actif" ? escapeHtml(pilotesN((sq.members || []).length)) : "—"}</span>`;
+    const corps = `${escadreCrestHtml(sq, "es-crest")}<span class="es-tag">${motsATiret(escapeHtml(sq.designation))}</span><span class="es-sils">${escadreSilhouettesHtml(sq)}</span><span class="es-ac">${escapeHtml((sq.aircraft || []).join(" · "))}</span><span class="es-n">${sq.status === "actif" ? escapeHtml(pilotesN((sq.members || []).length)) : "—"}</span>`;
     return sq.status === "actif"
       ? `<a class="li es-ob" href="#" data-ouvre-escadrille="${sq.id}">${corps}</a>`
       : `<div class="li es-ob dort">${corps}</div>`;

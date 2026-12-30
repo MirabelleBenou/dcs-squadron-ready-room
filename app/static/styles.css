@@ -438,6 +438,7 @@ html[data-theme="light"] #screen-app[data-module="debrief"] .emb.otan{
 #screen-app[data-module="debrief"] .og-crest.vide{display:inline-block;border:1px dashed var(--text-mute);border-radius:50%;opacity:.5;}
 #screen-app[data-module="debrief"] .es-tag{font-family:var(--font-display);font-weight:600;font-size:var(--fs-base);letter-spacing:.03em;color:var(--ink);}
 #screen-app[data-module="debrief"] .es-sil{display:inline-block;flex:0 0 42px;width:42px;height:15px;}
+#screen-app[data-module="debrief"] .es-tag .insec{white-space:nowrap;}
 #screen-app[data-module="debrief"] .es-sils{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4) var(--sp-8);min-width:0;flex:0 1 auto;}
 #screen-app[data-module="debrief"] .es-sils:empty{display:none;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .es-sils{display:contents;}
@@ -575,7 +576,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-missions{gri
 html[data-layout="compact"] #screen-app[data-module="debrief"] .acc-missions::before{content:none;}
 /* Lot « L'écran B », dette du v1.0012 : le pictogramme des appareils servis de
    l'écran F prend la hauteur de son texte (16 px carrés, auparavant). */
-#screen-app[data-module="debrief"] #membre-mount .li .ic.wire{width:56px;height:20px;flex:0 0 56px;}
+#screen-app[data-module="debrief"] #membre-mount .li .ic:is(.wire,.sans-dessin){width:56px;height:20px;flex:0 0 56px;}
 #screen-app[data-module="debrief"] .mbr-mis-titre{font-family:var(--font-label);font-weight:500;font-size:var(--fs-md);color:var(--text);overflow-wrap:anywhere;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-filaires{margin-left:0;flex:1 1 100%;justify-content:space-around;}
 html[data-layout="compact"] #screen-app[data-module="debrief"] .esq-filaires:has(>.esq-fil:nth-child(3)){flex-wrap:wrap;row-gap:var(--sp-8);}
@@ -3398,7 +3399,9 @@ html[data-layout="compact"] #view-pilotes .pil-id{display:none;}
 #view-flight .sev.dn, #view-pilotes .sev.dn{color:var(--sev-down-ink);background:var(--sev-down);border-color:var(--sev-down-tx);opacity:1;}
 /* Les lignes de liste se replient quand la largeur manque ; la silhouette des appareils servis prend la taille de F. */
 #view-pilotes .li{flex-wrap:wrap;}
-#pilotes-mount .li .ic.wire{width:56px;height:20px;flex:0 0 56px;}
+#pilotes-mount .li .ic:is(.wire,.sans-dessin){width:56px;height:20px;flex:0 0 56px;}
+/* Au téléphone le nom passe sous la silhouette : pas de place vide au-dessus de lui. */
+html[data-layout="compact"] .li .ic.sans-dessin{display:none;}
 #view-pilotes .pil-app-s{display:block;margin-top:.1rem;font-family:var(--font-mono);font-weight:400;font-size:var(--fs-xs);color:var(--text-dim);}
 /* Le carnet : cibles d'au moins 44 px ; la suite repliée se cache (la règle de .li l'emporterait sur [hidden]). */
 #view-pilotes .pil-vol{min-height:44px;cursor:pointer;}
@@ -4019,6 +4022,7 @@ html[data-layout="compact"] .rr-liste li{min-height:44px;font-size:var(--fs-xs);
 #screen-app[data-module="debrief"] .wire.ac-ce2{-webkit-mask-image:url(/static/assets/img/rr_ac_ce2.png);mask-image:url(/static/assets/img/rr_ac_ce2.png);}
 #screen-app[data-module="debrief"] .wire.ac-ch47{-webkit-mask-image:url(/static/assets/img/rr_ac_ch47.png);mask-image:url(/static/assets/img/rr_ac_ch47.png);}
 #screen-app[data-module="debrief"] .wire.ac-f100{-webkit-mask-image:url(/static/assets/img/rr_ac_f100.png);mask-image:url(/static/assets/img/rr_ac_f100.png);}
+#screen-app[data-module="debrief"] .wire.ac-f104{-webkit-mask-image:url(/static/assets/img/rr_ac_f104.png);mask-image:url(/static/assets/img/rr_ac_f104.png);}
 #screen-app[data-module="debrief"] .wire.ac-f14{-webkit-mask-image:url(/static/assets/img/rr_ac_f14.png);mask-image:url(/static/assets/img/rr_ac_f14.png);}
 #screen-app[data-module="debrief"] .wire.ac-f15{-webkit-mask-image:url(/static/assets/img/rr_ac_f15.png);mask-image:url(/static/assets/img/rr_ac_f15.png);}
 #screen-app[data-module="debrief"] .wire.ac-f15e{-webkit-mask-image:url(/static/assets/img/rr_ac_f15e.png);mask-image:url(/static/assets/img/rr_ac_f15e.png);}
@@ -4049,6 +4053,7 @@ html[data-layout="compact"] .rr-liste li{min-height:44px;font-size:var(--fs-xs);
 #screen-app[data-module="debrief"] .filaire.ac-ce2{-webkit-mask-image:url(/static/assets/img/rr_ac_ce2_filaire.png);mask-image:url(/static/assets/img/rr_ac_ce2_filaire.png);}
 #screen-app[data-module="debrief"] .filaire.ac-ch47{-webkit-mask-image:url(/static/assets/img/rr_ac_ch47_filaire.png);mask-image:url(/static/assets/img/rr_ac_ch47_filaire.png);}
 #screen-app[data-module="debrief"] .filaire.ac-f100{-webkit-mask-image:url(/static/assets/img/rr_ac_f100_filaire.png);mask-image:url(/static/assets/img/rr_ac_f100_filaire.png);}
+#screen-app[data-module="debrief"] .filaire.ac-f104{-webkit-mask-image:url(/static/assets/img/rr_ac_f104_filaire.png);mask-image:url(/static/assets/img/rr_ac_f104_filaire.png);}
 #screen-app[data-module="debrief"] .filaire.ac-f14{-webkit-mask-image:url(/static/assets/img/rr_ac_f14_filaire.png);mask-image:url(/static/assets/img/rr_ac_f14_filaire.png);}
 #screen-app[data-module="debrief"] .filaire.ac-f15{-webkit-mask-image:url(/static/assets/img/rr_ac_f15_filaire.png);mask-image:url(/static/assets/img/rr_ac_f15_filaire.png);}
 #screen-app[data-module="debrief"] .filaire.ac-f15e{-webkit-mask-image:url(/static/assets/img/rr_ac_f15e_filaire.png);mask-image:url(/static/assets/img/rr_ac_f15e_filaire.png);}

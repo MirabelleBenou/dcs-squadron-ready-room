@@ -10405,6 +10405,19 @@
     ],
     "source": "added by hand (DCS 2.9 flyable): attributes of F-86F Sabre"
   },
+  "F-104G": {
+    "displayName": "F-104G",
+    "attributes": [
+      "Air",
+      "All",
+      "Battle airplanes",
+      "Multirole fighters",
+      "NonAndLightArmoredUnits",
+      "NonArmoredUnits",
+      "Planes"
+    ],
+    "source": "F-104 Assets by Aerges"
+  },
   "F-14A-95-GR": {
     "displayName": "F-14A-95-GR",
     "attributes": [
