@@ -3733,7 +3733,7 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .view textarea{fo
 @media (orientation: portrait){
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table{display:block;min-width:0;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
-  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody tr{display:block;background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);padding:var(--sp-8) var(--sp-12);}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td{display:flex;align-items:baseline;flex-wrap:wrap;row-gap:var(--sp-4);gap:var(--sp-8);padding:var(--sp-4) 0;border-bottom:none;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td::before{content:attr(data-label);flex:0 0 34%;font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-xs);color:var(--text-mute);}
@@ -4940,6 +4940,14 @@ html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tb
   html[data-layout="intermediate"] #screen-app[data-module="command"] .sqn-marques .cc-champ{white-space:normal;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > code.ref-cle{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .mbr-name{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+}
+
+/* Le journal des modifications (Archives) : en fiches, chaque valeur reste dans la colonne des valeurs et un texte sans espace se
+   coupe ; en tableau, l'objet et le détail se coupent aussi au lieu d'élargir la page. */
+#screen-app[data-module="command"] #cc-arch-journal table.cc-table td.sqn-full{overflow-wrap:anywhere;}
+html[data-layout="compact"] #screen-app[data-module="command"] #cc-arch-journal table.cc-table tbody td{display:grid;grid-template-columns:38% minmax(0,1fr);justify-items:start;overflow-wrap:anywhere;}
+@media (orientation: portrait){
+  html[data-layout="intermediate"] #screen-app[data-module="command"] #cc-arch-journal table.cc-table tbody td{display:grid;grid-template-columns:34% minmax(0,1fr);justify-items:start;overflow-wrap:anywhere;}
 }
 
 /* RR-V1.3.0+53 — les cases et les radios au doigt (chapitre « Interface », I2) : sous pointer: coarse seulement, la case se dessine
