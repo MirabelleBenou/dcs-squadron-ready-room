@@ -37,6 +37,7 @@ def test_une_liste_melee_garde_la_place_vide_au_pc_pas_au_telephone(ecran):
 
 
 def test_le_nom_d_une_escadrille_ne_se_coupe_pas_a_son_tiret(ecran):
+    # Deux appareils dessinés et un troisième sans dessin : sa liste prend la place qui faisait couper le nom.
     premiere = {**ESCADRE["squadrons"][0], "designation": "CHARLIE-33", "aircraft": ["Mi-24P", "F-104", "A-4E-C"]}
     reponses = {**REPONSES, "/api/debrief/escadre": {**ESCADRE, "squadrons": [premiere] + ESCADRE["squadrons"][1:]}}
     page = _ouvre(ecran, "escadrilles", (1157, 640), reponses=reponses).page
