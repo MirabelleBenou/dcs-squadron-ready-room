@@ -9,6 +9,7 @@ PATCH	/api/events/{event_id}	401	403	403	403	E	403	403	403	403	E
 DELETE	/api/events/{event_id}	401	403	403	403	E	403	403	403	403	E
 GET	/api/events/{event_id}/occurrences/{occ_date}	401	L	L	L	L	L	L	L	L	L
 GET	/api/events/{event_id}/occurrences/{occ_date}/depots	401	403	403	403	L	403	403	L	403	L
+GET	/api/events/{event_id}/occurrences/{occ_date}/contexte	401	403	L	L	L	L	L	L	L	L
 GET	/api/depots/{depot_id}	401	403	403	403	403	403	403	403	403	403
 POST	/api/events/{event_id}/occurrences/{occ_date}/depots	401	403	403	403	403	403	403	403	403	403
 PUT	/api/depots/{depot_id}	401	403	403	403	403	403	403	403	403	403

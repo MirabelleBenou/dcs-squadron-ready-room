@@ -75,6 +75,14 @@ CARTES_DCS: tuple[str, ...] = (
     "South Atlantic", "Nevada", "The Channel", "Marianas WWII",
 )
 MAPS: frozenset[str] = frozenset(CARTES_DCS)
+# Lot « Préparer dans Mission Plan » : l'identifiant du jeu de chaque carte, pour le contexte de mission
+# (`app/contexte.py`). Les mêmes cartes que `CARTES_DCS` : un test tient les deux listes ensemble.
+THEATRES_DCS: dict[str, str] = {
+    "Syria": "Syria", "Germany (Cold War)": "GermanyCW", "Caucasus": "Caucasus", "Marianas": "MarianaIslands",
+    "Normandy": "Normandy", "Afghanistan": "Afghanistan", "Persian Gulf": "PersianGulf", "Sinai": "SinaiMap",
+    "Iraq": "Iraq", "Kola": "Kola", "South Atlantic": "Falklands", "Nevada": "Nevada", "The Channel": "TheChannel",
+    "Marianas WWII": "MarianaIslandsWWII",
+}
 
 
 # --- Règle de récurrence --------------------------------------------------

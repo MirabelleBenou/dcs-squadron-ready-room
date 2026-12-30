@@ -25,6 +25,7 @@ from app.capabilities import (
 )
 from app.command.api import _wing_to_dict, router as command_router
 from app.config import settings
+from app.contexte import router as contexte_router
 from app.db import get_db
 from app.debrief import referentiel
 from app.debrief.api import router as debrief_router
@@ -39,6 +40,8 @@ router = APIRouter(prefix="/api")
 router.include_router(events_router)
 # Lot « Le dépôt par occurrence » : les travaux partagés à une occurrence (`app/depots.py`).
 router.include_router(depots_router)
+# Lot « Préparer dans Mission Plan » : le contexte de mission d'une occurrence (`app/contexte.py`).
+router.include_router(contexte_router)
 # Lot « Les photos des points » : les photos des points du Route Planner (`app/photos.py`).
 router.include_router(photos_router)
 router.include_router(realtime_router)
