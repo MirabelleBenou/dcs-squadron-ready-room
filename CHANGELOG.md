@@ -14,6 +14,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Prepare a mission in Mission Plan**
+- From the sheet of a DCS event, "Prepare in Mission Plan" opens Mission Plan with the title, the map and the sign-ups of the mission already filled in. Work in progress is never replaced without asking.
+
 **Home: your next mission**
 - Above the stations, the home page shows your next mission: the date, the map, your answer and how many are present. Answer from there, or open the briefing and the mission map once they are uploaded.
 
