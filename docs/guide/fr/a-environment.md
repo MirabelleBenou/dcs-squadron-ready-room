@@ -49,7 +49,7 @@ Après un changement : `docker compose up -d` (pour un dossier, après y avoir d
 s'appliquent **sans redémarrer**. Vider un réglage lui rend son défaut. Un secret n'est jamais réaffiché : l'écran dit
 seulement **Renseigné**, **Vide** ou **Remplacé**.
 
-| réglage (nom technique) | à l'écran | groupe | défaut | secret |
+| réglage (nom technique) | à l'écran | boîte | défaut | secret |
 |---|---|---|---|---|
 | `ANTHROPIC_API_KEY` | Clé de l'API Anthropic | Le Récit du Rapport de mission | vide | oui |
 | `ANTHROPIC_MODEL` | Modèle de rédaction | Le Récit du Rapport de mission | vide | |

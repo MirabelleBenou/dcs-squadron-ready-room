@@ -25,7 +25,7 @@ what goes to other services.
 | `POSTGRES_PASSWORD` | `.env` | do not change it after the first start | the database keeps the one it was created with: the application could no longer connect to it |
 | bot token | **Configuration** | Discord portal, **Bot** page, **Reset Token**, then **Configuration › Bot token** | the new one works at once; the old one is worthless |
 | *Client Secret* | `.env` | Discord portal, **OAuth2** page, **Reset Secret**, then `.env` and `docker compose up -d --force-recreate app` | the Discord sign-in resumes with the new one |
-| manual update token | **Configuration** | **Configuration**, group **Discord — digest** | your scripts must carry the new one |
+| manual update token | **Configuration** | **Configuration**, box **Discord — digest** | your scripts must carry the new one |
 | agent token | **Command Center › DCS server** | **Replace the token** ([§10.3](10-dcs-agent.md#agent-token)) | the old one stops at once; copy the new one into `readyroom_envoi.json` |
 
 !!! warning "Warning"

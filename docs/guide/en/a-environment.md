@@ -50,7 +50,7 @@ In **Command Center › Configuration**, one box per group, by an administrator;
 Emptying a setting gives it back its default. A secret is never shown again: the screen only says **Set**, **Empty** or
 **Replaced**.
 
-| setting (technical name) | on screen | group | default | secret |
+| setting (technical name) | on screen | box | default | secret |
 |---|---|---|---|---|
 | `ANTHROPIC_API_KEY` | Anthropic API key | Mission report narrative | empty | yes |
 | `ANTHROPIC_MODEL` | Writing model | Mission report narrative | empty | |

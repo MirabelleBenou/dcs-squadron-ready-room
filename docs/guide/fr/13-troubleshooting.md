@@ -66,9 +66,9 @@ docker compose logs app | grep "Commande /readyroom"
 `Commande /readyroom enregistrée sur le serveur.` : la commande est déclarée. `enregistrement refusé (403) : … Missing
 Access` : le bot n'est pas sur le serveur, ou sans `applications.commands`.
 
-**Remède** : réinvitez le bot avec les deux portées ([§3.5](03-discord-application.md#invite-bot)), puis
-**Réessayer** sur la ligne **État chez Discord** (ou attendez 10 minutes : la Ready Room réessaie seule). Pour la
-réponse « pas accès » : le [§13.3](#access-denied).
+**Remède** : saisissez le **Jeton du bot** s'il manque ; sinon, réinvitez le bot avec les deux portées
+([§3.5](03-discord-application.md#invite-bot)), puis **Réessayer** sur la ligne **État chez Discord** (ou attendez 10
+minutes : la Ready Room réessaie seule). Pour la réponse « pas accès » : le [§13.3](#access-denied).
 
 ![La commande /readyroom proposée par Discord](../images/discord-readyroom-command-fr.png)
 
@@ -92,7 +92,7 @@ docker compose logs app | grep "Digest Discord"
 
 `DISCORD_WEBHOOK_URL non défini` : le webhook manque. `digest vide, non posté` : rien à annoncer.
 
-**Remède** : **Configuration**, groupe **Discord — le digest** ([§7.6](07-first-start.md#discord-settings)) ; un webhook
+**Remède** : **Configuration**, boîte **Discord — le digest** ([§7.6](07-first-start.md#discord-settings)) ; un webhook
 supprimé côté Discord se recrée ([§3.7](03-discord-application.md#webhook)) et se saisit de nouveau.
 
 ## 13.6 · L'agent écrit `jeton refuse 401` { #agent-401 }

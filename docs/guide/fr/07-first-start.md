@@ -148,7 +148,7 @@ de celui qui les lit. Réglez-le **maintenant**, avant de créer le premier év�
       ([§3.5](03-discord-application.md#invite-bot)) ; la Ready Room réessaie seule toutes les 10 minutes, ou tout de
       suite par **Réessayer**.
 
-**Le planning dans Discord**, si vous le voulez, l'un ou l'autre ([§3.7](03-discord-application.md#webhook)) : **le digest** — groupe **Discord — le digest**, **Adresse du webhook du digest** (celle du [§3.7](03-discord-application.md#webhook)) et **Langue du digest** ; **ou les réponses dans Discord** — groupe **Discord — les réponses**, **Salon des réponses** (l'identifiant du salon du [§3.1](03-discord-application.md#developer-mode)), puis **Réponses dans Discord** : le Manuel Pilote décrit les boutons à vos membres. Le **Jeton des mises à jour manuelles**, dans le groupe **Discord — le digest**, est **facultatif** : laissez-le vide ; il ne sert qu'aux commandes du [§9.5](09-running-on-its-own.md#manual-triggers).
+**Le planning dans Discord**, si vous le voulez, l'un ou l'autre ([§3.7](03-discord-application.md#webhook)) : **le digest** — boîte **Discord — le digest**, **Adresse du webhook du digest** (celle du [§3.7](03-discord-application.md#webhook)) et **Langue du digest** ; **ou les réponses dans Discord** — boîte **Discord — les réponses**, **Salon des réponses** (l'identifiant du salon du [§3.1](03-discord-application.md#developer-mode)), puis **Réponses dans Discord** : le Manuel Pilote décrit les boutons à vos membres. Le **Jeton des mises à jour manuelles**, dans la boîte **Discord — le digest**, est **facultatif** : laissez-le vide ; il ne sert qu'aux commandes du [§9.5](09-running-on-its-own.md#manual-triggers).
 
 ## 7.7 · Où vous en êtes { #where-you-are }
 

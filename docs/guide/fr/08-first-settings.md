@@ -173,12 +173,12 @@ modèle, le Récit ne se rédige pas. Ce qui part alors chez Anthropic est dit a
 
 **L'identifiant de l'escadre dans Mission Plan** : Mission Plan et Mission Tools, s'ils sont servis par la Ready Room
 ([§4.3](04-get-the-ready-room.md#suites)), rangent leurs réglages dans le navigateur de chaque membre sous
-l'identifiant de l'escadre. **Configuration**, groupe **Les suites (Mission Plan)**, **Identifiant de l'escadre** : la
+l'identifiant de l'escadre. **Configuration**, boîte **Les suites (Mission Plan)**, **Identifiant de l'escadre** : la
 Ready Room l'écrit elle-même dès que vous nommez l'escadre ([§8.2](#wing)), puis il ne bouge plus, même si vous
 renommez l'escadre. Ne le changez pas : vos membres perdraient leurs réglages enregistrés. **Configuration › Dossiers du serveur**,
 ligne **Les suites**, dit ce que la Ready Room trouve dans leur dossier.
 
-**La carte DCS** : rien à télécharger. La Ready Room prend chaque tuile d'abord au service partagé (**Tuiles partagées**, groupe **Les tuiles de la carte** ; par défaut, celui de l'auteur), puis dans `TILES_HOST_DIR`, puis chez DCS Olympus (le **Serveur de tuiles**), et garde ce qu'elle reçoit dans `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` est facultatif : les tuiles que vous y avez déjà, en `<clé de carte>/<z>/<x>/<y>.png`, servent quand le service partagé ne les a pas. La carte d'opérations lit aussi ses fonds au service partagé. **Configuration › Dossiers du serveur** dit ce que chaque dossier contient.
+**La carte DCS** : rien à télécharger. La Ready Room prend chaque tuile d'abord au service partagé (**Tuiles partagées**, boîte **Les tuiles de la carte** ; par défaut, celui de l'auteur), puis dans `TILES_HOST_DIR`, puis chez DCS Olympus (le **Serveur de tuiles**), et garde ce qu'elle reçoit dans `TILES_CACHE_HOST_DIR`. `TILES_HOST_DIR` est facultatif : les tuiles que vous y avez déjà, en `<clé de carte>/<z>/<x>/<y>.png`, servent quand le service partagé ne les a pas. La carte d'opérations lit aussi ses fonds au service partagé. **Configuration › Dossiers du serveur** dit ce que chaque dossier contient.
 
 ## 8.8 · Le Manuel Pilote { #pilot-manual }
 

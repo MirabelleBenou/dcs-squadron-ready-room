@@ -147,7 +147,7 @@ creating the first event:
       ([§3.5](03-discord-application.md#invite-bot)); the Ready Room tries again on its own every 10 minutes, or right
       away with **Try again**.
 
-**The schedule in Discord**, if you want it, one or the other ([§3.7](03-discord-application.md#webhook)): **the digest** — **Discord — digest** group, **Digest webhook URL** (the one from [§3.7](03-discord-application.md#webhook)) and **Digest language**; **or replies in Discord** — **Discord — replies** group, **Replies channel** (the channel ID of [§3.1](03-discord-application.md#developer-mode)), then **Replies in Discord**: the Pilot’s Manual describes the buttons to your members. The **Manual update token**, in the **Discord — digest** group, is **optional**: leave it empty; it only serves the commands of [§9.5](09-running-on-its-own.md#manual-triggers).
+**The schedule in Discord**, if you want it, one or the other ([§3.7](03-discord-application.md#webhook)): **the digest** — **Discord — digest** box, **Digest webhook URL** (the one from [§3.7](03-discord-application.md#webhook)) and **Digest language**; **or replies in Discord** — **Discord — replies** box, **Replies channel** (the channel ID of [§3.1](03-discord-application.md#developer-mode)), then **Replies in Discord**: the Pilot’s Manual describes the buttons to your members. The **Manual update token**, in the **Discord — digest** box, is **optional**: leave it empty; it only serves the commands of [§9.5](09-running-on-its-own.md#manual-triggers).
 
 ## 7.7 · Where you are { #where-you-are }
 
