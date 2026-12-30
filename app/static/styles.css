@@ -3178,6 +3178,11 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
    rattache. Aucune couleur d'alarme ici -- var(--coa-red) est réservé à
    ce qui ne va pas, et ici tout va bien. Lot 3.3. */
 #screen-app[data-module="command"] .cc-office.porte{color:var(--accent);}
+/* Lot « L'état chez Discord » : un refus en rouge (pastille et résumé) ; la valeur de la ligne et son bouton tiennent chacun
+   dans un seul enfant de la cellule, dans la colonne des valeurs. */
+#screen-app[data-module="command"] .cc-refus{color:var(--coa-red);}
+#screen-app[data-module="command"] table.cc-table td>.cc-dsc{flex:1 1 0;min-width:0;}
+#screen-app[data-module="command"] .cc-dsc>div+div{margin-top:var(--sp-12);}
 
 /* R21 — la cellule de compte. Chiffres en mono pour que les colonnes
    s'alignent à l'oeil sur plusieurs lignes, sourdine parce que le compte
@@ -4537,6 +4542,8 @@ html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols.reglages{gr
 html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-reg{grid-area:1/1/4/2;margin-top:0;padding-right:var(--sp-32);border-right:1px solid var(--border);}
 html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-adm{grid-area:1/2;margin-top:0;padding-left:var(--sp-32);}
 html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-dos{grid-area:2/2;padding-left:var(--sp-32);}
+/* Lot « Une boîte par groupe » : la première boîte des réglages s'aligne sur celle des administrateurs. */
+html[data-layout="wide"] #screen-app[data-module="command"] #cc-cfg-reg>.cc-block:first-child{margin-top:0;}
 /* Une colonne sans contenu n'existe pas (un droit qui manque, un chargement, une panne) : ni filet ni vide, l'autre prend
    toute la feuille. */
 html[data-layout="wide"] #screen-app[data-module="command"] .cc-cols:has(>.cote):not(:has(>.cote>:not(.hidden,[hidden],:empty))),
@@ -4928,6 +4935,8 @@ html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tb
 html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-full-edit > .cc-set{width:100%;}
 html[data-layout="compact"] #screen-app[data-module="command"] .sqn-marques .cc-champ{white-space:normal;}
 html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > code.ref-cle{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+/* Lot « Une boîte par groupe » : à Configuration, la clé reste dans la colonne des valeurs, sous l'aide. */
+html[data-layout="compact"] #view-cc-configuration table.cc-table tbody td > code.ref-cle{grid-column:2;}
 html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tbody td > .mbr-name{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
 @media (orientation: portrait){
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td:is(:has(> .cc-hint),:has(> .sqn-marques)){display:grid;grid-template-columns:34% minmax(0,1fr);}
@@ -4939,6 +4948,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] table.cc-table tb
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .sqn-full-edit > .cc-set{width:100%;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] .sqn-marques .cc-champ{white-space:normal;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > code.ref-cle{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+  html[data-layout="intermediate"] #view-cc-configuration table.cc-table tbody td > code.ref-cle{grid-column:2;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td > .mbr-name{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
 }
 

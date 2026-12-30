@@ -6,13 +6,15 @@ période de quelques millisecondes. Jeton et identifiants fictifs.
 
 1. `test_commande_refusee_puis_acceptee` -- le refus de `/readyroom` est noté, celui de `/rr-agent` ne l'est pas ; un
    passage la redéclare, et le succès après un refus joue la réconciliation une fois ;
-2. `test_une_seule_seance_par_passage_la_plus_proche` -- deux séances refusées : un seul envoi par passage ;
+2. `test_une_seule_seance_par_passage_la_plus_proche` -- deux séances refusées autant de fois : un seul envoi ;
 3. `test_le_succes_d_une_seance_joue_la_reconciliation_une_fois` -- et `messages` reste refusé tant qu'une autre attend ;
 4. `test_aucun_appel_sans_refus_en_demo_ou_sans_jeton` -- et un sujet qui cesse d'être essayable revient à `inconnu` ;
 5. `test_une_seance_annulee_sort_de_l_attente` -- sans appel à Discord ;
 6. `test_deplacement_de_salon_note_les_autres_envois_non` -- le second envoi de `reproject_occurrence` ;
 7. `test_les_routes` -- l'état servi, 409 sans rien à essayer, l'administrateur seul, ni jeton ni salon ni texte ;
-8. `test_la_boucle_survit_aux_erreurs` -- le verrou commun au bouton, `prochain`, l'annulation.
+8. `test_la_boucle_survit_aux_erreurs` -- le verrou commun au bouton, `prochain`, l'annulation ;
+9. `test_la_moins_essayee_passe_d_abord` -- une séance refusée durablement ne bloque pas les autres ;
+10. `test_l_essai_tient_le_verrou_de_la_reconciliation` -- il l'attend, l'envoie, et le rend avant la réconciliation.
 """
 from __future__ import annotations
 
@@ -86,8 +88,10 @@ def banc(monkeypatch):
     `reconciliations` compte les réconciliations, qui ne se jouent pas ici."""
     monkeypatch.setattr(discord_etat, "_etats", {s: discord_etat._vierge() for s in discord_etat.SUJETS})
     monkeypatch.setattr(discord_etat, "_attente", set())
+    monkeypatch.setattr(discord_etat, "_essais", {})
     monkeypatch.setattr(discord_etat, "_prochain", None)
     monkeypatch.setattr(discord_etat, "_VERROU", asyncio.Lock())
+    monkeypatch.setattr(discord_rsvp, "_VERROU_RECONCILIATION", asyncio.Lock())
     for cle, valeur in (
         ("MODE_DEMO", False), ("DISCORD_BOT_TOKEN", JETON), ("DISCORD_PUBLIC_KEY", "00" * 32),
         ("DISCORD_RSVP_ENABLED", True), ("DISCORD_NOTIFY_CHANNEL_ID", REPONSES),
@@ -294,3 +298,50 @@ def test_la_boucle_survit_aux_erreurs(banc, monkeypatch):
     asyncio.run(jouer())
     assert len(vus) >= 2 and all(vus)
     assert discord_etat._prochain is None
+
+
+def test_la_moins_essayee_passe_d_abord(banc):
+    banc.refus = {PRIVE: (403, 50001), REPONSES: (403, 50013)}
+    proche = _seance(banc, jour=1, prive=True)
+    loin = _seance(banc, jour=3)
+    _projeter(banc, proche)
+    _projeter(banc, loin)
+    banc.refus = {PRIVE: (403, 50001)}               # le salon privé reste sans droit, l'autre s'est ouvert
+    banc.appels.clear()
+    _passage()                                       # à égalité, la plus proche : refusée une fois de plus
+    assert banc.appels == [("POST", PRIVE)] and banc.reconciliations == []
+    _passage()
+    assert banc.appels == [("POST", PRIVE), ("POST", REPONSES)] and len(banc.reconciliations) == 1
+    assert discord_etat._essais == {proche: 2} and discord_etat._attente == {proche}
+    banc.refus = {}
+    _passage()
+    assert discord_etat._essais == {} and discord_etat.instantane()["messages"]["etat"] == "accepte"
+
+
+def test_l_essai_tient_le_verrou_de_la_reconciliation(banc, monkeypatch):
+    banc.refus = {REPONSES: (403, 50001)}
+    _projeter(banc, _seance(banc))
+    banc.refus = {}
+    tenu = []
+
+    def envoi(requete):
+        tenu.append(("envoi", discord_rsvp._VERROU_RECONCILIATION.locked()))
+        return banc.repondre(requete)
+
+    transport = httpx.MockTransport(envoi)
+    monkeypatch.setattr(discord_rsvp.httpx, "AsyncClient", lambda **kw: _CLIENT_REEL(transport=transport, **kw))
+
+    async def reconcilier(db):
+        tenu.append(("reconciliation", discord_rsvp._VERROU_RECONCILIATION.locked()))
+
+    monkeypatch.setattr(discord_rsvp, "reconcile_discord_surface", reconcilier)
+
+    async def jouer():
+        async with discord_rsvp._VERROU_RECONCILIATION:      # une réconciliation court : l'essai attend
+            tache = asyncio.create_task(discord_etat.passage())
+            await asyncio.sleep(0.02)
+            assert tenu == []
+        await tache
+
+    asyncio.run(jouer())
+    assert tenu == [("envoi", True), ("reconciliation", False)]

@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Discord: refusals are shown, and tried again**
+- When Discord refuses the `/readyroom` command or a schedule message, the Ready Room tries again every 10 minutes until it goes through. The command used to wait for a restart, and the messages for the 6 a.m. update.
+- Command Center, Configuration, "Discord — replies": "Discord status" says what Discord accepted or refused, why, and when the next try is. "Try again" does not wait.
+- Setup guide: invite the bot first. Sections 7.6 and 13.4 are brought up to date.
+
 **Prepare a mission in Mission Plan**
 - From the sheet of a DCS event, "Prepare in Mission Plan" opens Mission Plan with the title, the map and the sign-ups of the mission already filled in. Work in progress is never replaced without asking.
 
@@ -43,6 +48,7 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - In a mission report, each flight in the roster opens from the keyboard: the pilot's name is a link.
 - On a large screen, the Command Center tabs are written in full.
 - Command Center, change log: on a tablet held upright, the cards have the same width and stay on the screen. On every screen, a long value wraps instead of running over the edge.
+- Command Center, Configuration: each group of settings has its own box, folded at first, with a summary of what is filled in.
 - On a screen 1,600 pixels wide or more, each Command Center page fills the window on a single sheet: the list on the left, what you can change on the right. On a very wide screen, the text grows with the window, as in the notebook.
 - The form that creates a campaign shows a title above each field.
 - On a phone, the Wing's pages gain width, and the home screen shows its three stations at once on small devices.

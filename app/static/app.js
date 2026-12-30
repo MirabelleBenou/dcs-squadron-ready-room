@@ -1242,7 +1242,7 @@ const I18N = {
     cc_sum_nommes:"{n} nommé{s}",
     cc_sum_reg:"{n} réglage{s}",
     cc_sum_reg_rempli:"{n} renseigné{s}",
-    cc_sum_cle_absente:"clé de configuration absente",
+    cc_sum_discord_refus:"Refusé par Discord",   // Lot « L'état chez Discord »
     cc_sum_dos:"{n} dossier{s}",
     cc_sum_dos_absent:"{n} absent{s}",
     cc_rights_title:"Droits",
@@ -1932,8 +1932,31 @@ const I18N = {
     cc_cfg_adm_retirer_titre:"Retirer un administrateur",
     cc_cfg_adm_retirer_texte:"{nom} perd les droits d'administrateur ; les droits que lui donnent ses rôles restent.",
     cc_cfg_adm_retirer_soi:"Vous retirez vos propres droits d'administrateur : la page se rechargera sans la Configuration.",
-    cc_cfg_reg_title:"Paramètres du serveur",
     cc_cfg_cle_absente:"La clé de chiffrement du serveur (CONFIG_KEY) manque ou est invalide : les secrets ne peuvent être ni lus ni enregistrés. Les autres réglages restent modifiables.",
+    // Lot « L'état chez Discord » : la première ligne de « Discord — les réponses ».
+    cc_cfg_dsc_titre:"État chez Discord",
+    cc_cfg_dsc_aide:"Tant que Discord refuse, la Ready Room réessaie toutes les 10 minutes.",
+    cc_cfg_dsc_commande:"Commande /readyroom",
+    cc_cfg_dsc_messages:"Messages du planning",
+    cc_cfg_dsc_c_ok:"Enregistrée",
+    cc_cfg_dsc_c_ko:"Refusée",
+    cc_cfg_dsc_c_vide:"Pas encore essayée",
+    cc_cfg_dsc_c_off:"Jeton ou clé publique à saisir",
+    cc_cfg_dsc_m_ok:"Postés",
+    cc_cfg_dsc_m_ko:"Refusés",
+    cc_cfg_dsc_m_vide:"Rien à poster",
+    cc_cfg_dsc_m_off:"Réponses éteintes, ou jeton ou salon à saisir",
+    cc_cfg_dsc_c_50001:"Le bot n'est pas sur le serveur, ou il a été invité sans les commandes (50001).",
+    cc_cfg_dsc_m_50001:"Le bot ne voit pas le salon (50001).",
+    cc_cfg_dsc_m_50013:"Le bot n'a pas le droit d'écrire dans le salon (50013).",
+    cc_cfg_dsc_m_10003:"Salon introuvable (10003).",
+    cc_cfg_dsc_401:"Jeton du bot refusé (401).",
+    cc_cfg_dsc_muet:"Discord ne répond pas.",
+    cc_cfg_dsc_autre:"Refus de Discord ({n}).",
+    cc_cfg_dsc_attente:"{n} séance{s} en attente.",
+    cc_cfg_dsc_essais:"Dernier essai à {a}, prochain à {b}.",
+    cc_cfg_dsc_le:"Le {date} à {heure}",
+    cc_cfg_dsc_reessayer:"Réessayer",
     cc_cfg_col_reglage:"Réglage",
     cc_cfg_col_valeur:"Valeur",
     cc_cfg_col_action:"Action",
@@ -3157,7 +3180,7 @@ const I18N = {
     cc_sum_nommes:"{n} appointed",
     cc_sum_reg:"{n} setting{s}",
     cc_sum_reg_rempli:"{n} filled in",
-    cc_sum_cle_absente:"configuration key missing",
+    cc_sum_discord_refus:"Refused by Discord",   // Lot « L'état chez Discord »
     cc_sum_dos:"{n} folder{s}",
     cc_sum_dos_absent:"{n} missing",
     cc_rights_title:"Rights",
@@ -3841,8 +3864,31 @@ const I18N = {
     cc_cfg_adm_retirer_titre:"Remove an administrator",
     cc_cfg_adm_retirer_texte:"{nom} loses administrator rights; the rights given by their roles remain.",
     cc_cfg_adm_retirer_soi:"You are removing your own administrator rights: the page will reload without the Configuration.",
-    cc_cfg_reg_title:"Server settings",
     cc_cfg_cle_absente:"The server encryption key (CONFIG_KEY) is missing or invalid: secrets can be neither read nor saved. The other settings can still be changed.",
+    // Lot « L'état chez Discord » : la première ligne de « Discord — les réponses ».
+    cc_cfg_dsc_titre:"Discord status",
+    cc_cfg_dsc_aide:"While Discord refuses, the Ready Room tries again every 10 minutes.",
+    cc_cfg_dsc_commande:"/readyroom command",
+    cc_cfg_dsc_messages:"Schedule messages",
+    cc_cfg_dsc_c_ok:"Registered",
+    cc_cfg_dsc_c_ko:"Refused",
+    cc_cfg_dsc_c_vide:"Not tried yet",
+    cc_cfg_dsc_c_off:"Token or public key missing",
+    cc_cfg_dsc_m_ok:"Posted",
+    cc_cfg_dsc_m_ko:"Refused",
+    cc_cfg_dsc_m_vide:"Nothing to post",
+    cc_cfg_dsc_m_off:"Replies off, or token or channel missing",
+    cc_cfg_dsc_c_50001:"The bot is not on the server, or was invited without commands (50001).",
+    cc_cfg_dsc_m_50001:"The bot cannot see the channel (50001).",
+    cc_cfg_dsc_m_50013:"The bot is not allowed to write in the channel (50013).",
+    cc_cfg_dsc_m_10003:"Channel not found (10003).",
+    cc_cfg_dsc_401:"Bot token refused (401).",
+    cc_cfg_dsc_muet:"Discord does not answer.",
+    cc_cfg_dsc_autre:"Refused by Discord ({n}).",
+    cc_cfg_dsc_attente:"{n} event{s} waiting.",
+    cc_cfg_dsc_essais:"Last try at {a}, next at {b}.",
+    cc_cfg_dsc_le:"On {date} at {heure}",
+    cc_cfg_dsc_reessayer:"Try again",
     cc_cfg_col_reglage:"Setting",
     cc_cfg_col_valeur:"Value",
     cc_cfg_col_action:"Action",
@@ -4996,11 +5042,12 @@ function ccFoldResume(id){
       const a = COMMAND_CFG_ADM;
       return a ? aucun([ccSumOmis("cc_sum_fond", (a.fondateurs || []).length), ccSumOmis("cc_sum_nommes", (a.nommes || []).length)]) : "";
     }
-    case "cc-cfg-reg": {
+    // Lot « Une boîte par groupe » : les réglages d'un groupe, comptés sur lui.
+    case "cc-cfg-g-fuseau": case "cc-cfg-g-recit": case "cc-cfg-g-digest":
+    case "cc-cfg-g-reponses": case "cc-cfg-g-tuiles": case "cc-cfg-g-suites": {
       const c = COMMAND_CFG;
       if(!c) return "";
-      if(!c.cle_presente) return t("cc_sum_cle_absente");
-      const reg = c.reglages || [];
+      const reg = (c.reglages || []).filter(e => e.groupe === id.slice("cc-cfg-g-".length));
       return uiJoin([ccSumN("cc_sum_reg", reg.length), ccSumN("cc_sum_reg_rempli", reg.filter(e => e.rempli).length)]);
     }
     case "cc-cfg-dos": {
@@ -5010,6 +5057,21 @@ function ccFoldResume(id){
     }
   }
   return "";   // cc-mbr-acces : aucun résumé
+}
+
+// Lot « L'état chez Discord » : un des deux sujets est refusé.
+function commandCfgDiscordRefuse(){
+  const d = COMMAND_CFG && COMMAND_CFG.discord;
+  return !!d && (d.commande.etat === "refuse" || d.messages.etat === "refuse");
+}
+// « Refusé par Discord » devant le résumé replié, seul en rouge (`uiSum` n'écrit que du texte, et récrit tout au passage suivant).
+function ccSumDiscordRefus(tete){
+  const s = tete.querySelector(":scope > .ui-sum");
+  if(!s || !commandCfgDiscordRefuse()) return;
+  const mot = document.createElement("span");
+  mot.className = "cc-refus";
+  mot.textContent = t("cc_sum_discord_refus");
+  s.prepend(mot, " · ");
 }
 
 // Une boîte est visible quand ni elle ni un de ses ancêtres, jusqu'à la vue exclue, ne porte `.hidden` ou `[hidden]`.
@@ -5034,6 +5096,7 @@ function ccFoldApply(vue){
     const corps = document.getElementById(id + "-corps");
     if(corps) corps.hidden = !ouverte;
     uiSum(h, ouverte ? "" : ccFoldResume(id));
+    if(id === "cc-cfg-g-reponses" && !ouverte) ccSumDiscordRefus(h);   // lot « L'état chez Discord »
   });
   const visibles = tetes.filter(h => ccFoldVisible(h, vue));
   uiFoldAllOff(tetes.filter(h => !visibles.includes(h)));
@@ -23202,8 +23265,10 @@ function wireCommandArchivesEvents(){
    réglage en clair modifié porte « Enregistrer » et « Annuler ».
    Lot « Les dossiers du serveur » (v1.0124, rr-centre-config-montages) : un troisième bloc, en lecture seule, montre les trois
    dossiers que Docker branche au démarrage (`GET /reglages/dossiers`) : présent ou non, et le nombre de fichiers.
+   Lot « Une boîte par groupe » : chaque groupe de réglages a sa boîte repliable et son tableau. Lot « L'état chez Discord » :
+   celui des réponses commence par ce que Discord a accepté ou refusé (`discord` de `GET /reglages`), et « Réessayer »
+   (`POST /reglages/discord/essai`).
    =================================================================== */
-const CFG_GROUPES = {fuseau:"cc_cfg_g_fuseau", recit:"cc_cfg_g_recit", digest:"cc_cfg_g_digest", reponses:"cc_cfg_g_reponses", tuiles:"cc_cfg_g_tuiles", suites:"cc_cfg_g_suites"};
 const CFG_SECRETS = ["ANTHROPIC_API_KEY", "DISCORD_WEBHOOK_URL", "DISCORD_DIGEST_TOKEN", "DISCORD_BOT_TOKEN"];
 let commandCfgLoadState = "idle"; // idle | loading | ready | error
 let COMMAND_CFG = null;           // {cle_presente, reglages:[élément…]} -- GET /api/command/reglages
@@ -23216,6 +23281,11 @@ let commandCfgChoix = "";         // le membre choisi dans le sélecteur « Nomm
 let COMMAND_CFG_MODELES = null;   // {disponible, raison, modeles:[{id, nom, efforts}]} -- GET /api/command/reglages/modeles
 let COMMAND_CFG_DOSSIERS = null;  // [{id, variable, chemin, present, fichiers, plafond}] ou null -- GET /api/command/reglages/dossiers
 const CFG_MODELES_ERREUR = {disponible: false, raison: "erreur", modeles: []};
+// Lot « L'état chez Discord ».
+let commandCfgDscOccupe = false;  // l'essai court : « Réessayer » est désactivé
+let commandCfgDscErr = "";        // le refus du dernier essai, dit sous le bouton
+const CFG_DSC_CAUSES = {commande: [50001], messages: [50001, 50013, 10003]};   // les codes de Discord qui ont leur phrase
+const CFG_DSC_CLES = ["DISCORD_RSVP_ENABLED", "DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "DISCORD_NOTIFY_CHANNEL_ID", "DISCORD_PRIVATE_CHANNEL_ID"];
 
 // Le nom d'un compte (règle 7) : le membre du Centre, sinon le nom rendu par /administrateurs, sinon « Compte {id} ».
 function commandCfgNom(id){
@@ -23406,19 +23476,107 @@ function commandCfgLigneHtml(e){
   return h;
 }
 
+// Lot « L'état chez Discord » : la cause d'un refus.
+function commandCfgDscCause(sujet, e){
+  if(e.statut == null) return t("cc_cfg_dsc_muet");
+  if(e.statut === 401) return t("cc_cfg_dsc_401");
+  if(CFG_DSC_CAUSES[sujet].includes(e.code)) return t("cc_cfg_dsc_" + (sujet === "commande" ? "c" : "m") + "_" + e.code);
+  return escFill(t("cc_cfg_dsc_autre"), {n: e.code || e.statut});
+}
+
+// Un sujet : son nom, sa pastille, puis la cause et l'heure.
+function commandCfgDscSujetHtml(sujet, e){
+  const etat = !e.essayable ? "off" : e.etat === "accepte" ? "ok" : e.etat === "refuse" ? "ko" : "vide";
+  const classe = etat === "ok" ? " porte" : etat === "ko" ? " cc-refus" : "";
+  const lignes = [];
+  if(etat === "ko"){
+    const attente = e.en_attente > 0 ? " " + ccSumN("cc_cfg_dsc_attente", e.en_attente) : "";
+    lignes.push(commandCfgDscCause(sujet, e) + attente);
+  }
+  if(etat === "ko" && e.le && e.prochain) lignes.push(escFill(t("cc_cfg_dsc_essais"), {a: fmtLocalTime(e.le), b: fmtLocalTime(e.prochain)}));
+  else if((etat === "ok" || etat === "ko") && e.le) lignes.push(escFill(t("cc_cfg_dsc_le"), {date: fmtLocalDate(e.le), heure: fmtLocalTime(e.le)}));
+  return `<div><div>${escapeHtml(t("cc_cfg_dsc_" + sujet))}</div><span class="cc-office${classe}">${escapeHtml(t("cc_cfg_dsc_" + (sujet === "commande" ? "c" : "m") + "_" + etat))}</span>`
+    + lignes.map(x => `<div class="cc-hint">${escapeHtml(x)}</div>`).join("") + `</div>`;
+}
+
+// La première ligne des réponses. La valeur (la commande, puis les messages) et le bouton avec son refus tiennent chacun dans
+// un seul enfant de la cellule, qui reste ainsi dans la colonne des valeurs.
+function commandCfgDiscordLigneHtml(){
+  const d = COMMAND_CFG && COMMAND_CFG.discord;
+  if(!d) return "";
+  const reglage = `<div>${escapeHtml(t("cc_cfg_dsc_titre"))}</div><div class="cc-hint">${escapeHtml(t("cc_cfg_dsc_aide"))}</div>`;
+  const valeur = `<div class="cc-dsc">${commandCfgDscSujetHtml("commande", d.commande)}${commandCfgDscSujetHtml("messages", d.messages)}</div>`;
+  const action = commandCfgDiscordRefuse()
+    ? `<div class="cc-dsc">` + commandCfgBouton("cfg-dsc-essai", "", t("cc_cfg_dsc_reessayer"), "", commandCfgDscOccupe)
+      + (commandCfgDscErr ? `<div class="sqn-liv-err" role="alert">${escapeHtml(commandCfgDscErr)}</div>` : "") + `</div>`
+    : "";
+  return `<tr data-dsc tabindex="-1">` + commandCfgCell("cc_cfg_col_reglage", reglage) + commandCfgCell("cc_cfg_col_valeur", valeur)
+    + commandCfgCell("cc_cfg_col_action", action) + `</tr>`;
+}
+
+// La ligne seule se redessine ; le focus qu'elle portait lui reste (son bouton, sinon la ligne).
+function commandCfgRedessinerDiscord(){
+  const tr = $("#cc-cfg-reg") ? $("#cc-cfg-reg").querySelector("tr[data-dsc]") : null;
+  if(!tr) return;
+  const avaitLeFocus = tr.contains(document.activeElement);
+  tr.insertAdjacentHTML("afterend", commandCfgDiscordLigneHtml());
+  const neuve = tr.nextElementSibling;
+  tr.remove();
+  if(avaitLeFocus && neuve) (neuve.querySelector("button:not([disabled])") || neuve).focus({preventScroll: true});
+}
+
+// « Réessayer » : un passage maintenant, attendu ; son refus se dit sous le bouton.
+async function commandCfgDiscordEssayer(){
+  if(commandCfgDscOccupe) return;
+  commandCfgDscOccupe = true;
+  commandCfgDscErr = "";
+  commandCfgRedessinerDiscord();
+  try {
+    const r = await apiFetch("/api/command/reglages/discord/essai", {method: "POST"});
+    COMMAND_CFG.discord = r.discord;
+  } catch(e){
+    commandCfgDscErr = commandCfgMessage(e);
+  }
+  commandCfgDscOccupe = false;
+  commandCfgRedessinerDiscord();
+  ccFoldApply($("#view-cc-configuration"));
+}
+
+// Après un enregistrement, Discord répond en tâche de fond : l'état se relit une fois, trois secondes après ; seuls la ligne et
+// le résumé de la boîte se redessinent. La page quittée, ou un échec : rien.
+function commandCfgRelireDiscord(){
+  setTimeout(async () => {
+    const view = $("#view-cc-configuration");
+    const affichee = () => !!view && view.getClientRects().length > 0;
+    if(!affichee()) return;
+    try {
+      const r = await apiFetch("/api/command/reglages");
+      if(!affichee() || !COMMAND_CFG) return;
+      COMMAND_CFG.discord = r.discord;
+      commandCfgRedessinerDiscord();
+      ccFoldApply(view);
+    } catch(e){ /* échec muet : l'état affiché reste */ }
+  }, 3000);
+}
+
+// Le tableau d'un groupe, avec ses trois en-têtes ; celui des réponses commence par « État chez Discord ».
+function commandCfgGroupeHtml(groupe){
+  const corps = (groupe === "reponses" ? commandCfgDiscordLigneHtml() : "")
+    + COMMAND_CFG.reglages.filter(e => e.groupe === groupe).map(commandCfgLigneHtml).join("");
+  return `<div class="cc-wrap"><table class="cc-table"><thead><tr><th>${escapeHtml(t("cc_cfg_col_reglage"))}</th><th>${escapeHtml(t("cc_cfg_col_valeur"))}</th><th>${escapeHtml(t("cc_cfg_col_action"))}</th></tr></thead><tbody>${corps}</tbody></table></div>`;
+}
+
+// Lot « Une boîte par groupe » : les six boîtes, dans l'ordre des réglages ; `#cc-cfg-reg` les contient (au grand écran, la
+// colonne de gauche). La clé de chiffrement absente se dit au-dessus d'elles, sans rien ouvrir.
 function commandCfgRegHtml(){
-  const cfg = COMMAND_CFG;
-  let corps = "", groupe = null;
-  cfg.reglages.forEach(e => {
-    if(e.groupe !== groupe){
-      groupe = e.groupe;
-      corps += `<tr class="cc-group"><td colspan="3" data-label="${escapeAttr(t("cc_cfg_col_reglage"))}"><span class="cc-group-label">${escapeHtml(t(CFG_GROUPES[groupe] || groupe))}</span></td></tr>`;
-    }
-    corps += commandCfgLigneHtml(e);
-  });
-  return ccFoldBox("cc-cfg-reg", "cc_cfg_reg_title",   // lot « Les boîtes repliables du Centre »
-    (cfg.cle_presente ? "" : `<div class="cc-note deny">${escapeHtml(t("cc_cfg_cle_absente"))}</div>`)
-    + `<div class="cc-wrap"><table class="cc-table"><thead><tr><th>${escapeHtml(t("cc_cfg_col_reglage"))}</th><th>${escapeHtml(t("cc_cfg_col_valeur"))}</th><th>${escapeHtml(t("cc_cfg_col_action"))}</th></tr></thead><tbody>${corps}</tbody></table></div>`);
+  const boite = html => `<div class="cc-block">${html}</div>`;
+  return (COMMAND_CFG.cle_presente ? "" : `<div class="cc-note deny">${escapeHtml(t("cc_cfg_cle_absente"))}</div>`)
+    + boite(ccFoldBox("cc-cfg-g-fuseau", "cc_cfg_g_fuseau", commandCfgGroupeHtml("fuseau")))
+    + boite(ccFoldBox("cc-cfg-g-recit", "cc_cfg_g_recit", commandCfgGroupeHtml("recit")))
+    + boite(ccFoldBox("cc-cfg-g-digest", "cc_cfg_g_digest", commandCfgGroupeHtml("digest")))
+    + boite(ccFoldBox("cc-cfg-g-reponses", "cc_cfg_g_reponses", commandCfgGroupeHtml("reponses")))
+    + boite(ccFoldBox("cc-cfg-g-tuiles", "cc_cfg_g_tuiles", commandCfgGroupeHtml("tuiles")))
+    + boite(ccFoldBox("cc-cfg-g-suites", "cc_cfg_g_suites", commandCfgGroupeHtml("suites")));
 }
 
 // Les membres qui peuvent être nommés : ni fondateur ni nommé (les deux listes de /administrateurs, seules : `is_admin` de
@@ -23500,7 +23658,7 @@ function renderCommandConfigDessin(box){
     + `<div class="cc-cols liste reglages"><div class="cc-block" id="cc-cfg-adm">${commandCfgAdmHtml()}</div>`
     + `<div class="cc-block" id="cc-cfg-reg">${commandCfgRegHtml()}</div>`
     + `<div class="cc-block" id="cc-cfg-dos">${commandCfgDossiersHtml()}</div></div>`;
-  ccFoldApply($("#view-cc-configuration"));   // lot « Les boîtes repliables du Centre » : l'état, le résumé et l'icône des trois boîtes
+  ccFoldApply($("#view-cc-configuration"));   // lot « Les boîtes repliables du Centre » : l'état, le résumé et l'icône de chaque boîte
 }
 
 // Lot « Les dossiers du serveur » : le bloc en lecture seule des trois dossiers branchés (rien ne s'y règle).
@@ -23585,6 +23743,7 @@ async function loadCommandConfig(){
     COMMAND_CFG_MODELES = modeles;
     COMMAND_CFG_DOSSIERS = dossiers;
     commandCfgChamps = {}; commandCfgSecret = null; commandCfgOccupe = new Set(); commandCfgNote = null; commandCfgChoix = "";
+    commandCfgDscOccupe = false; commandCfgDscErr = "";
     commandCfgLoadState = "ready";
     rrChargeFaite("configuration", "configuration");   // lot « La page Configuration du Centre » : ouverte par l'adresse
   } catch(e){
@@ -23667,6 +23826,7 @@ async function commandCfgEnvoyer(cle, valeur, note){
     if(cle === "ANTHROPIC_MODEL" || cle === "ANTHROPIC_EFFORT") commandCfgRedessinerRecit();
     showToast(t("cc_cfg_enregistre"));
     if(cle === "ANTHROPIC_API_KEY") commandCfgRelireModeles();
+    if(CFG_DSC_CLES.includes(cle)) commandCfgRelireDiscord();   // lot « L'état chez Discord »
   } catch(e){
     commandCfgOccupe.delete(cle);
     if(note){
@@ -23767,6 +23927,7 @@ function wireCommandConfigEvents(){
     if(!b || b.tagName === "INPUT" || b.tagName === "SELECT") return;
     const act = b.dataset.act, cle = b.dataset.cle;
     if(act === "cfg-retry"){ loadCommandConfig(); return; }
+    if(act === "cfg-dsc-essai"){ commandCfgDiscordEssayer(); return; }   // lot « L'état chez Discord »
     if(act === "cfg-adm-nommer"){
       if(commandCfgChoix && !(commandCfgNote && commandCfgNote.occupe)) commandCfgPoserNote({kind: "nommer", id: commandCfgChoix, err: null, occupe: false});
       return;

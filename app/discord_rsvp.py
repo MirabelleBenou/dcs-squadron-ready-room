@@ -514,7 +514,7 @@ async def reproject_occurrence(db: AsyncSession, event_id: UUID, occ_date: date)
     try:
         await _projeter_occurrence(db, event_id, occ_date)
     finally:
-        discord_etat.conclure_seance()
+        discord_etat.conclure_seance(event_id, occ_date)
 
 
 async def _projeter_occurrence(db: AsyncSession, event_id: UUID, occ_date: date) -> None:

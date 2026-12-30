@@ -2,7 +2,7 @@
 
 Deux sujets : `commande` (la déclaration de `/readyroom`, notée par `connexion_secours`) et `messages` (l'envoi des
 messages du planning, noté par `discord_rsvp.reproject_occurrence`). Les séances refusées sont gardées en paires
-`(évènement, date)`. Tout vit en mémoire (l'App tourne en un seul processus) : un redémarrage réessaie tout.
+`(évènement, date)`, chacune avec son compte de refus. Tout vit en mémoire (l'App tourne en un seul processus) : un redémarrage réessaie tout.
 
 Tant qu'un sujet essayable est refusé, `boucle` rejoue un `passage` toutes les dix minutes ; le bouton « Réessayer » de
 Configuration joue le même `passage`, sous le même verrou."""
@@ -31,6 +31,7 @@ def _vierge() -> dict:
 
 _etats: dict[str, dict] = {sujet: _vierge() for sujet in SUJETS}
 _attente: set[tuple[UUID, date]] = set()
+_essais: dict[tuple[UUID, date], int] = {}    # les refus de chaque séance en attente : `passage` prend la moins essayée
 _acceptes = 0                             # les envois acceptés : `passage` y lit si sa séance est passée
 _prochain: Optional[datetime] = None      # le prochain passage de `boucle` ; `None` quand elle ne tourne pas
 _VERROU = asyncio.Lock()                  # la boucle et le bouton : jamais deux passages à la fois
@@ -50,6 +51,7 @@ def actualiser() -> None:
             _etats[sujet] = _vierge()
     if not essayable("messages"):
         _attente.clear()
+        _essais.clear()
 
 
 def _code(reponse: httpx.Response) -> Optional[int]:
@@ -87,21 +89,26 @@ def noter_message(event_id: UUID, occ_date: date, accepte: bool, reponse: Option
     global _acceptes
     if not essayable("messages"):
         return
+    paire = (event_id, occ_date)
     if not accepte:
-        _attente.add((event_id, occ_date))
+        _attente.add(paire)
+        _essais[paire] = _essais.get(paire, 0) + 1
         _noter("messages", False, reponse)
         return
     _acceptes += 1
-    _attente.discard((event_id, occ_date))
+    _attente.discard(paire)
+    _essais.pop(paire, None)
     if _attente:
         _etats["messages"]["le"] = datetime.now(timezone.utc)
     else:
         _noter("messages", True, reponse)
 
 
-def conclure_seance() -> None:
-    """Après une projection : plus rien n'attend sans qu'un envoi ait réussi (séance passée, annulée ou hors
-    horizon), `messages` revient à `inconnu`."""
+def conclure_seance(event_id: UUID, occ_date: date) -> None:
+    """Après une projection : une séance qui n'est pas revenue dans l'attente perd son compte ; plus rien n'attend sans
+    qu'un envoi ait réussi (séance passée, annulée ou hors horizon), `messages` revient à `inconnu`."""
+    if (event_id, occ_date) not in _attente:
+        _essais.pop((event_id, occ_date), None)
     if not _attente and _etats["messages"]["etat"] == "refuse":
         _etats["messages"] = _vierge()
 
@@ -129,9 +136,10 @@ def instantane() -> dict:
 
 
 async def passage() -> None:
-    """Un essai de ce qui est refusé : la commande, puis une seule séance, la plus proche. Une réussite joue la
-    réconciliation une fois, qui poste le reste et remet l'ordre ; l'essai se fait hors de son verrou, qui n'est pas
-    réentrant. Ne lève jamais."""
+    """Un essai de ce qui est refusé : la commande, puis une seule séance, la moins essayée et, à égalité, la plus
+    proche. La séance s'essaie sous le verrou de la réconciliation (jamais deux envois de la même séance) ; ce verrou,
+    qui n'est pas réentrant, se rend avant la réconciliation, qu'une réussite joue une fois : elle poste le reste et
+    remet l'ordre. Ne lève jamais."""
     from app import connexion_secours, discord_rsvp      # ces deux modules importent celui-ci
 
     async with _VERROU:
@@ -144,12 +152,14 @@ async def passage() -> None:
         except Exception:
             logger.exception("Réessai Discord : erreur non bloquante sur la commande")
         try:
-            if _etats["messages"]["etat"] == "refuse" and _attente:
-                event_id, occ_date = min(_attente, key=lambda paire: (paire[1], str(paire[0])))
-                avant = _acceptes
-                async with AsyncSessionLocal() as db:
-                    await discord_rsvp.reproject_occurrence(db, event_id, occ_date)
-                rejouer = rejouer or _acceptes > avant
+            async with discord_rsvp._VERROU_RECONCILIATION:
+                if _etats["messages"]["etat"] == "refuse" and _attente:
+                    event_id, occ_date = min(
+                        _attente, key=lambda paire: (_essais.get(paire, 0), paire[1], str(paire[0])))
+                    avant = _acceptes
+                    async with AsyncSessionLocal() as db:
+                        await discord_rsvp.reproject_occurrence(db, event_id, occ_date)
+                    rejouer = rejouer or _acceptes > avant
         except Exception:
             logger.exception("Réessai Discord : erreur non bloquante sur les messages")
         try:

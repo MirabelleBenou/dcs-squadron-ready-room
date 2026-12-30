@@ -26,7 +26,7 @@ CLES = (
     "cc_sum_unset", "cc_sum_sqn", "cc_sum_sans_chef", "cc_sum_roles", "cc_sum_comptes", "cc_sum_invites",
     "cc_sum_attrib", "cc_sum_archives", "cc_sum_sav_last", "cc_sum_sav_none", "cc_sum_auto_on",
     "cc_sum_auto_off", "cc_sum_auto_echec", "cc_sum_jeton", "cc_sum_jeton_aucun", "cc_sum_envoi",
-    "cc_sum_jr", "cc_sum_fond", "cc_sum_nommes", "cc_sum_reg", "cc_sum_reg_rempli", "cc_sum_cle_absente",
+    "cc_sum_jr", "cc_sum_fond", "cc_sum_nommes", "cc_sum_reg", "cc_sum_reg_rempli", "cc_sum_discord_refus",
     "cc_sum_dos", "cc_sum_dos_absent",
 )
 
@@ -38,7 +38,9 @@ DROITS = (
 # Les boîtes qui se replient (la table du cadrage) : les onze de Droits et les dix autres, posées par app.js.
 REPLIABLES = set(DROITS) | {
     "cc-mbr-relances", "cc-mbr-acces", "cc-arch-mbr", "cc-arch-sav", "cc-arch-journal",
-    "cc-cfg-adm", "cc-cfg-reg", "cc-cfg-dos",
+    "cc-cfg-adm", "cc-cfg-dos",
+    # Lot « Une boîte par groupe » : les réglages du serveur, une boîte par groupe.
+    "cc-cfg-g-fuseau", "cc-cfg-g-recit", "cc-cfg-g-digest", "cc-cfg-g-reponses", "cc-cfg-g-tuiles", "cc-cfg-g-suites",
     # Lot « Les ordres à l'agent » : la boîte de l'agent quitte Archives pour l'écran « Serveur DCS », en quatre boîtes.
     "cc-srv-jeton", "cc-srv-ordres", "cc-srv-version", "cc-srv-recus",
     # Lot « Le diagnostic de l'agent » : la boîte des rapports.
