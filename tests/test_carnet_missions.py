@@ -7,6 +7,7 @@ inventés.
 from __future__ import annotations
 
 import json
+import re
 from types import SimpleNamespace
 
 from app.debrief.api import _types_des_vols
@@ -66,6 +67,8 @@ def _titre(page, vue="missions"):
 def test_choisir_puis_ouvrir_au_carnet_un_toucher_sur_une_seule_page(ecran):
     page = _ouvre(ecran).page
     assert _titre(page).inner_text() == "Essai Un"   # la plus récente à l'arrivée
+    page.locator("#view-missions .fiche .framed").first.wait_for()
+    assert page.locator('[data-fiche-ouvre="carte"]').count() == 0   # lue, sans théâtre : pas de carte
     page.locator(".mis-li").nth(1).locator(".mis-j").click()
     assert _titre(page).inner_text() == "Essai Deux" and page.url.endswith("missions")
     page.locator(".mis-li").nth(1).locator(".mis-j").click()
@@ -89,15 +92,18 @@ def test_entree_choisit_puis_ouvre_et_le_focus_reste(ecran):
 
 
 def test_une_lecture_par_choix_la_derniere_demandee_l_emporte(ecran):
-    vu = _ouvre(ecran)
+    vu = _ouvre(ecran, admin=True)
     page = vu.page
     page.locator("#view-missions .fiche .framed").first.wait_for()
     assert _lectures(vu) == ["S1"]
     retenue = []
     page.route("**/api/debrief/sessions/S2", lambda route: retenue.append(route))
     page.locator(".mis-li").nth(1).locator(".mis-j").click()
+    corbeille = page.locator("#view-missions .fiche [data-delete-session]")
+    assert corbeille.is_disabled()   # la session se lit encore
     page.locator(".mis-li").nth(2).locator(".mis-j").click()
     page.locator("#view-missions .fiche .framed").first.wait_for()
+    assert corbeille.is_enabled()
     assert len(retenue) == 1
     retenue[0].fulfill(status=200, content_type="application/json", body=json.dumps(FACTICES["/api/debrief/sessions/S2"]))
     page.wait_for_timeout(300)
@@ -118,6 +124,16 @@ def test_une_lecture_par_choix_la_derniere_demandee_l_emporte(ecran):
     page.evaluate("location.hash = '#debrief/missions'")
     page.locator("#view-missions .fiche .framed").first.wait_for()
     assert page.locator("#view-missions .fiche [data-fiche-retry]").count() == 0
+    # La tablette tournée : une seule page ne lit rien ; le carnet qui s'ouvre lit une fois ; ouvert, il ne relit pas.
+    vu = _ouvre(ecran, taille=TABLETTE_DEBOUT)
+    page = vu.page
+    assert _lectures(vu) == []
+    page.set_viewport_size({"width": 1180, "height": 820})
+    page.locator("#view-missions .fiche .framed").first.wait_for()
+    page.set_viewport_size({"width": 1700, "height": 1000})
+    page.wait_for_function("document.documentElement.dataset.layout === 'wide'")
+    page.wait_for_timeout(300)
+    assert _lectures(vu) == ["S1"]
 
 
 def test_la_corbeille_quitte_la_liste_et_reste_aux_administrateurs(ecran):
@@ -131,9 +147,37 @@ def test_la_corbeille_quitte_la_liste_et_reste_aux_administrateurs(ecran):
         page.locator("#view-session [data-toggle-session-edit]").click()
         page.locator("#view-session [data-save-session-edit]").wait_for()
         assert page.locator("#view-session [data-delete-session]").count() == int(admin)
-        if admin:
-            page.locator("#view-session [data-delete-session]").click()
-            assert page.locator("#view-session .rr-confirm").count() == 1
+    # Jusqu'au bout, depuis « Modifier » : la mission quitte la liste et ne se redemande pas.
+    vu = _ouvre(ecran, admin=True, reponses=reponses)
+    page = vu.page
+    supprimee, redemandes = [], []
+
+    def liste(route):
+        restantes = [s for s in FACTICES["/api/debrief/sessions"]["sessions"] if not (supprimee and s["id"] == "S1")]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"annee": "2026", "sessions": restantes}))
+
+    def seance(route):
+        if route.request.method == "DELETE":
+            supprimee.append(True)
+        elif supprimee:
+            redemandes.append(True)
+            return route.fulfill(status=404, content_type="application/json", body="{}")
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(reponses["/api/debrief/sessions/S1"]))
+
+    page.route(re.compile(r"/api/debrief/sessions(\?[^/]*)?$"), liste)
+    page.route("**/api/debrief/sessions/S1", seance)
+    page.locator("#view-missions .fiche .framed").first.wait_for()
+    page.locator('[data-fiche-ouvre="session"]').click()
+    page.locator("#view-session [data-toggle-session-edit]").click()
+    page.locator("#view-session [data-delete-session]").click()
+    page.locator('#view-session .rr-confirm [data-rr="ok"]').click()
+    page.wait_for_url("**#debrief/missions")
+    page.wait_for_function("document.querySelectorAll('#view-missions .mis-li[data-open-session]').length === 2")
+    page.locator("#view-missions .fiche .framed").first.wait_for()
+    assert supprimee and redemandes == [] and _titre(page).inner_text() == "Essai Deux"
+    page.go_forward()   # « Suivant » : la session supprimée se redemande, elle ne revient pas de la mémoire
+    page.wait_for_timeout(1000)
+    assert redemandes == [True] and page.url.endswith("#debrief/missions")   # refusée : retour à Missions
 
 
 def test_campagnes_choisir_puis_ouvrir(ecran):
@@ -141,6 +185,9 @@ def test_campagnes_choisir_puis_ouvrir(ecran):
     page = vu.page
     assert _titre(page, "campagnes").inner_text() == "Operation Essai"
     deuxieme = page.locator("#view-campagnes .cmp-li").nth(1)
+    assert deuxieme.get_attribute("href") == "#debrief/campagne/10"
+    deuxieme.click(modifiers=["Control"])   # au navigateur : ni choix ni départ
+    assert _titre(page, "campagnes").inner_text() == "Operation Essai" and page.url.endswith("campagnes")
     deuxieme.click()
     page.locator("#view-campagnes .fiche .framed").first.wait_for()
     assert _titre(page, "campagnes").inner_text() == "Operation Deux" and page.url.endswith("campagnes")

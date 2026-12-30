@@ -3195,7 +3195,8 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
 
 /* Geste 1 · registre "encre du document" pour les boutons du dossier
    (débrief + modale Déposer). */
-#screen-app[data-module="debrief"] .view .btn,
+/* `.btn.btn` : le poids de ces règles face à `.rr-confirm .btn` et aux cibles du tactile. */
+#screen-app[data-module="debrief"] .view .btn.btn,
 #modal-deposer .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:.4em;
   min-height:34px;padding:var(--sp-4) var(--sp-12);
@@ -3203,10 +3204,10 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
   font-family:var(--font-label);font-weight:700;font-size:var(--fs-xs);
   letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;
 }
-#screen-app[data-module="debrief"] .view .btn:hover,
+#screen-app[data-module="debrief"] .view .btn.btn:hover,
 #modal-deposer .btn:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);border-color:var(--ink);}
 
-#screen-app[data-module="debrief"] .view .btn:focus-visible,
+#screen-app[data-module="debrief"] .view .btn.btn:focus-visible,
 #modal-deposer .btn:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
 
 #screen-app[data-module="debrief"] .view .btn.btn-accent,
@@ -3219,7 +3220,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
 
 #screen-app[data-module="debrief"] .view .btn.btn-xs{min-height:30px;padding:var(--sp-4) var(--sp-8);font-size:var(--fs-xs);}
 
-#screen-app[data-module="debrief"] .view .btn-icon{min-width:34px;min-height:34px;padding:var(--sp-4);}
+#screen-app[data-module="debrief"] .view .btn-icon.btn-icon{min-width:34px;min-height:34px;padding:var(--sp-4);}
 
 /* Geste 2 · le sélecteur de simulateur, natif jusqu'ici, habillé pour se
    fondre dans sa puce (chevron d'encre redessiné en currentColor). */
@@ -4456,9 +4457,9 @@ html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-right .maplibreg
   .agenda-ev{min-height:44px;}
   #screen-app[data-module="command"] .sqn-liv-puce{min-height:44px;}
   #modal-atterrissage .modal-close{min-width:44px;min-height:44px;}
-  #screen-app[data-module="debrief"] .view .btn,#modal-deposer .btn,
+  #screen-app[data-module="debrief"] .view .btn.btn,#modal-deposer .btn,
   #screen-app[data-module="debrief"] .view .btn.btn-xs,#screen-app[data-module="debrief"] .view .rr-confirm .btn{min-height:44px;}
-  #screen-app[data-module="debrief"] .view .btn-icon{min-width:44px;min-height:44px;}
+  #screen-app[data-module="debrief"] .view .btn-icon.btn-icon{min-width:44px;min-height:44px;}
   #view-flight .slip .field select,#screen-app[data-module="debrief"] .nom-ajout .nom-champ{min-height:44px;}
   #view-carte .carte-leg,#view-carte .carte-vitesse{min-height:44px;}
   #view-carte .carte-intensite input{height:44px;}

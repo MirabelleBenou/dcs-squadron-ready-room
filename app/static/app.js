@@ -4639,10 +4639,11 @@ function resolveLayout(){
   return "intermediate";
 }
 function applyLayout(){
+  const carnetAvant = carnetDeuxPages();   // Lot « Missions et Campagnes dans le carnet » : lu avant de changer de palier
   document.documentElement.setAttribute("data-layout", resolveLayout());
   syncTopbarNavScroll();
   document.querySelectorAll(".duo").forEach(equilibrerDuo);   // Lot « Les paires rééquilibrées » : la mise en page a changé
-  fichesDuCarnet();   // Lot « Missions et Campagnes dans le carnet » : le carnet a pu s'ouvrir
+  if(!carnetAvant) fichesDuCarnet();   // le carnet vient peut-être de s'ouvrir
 }
 
 // Lot M3 §C : l'intitule de colonne est porte par la cellule, pour le repli
@@ -8566,9 +8567,10 @@ let missionFicheSeq = 0;
 let missionFicheRelire = false;    // l'écran s'ouvre ou la liste vient d'être relue : la session a pu changer
 
 function ficheAppareilsHtml(vols){ return sessionAppareilsHtml({flights: vols, serveur_fait_foi: true}, "f"); }
-function supprimerSessionBtnHtml(id){
+// `attente` : la fiche se lit encore ; la réponse redessinerait la note de confirmation.
+function supprimerSessionBtnHtml(id, attente){
   return ME && ME.is_admin === true
-    ? `<button type="button" class="btn btn-icon btn-sm fiche-suppr" data-delete-session="${escapeAttr(String(id))}" title="${escapeAttr(t("debrief_delete_session_title"))}" aria-label="${escapeAttr(t("debrief_delete_session_title"))}">${SVG_ICON_TRASH}</button>` : "";
+    ? `<button type="button" class="btn btn-icon btn-sm fiche-suppr"${attente ? " disabled" : ""} data-delete-session="${escapeAttr(String(id))}" title="${escapeAttr(t("debrief_delete_session_title"))}" aria-label="${escapeAttr(t("debrief_delete_session_title"))}">${SVG_ICON_TRASH}</button>` : "";
 }
 // `l` : la ligne de la liste, connue tout de suite ; le détail arrive avec la lecture de la session.
 function missionFicheHtml(l){
@@ -8577,13 +8579,16 @@ function missionFicheHtml(l){
     l.n_a_identifier>0 ? `${l.n_a_identifier} ${t("meta_a_identifier")}` : null, l.n_anon>0 ? `${l.n_anon} ${t("meta_anon")}` : null, docPart(l),
   ].filter(Boolean).join(" · ");
   const pastilles = missionPastillesHtml(l);
+  const s = MISSION_FICHE && String(MISSION_FICHE.id) === String(l.id) ? MISSION_FICHE : null;
+  const enPanne = String(missionFicheErreur) === String(l.id);
+  // « Carte » : une fois la session lue, seulement si son théâtre est reconnu, comme dans l'en-tête de la session.
+  const carte = s && !s.theatre ? "" : `<button type="button" class="btn btn-sm" data-fiche-ouvre="carte">${escapeHtml(t("carte_cta"))}</button>`;
   const tete = `<div class="fiche-tete"><div class="kick">${escapeHtml(l.mission_date ? fmtSessionDateFull(l.mission_date) : t("missions_no_date"))}</div>
     <div class="callsign ink worn">${escapeHtml(l.display_title)}${natureStampHtml(l)}${missionMarquesHtml(l)}</div>
     <div class="fiche-compte">${escapeHtml(compte)}</div>
     ${pastilles ? `<div class="fiche-pastilles">${pastilles}</div>` : ""}
-    <div class="fiche-actes"><button type="button" class="btn btn-sm btn-accent" data-fiche-ouvre="session">${escapeHtml(t("mis_ouvrir"))}</button><button type="button" class="btn btn-sm" data-fiche-ouvre="carte">${escapeHtml(t("carte_cta"))}</button>${supprimerSessionBtnHtml(l.id)}</div></div>`;
-  if(String(missionFicheErreur) === String(l.id)) return tete + rrEtatErreurHtml(t("error_generic"), "data-fiche-retry");
-  const s = MISSION_FICHE && String(MISSION_FICHE.id) === String(l.id) ? MISSION_FICHE : null;
+    <div class="fiche-actes"><button type="button" class="btn btn-sm btn-accent" data-fiche-ouvre="session">${escapeHtml(t("mis_ouvrir"))}</button>${carte}${supprimerSessionBtnHtml(l.id, !s && !enPanne)}</div></div>`;
+  if(enPanne) return tete + rrEtatErreurHtml(t("error_generic"), "data-fiche-retry");
   if(!s) return tete + rrSqueletteHtml();
   const groupes = groupFlightsByPilot(s.flights||[]);
   const note = (s.wing_note && s.wing_note.trim()) ? `<div class="note"><b>${escapeHtml(t("session_wing_note_label"))}</b> ${escapeHtml(s.wing_note)}</div>` : "";
@@ -8635,11 +8640,12 @@ function choisirMission(id){
   if(fiche) fiche.scrollTop = 0;
   missionFicheCharger();
 }
-// Le carnet vient de s'ouvrir (fenêtre élargie, tablette tournée) : la fiche se charge si elle manque.
+// Le carnet vient de s'ouvrir (fenêtre élargie, tablette tournée) : la fiche se lit si elle manque ou doit se relire ;
+// la liste, le focus et le défilement ne bougent pas.
 function fichesDuCarnet(){
   if(!carnetDeuxPages()) return;
-  if(missionChoisie && !(MISSION_FICHE && String(MISSION_FICHE.id) === String(missionChoisie))) missionFicheCharger();
-  if(campagnesLoadState === "ready" && !$("#view-campagnes").classList.contains("hidden")) renderCampagnes();
+  if(missionChoisie && (missionFicheRelire || !(MISSION_FICHE && String(MISSION_FICHE.id) === String(missionChoisie)))) missionFicheCharger();
+  if(campagnesLoadState === "ready" && !$("#view-campagnes").classList.contains("hidden")) ensureCampagneLoaded(campagneChoisie);
 }
 
 // Lot « Le rattachement des dépôts » (v1.0052) : la marque « À vérifier » -- la classe de « à recalculer »
@@ -8677,11 +8683,18 @@ async function deleteDebriefSession(id, btn){
   });
   if(!ok) return;
   showToast(t("debrief_toast_session_deleted"));
+  // La session ouverte est celle qui part : « Suivant » du navigateur ne doit pas la montrer depuis la mémoire.
+  if(CURRENT_SESSION && String(CURRENT_SESSION.id) === String(id)){
+    CURRENT_SESSION = null;
+    sessionDetailLoadState = "idle";
+    sessionDetailError = null;
+  }
   autresMissionsPerimees(true);
   if(String(missionChoisie) === String(id)) missionChoisie = null;   // la fiche revient à la plus récente
   // Retirée de la liste avant de revenir à Missions : la fiche ne redemande pas la session supprimée.
   if(DEBRIEF_SESSIONS) DEBRIEF_SESSIONS = DEBRIEF_SESSIONS.filter(x=> String(x.id) !== String(id));
   if(depuisSession) goDebrief("missions");
+  debriefApresDepot();   // campagnes, accueil, dossier et escadre comptaient cette mission : à relire
   await loadMissions(); // retire la ligne + rafraîchit la liste (chgt 4)
 }
 
@@ -16636,6 +16649,7 @@ document.addEventListener("click", e => {
   if(e.target.closest("[data-campagne-fiche-retry]")){ campagneLoadState[campagneChoisie] = "idle"; campagneFichePoser(); ensureCampagneLoaded(campagneChoisie); return; }
   const li = e.target.closest("#campagnes-mount .cmp-li");
   if(!li || !carnetDeuxPages() || li.dataset.ouvreCampagne === String(campagneChoisie)) return;
+  if(e.ctrlKey || e.metaKey || e.shiftKey) return;   // un nouvel onglet : au navigateur
   e.preventDefault();
   e.stopImmediatePropagation();
   campagneChoisie = li.dataset.ouvreCampagne;
@@ -16712,7 +16726,7 @@ function campagnesHtml(r){
   if(!toutes.length) return `<p class="muted">${escapeHtml(t("cmp_aucune"))}</p>`;
   const msn = n => t("acc_msn").replace("{n}", n);
   // L'ordre est celui de la route : on ne retrie rien.
-  const ligne = c => `<a class="li cmp-li" href="#" data-ouvre-campagne="${escapeAttr(String(c.id))}">${rubanHtml(c.rang)}<span class="t2">${escapeHtml(c.name)}</span><span class="a">${escapeHtml(campagnePeriode(c) + " · " + msn(c.missions))}</span></a>`;
+  const ligne = c => `<a class="li cmp-li" href="${escapeAttr(rrAdresseEcran("debrief", "campagne", {id: c.id}))}" data-ouvre-campagne="${escapeAttr(String(c.id))}">${rubanHtml(c.rang)}<span class="t2">${escapeHtml(c.name)}</span><span class="a">${escapeHtml(campagnePeriode(c) + " · " + msn(c.missions))}</span></a>`;
   const groupe = (cle, liste) => liste.length ? `<div class="subsec">${escapeHtml(t(cle))}</div><div class="list">${liste.map(ligne).join("")}</div>` : "";
   return `<div class="framed">
     <div class="sec ink">${escapeHtml(t("cmp_registre_title"))}</div>
@@ -16789,6 +16803,8 @@ document.addEventListener("click", e => {
 // Missions ou d'une ligne du carnet ouvre C, et seulement C.
 document.addEventListener("click", e => {
   const cmp = e.target.closest("[data-ouvre-campagne]");
+  // Ctrl, Maj ou Cmd + clic sur un lien qui porte sa vraie adresse : au navigateur.
+  if(cmp && (e.ctrlKey || e.metaKey || e.shiftKey) && String(cmp.getAttribute("href")).startsWith("#debrief/")) return;
   if(cmp){ e.preventDefault(); goDebrief("campagne", {campaignId: cmp.dataset.ouvreCampagne}); return; }
   const esq = e.target.closest("[data-ouvre-escadrille]");
   if(esq){ e.preventDefault(); goDebrief("escadrille", {squadronId: esq.dataset.ouvreEscadrille}); return; }
