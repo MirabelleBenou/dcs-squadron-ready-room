@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import unquote, urlsplit
@@ -174,7 +175,8 @@ def test_ordre_des_sections_et_un_trait_entre_elles(ecran):
     vu = ecran(_occurrence("present"), [BRIEFING, TRAVAIL])
     page = vu.page
     assert sections(page) == [["modal-rsvp-section", "0px"], ["modal-desc", "1px"], ["modal-creator", "0px"],
-                              ["depots-briefings", "1px"], ["depots-liste", "1px"], ["modal-roster-section", "1px"]]
+                              ["depots-preparer", "1px"], ["depots-briefings", "1px"], ["depots-liste", "1px"],
+                              ["modal-roster-section", "1px"]]
     assert page.locator("#modal-depots-section .modal-section-title").all_text_contents() == [
         "Briefing", "Fichiers partagés"]
     assert page.locator("#rsvp-statut").text_content() == "Enregistré. Touchez à nouveau pour retirer."
@@ -343,3 +345,87 @@ def test_a_360_px_les_cibles_font_44_px_sans_debordement(ecran):
                 && b.scrollWidth <= b.clientWidth; })""")
         resume = page.locator("#prefs-resume")
         assert resume.evaluate("e => e.scrollWidth > e.clientWidth && e.getBoundingClientRect().height < 24")
+
+
+# --- Lot « Préparer dans Mission Plan » ----------------------------------------------------------
+
+BOUTON = "#modal-depots-section [data-outil]"
+
+
+def _signal(page, scope):
+    message = {"type": "invalidate", "scope": scope, "event_id": EVENEMENT, "occ_date": JOUR}
+    page.evaluate("m => window.__flux.onmessage({data: JSON.stringify(m)})", message)
+
+
+def test_preparer_l_adresse_la_place_et_la_cible(ecran):
+    for langue, libelle in (("fr", "Préparer dans Mission Plan"), ("en", "Prepare in Mission Plan")):
+        vu = ecran(_occurrence("present"), [BRIEFING, TRAVAIL], largeur=360, langue=langue)
+        page = vu.page
+        bouton = page.locator(BOUTON)
+        expect(bouton).to_have_text(libelle)
+        assert bouton.get_attribute("href") == f"/outils/mission-plan/?event={EVENEMENT}&occ={JOUR}"
+        assert bouton.get_attribute("target") == "_blank"
+        assert bouton.get_attribute("rel") == "noopener noreferrer"
+        assert bouton.get_attribute("class") == "btn"   # pas d'accent
+        assert [s[0] for s in sections(page)] == [
+            "modal-rsvp-section", "modal-desc", "modal-creator", "depots-preparer", "depots-briefings",
+            "depots-liste", "modal-roster-section"]
+        assert page.locator("#depots-preparer .modal-section-title").count() == 0
+        cible, section = bouton.bounding_box(), page.locator("#depots-preparer").bounding_box()
+        assert cible["height"] >= 44 and cible["width"] == pytest.approx(section["width"], abs=1)
+        assert page.locator("#modal-overlay .modal-body").evaluate("e => e.scrollWidth - e.clientWidth") <= 0
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+    # La langue changée fiche ouverte : le bouton se retraduit sur place.
+    page.evaluate("""() => document.querySelector('.lang-toggle button[data-lang="fr"]').click()""")
+    expect(page.locator(BOUTON)).to_have_text("Préparer dans Mission Plan")
+
+
+def test_preparer_qui_le_voit_et_quand(ecran):
+    def fiche(mien, depots=(), *, lecteur=True, jeu="DCS", depuis=None):
+        occurrence = _occurrence(mien)
+        occurrence["game_label"] = jeu
+        if depuis is not None:
+            occurrence["start_at_utc"] = (datetime.now(timezone.utc) - depuis).isoformat()
+        vu = ecran(occurrence, depots, lecteur=lecteur)
+        vu.page.wait_for_load_state("networkidle")   # la liste est lue
+        return vu.page
+
+    for etat in ("present", "maybe"):
+        expect(fiche(etat, []).locator(BOUTON)).to_have_count(1)
+    # Un responsable non inscrit, sans aucun fichier : la zone paraît pour le seul bouton.
+    page = fiche(None, [], lecteur=False)
+    expect(page.locator(BOUTON)).to_be_visible()
+    assert page.locator("#modal-depots-section > section").count() == 1
+    # Un non-inscrit : la liste lui est refusée.
+    page = fiche(None, None)
+    expect(page.locator(BOUTON)).to_have_count(0)
+    expect(page.locator("#modal-depots-section")).to_be_hidden()
+    # Une autre plateforme : la fiche d'avant.
+    expect(fiche("present", [], jeu="IL-2 GB").locator(BOUTON)).to_have_count(0)
+    expect(fiche(None, [], lecteur=False, jeu="IL-2 GB").locator("#modal-depots-section")).to_be_hidden()
+    # Commencé depuis moins de douze heures, puis plus de douze.
+    expect(fiche("present", [], depuis=timedelta(hours=11, minutes=59)).locator(BOUTON)).to_have_count(1)
+    expect(fiche("present", [], depuis=timedelta(hours=12, minutes=1)).locator(BOUTON)).to_have_count(0)
+
+
+def test_preparer_suit_la_fiche_et_garde_le_focus(ecran):
+    vu = ecran(_occurrence("present"), [TRAVAIL])
+    page = vu.page
+    bouton = page.locator(BOUTON)
+    bouton.focus()
+    vu.depots = [BRIEFING, TRAVAIL]
+    _signal(page, "depots")
+    expect(page.locator("#depots-briefings")).to_be_visible()   # redessiné
+    assert page.evaluate("document.activeElement.dataset.outil") == "Mission Plan"
+    # La plateforme de l'évènement change sous la fiche ouverte : le bouton part, puis revient.
+    for jeu, compte in (("IL-2 GB", 0), ("DCS", 1)):
+        vu.occurrence = {**_occurrence("present"), "game_label": jeu}
+        _signal(page, "presences")
+        expect(bouton).to_have_count(compte)
+    # « Absent » pour qui n'est pas responsable : le serveur refuse la liste, le bouton part avec elle.
+    vu.occurrence, vu.depots = _occurrence("absent"), None
+    repondre_a(page, "absent")
+    _signal(page, "presences")
+    expect(bouton).to_have_count(0)
+    expect(page.locator("#modal-depots-section")).to_be_hidden()
+

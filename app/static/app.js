@@ -611,6 +611,7 @@ const I18N = {
     soiree_planifiee:"Soirée planifiée",
     soiree_sessions:"{n} sessions",
     depots_titre:"Fichiers partagés",
+    depots_preparer:"Préparer dans {outil}",   // lot « Préparer dans Mission Plan » : le bouton de la fiche
     depots_meta:"Par {nom} · {date} · {taille}",
     depots_retirer:"Retirer",
     depots_retirer_titre:"Retirer ce travail ?",
@@ -2533,6 +2534,7 @@ const I18N = {
     soiree_planifiee:"Planned evening",
     soiree_sessions:"{n} sessions",
     depots_titre:"Shared files",
+    depots_preparer:"Prepare in {outil}",
     depots_meta:"By {nom} · {date} · {taille}",
     depots_retirer:"Remove",
     depots_retirer_titre:"Remove this work?",
@@ -5120,6 +5122,8 @@ function setLang(lang){
   renderAll();
   // Lot « La fenêtre d'un évènement réorganisée » : fiche ouverte, les puces de « Mes choix » et son résumé se retraduisent.
   if(!$("#rsvp-prefs").classList.contains("hidden")) renderMissionChips();
+  // Lot « Préparer dans Mission Plan » : le bouton de la fiche se retraduit sur place.
+  $$("#modal-depots-section [data-outil]").forEach(el=>{ el.textContent = depotsLibellePreparer(el.dataset.outil); });
   afficherCompteur();   // Lot v1.0074 : le compteur se retraduit sans relire (aucune requête)
   // Lot D2③ : contenu dynamique (rendu depuis l'état, pas via data-i18n) --
   // re-rendu si déjà chargé/ouvert. Les cartes de confirmation déjà
@@ -6548,16 +6552,23 @@ function ficheSoireeRendre(occ){
    « Ouvrir dans Mission Plan » est un lien, Mission Plan le lit lui-même.
    Lot « Le briefing PDF d'un évènement » : deux sections, « Briefing » puis « Fichiers partagés », chacune avec son titre,
    et chacune absente quand elle n'a rien à montrer ; le PDF d'un briefing s'ouvre par un lien, dans un nouvel onglet. */
-let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:0, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
+let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, preparer:false, seq:0, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
 
 function depotsCacher(){
   $("#modal-depots-section").classList.add("hidden");
   $("#modal-depots-section").innerHTML = "";
 }
 function depotsNeuf(){
-  depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, seq:depotsFiche.seq + 1, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
+  depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, preparer:false, seq:depotsFiche.seq + 1, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
   depotsCacher();
 }
+/* Lot « Préparer dans Mission Plan » : « Préparer dans {outil} », une section sans titre en tête de la zone, avant
+   « Briefing ». Pour ceux à qui la liste répond (inscrits `present` ou `maybe`, responsables), sans autre appel ; sur un
+   évènement DCS à venir ou commencé depuis moins de 12 h. La section accepte un second bouton à côté du premier. */
+function depotsPreparable(occ){
+  return !!occ && occ.game_label === "DCS" && Date.now() - Date.parse(occ.start_at_utc) < 12 * 3600 * 1000;
+}
+function depotsLibellePreparer(outil){ return escFill(t("depots_preparer"), {outil}); }
 function fmtTailleDepot(octets){
   const loc = currentLang === "fr" ? "fr-FR" : "en-GB";
   const un = {minimumFractionDigits:1, maximumFractionDigits:1};
@@ -6566,6 +6577,7 @@ function fmtTailleDepot(octets){
 }
 function depotsDessiner(liste){
   depotsFiche.liste = liste;
+  if(currentModalMode !== "view") return;   // Lot « Préparer dans Mission Plan » : rien en édition, même à une lecture tardive
   /* Lot « La fenêtre d'un évènement réorganisée » : une seule rangée pour tout fichier — le nom, la précision dessous,
      « Ouvrir » et le menu ⋯. « Briefing », puis « Fichiers partagés » : pour les inscrits (lecteur), la carte de la mission
      (son « Ouvrir » mène à Mission Map), puis les travaux (Mission Plan) ; « Poster sur Discord » (le sien) et « Retirer »
@@ -6574,7 +6586,8 @@ function depotsDessiner(liste){
   const briefings = liste.filter(d=>d.kind === "briefing");
   const travaux = liste.filter(d=>d.kind === "travail");
   const cartes = (ME && ME.is_admin === true) ? liste.filter(d=>d.kind === "paquet" || d.kind === "calque") : [];
-  if(!briefings.length && !travaux.length && !cartes.length && !depotsFiche.lecteur){ depotsCacher(); return; }
+  const preparer = depotsPreparable(currentModalOccurrence);
+  if(!preparer && !briefings.length && !travaux.length && !cartes.length && !depotsFiche.lecteur){ depotsFiche.preparer = false; depotsCacher(); return; }
   if(rrConfirmCourante && $("#modal-depots-section").querySelector(".rr-confirm")){ depotsFiche.aRedessiner = true; return; }
   depotsFiche.aRedessiner = false;
   // Un menu ⋯ ouvert le reste au redessin (un signal du temps réel), et le focus revient à son ⋯ s'il était dedans.
@@ -6582,6 +6595,7 @@ function depotsDessiner(liste){
   const ouvert = zone.querySelector(".depots-plus[open]");
   const menuOuvert = ouvert ? ouvert.dataset.depotMenu : null;
   const focusDedans = !!(ouvert && ouvert.contains(document.activeElement));
+  const focusPreparer = zone.contains(document.activeElement) ? document.activeElement.dataset.outil : undefined;
   const menu = (id, etiquette, items)=> items.length
     ? `<details class="depots-plus" data-depot-menu="${escapeAttr(id)}"><summary aria-label="${escapeAttr(etiquette)}"><span aria-hidden="true">⋯</span></summary>`
       + `<div class="depots-menu">${items.join("")}</div></details>`
@@ -6646,7 +6660,11 @@ function depotsDessiner(liste){
   const section = (cle, id, contenu)=> contenu
     ? `<section class="fiche-section" id="${id}"><div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div>${contenu}</section>`
     : "";
-  zone.innerHTML = section("depots_section_briefing", "depots-briefings", briefings.map(ligneBriefing).join(""))
+  // L'`occ_date` part telle quelle ; un nouvel onglet : la fiche reste ouverte.
+  const boutonPreparer = (outil, page)=> `<a class="btn" data-outil="${escapeAttr(outil)}" href="/outils/${page}/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer">${escapeHtml(depotsLibellePreparer(outil))}</a>`;
+  depotsFiche.preparer = preparer;
+  zone.innerHTML = (preparer ? `<section class="fiche-section fiche-preparer" id="depots-preparer">${boutonPreparer("Mission Plan", "mission-plan")}</section>` : "")
+    + section("depots_section_briefing", "depots-briefings", briefings.map(ligneBriefing).join(""))
     + section("depots_titre", "depots-liste", (depotsFiche.lecteur ? carte : "") + travaux.map(ligne).join("") + vueAdmin);
   const vue = zone.querySelector(".depots-admin");
   if(vue){ const fiche = depotsFiche; vue.addEventListener("toggle", ()=>{ fiche.adminOuvert = vue.open; }); }
@@ -6659,6 +6677,11 @@ function depotsDessiner(liste){
     if(m){ m.open = true; if(focusDedans) m.querySelector("summary").focus(); }
   }
   $("#modal-depots-section").classList.remove("hidden");
+  // Lot « Préparer dans Mission Plan » : un redessin ne prend pas le focus au bouton.
+  if(focusPreparer){
+    const b = zone.querySelector(`[data-outil="${focusPreparer}"]`);
+    if(b) b.focus({preventScroll:true});
+  }
 }
 // Le menu ⋯ d'un dépôt, par son identifiant (null s'il n'est plus dessiné).
 function depotsMenu(id){
@@ -6705,7 +6728,8 @@ function depotsRendre(occ, reponse){
   const cle = occKey(occ.event_id, occ.occ_date);
   if(depotsFiche.cle === cle && depotsFiche.etat === reponse){
     // La même occurrence, la même réponse : la liste lue est à jour ; au retour de l'édition, qui l'a cachée, elle reparaît.
-    if(depotsFiche.liste && (depotsFiche.liste.length || depotsFiche.lecteur) && $("#modal-depots-section").classList.contains("hidden")) depotsDessiner(depotsFiche.liste);
+    // Lot « Préparer dans Mission Plan » : et elle se redessine quand l'évènement modifié gagne ou perd son bouton.
+    if(depotsFiche.liste && ($("#modal-depots-section").classList.contains("hidden") || depotsFiche.preparer !== depotsPreparable(occ))) depotsDessiner(depotsFiche.liste);
     return;
   }
   depotsFiche.etat = reponse;

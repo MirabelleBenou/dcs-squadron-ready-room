@@ -4808,6 +4808,10 @@ html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
 .depots-admin[open] > summary::before,.rsvp-prefs[open] > summary::before{transform:rotate(90deg);}
 .depots-admin > summary:hover{color:var(--text);}
 .depots-admin-corps{margin-top:var(--sp-4);}
+/* Lot « Préparer dans Mission Plan » : la section du bouton ; sur toute la largeur, et à deux, côte à côte s'ils
+   tiennent, l'un sous l'autre sinon. */
+.fiche-preparer{display:flex;flex-wrap:wrap;gap:var(--sp-8);}
+.fiche-preparer .btn{flex:1 1 14rem;justify-content:center;text-align:center;}
 
 /* rr-v1.3.0+40 — la pilule FR/EN de la roue de l'accueil : centrée (plus de vide sous le bouton actif) ; l'écart sous la pilule
    est une marge, pas un remplissage. */
