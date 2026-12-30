@@ -665,7 +665,6 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .duo{grid-templat
   color:var(--text-mute); padding:.1rem var(--sp-8); margin-left:var(--sp-8);
   flex:0 0 auto; white-space:nowrap;
 }
-#screen-app[data-module="debrief"] .scard .st2 .perime{ vertical-align:.05em; }
 /* Lot R2 §5 -- PIÈGE DE PORTÉE PRINCIPAL de ce lot, déjà identifié au
    cadrage : la modale #modal-report est SŒUR de #screen-app, jamais
    descendante (même raison que .worn/.ink ci-dessus), donc le sélecteur
@@ -2143,10 +2142,7 @@ html[data-layout="compact"] .form-row:not(.form-row-inline){flex-direction:colum
    chacune préfixée #view-missions.
    Lot 1.5b §9 — les 3 règles .page-head/.page-head h1/.page-head .lede
    sont retirées : vocabulaire générique éteint. Le titre part dans la
-   cartouche (§11, .c-title), le lede dans le pied AQAP (§13, .note). Le
-   bouton de suppression admin (.sc-delete-btn) reste à l'habillage Ready
-   Room existant (décision du porteur, cadrage §5) : il ne vient pas de la
-   maquette et n'est pas touché par ce lot. */
+   cartouche (§11, .c-title), le lede dans le pied AQAP (§13, .note). */
 
 /* ---- Barre d'outils / filtres : onglets de chemise secondaires ---- */
 #view-missions .tbar{display:flex;align-items:center;gap:var(--sp-8);flex-wrap:wrap;margin-bottom:var(--sp-12);}
@@ -2169,58 +2165,37 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] #debrief-deposer-
 #view-missions .mgroup .mr{flex:1;height:0;border-top:1.5px solid var(--ink);opacity:.45;}
 #view-missions .mgroup .mc{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-mute);flex:0 0 auto;}
 
-/* ---- Pochette de mission ---- */
-#view-missions .scard{display:flex;align-items:stretch;gap:var(--sp-12);border:1.5px solid var(--ink);
-  background:var(--veil);padding:var(--sp-8) var(--sp-12);margin-bottom:var(--sp-8);position:relative;}
-#view-missions .scard>*{position:relative;}
-#view-missions .scard .sd{font-family:var(--font-display);font-weight:700;font-size:var(--fs-xl);line-height:1;
-  color:var(--ink);flex:0 0 3.4rem;text-align:center;}
-#view-missions .scard .sd small{display:block;font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);
-  letter-spacing:.12em;color:var(--text-mute);margin-top:var(--sp-4);}
-#view-missions .scard .sm{flex:1 1 auto;min-width:0;}
-#view-missions .scard .st2{font-family:var(--font-label);font-weight:600;font-size:var(--fs-base);color:var(--text);
-  overflow-wrap:anywhere;}
-#view-missions .scard .sx{display:flex;align-items:center;gap:var(--sp-8);flex-wrap:wrap;margin-top:var(--sp-4);}
-#view-missions .scard .sx .mt{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-dim);}
-#view-missions .scard .ss{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-4);
-  justify-content:center;}
+/* ---- Une mission, une ligne (lot « Missions et Campagnes dans le carnet ») ---- */
+#view-missions .mis-li{display:grid;grid-template-columns:2.1rem minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-12);
+  min-height:56px;padding:var(--sp-8);border-bottom:1px dotted color-mix(in srgb,var(--ink) 40%,transparent);}
+#view-missions .mis-li[data-open-session]{cursor:pointer;}
+#view-missions .mis-li[data-open-session]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);}
+#view-missions .mis-j{font-family:var(--font-display);font-weight:700;font-size:var(--fs-lg);line-height:1;color:var(--ink);text-align:center;}
+#view-missions .mis-t{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-8);font-family:var(--font-label);font-weight:600;
+  font-size:var(--fs-base);line-height:1.3;color:var(--text);}
+#view-missions .mis-t>a{color:inherit;text-decoration:none;overflow-wrap:anywhere;}
+#view-missions .mis-m{display:flex;flex-wrap:wrap;align-items:center;font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.5;color:var(--text-dim);}
+#view-missions .mis-m>span{white-space:nowrap;}
+#view-missions .mis-m>span:not(:last-child)::after{content:"·";margin:0 .5em;}
+#view-missions .mis-training{margin-right:var(--sp-8);padding:0 var(--sp-4);border:1px solid var(--ink);font-family:var(--font-label);font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--ink);}
+#view-missions .mis-p{display:flex;flex-wrap:wrap;gap:var(--sp-4) var(--sp-8);margin-top:var(--sp-4);}
+#view-missions .mis-p:empty{display:none;}
+#view-missions .mis-s{display:flex;gap:var(--sp-8);justify-content:flex-end;}
+#view-missions .mis-s>.wire{width:56px;height:20px;}
 #view-missions .pill{font-family:var(--font-label);font-weight:600;font-size:var(--fs-xs);letter-spacing:.08em;
   text-transform:uppercase;border:1px solid var(--ink);color:var(--ink);padding:.05rem var(--sp-4);
   white-space:nowrap;}
 #view-missions .pill.off{border-color:var(--text-mute);color:var(--text-mute);border-style:dashed;}
-#view-missions .dm{display:flex;align-items:center;gap:var(--sp-4);}
-#view-missions .dm .dp{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-dim);}
-/* Lot 1.5b §8 — micro-jauge de documentation, corrige un défaut du lot 1.4b
-   (.mg oubliée alors que .dm/.dm .dp étaient portées) : 0×0px, bordure
-   nulle, invisible depuis. Extrait de socle_patch.css (le brief citait
-   components_missions.css, où .mg n'existe pas ; source réelle utilisée). */
-#view-missions .mg{width:52px;height:6px;flex:0 0 52px;border:1px solid var(--ink);overflow:hidden;display:inline-block;vertical-align:middle;}
-#view-missions .mg i{display:block;height:100%;background:var(--ink);opacity:.78;}
-
-/* Suppression admin (Révision ④.1 chgt 4) : discret, jamais mis en avant --
-   couleur neutre par défaut, n'affirme le danger qu'au survol/focus.
-   Habillage Ready Room existant, hors maquette -- inchangé par le 1.4b. */
-#view-missions .sc-delete-btn{color:var(--text-mute);border-color:transparent;min-width:32px;min-height:32px;padding:.3em;}
-#view-missions .sc-delete-btn:hover,#view-missions .sc-delete-btn:focus-visible{color:var(--sev-down-tx);border-color:color-mix(in srgb,var(--sev-down) 40%,transparent);}
-#view-missions .sc-delete-btn .ic{width:15px;height:15px;}
-
-/* Compact (mobile_missions.css) — les 12 règles de palier portées.
-   .scard .sd : doublon entre components_missions.css et mobile_missions.css
-   (brief §1) -- valeur de mobile_missions.css retenue ici, celle de
-   components_missions.css n'est pas portée séparément. */
 html[data-layout="compact"] #view-missions .chip{font-size:var(--fs-xs);padding:var(--sp-4) var(--sp-8);}
 html[data-layout="compact"] #view-missions .mgroup .ml{font-size:var(--fs-xs);}
 html[data-layout="compact"] #view-missions .mgroup .mc{font-size:var(--fs-xs);}
 html[data-layout="compact"] #view-missions .pill{font-size:var(--fs-xs);padding:.06rem var(--sp-8);}
-html[data-layout="compact"] #view-missions .scard{flex-wrap:wrap;gap:var(--sp-8);}
-html[data-layout="compact"] #view-missions .scard .sd{flex:0 0 auto;font-size:var(--fs-xl);text-align:left;}
-html[data-layout="compact"] #view-missions .scard .sd small{display:inline;margin-left:var(--sp-4);font-size:var(--fs-xs);letter-spacing:.08em;}
-html[data-layout="compact"] #view-missions .scard .sm{flex:1 1 100%;order:2;}
-html[data-layout="compact"] #view-missions .scard .st2{font-size:var(--fs-base);}
-html[data-layout="compact"] #view-missions .scard .sx .mt{font-size:var(--fs-xs);}
-html[data-layout="compact"] #view-missions .scard .ss{flex:1 1 100%;order:3;flex-direction:row;align-items:center;
-             justify-content:flex-start;gap:var(--sp-8);flex-wrap:wrap;}
-html[data-layout="compact"] #view-missions .dm .dp{font-size:var(--fs-xs);}
+/* Au téléphone, les silhouettes passent sous la ligne. */
+html[data-layout="compact"] #view-missions .mis-li{grid-template-columns:2.1rem minmax(0,1fr);}
+html[data-layout="compact"] #view-missions .mis-j{align-self:start;margin-top:var(--sp-4);}
+html[data-layout="compact"] #view-missions .mis-s{grid-column:2;justify-content:flex-start;margin-top:var(--sp-4);}
+html[data-layout="compact"] #view-missions .mis-s:empty{display:none;}
 
 /* ===================================================================
    Lot 1.4d — écran Session porté au vocabulaire DA (catalogue 1.5b).
@@ -3219,10 +3194,8 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
    ============================================================ */
 
 /* Geste 1 · registre "encre du document" pour les boutons du dossier
-   (débrief + modale Déposer). :not(.sc-delete-btn) préserve l'arbitrage
-   du porteur du §5 (cadrage 3.2) sur le bouton de suppression admin -- voir
-   commentaire ligne ~1870. Ce n'est pas une négation de palier (§12.9). */
-#screen-app[data-module="debrief"] .view .btn:not(.sc-delete-btn),
+   (débrief + modale Déposer). */
+#screen-app[data-module="debrief"] .view .btn,
 #modal-deposer .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:.4em;
   min-height:34px;padding:var(--sp-4) var(--sp-12);
@@ -3230,10 +3203,10 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
   font-family:var(--font-label);font-weight:700;font-size:var(--fs-xs);
   letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;
 }
-#screen-app[data-module="debrief"] .view .btn:not(.sc-delete-btn):hover,
+#screen-app[data-module="debrief"] .view .btn:hover,
 #modal-deposer .btn:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);border-color:var(--ink);}
 
-#screen-app[data-module="debrief"] .view .btn:not(.sc-delete-btn):focus-visible,
+#screen-app[data-module="debrief"] .view .btn:focus-visible,
 #modal-deposer .btn:focus-visible{outline:2px solid var(--ink-stamp-tx);outline-offset:2px;}
 
 #screen-app[data-module="debrief"] .view .btn.btn-accent,
@@ -3246,7 +3219,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #cc-agent-ordres-
 
 #screen-app[data-module="debrief"] .view .btn.btn-xs{min-height:30px;padding:var(--sp-4) var(--sp-8);font-size:var(--fs-xs);}
 
-#screen-app[data-module="debrief"] .view .btn-icon:not(.sc-delete-btn){min-width:34px;min-height:34px;padding:var(--sp-4);}
+#screen-app[data-module="debrief"] .view .btn-icon{min-width:34px;min-height:34px;padding:var(--sp-4);}
 
 /* Geste 2 · le sélecteur de simulateur, natif jusqu'ici, habillé pour se
    fondre dans sa puce (chevron d'encre redessiné en currentColor). */
@@ -3426,11 +3399,10 @@ html[data-layout="compact"] #view-pilotes .pil-vol .etat{margin-left:auto;}
    vit ici. Tokens seulement.
    =================================================================== */
 /* Les lignes-liens, sans soulignement. */
-#view-campagnes .cmp-li{text-decoration:none;color:inherit;}
-#view-campagne a.li{text-decoration:none;color:inherit;}
+:is(#view-campagne,#view-campagnes) a.li{text-decoration:none;color:inherit;}
 /* La tête : la barrette, un peu plus grande, puis le titre, sur une ligne à tous les paliers. */
-#view-campagne .cmp-tete{display:flex;align-items:center;gap:var(--sp-16);}
-#view-campagne .cmp-tete .rib{flex-basis:64px;width:64px;height:20px;}
+#screen-app :is(#view-campagne,#view-campagnes) .cmp-tete{display:flex;align-items:center;gap:var(--sp-16);}
+#screen-app :is(#view-campagne,#view-campagnes) .cmp-tete .rib{flex-basis:64px;width:64px;height:20px;}
 /* La description saisie au Centre, sous les deux colonnes : tapée à la machine, retours à la ligne gardés. */
 #view-campagne .cmp-desc{margin-top:var(--sp-12);padding-top:var(--sp-8);border-top:1px dotted color-mix(in srgb,var(--ink) 36%,transparent);white-space:pre-line;font-family:var(--font-typed);font-size:var(--fs-md);line-height:1.5;color:var(--text);}
 /* Les missions au-delà de dix, repliées (la règle de .li l'emporterait sur [hidden]), et « Tout afficher ». */
@@ -3468,7 +3440,6 @@ html[data-layout="compact"] #screen-app[data-module="command"] .cc-fiche-aide{gr
 /* Lot « Mission ou training » : le tampon du training et la bascule du Dossier */
 #screen-app[data-module="debrief"] .nature-tampon{display:inline-block;vertical-align:middle;width:96px;margin:0 var(--sp-4) 0 var(--sp-12);color:var(--ink);opacity:.82;transform:rotate(var(--rot,-6deg));line-height:0;}
 #screen-app[data-module="debrief"] .nature-tampon svg{display:block;width:100%;height:auto;}
-#view-missions .scard .sd .nature-tampon{display:block;width:60px;margin:var(--sp-8) auto 0;}
 /* Au téléphone, le tampon du Vol passe sous l'indicatif : il en dégage les jambages (g, p, y). */
 html[data-layout="compact"] #view-flight .idbar .nature-tampon{margin-top:var(--sp-12);}
 #screen-app[data-module="debrief"] .pil-filtre{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-8);margin:var(--sp-16) 0 var(--sp-16);}
@@ -4484,10 +4455,10 @@ html[data-layout="compact"] #view-carte .maplibregl-ctrl-bottom-right .maplibreg
   #screen-app[data-module="command"] .cc-set{font-size:var(--fs-base);min-height:44px;}
   .agenda-ev{min-height:44px;}
   #screen-app[data-module="command"] .sqn-liv-puce{min-height:44px;}
-  #view-missions .sc-delete-btn,#modal-atterrissage .modal-close{min-width:44px;min-height:44px;}
-  #screen-app[data-module="debrief"] .view .btn:not(.sc-delete-btn),#modal-deposer .btn,
+  #modal-atterrissage .modal-close{min-width:44px;min-height:44px;}
+  #screen-app[data-module="debrief"] .view .btn,#modal-deposer .btn,
   #screen-app[data-module="debrief"] .view .btn.btn-xs,#screen-app[data-module="debrief"] .view .rr-confirm .btn{min-height:44px;}
-  #screen-app[data-module="debrief"] .view .btn-icon:not(.sc-delete-btn){min-width:44px;min-height:44px;}
+  #screen-app[data-module="debrief"] .view .btn-icon{min-width:44px;min-height:44px;}
   #view-flight .slip .field select,#screen-app[data-module="debrief"] .nom-ajout .nom-champ{min-height:44px;}
   #view-carte .carte-leg,#view-carte .carte-vitesse{min-height:44px;}
   #view-carte .carte-intensite input{height:44px;}
@@ -5372,3 +5343,49 @@ html[data-layout="compact"] #view-accueil .acc-ac{padding-left:calc(26px + .35re
 #view-pilotes .onglet-org .cd-insignes{grid-template-columns:repeat(auto-fill,minmax(max(10.5rem,calc((100% - 2 * var(--sp-16)) / 3 - 1px)),1fr));}
 /* Une arme dite en largages : la dernière colonne prend la largeur du mot, qui s'arrête à la marge du cadre. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] .view.carnet-ouvert .page .wpn:has(>.wp):not(:has(>.tk)){grid-template-columns:44px 6.4rem minmax(0,1fr) 3.6rem minmax(3rem,max-content);}
+
+/* ===================================================================
+   Lot « Missions et Campagnes dans le carnet ». Carnet ouvert : la liste à
+   gauche, la fiche choisie à droite (`.page.d`). Une seule page : la liste
+   seule, un toucher ouvre.
+   =================================================================== */
+#screen-app[data-module="debrief"] :is(#view-missions,#view-campagnes) .page.d{display:none;}
+html[data-layout="intermediate"] #screen-app[data-module="debrief"] #view-campagnes .collees{display:none;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] :is(#view-missions,#view-campagnes).carnet-ouvert .page.d{display:flex;}
+/* La ligne choisie : un voile d'encre, un filet d'encre à gauche. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] :is(.mis-li,.cmp-li).choisie{background:color-mix(in srgb,var(--ink) 11%,transparent);box-shadow:inset 4px 0 0 var(--ink);}
+html:is([data-layout="large"],[data-layout="wide"]) #view-campagnes .cmp-li{padding-inline:var(--sp-12) var(--sp-8);}
+html:is([data-layout="large"],[data-layout="wide"]) #view-missions .page.g .tbar{gap:var(--sp-4);}
+/* Ce que la fiche dit déjà quitte la ligne. */
+html:is([data-layout="large"],[data-layout="wide"]) #view-missions .mis-li .mis-plus{display:none;}
+html:is([data-layout="large"],[data-layout="wide"]) #view-missions .mis-m>span:has(+.mis-plus)::after{content:none;}
+/* Missions : la fiche suit la lecture, entière dans la fenêtre ; plus longue qu'elle, elle défile dans son cadre, le bas fondu.
+   Le tampon du pied la chasserait en bas de liste : il n'est pas sur cette page. */
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-missions.carnet-ouvert .page.d{grid-area:2/2/4/3;}
+html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-missions.carnet-ouvert .sheet>.foot{display:none;}
+#view-missions .fiche{position:sticky;top:calc(76px / var(--loupe,1));box-sizing:border-box;max-height:calc((100dvh - 68px) / var(--loupe,1) - 136px);padding-bottom:var(--sp-16);overflow-y:auto;scrollbar-width:thin;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - var(--sp-16)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--sp-16)),transparent);}
+/* La fiche */
+#screen-app .fiche{display:flex;flex-direction:column;gap:var(--sp-16);}
+#screen-app[data-module="debrief"] .fiche>:is(*,.framed+.framed){flex:0 0 auto;margin:0;}
+#screen-app[data-module="debrief"] .fiche .callsign{font-size:var(--fs-xl);line-height:1.1;}
+#screen-app[data-module="debrief"] .fiche .nature-tampon{width:84px;}
+.fiche .fiche-compte{margin-top:var(--sp-8);font-family:var(--font-label);font-weight:600;font-size:var(--fs-sm);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);}
+.fiche .fiche-pastilles{display:flex;flex-wrap:wrap;gap:var(--sp-8);margin-top:var(--sp-8);}
+.fiche .fiche-actes{display:flex;gap:var(--sp-8);margin-top:var(--sp-12);}
+#screen-app[data-module="debrief"] .fiche .fiche-actes .btn{flex:1 1 0;min-height:44px;}
+#screen-app[data-module="debrief"] .fiche .fiche-actes .btn-accent{flex-grow:2;}
+#screen-app[data-module="debrief"] .fiche .fiche-actes .fiche-suppr{flex:0 0 44px;}
+#screen-app[data-module="debrief"] .fiche .fiche-pilotes .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--sp-20);}
+#screen-app[data-module="debrief"] .fiche .fiche-pilotes .li{min-height:0;padding-block:var(--sp-4);}
+#view-campagnes .cmp-desc{white-space:pre-line;font-family:var(--font-typed);font-size:var(--fs-md);line-height:1.5;color:var(--text);}
+/* Les appareils engagés : trois dessins par rangée à la tablette, quatre au grand écran. */
+.fiche .ses-ac-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:var(--sp-12) var(--sp-16);}
+html[data-layout="large"] .fiche .ses-ac-plans:has(>figure:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr));}
+.fiche .ses-ac-plans>figure{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);min-width:0;margin:0;}
+#screen-app[data-module="debrief"] .fiche .filaire{width:100%;max-width:200px;height:52px;aspect-ratio:auto;}
+html[data-layout="large"] #screen-app[data-module="debrief"] #view-missions .fiche figure:not(:only-child)>.filaire{height:44px;}
+#screen-app[data-module="debrief"] .fiche figure:only-child>.filaire{max-width:320px;height:92px;}
+.fiche :is(figcaption,.ses-ac-aussi){font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.08em;text-align:center;color:var(--text-dim);}
+.fiche .ses-ac b{font-weight:700;white-space:nowrap;color:var(--ink);}
+.fiche .ses-ac-aussi{margin-top:var(--sp-12);padding-top:var(--sp-8);border-top:1px solid color-mix(in srgb,var(--ink) 30%,transparent);text-align:left;}

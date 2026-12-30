@@ -877,6 +877,13 @@ const I18N = {
     cmp_close:"Close",
     cmp_aucune:"Aucune campagne enregistrée.",
     cmp_kick:"Dossier de campagne",
+    cmp_fiche:"Fiche de campagne",
+    cmp_ouvrir:"Ouvrir le dossier",
+    cmp_n_missions:"{n} mission{s}",
+    cmp_n_sorties:"{n} sortie{s}",
+    cmp_n_pilotes:"{n} pilote{s}",
+    mis_fiche:"Fiche de mission",
+    mis_ouvrir:"Ouvrir la mission",
     cmp_ordre_title:"Ordre d'opérations",
     cmp_theatre:"Théâtre",
     cmp_periode:"Période",
@@ -2777,6 +2784,13 @@ const I18N = {
     cmp_close:"Closed",
     cmp_aucune:"No campaign recorded.",
     cmp_kick:"Campaign file",
+    cmp_fiche:"Campaign sheet",
+    cmp_ouvrir:"Open the file",
+    cmp_n_missions:"{n} mission{s}",
+    cmp_n_sorties:"{n} sortie{s}",
+    cmp_n_pilotes:"{n} pilot{s}",
+    mis_fiche:"Mission sheet",
+    mis_ouvrir:"Open the mission",
     cmp_ordre_title:"Operations order",
     cmp_theatre:"Theatre",
     cmp_periode:"Period",
@@ -3990,12 +4004,6 @@ const MONTHS = {
   fr:["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"],
   en:["January","February","March","April","May","June","July","August","September","October","November","December"]
 };
-// Lot D2③ : abréviations pour .sc-date (carte Missions). Un slice(0,3) naïf
-// de MONTHS collisionnerait Juin/Juillet ("Jui"/"Jui") -- table dédiée.
-const MONTHS_ABBR = {
-  fr:["Jan","Fév","Mar","Avr","Mai","Juin","Juil","Août","Sept","Oct","Nov","Déc"],
-  en:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
-};
 const WEEKDAYS = {
   fr:["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"],
   en:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
@@ -4634,6 +4642,7 @@ function applyLayout(){
   document.documentElement.setAttribute("data-layout", resolveLayout());
   syncTopbarNavScroll();
   document.querySelectorAll(".duo").forEach(equilibrerDuo);   // Lot « Les paires rééquilibrées » : la mise en page a changé
+  fichesDuCarnet();   // Lot « Missions et Campagnes dans le carnet » : le carnet a pu s'ouvrir
 }
 
 // Lot M3 §C : l'intitule de colonne est porte par la cellule, pour le repli
@@ -8090,11 +8099,6 @@ function campaignSimOptionsHtml(selected){
 }
 
 
-function fmtSessionDate(dateStr){
-  if(!dateStr) return {d:"—", m:""};
-  const [y,m,d] = dateStr.split("-").map(Number);
-  return {d:String(d).padStart(2,"0"), m: MONTHS_ABBR[currentLang][m-1]};
-}
 function fmtSessionDateInline(dateStr){
   if(!dateStr) return "—";
   const [y,m,d] = dateStr.split("-").map(Number);
@@ -8166,7 +8170,14 @@ function missionsGrouped(list){
 }
 
 async function ensureMissionsLoaded(){
-  if(missionsLoadState === "ready" || missionsLoadState === "loading"){ renderMissions(); return; }
+  if(missionsLoadState === "ready" || missionsLoadState === "loading"){
+    missionFicheRelire = true;
+    renderMissions();
+    // Au retour d'une session, la ligne choisie revient à l'écran (`renderDebrief` a remonté la page).
+    const ligne = carnetDeuxPages() && $("#missions-mount .mis-li.choisie");
+    if(ligne && ligne.getBoundingClientRect().bottom > window.innerHeight) ligne.scrollIntoView({block: "center"});
+    return;
+  }
   await loadMissions();
 }
 
@@ -8246,6 +8257,7 @@ async function loadMissions(garderPeriodes){
     ]);
     if(seq !== missionsSeq) return;
     DEBRIEF_SESSIONS = data.sessions || [];
+    missionFicheRelire = true;
     MISSIONS_PERIODES = periodes;
     if(!missionsAnneeInit){
       missionsAnneeInit = true;
@@ -8497,93 +8509,137 @@ function missionsToolbarHtml(sims, squadrons, years){
   </div>`;
 }
 
-function namedSampleHtml(s){
-  // Lot D2④ Volet B : noms tronqués (named_sample, au plus 4) + overflow
-  // "+K" si n_named dépasse l'échantillon renvoyé par l'API.
-  // Lot 1.4b : ne retourne plus de <span> à part -- fragment de texte
-  // consommé par la chaîne agrégée de .mt (§5.3/§5.4 du brief).
-  const sample = s.named_sample || [];
-  if(sample.length === 0) return "";
-  const overflow = (s.n_named||0) - sample.length;
-  let txt = sample.map(n=> escapeHtml(n)).join(", ");
-  if(overflow > 0) txt += ` +${overflow}`;
-  return txt;
+// Lot « Missions et Campagnes dans le carnet » : la liste à gauche, la fiche choisie à droite.
+// Le palier seul ouvre le carnet (`styles.css`) ; le script ne le lit que pour le geste et pour charger la fiche.
+function carnetDeuxPages(){ return ["large", "wide"].includes(document.documentElement.dataset.layout); }
+// Trois dessins au plus, du plus de vols au moins ; deux types d'un même dessin n'en font qu'un.
+function silhouettesMissionHtml(appareils){
+  const cles = (appareils||[]).map(a=> (AIRCRAFT_SILHOUETTE.find(([re])=> re.test(a.type)) || [])[1]).filter(Boolean);
+  return [...new Set(cles)].slice(0, 3).map(k=> `<span class="wire ac-${k}"></span>`).join("");
+}
+// Le journal du serveur DCS fait foi : ni ACMI, ni part documentée.
+function acmiPilleHtml(s){
+  return s.serveur_fait_foi ? "" : `<span class="pill${s.acmi_present ? "" : " off"}">${escapeHtml(t(s.acmi_present ? "acmi_on" : "acmi_off"))}</span>`;
+}
+function docPart(s){ return s.serveur_fait_foi || s.doc_ratio==null ? null : `${Math.round(s.doc_ratio*100)} % ${t("doc_label")}`; }
+// La pastille de campagne ouvre la fiche de la campagne, et seulement elle (wireMissionsMount l'ignore).
+function missionPastillesHtml(s){
+  const camp = s.campaign ? `<a class="camp ink" href="${escapeAttr(rrAdresseEcran("debrief", "campagne", {id: s.campaign.id}))}" data-ouvre-campagne="${escapeAttr(String(s.campaign.id))}">${escapeHtml(s.campaign.name)}</a>` : "";
+  return camp + (s.squadrons||[]).map(sq=> `<span class="pill">${escapeHtml(sq)}</span>`).join("") + acmiPilleHtml(s);
+}
+function missionMarquesHtml(s){
+  // « Incomplet » : aucun vol documenté. « À recalculer » : administrateurs. « À vérifier » : verifMarkHtml.
+  const incomplet = s.doc_ratio!=null && Math.round(s.doc_ratio*100) === 0 && s.n_flights > 0
+    ? `<span class="stamp ink worn">${escapeHtml(t("flight_stamp_incomplete"))}</span>` : "";
+  const perime = s.stats_stale && ME && ME.is_admin === true ? `<span class="perime">${escapeHtml(t("stale_mark"))}</span>` : "";
+  return incomplet + perime + verifMarkHtml(s);
+}
+// Une ligne de la liste : le titre est le lien (clavier, nouvel onglet), toute la ligne se touche. `.mis-plus` : ce que la
+// fiche dit déjà, montré seulement quand il n'y a pas de fiche.
+function sessionRowHtml(s){
+  const doc = docPart(s);
+  const comptes = [
+    [(s.n_flights!=null) ? `${s.n_flights} ${t("meta_flights")}` : null],
+    [(s.duration_s!=null) ? fmtDuree(s.duration_s) : null],
+    [(s.n_kills!=null) ? `${s.n_kills} ${t("meta_kills")}` : null],
+    [(s.n_a_identifier>0) ? `${s.n_a_identifier} ${t("meta_a_identifier")}` : null, true],
+    [(s.n_anon>0) ? `${s.n_anon} ${t("meta_anon")}` : null, true],
+    [doc, true],
+  ].filter(([x])=> x).map(([x, plus])=> `<span${plus ? ` class="mis-plus"` : ""}>${escapeHtml(x)}</span>`).join("");
+  const training = s.nature === "training" ? `<b class="mis-training">${escapeHtml(t("nature_training"))}</b>` : "";
+  const jour = s.mission_date ? s.mission_date.slice(8, 10) : "—";
+  return `<div class="mis-li" data-open-session="${escapeAttr(String(s.id))}">
+    <span class="mis-j">${jour}</span>
+    <div class="mis-c">
+      <div class="mis-t"><a href="${escapeAttr(rrAdresseEcran("debrief", "session", {id: s.id}))}">${escapeHtml(s.display_title)}</a>${missionMarquesHtml(s)}</div>
+      <div class="mis-m">${training}${comptes}</div>
+      <div class="mis-p mis-plus">${missionPastillesHtml(s)}</div>
+    </div>
+    <span class="mis-s" aria-hidden="true">${silhouettesMissionHtml(s.appareils)}</span>
+  </div>`;
 }
 
-function sessionCardHtml(s){
-  const dt = fmtSessionDate(s.mission_date);
-  const acmiOn = !!s.acmi_present;
-  const pct = s.doc_ratio==null ? null : Math.round(s.doc_ratio*100);
-  const squadronsHtml = (s.squadrons||[]).map(sq=> `<span class="pill">${escapeHtml(sq)}</span>`).join("");
-  // Révision ④.1 chgt 4 : bouton de suppression discret, admin uniquement
-  // (ME chargé avant tout rendu -- cf. init()/loadMe()). Jamais de
-  // suppression sans confirmation (câblée dans wireMissionsMount).
-  // Lot « Le Débrief : quatre défauts » : la garde est `is_admin`, comme
-  // « Recalc. » et la route DELETE côté serveur (403 sinon).
-  const deleteBtn = (ME && ME.is_admin === true)
-    ? `<button type="button" class="btn btn-ghost btn-icon btn-sm sc-delete-btn" data-delete-session="${escapeHtml(s.id)}" title="${escapeHtml(t("debrief_delete_session_title"))}" aria-label="${escapeHtml(t("debrief_delete_session_title"))}">${SVG_ICON_TRASH}</button>`
-    : "";
-  // Lot 1.4b §5.4 (arbitrage cadrage §5.1, option C) : les 4 <span> à icône
-  // SVG + le badge d'effectif fusionnent en une chaîne unique séparée par
-  // " · ", ordre imposé vols/pilotes/kills/durée/anonymes puis échantillon
-  // de noms. Segment omis si la donnée est nulle ou absente -- jamais de
-  // " ·  · ". Aucune icône SVG ne subsiste dans .sx.
-  // Lot Jauge ② v0.9928 (brief §7.3) : le segment "membres" (n_pilots)
-  // disparaît -- il affichait la même valeur que "pilotes" sur toutes les
-  // sessions observées. Remplacé par "anonymes" (n_anon). `n_pilots` reste
-  // servi par l'API (les escadrilles en dépendent), simplement plus lu ici.
-  const sample = namedSampleHtml(s);
-  const mtParts = [
-    (s.n_flights!=null) ? `${s.n_flights} ${escapeHtml(t("meta_flights"))}` : null,
-    // Lot « La première identification d'un pilote » (C1) : les pilotes identifiés sont
-    // `n_pilots` (profils distincts) ; « à identifier » s'insère avant les anonymes, si > 0.
-    (s.n_pilots!=null) ? `${s.n_pilots} ${escapeHtml(t("meta_pilots"))}` : null,
-    (s.n_kills!=null) ? `${s.n_kills} ${escapeHtml(t("meta_kills"))}` : null,
-    (s.duration_s!=null) ? escapeHtml(fmtDuree(s.duration_s)) : null,
-    (s.n_a_identifier>0) ? `${s.n_a_identifier} ${escapeHtml(t("meta_a_identifier"))}` : null,
-    (s.n_anon!=null) ? `${s.n_anon} ${escapeHtml(t("meta_anon"))}` : null,
-    sample || null,
-  ].filter(p=> p);
-  const mtHtml = mtParts.join(" · ");
-  // Lot 2.3 §4.8c/§5 : pastille typographique générique (`.camp`, jamais
-  // renommée -- trois autres écrans futurs la réutilisent). Émise entre
-  // ${mtHtml} et ${squadronsHtml}, ordre de la maquette (body_missions.
-  // html:36). Omise si la session n'a pas de campagne.
-  // Lot « L'écran C » : la pastille ouvre la fiche de la campagne, et seulement elle
-  // (wireMissionsMount ignore un clic venu d'un [data-ouvre-campagne]).
-  const campHtml = s.campaign ? `<a class="camp ink" href="#" data-ouvre-campagne="${escapeAttr(String(s.campaign.id))}">${escapeHtml(s.campaign.name)}</a>` : "";
-  // Lot 1.5 §3 — tampon "Incomplet" sur la carte Missions, UNIQUEMENT si
-  // aucun vol de la session n'est détaillé (jauge à 0 sur N) : session
-  // entièrement rebâtie depuis l'ACMI, rare. Jamais posé sur la session
-  // elle-même via un binaire dans les autres cas (§3 du brief) -- la jauge
-  // .dm ci-dessous reste seule à qualifier une session partiellement documentée.
-  const stampHtml = (pct === 0 && s.n_flights > 0)
-    ? `<span class="stamp ink worn">${escapeHtml(t("flight_stamp_incomplete"))}</span>` : "";
-  // Lot Fraîcheur v0.9939 (brief §8 F1) : marque sourde distincte du tampon
-  // rouge ci-dessus -- une pochette peut porter les deux à la fois (cas
-  // réel de la fixture). Trait pointillé en encre sourde contre trait plein
-  // en encre rouge : les deux doivent rester visuellement distincts.
-  const perimeHtml = s.stats_stale && ME && ME.is_admin === true
-    ? `<span class="perime">${escapeHtml(t("stale_mark"))}</span>` : "";
-  return `<div class="scard" data-open-session="${escapeHtml(s.id)}" tabindex="0" role="button">
-    <div class="sd">${dt.d}<small>${escapeHtml(dt.m)}</small>${natureStampHtml(s)}</div>
-    <div class="sm">
-      <div class="st2">${escapeHtml(s.display_title)}${stampHtml}${perimeHtml}${verifMarkHtml(s)}</div>
-      <div class="sx">
-        <span class="mt">${mtHtml}</span>
-        ${campHtml}
-        ${squadronsHtml}
-      </div>
-    </div>
-    <div class="ss">
-      ${deleteBtn}
-      ${s.serveur_fait_foi ? "" : `<span class="pill ${acmiOn?"":"off"}">${escapeHtml(acmiOn?t("acmi_on"):t("acmi_off"))}</span>`}
-      <div class="dm">
-        <span class="mg"><i style="width:${pct==null?0:pct}%"></i></span>
-        <span class="dp">${pct==null?"—":pct+" % "+escapeHtml(t("doc_label"))}</span>
-      </div>
-    </div>
-  </div>`;
+let missionChoisie = null;        // l'id de la mission de la fiche, gardé pendant la visite
+let MISSION_FICHE = null;         // la dernière `GET /sessions/{id}` lue pour la fiche
+let missionFicheErreur = null;    // l'id dont la lecture a échoué
+let missionFicheSeq = 0;
+let missionFicheRelire = false;    // l'écran s'ouvre ou la liste vient d'être relue : la session a pu changer
+
+function ficheAppareilsHtml(vols){ return sessionAppareilsHtml({flights: vols, serveur_fait_foi: true}, "f"); }
+function supprimerSessionBtnHtml(id){
+  return ME && ME.is_admin === true
+    ? `<button type="button" class="btn btn-icon btn-sm fiche-suppr" data-delete-session="${escapeAttr(String(id))}" title="${escapeAttr(t("debrief_delete_session_title"))}" aria-label="${escapeAttr(t("debrief_delete_session_title"))}">${SVG_ICON_TRASH}</button>` : "";
+}
+// `l` : la ligne de la liste, connue tout de suite ; le détail arrive avec la lecture de la session.
+function missionFicheHtml(l){
+  const compte = [
+    l.duration_s!=null ? fmtDuree(l.duration_s) : null, `${l.n_flights||0} ${t("meta_flights")}`, `${l.n_pilots||0} ${t("meta_pilots")}`,
+    l.n_a_identifier>0 ? `${l.n_a_identifier} ${t("meta_a_identifier")}` : null, l.n_anon>0 ? `${l.n_anon} ${t("meta_anon")}` : null, docPart(l),
+  ].filter(Boolean).join(" · ");
+  const pastilles = missionPastillesHtml(l);
+  const tete = `<div class="fiche-tete"><div class="kick">${escapeHtml(l.mission_date ? fmtSessionDateFull(l.mission_date) : t("missions_no_date"))}</div>
+    <div class="callsign ink worn">${escapeHtml(l.display_title)}${natureStampHtml(l)}${missionMarquesHtml(l)}</div>
+    <div class="fiche-compte">${escapeHtml(compte)}</div>
+    ${pastilles ? `<div class="fiche-pastilles">${pastilles}</div>` : ""}
+    <div class="fiche-actes"><button type="button" class="btn btn-sm btn-accent" data-fiche-ouvre="session">${escapeHtml(t("mis_ouvrir"))}</button><button type="button" class="btn btn-sm" data-fiche-ouvre="carte">${escapeHtml(t("carte_cta"))}</button>${supprimerSessionBtnHtml(l.id)}</div></div>`;
+  if(String(missionFicheErreur) === String(l.id)) return tete + rrEtatErreurHtml(t("error_generic"), "data-fiche-retry");
+  const s = MISSION_FICHE && String(MISSION_FICHE.id) === String(l.id) ? MISSION_FICHE : null;
+  if(!s) return tete + rrSqueletteHtml();
+  const groupes = groupFlightsByPilot(s.flights||[]);
+  const note = (s.wing_note && s.wing_note.trim()) ? `<div class="note"><b>${escapeHtml(t("session_wing_note_label"))}</b> ${escapeHtml(s.wing_note)}</div>` : "";
+  const pilotes = groupes.length ? `<div class="framed fiche-pilotes"><div class="sec ink">${escapeHtml(t("cmp_pilotes"))}<b class="tot">${groupes.length}</b></div><div class="list">${groupes.map(g=> {
+    const types = [...new Set(g.flights.map(f=> f.aircraft_type).filter(Boolean))];
+    return `<div class="li"><span class="t2">${escapeHtml(g.kind === "anon" ? flightLabelOf(g.flights[0]) : rosterNomAffiche(g.flights[0]))}</span><span class="a">${types.map(ty=> libTypeHtml(ty)).join(" · ")}</span></div>`;
+  }).join("")}</div></div>` : "";
+  return tete + note + ficheAppareilsHtml(s.flights) + pilotes + sessionGraveyardPanelHtml(s);
+}
+// Écrit la page droite sans toucher à la liste : le focus, le défilement et une liste ouverte restent en place.
+function missionFichePoser(){
+  const mount = $("#missions-mount");
+  const fiche = mount && mount.querySelector(".fiche");
+  if(!fiche) return;
+  const l = (DEBRIEF_SESSIONS||[]).find(x=> String(x.id) === String(missionChoisie));
+  mount.querySelectorAll(".mis-li").forEach(li=>{
+    const choisie = !!l && li.dataset.openSession === String(l.id);
+    li.classList.toggle("choisie", choisie);
+    const lien = li.querySelector(".mis-t>a");
+    if(choisie) lien.setAttribute("aria-current", "true"); else lien.removeAttribute("aria-current");
+  });
+  mount.querySelector(".courant>span").textContent = l ? `MSN/${missionRef(String(l.id))}` : "";
+  fiche.innerHTML = l ? missionFicheHtml(l) : "";
+}
+// Lit la session de la fiche, seulement carnet ouvert ; la réponse la plus récente l'emporte.
+async function missionFicheCharger(){
+  const id = missionChoisie;
+  if(!id || !carnetDeuxPages() || $("#view-missions").classList.contains("hidden")) return;
+  const seq = ++missionFicheSeq;
+  const enPanne = missionFicheErreur !== null;   // la panne est à l'écran : une relecture réussie doit la remplacer
+  missionFicheErreur = null;
+  missionFicheRelire = false;
+  try {
+    const s = await apiFetch(`/api/debrief/sessions/${encodeURIComponent(id)}`);
+    if(seq !== missionFicheSeq) return;
+    if(!enPanne && MISSION_FICHE && JSON.stringify(MISSION_FICHE) === JSON.stringify(s)) return;   // relue sans changement
+    MISSION_FICHE = s;
+  } catch(e){
+    if(seq !== missionFicheSeq) return;
+    missionFicheErreur = id;
+  }
+  missionFichePoser();
+}
+function choisirMission(id){
+  missionChoisie = id;
+  missionFicheErreur = null;
+  missionFichePoser();
+  const fiche = $("#missions-mount .fiche");
+  if(fiche) fiche.scrollTop = 0;
+  missionFicheCharger();
+}
+// Le carnet vient de s'ouvrir (fenêtre élargie, tablette tournée) : la fiche se charge si elle manque.
+function fichesDuCarnet(){
+  if(!carnetDeuxPages()) return;
+  if(missionChoisie && !(MISSION_FICHE && String(MISSION_FICHE.id) === String(missionChoisie))) missionFicheCharger();
+  if(campagnesLoadState === "ready" && !$("#view-campagnes").classList.contains("hidden")) renderCampagnes();
 }
 
 // Lot « Le rattachement des dépôts » (v1.0052) : la marque « À vérifier » -- la classe de « à recalculer »
@@ -8598,7 +8654,9 @@ function verifMarkHtml(s){
 // (403, 409 rédaction en cours) sans se fermer.
 async function deleteDebriefSession(id, btn){
   if(estInviteEcran()){ showToast(t("invite_lecture_seule")); return; } // lot « L'accès invité » (R11)
-  const s = (DEBRIEF_SESSIONS||[]).find(x=> String(x.id) === String(id)) || {};
+  const ouverte = CURRENT_SESSION && String(CURRENT_SESSION.id) === String(id) ? CURRENT_SESSION : {};
+  const s = (DEBRIEF_SESSIONS||[]).find(x=> String(x.id) === String(id)) || {...ouverte, n_flights: (ouverte.flights||[]).length, n_uploads: (ouverte.uploads||[]).length};
+  const depuisSession = !!btn.closest("#session-mount");
   const nv = s.n_flights||0, nd = s.n_uploads||0;
   const pluriel = (n)=> n > 1 ? "s" : "";
   const texte = escapeHtml(t("debrief_suppr_texte")
@@ -8606,7 +8664,7 @@ async function deleteDebriefSession(id, btn){
     .split("{nd}").join(String(nd)).split("{sd}").join(pluriel(nd))
     .split("{titre}").join(s.display_title||""));   // le titre en dernier : un jeton qu'il contiendrait reste tel quel
   const ok = await rrConfirmer({
-    ancre: btn.closest("[data-open-session]"), geste: btn,
+    ancre: btn.parentElement, geste: btn,
     titre: t("debrief_suppr_titre"), texte, libelle: t("delete"), danger: true,
     action: async ()=>{
       let res;
@@ -8620,7 +8678,11 @@ async function deleteDebriefSession(id, btn){
   if(!ok) return;
   showToast(t("debrief_toast_session_deleted"));
   autresMissionsPerimees(true);
-  await loadMissions(); // retire la carte + rafraîchit la liste (chgt 4)
+  if(String(missionChoisie) === String(id)) missionChoisie = null;   // la fiche revient à la plus récente
+  // Retirée de la liste avant de revenir à Missions : la fiche ne redemande pas la session supprimée.
+  if(DEBRIEF_SESSIONS) DEBRIEF_SESSIONS = DEBRIEF_SESSIONS.filter(x=> String(x.id) !== String(id));
+  if(depuisSession) goDebrief("missions");
+  await loadMissions(); // retire la ligne + rafraîchit la liste (chgt 4)
 }
 
 // Lot 1.5 §2.1 — squelette de chargement de l'écran Missions. Le cartouche
@@ -8629,13 +8691,9 @@ async function deleteDebriefSession(id, btn){
 // est un intitulé i18n connu avant la donnée -- rendu pour de vrai -- puis
 // des .bar en lieu et place de la barre d'outils et des pochettes de session.
 function missionsSkeletonHtml(){
-  const cardBar = `<div class="scard" style="pointer-events:none">
-    <div class="sd"><span class="bar" style="width:1.8rem;height:1.4rem"></span></div>
-    <div class="sm">
-      <div class="st2"><span class="bar" style="width:60%"></span></div>
-      <div class="sx"><span class="bar" style="width:40%"></span></div>
-    </div>
-    <div class="ss"><span class="bar" style="width:4rem"></span></div>
+  const cardBar = `<div class="mis-li">
+    <span class="mis-j"><span class="bar" style="width:1.4rem"></span></span>
+    <div class="mis-c"><span class="bar" style="width:60%"></span><span class="bar" style="width:40%;margin-top:var(--sp-4)"></span></div>
   </div>`;
   return `<div class="tbar"><span class="bar" style="width:8rem"></span></div>`
     + cardBar + cardBar + cardBar;
@@ -8649,25 +8707,25 @@ function renderMissions(){
 
   if(missionsLoadState === "loading" && !DEBRIEF_SESSIONS){
     rrOccupe(mount, true);
-    mount.innerHTML = missionsSkeletonHtml();
+    carnetPoser(mount, missionsSkeletonHtml());
     return;
   }
   if(missionsLoadState === "error"){
-    mount.innerHTML = rrEtatErreurHtml(t("error_generic"), "data-missions-retry", missionsError);
+    carnetPoser(mount, rrEtatErreurHtml(t("error_generic"), "data-missions-retry", missionsError));
     return;
   }
   if(!DEBRIEF_SESSIONS){
     rrOccupe(mount, true);
-    mount.innerHTML = missionsSkeletonHtml();
+    carnetPoser(mount, missionsSkeletonHtml());
     return;
   }
   // Lot « La liste des missions par année » : une année sans mission n'est pas un Débrief vide -- les listes restent.
   const aucuneSession = !MISSIONS_PERIODES || (!(MISSIONS_PERIODES.annees||[]).length && !MISSIONS_PERIODES.sans_date);
   if(DEBRIEF_SESSIONS.length === 0 && aucuneSession){
-    mount.innerHTML = `<div class="state void">
+    carnetPoser(mount, `<div class="state void">
       <p>${escapeHtml(t("missions_empty"))}</p>
       <button type="button" class="btn btn-primary" data-open-deposer>${escapeHtml(t("deposer"))}</button>
-    </div>`;
+    </div>`);
     return;
   }
 
@@ -8700,10 +8758,16 @@ function renderMissions(){
       html += `<div class="mgroup">
         <span class="ml">${escapeHtml(g.label)}</span><span class="mr"></span><span class="mc">${g.items.length} ${escapeHtml(t("missions_word"))}${g.items.length>1?"s":""}</span>
       </div>`;
-      html += g.items.map(sessionCardHtml).join("");
+      html += g.items.map(sessionRowHtml).join("");
     });
   }
-  mount.innerHTML = html;
+  // Lot « Missions et Campagnes dans le carnet » : la mission choisie reste choisie tant qu'elle est dans la liste ; sinon,
+  // et à l'arrivée, la plus récente. Aucune mission à ce filtre : la page droite reste vide.
+  const visibles = groups.flatMap(g=> g.items);
+  if(!visibles.some(x=> String(x.id) === String(missionChoisie))) missionChoisie = visibles.length ? visibles[0].id : null;
+  carnetPoser(mount, carnetPagesHtml(t("mis_fiche"), "nature_mission", html, `<div class="fiche" role="region" tabindex="0" aria-label="${escapeAttr(t("mis_fiche"))}"></div>`));
+  missionFichePoser();
+  if(missionFicheRelire || !(MISSION_FICHE && String(MISSION_FICHE.id) === String(missionChoisie))) missionFicheCharger();
   rrListesDessinees(mount);   // Lot « Les listes dessinées » : les listes s'ouvrent dessinées
   // Une liste fermée par ce redessin qui tenait le focus le rend au bouton de même id (cette règle prime) ; sinon la liste
   // qui vient de changer reprend le focus que le redessin lui a pris (sans voler celui d'un autre contrôle) : le focus
@@ -9180,6 +9244,7 @@ function sessionHeaderHtml(s){
         </div>
         ${sessionMergeFieldHtml(s)}
         <div class="rr-actions" style="margin-top:var(--sp-8)">
+          ${ME && ME.is_admin === true ? `<button type="button" class="btn btn-sm btn-danger" data-delete-session="${escapeAttr(String(s.id))}">${escapeHtml(t("debrief_delete_session_title"))}</button>` : ""}
           <button type="button" class="btn btn-sm rr-pousse" data-cancel-session-edit>${escapeHtml(t("session_edit_cancel"))}</button>
           <button type="button" class="btn btn-sm btn-accent rr-principal" data-save-session-edit>${escapeHtml(t("session_edit_save"))}</button>
         </div>
@@ -11861,6 +11926,8 @@ function wireSessionMount(){
       if(editCancel){ sessionEditOpen = false; renderSession(); return; }
       const editSave = e.target.closest("[data-save-session-edit]");
       if(editSave){ saveSessionEdit(); return; }
+      const suppr = e.target.closest("[data-delete-session]");
+      if(suppr){ deleteDebriefSession(suppr.dataset.deleteSession, suppr); return; }
       const recomputeBtn = e.target.closest("[data-recompute-session]");
       if(recomputeBtn){ recomputeSession(recomputeBtn); return; }
       // Lot « Le rattachement des dépôts » : déplacer un fichier, fusionner deux missions.
@@ -12464,15 +12531,15 @@ function wireMissionsMount(){
     if(delBtn){ deleteDebriefSession(delBtn.dataset.deleteSession, delBtn); return; }
     // Lot « L'écran C » : la pastille de campagne ouvre C (écoute déléguée), jamais la session.
     if(e.target.closest("[data-ouvre-campagne]")) return;
-    const card = e.target.closest("[data-open-session]");
-    if(card){ openSession(card.dataset.openSession); return; }
-  });
-  mount.addEventListener("keydown", (e)=>{
-    if(e.key!=="Enter" && e.key!==" ") return;
-    if(e.target.closest("[data-delete-session]")) return; // le <button> gère lui-même Entrée/Espace
-    if(e.target.closest("[data-ouvre-campagne]")) return; // Lot « L'écran C » : le lien s'ouvre nativement
-    const card = e.target.closest("[data-open-session]");
-    if(card){ e.preventDefault(); openSession(card.dataset.openSession); }
+    const ouvre = e.target.closest("[data-fiche-ouvre]");
+    if(ouvre){ if(ouvre.dataset.ficheOuvre === "carte") goDebrief("carte", {sessionId: missionChoisie}); else openSession(missionChoisie); return; }
+    if(e.target.closest("[data-fiche-retry]")){ missionFicheErreur = null; missionFichePoser(); missionFicheCharger(); return; }
+    const ligne = e.target.closest(".mis-li[data-open-session]");
+    if(!ligne || (e.target.closest("a") && (e.ctrlKey || e.metaKey || e.shiftKey))) return;   // un nouvel onglet : au navigateur
+    e.preventDefault();
+    // Carnet ouvert : toucher choisit, toucher la mission choisie l'ouvre. Ailleurs, toucher ouvre.
+    if(carnetDeuxPages() && ligne.dataset.openSession !== String(missionChoisie)) choisirMission(ligne.dataset.openSession);
+    else openSession(ligne.dataset.openSession);
   });
   mount.addEventListener("change", (e)=>{
     if(e.target.id === "sim-select"){
@@ -16493,6 +16560,8 @@ async function ensureCampagnesLoaded(){
   renderCampagnes();
 }
 
+let campagneChoisie = null;   // Lot « Missions et Campagnes dans le carnet » : la campagne de la fiche, gardée pendant la visite
+
 async function ensureCampagneLoaded(id){
   if(!id) return;
   if(campagneLoadState[id] === "ready" || campagneLoadState[id] === "loading"){ renderCampagne(); return; }
@@ -16509,16 +16578,70 @@ async function ensureCampagneLoaded(id){
     if(rrChargeRefusee("campagne", id, e)) return;   // ouverte par l'adresse : une 4xx ramène à Campagnes
   }
   renderCampagne();
+  campagneFichePoser();
 }
 
 function renderCampagnes(){
   const mount = $("#campagnes-mount");
   if(!mount) return;
-  if(campagnesLoadState === "ready" && CAMPAGNES){ rrOccupe(mount, false); mount.innerHTML = campagnesHtml(CAMPAGNES); return; }
+  if(campagnesLoadState === "ready" && CAMPAGNES){ rrOccupe(mount, false); campagnesPoser(mount); return; }
   const erreur = campagnesLoadState === "error";
   rrOccupe(mount, !erreur);
-  mount.innerHTML = erreur ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagnes-retry", rrErreurs.campagnes) : rrSqueletteHtml();
+  carnetPoser(mount, erreur ? rrEtatErreurHtml(t("cmp_erreur"), "data-campagnes-retry", rrErreurs.campagnes) : rrSqueletteHtml());
 }
+
+// Lot « Missions et Campagnes dans le carnet » : le registre à gauche, la fiche de la campagne choisie à droite.
+function campagnesPoser(mount){
+  const toutes = CAMPAGNES.campagnes || [];
+  if(!toutes.length){ carnetPoser(mount, campagnesHtml(CAMPAGNES)); return; }
+  if(!toutes.some(c => String(c.id) === String(campagneChoisie))) campagneChoisie = toutes[0].id;
+  carnetPoser(mount, carnetPagesHtml(t("cmp_fiche"), "cart_title_campagne",
+    campagnesHtml(CAMPAGNES) + `<div class="collees" aria-hidden="true">${decorPhotoHautHtml("registre")}</div>`,
+    `<div class="fiche" role="region" aria-label="${escapeAttr(t("cmp_fiche"))}"></div>`));
+  campagneFichePoser();
+  if(carnetDeuxPages()) ensureCampagneLoaded(campagneChoisie);
+}
+function campagneFichePoser(){
+  const mount = $("#campagnes-mount");
+  const fiche = mount && mount.querySelector(".fiche");
+  if(!fiche || !CAMPAGNES) return;
+  const c = (CAMPAGNES.campagnes || []).find(x => String(x.id) === String(campagneChoisie));
+  mount.querySelectorAll(".cmp-li").forEach(li => {
+    const choisie = !!c && li.dataset.ouvreCampagne === String(c.id);
+    li.classList.toggle("choisie", choisie);
+    if(choisie) li.setAttribute("aria-current", "true"); else li.removeAttribute("aria-current");
+  });
+  fiche.innerHTML = c ? campagneFicheHtml(c) : "";
+}
+function campagneFicheHtml(c){
+  const d = campagneLoadState[c.id] === "ready" ? CAMPAGNE[c.id] : null;
+  const act = (d && d.activite) || {};
+  const n = (cle, x) => ccSumN(cle, x || 0);
+  const compte = [c.map_name, n("cmp_n_missions", c.missions)].concat(d ? [n("cmp_n_sorties", act.sorties), `${fmtHeures(act.heures)} h`, n("cmp_n_pilotes", act.pilotes)] : []).filter(Boolean).join(" · ");
+  const tete = `<div class="fiche-tete"><div class="kick">${escapeHtml(campagnePeriode(c))}</div>
+    <div class="cmp-tete">${rubanHtml(c.rang)}<div class="callsign ink worn">${escapeHtml(c.name)}</div></div>
+    <div class="fiche-compte">${escapeHtml(compte)}</div>
+    <div class="fiche-actes"><button type="button" class="btn btn-sm btn-accent" data-ouvre-campagne="${escapeAttr(String(c.id))}">${escapeHtml(t("cmp_ouvrir"))}</button></div></div>`;
+  if(["error", "introuvable"].includes(campagneLoadState[c.id])) return tete + rrEtatErreurHtml(t("cmp_erreur"), "data-campagne-fiche-retry", rrErreurs["campagne:" + c.id]);
+  if(!d) return tete + rrSqueletteHtml();
+  const description = (d.description || "").trim() ? `<div class="cmp-desc">${escapeHtml(d.description)}</div>` : "";
+  const vols = (d.appareils || []).flatMap(a => Array.from({length: a.vols}, () => ({aircraft_type: a.type})));
+  const ms = d.missions || [];
+  const missions = `<div class="framed"><div class="sec ink">${escapeHtml(t("acc_missions_title"))}<b class="tot">${ms.length}</b></div>
+    ${ms.length ? `<div class="list">${ms.slice(0, 6).map(x => campagneMissionHtml(x)).join("")}</div>` : `<p class="muted">${escapeHtml(t("cmp_aucune_mission"))}</p>`}</div>`;
+  return tete + description + (vols.length ? ficheAppareilsHtml(vols) : "") + missions;
+}
+// Carnet ouvert : toucher une campagne la choisit, toucher la campagne choisie l'ouvre. Avant l'écoute commune, plus bas.
+document.addEventListener("click", e => {
+  if(e.target.closest("[data-campagne-fiche-retry]")){ campagneLoadState[campagneChoisie] = "idle"; campagneFichePoser(); ensureCampagneLoaded(campagneChoisie); return; }
+  const li = e.target.closest("#campagnes-mount .cmp-li");
+  if(!li || !carnetDeuxPages() || li.dataset.ouvreCampagne === String(campagneChoisie)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  campagneChoisie = li.dataset.ouvreCampagne;
+  campagneFichePoser();
+  ensureCampagneLoaded(campagneChoisie);
+});
 
 function renderCampagne(){
   const mount = $("#campagne-mount");
@@ -16597,8 +16720,13 @@ function campagnesHtml(r){
   </div>`;
 }
 
-function campagneHtml(c){
+// Une mission d'une campagne : la ligne ouvre sa session ; `repliee` : cachée jusqu'à « Tout afficher ».
+function campagneMissionHtml(x, repliee){
   const lang = currentLang === "fr" ? "fr-FR" : "en-GB";
+  return `<a class="li cmp-mis" href="#" data-ouvre-session="${escapeAttr(String(x.session_id))}"${repliee ? " hidden" : ""}><span class="d">${escapeHtml(x.date ? new Date(x.date + "T12:00:00Z").toLocaleDateString(lang, {day: "2-digit", month: "short", timeZone: "UTC"}) : "—")}</span><span class="t2">${escapeHtml(x.titre || "—")}</span><span class="a">${escapeHtml(t("acc_vols").replace("{n}", x.vols || 0))}</span></a>`;
+}
+
+function campagneHtml(c){
   const periode = campagnePeriode(c);
   const enCours = c.status === "en_cours";
 
@@ -16624,7 +16752,7 @@ function campagneHtml(c){
 
   // Cadre 2 · les missions : une ligne ouvre sa Session ; au-delà de dix, « Tout afficher » déplie la suite sur place.
   const ms = c.missions || [];
-  const lignesMis = ms.map((x, i) => `<a class="li cmp-mis" href="#" data-ouvre-session="${escapeAttr(String(x.session_id))}"${i >= 10 ? " hidden" : ""}><span class="d">${escapeHtml(x.date ? new Date(x.date + "T12:00:00Z").toLocaleDateString(lang, {day: "2-digit", month: "short", timeZone: "UTC"}) : "—")}</span><span class="t2">${escapeHtml(x.titre || "—")}</span><span class="a">${escapeHtml(t("acc_vols").replace("{n}", x.vols || 0))}</span></a>`).join("");
+  const lignesMis = ms.map((x, i) => campagneMissionHtml(x, i >= 10)).join("");
   const tout = ms.length > 10 ? `<button type="button" class="btn cmp-tout" data-cmp-tout>${escapeHtml(t("pil_tout").replace("{n}", ms.length))}</button>` : "";
   const missions = `<div class="framed">
     <div class="sec ink">${escapeHtml(t("cmp_missions_title"))}</div>

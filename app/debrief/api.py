@@ -907,6 +907,8 @@ async def list_sessions(
                 "campaign": _campaign_ref(s.campaign_id, campaign_name_by_id),
                 # Lot « Mission ou training » : la nature de la session.
                 "nature": s.nature,
+                # Lot « Missions et Campagnes dans le carnet » : les types volés, pour les silhouettes de la ligne.
+                "appareils": _types_des_vols(flights),
                 # Lot Fraîcheur v0.9939 (brief §7) : prédicat unique
                 # (`revision.is_stale`), jamais réécrit en ligne ici.
                 "stats_stale": revision.is_stale(s.stats_engine_rev),
@@ -923,6 +925,15 @@ async def list_sessions(
 # mécanique (`_significant_object_ids_par_session`) ; ses pilotes identifiés donnent leurs escadrilles.
 def _vols_significatifs(vols, significant_ids) -> list:
     return [f for f in vols if f.object_id and f.object_id in significant_ids]
+
+
+def _types_des_vols(vols) -> list:
+    """Lot « Missions et Campagnes dans le carnet » : `[{"type", "vols"}]`, du plus de vols au moins, puis par nom. Pure."""
+    comptes: dict = defaultdict(int)
+    for f in vols:
+        if getattr(f, "aircraft_type", None):
+            comptes[f.aircraft_type] += 1
+    return [{"type": ty, "vols": n} for ty, n in sorted(comptes.items(), key=lambda c: (-c[1], c[0]))]
 
 
 def _pilotes_des_vols(vols) -> set:
@@ -3772,6 +3783,8 @@ def _fiche_campagne(campagne, rang: int, sessions, vols: dict, significatifs: di
             for s in recentes
         ],
         "participants": participants,
+        # Lot « Missions et Campagnes dans le carnet » : les types des mêmes vols que `sorties`.
+        "appareils": _types_des_vols(tous),
         "bilan": _bilan_additionne(
             (escadre[s.id], {str(v.object_id): v.coalition for v in vols.get(s.id, []) if v.object_id is not None})
             for s in chrono
