@@ -4846,7 +4846,7 @@ function rrOccupe(conteneur, occupe){
 }
 
 // Lot « L'Escadre devient un carnet » : un écran à deux pages écrit son en-tête courant, sa page gauche et sa page droite ;
-// seule la feuille de style ouvre le carnet, au palier large. Aucun script ne mesure ni ne déplace un bloc.
+// seule la feuille de style ouvre le carnet, au palier large. Seule la fiche d'une liste se place par script (`fichePlacer`).
 // La seconde double page choisie, vue par vue (les intercalaires, plus bas).
 const carnetSecond = {};
 function carnetPagesHtml(nom, cleTitre, gauche, droite){
@@ -8198,9 +8198,12 @@ async function ensureMissionsLoaded(){
     // Au retour d'une session, la ligne choisie revient à l'écran (`renderDebrief` a remonté la page).
     const ligne = carnetDeuxPages() && $("#missions-mount .mis-li.choisie");
     if(ligne && ligne.getBoundingClientRect().bottom > window.innerHeight) ligne.scrollIntoView({block: "center"});
+    // Lot « Un seul ascenseur » : la fiche se place après le recentrage, et après le défilement que « Retour » du navigateur rend.
+    requestAnimationFrame(()=> fichePlacer($("#missions-mount")));
     return;
   }
   await loadMissions();
+  fichePlacer($("#missions-mount"));
 }
 
 // Lot 2.3 §4.8 : chargée une fois, réutilisée par la modale Déposer et le
@@ -8634,6 +8637,20 @@ function missionFichePoser(){
   mount.querySelector(".courant>span").textContent = l ? `MSN/${missionRef(String(l.id))}` : "";
   fiche.innerHTML = l ? missionFicheHtml(l) : "";
 }
+// Lot « Un seul ascenseur » : au carnet, la fiche d'une liste (Missions, Campagnes) pose son haut 8 px sous la barre du
+// haut, jamais plus haut que sa place naturelle, puis défile avec la page. Page défilée, elle descend au moins jusqu'au bas
+// de la fenêtre : la page ne raccourcit pas sous la ligne touchée. À appeler avant de changer son contenu.
+function fichePlacer(mount){
+  const fiche = mount && mount.querySelector(".fiche");
+  if(!fiche || !carnetDeuxPages() || !fiche.getClientRects().length) return;
+  // Au très grand écran, `.stage` est agrandi : l'écran se lit en pixels d'écran, les styles s'écrivent avant agrandissement.
+  const loupe = document.documentElement.dataset.layout === "wide" && parseFloat(getComputedStyle(fiche).getPropertyValue("--loupe")) || 1;
+  const naturel = fiche.getBoundingClientRect().top - (parseFloat(fiche.style.marginTop) || 0) * loupe;
+  const haut = Math.max(naturel, $("#screen-app .topbar").getBoundingClientRect().bottom + 8);
+  const bas = window.scrollY ? Math.max(0, window.innerHeight - haut) : 0;
+  fiche.style.marginTop = (haut - naturel) / loupe + "px";
+  fiche.style.minHeight = bas / loupe + "px";
+}
 // Lit la session de la fiche, seulement carnet ouvert ; la réponse la plus récente l'emporte.
 async function missionFicheCharger(){
   const id = missionChoisie;
@@ -8656,15 +8673,17 @@ async function missionFicheCharger(){
 function choisirMission(id){
   missionChoisie = id;
   missionFicheErreur = null;
+  missionPlacee = String(id);
+  fichePlacer($("#missions-mount"));
   missionFichePoser();
-  const fiche = $("#missions-mount .fiche");
-  if(fiche) fiche.scrollTop = 0;
   missionFicheCharger();
 }
 // Le carnet vient de s'ouvrir (fenêtre élargie, tablette tournée) : la fiche se lit si elle manque ou doit se relire ;
 // la liste, le focus et le défilement ne bougent pas.
 function fichesDuCarnet(){
   if(!carnetDeuxPages()) return;
+  fichePlacer($("#missions-mount"));
+  fichePlacer($("#campagnes-mount"));
   if(missionChoisie && (missionFicheRelire || !(MISSION_FICHE && String(MISSION_FICHE.id) === String(missionChoisie)))) missionFicheCharger();
   if(campagnesLoadState === "ready" && !$("#view-campagnes").classList.contains("hidden")) ensureCampagneLoaded(campagneChoisie);
 }
@@ -8733,6 +8752,7 @@ function missionsSkeletonHtml(){
     + cardBar + cardBar + cardBar;
 }
 
+let missionPlacee = null;   // Lot « Un seul ascenseur » : la mission de la fiche au dernier dessin
 function renderMissions(){
   const mount = $("#missions-mount");
   if(!mount) return;
@@ -8799,8 +8819,13 @@ function renderMissions(){
   // et à l'arrivée, la plus récente. Aucune mission à ce filtre : la page droite reste vide.
   const visibles = groups.flatMap(g=> g.items);
   if(!visibles.some(x=> String(x.id) === String(missionChoisie))) missionChoisie = visibles.length ? visibles[0].id : null;
-  carnetPoser(mount, carnetPagesHtml(t("mis_fiche"), "nature_mission", html, `<div class="fiche" role="region" tabindex="0" aria-label="${escapeAttr(t("mis_fiche"))}"></div>`));
+  const place = mount.querySelector(".fiche");   // Lot « Un seul ascenseur » : un redessin garde la place de la fiche…
+  carnetPoser(mount, carnetPagesHtml(t("mis_fiche"), "nature_mission", html, `<div class="fiche" role="region" aria-label="${escapeAttr(t("mis_fiche"))}"></div>`));
+  if(place) mount.querySelector(".fiche").style.cssText = place.style.cssText;
   missionFichePoser();
+  // … sauf s'il change la mission choisie (supprimée, disparue de la liste).
+  if(missionPlacee !== null && missionPlacee !== String(missionChoisie)) fichePlacer(mount);
+  missionPlacee = String(missionChoisie);
   if(missionFicheRelire || !(MISSION_FICHE && String(MISSION_FICHE.id) === String(missionChoisie))) missionFicheCharger();
   rrListesDessinees(mount);   // Lot « Les listes dessinées » : les listes s'ouvrent dessinées
   // Une liste fermée par ce redessin qui tenait le focus le rend au bouton de même id (cette règle prime) ; sinon la liste
@@ -12581,6 +12606,7 @@ function wireMissionsMount(){
       missionsFocus = "sim-select";
       renderMissions();
       missionsFocus = null;
+      fichePlacer(mount);
     }
     // Lot « La liste des missions par année » : l'escadrille et le mois filtrent dans le navigateur ; l'année
     // recharge la liste (les cartes affichées restent jusqu'à la réponse) et remet le mois à « tous ». Après le
@@ -12589,8 +12615,8 @@ function wireMissionsMount(){
     if(filtre){
       missionsFilters[filtre] = e.target.value;
       missionsFocus = filtre;
-      if(filtre === "year"){ missionsFilters.month = "all"; loadMissions(true); }
-      else { renderMissions(); missionsFocus = null; }
+      if(filtre === "year"){ missionsFilters.month = "all"; loadMissions(true).then(()=> fichePlacer(mount)); }
+      else { renderMissions(); missionsFocus = null; fichePlacer(mount); }
     }
   });
 }
@@ -16674,6 +16700,7 @@ document.addEventListener("click", e => {
   e.preventDefault();
   e.stopImmediatePropagation();
   campagneChoisie = li.dataset.ouvreCampagne;
+  fichePlacer($("#campagnes-mount"));   // Lot « Un seul ascenseur »
   campagneFichePoser();
   ensureCampagneLoaded(campagneChoisie);
 });

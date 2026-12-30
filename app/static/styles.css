@@ -5404,7 +5404,7 @@ html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="deb
    gauche, la fiche choisie à droite (`.page.d`). Une seule page : la liste
    seule, un toucher ouvre.
    =================================================================== */
-#screen-app[data-module="debrief"] :is(#view-missions,#view-campagnes) .page.d{display:none;}
+#screen-app[data-module="debrief"] :is(#view-missions,#view-campagnes) .page.d{display:none;overflow-anchor:none;}
 html[data-layout="intermediate"] #screen-app[data-module="debrief"] #view-campagnes .collees{display:none;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] :is(#view-missions,#view-campagnes).carnet-ouvert .page.d{display:flex;}
 /* La ligne choisie : un voile d'encre, un filet d'encre à gauche. */
@@ -5414,12 +5414,11 @@ html:is([data-layout="large"],[data-layout="wide"]) #view-missions .page.g .tbar
 /* Ce que la fiche dit déjà quitte la ligne. */
 html:is([data-layout="large"],[data-layout="wide"]) #view-missions .mis-li .mis-plus{display:none;}
 html:is([data-layout="large"],[data-layout="wide"]) #view-missions .mis-m>span:has(+.mis-plus)::after{content:none;}
-/* Missions : la fiche suit la lecture, entière dans la fenêtre ; plus longue qu'elle, elle défile dans son cadre, le bas fondu.
+/* Missions : un seul ascenseur, celui de la page ; `fichePlacer` pose la fiche à la hauteur du choix, puis elle défile avec elle.
    Le tampon du pied la chasserait en bas de liste : il n'est pas sur cette page. */
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-missions.carnet-ouvert .page.d{grid-area:2/2/4/3;}
 html:is([data-layout="large"],[data-layout="wide"]) #screen-app[data-module="debrief"] #view-missions.carnet-ouvert .sheet>.foot{display:none;}
-#view-missions .fiche{position:sticky;top:calc(76px / var(--loupe,1));box-sizing:border-box;max-height:calc((100dvh - 68px) / var(--loupe,1) - 136px);padding-bottom:var(--sp-16);overflow-y:auto;scrollbar-width:thin;
-  -webkit-mask-image:linear-gradient(#000 calc(100% - var(--sp-16)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--sp-16)),transparent);}
+#view-missions .fiche{box-sizing:border-box;padding-bottom:var(--sp-16);}
 /* La fiche */
 #screen-app .fiche{display:flex;flex-direction:column;gap:var(--sp-16);}
 #screen-app[data-module="debrief"] .fiche>:is(*,.framed+.framed){flex:0 0 auto;margin:0;}

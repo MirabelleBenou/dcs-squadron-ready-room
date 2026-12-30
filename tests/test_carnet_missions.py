@@ -200,6 +200,161 @@ def test_campagnes_choisir_puis_ouvrir(ecran):
     seule.page.wait_for_url("**#debrief/campagne/10")
 
 
+# --- Un seul ascenseur : la place de la fiche -----------------------------------------------------------------------
+
+BASSE, TRES_GRAND = (1157, 800), (3427, 1290)
+
+
+def _longue(n, pilotes_s1=2):
+    """`n` missions « S1 » à « Sn » ; la première porte `pilotes_s1` pilotes (une fiche longue), les autres un seul."""
+    ids = [f"S{i}" for i in range(1, n + 1)]
+    lignes = [_ligne(i, f"Essai {i}", f"2026-12-{28 - k % 28:02d}") for k, i in enumerate(ids)]
+    lignes.sort(key=lambda x: x["mission_date"], reverse=True)
+    vols = [{**VOL, "id": f"F{k}", "session_id": "S1", "pilote_profile_id": f"P{k}", "pilot_callsign": f"Essai-{k}",
+             "pilote_nom": f"Essai-{k}"} for k in range(pilotes_s1)]
+    return {**FACTICES,
+            "/api/debrief/sessions": {"annee": "2026", "sessions": lignes},
+            "/api/debrief/sessions/periodes": {"annees": [{"annee": "2026", "n": n}], "sims": ["dcs"],
+                                               "escadrilles": ["Alpha"], "sans_date": 0},
+            **{f"/api/debrief/sessions/{i}": _seance(i, f"Essai {i}") for i in ids},
+            "/api/debrief/sessions/S1": {**_seance("S1", "Essai S1"), "flights": vols}}
+
+
+def _place(page, vue="missions"):
+    return page.evaluate("""v => {
+        const f = document.querySelector(`#view-${v} .fiche`), r = f.getBoundingClientRect();
+        return {haut: r.top, bas: r.bottom, barre: document.querySelector("#screen-app .topbar").getBoundingClientRect().bottom,
+                y: window.scrollY, marge: parseFloat(f.style.marginTop) || 0,
+                papier: document.querySelector(`#view-${v} .sheet`).getBoundingClientRect().bottom};
+    }""", vue)
+
+
+def _sous_la_barre(page, vue="missions"):
+    p = _place(page, vue)
+    assert abs(p["haut"] - p["barre"] - 8) <= 1, p
+
+
+def _rang(page, ident):
+    return page.locator(f'.mis-li[data-open-session="{ident}"]')
+
+
+def _amene(page, cible, sous=200):
+    """Défile la page pour que `cible` soit à `sous` pixels du haut de la fenêtre."""
+    cible.evaluate("(e, s) => window.scrollBy(0, e.getBoundingClientRect().top - s)", sous)
+
+
+def _lue(page):
+    page.locator("#view-missions .fiche .fiche-pilotes").wait_for()
+
+
+def test_la_fiche_choisie_vient_sous_la_barre_et_la_page_defile_seule(ecran):
+    for taille in (BASSE, TRES_GRAND):
+        page = _ouvre(ecran, taille=taille, reponses=_longue(30)).page
+        _lue(page)
+        naturel = _place(page)["haut"]
+        ligne = page.locator("#view-missions .mis-li").nth(21)
+        lien = ligne.locator(".mis-t a")
+        _amene(page, ligne, 300)
+        lien.focus()
+        avant, y = ligne.bounding_box(), page.evaluate("window.scrollY")
+        assert y > 200
+        lien.press("Enter")
+        _lue(page)
+        _sous_la_barre(page)
+        assert ligne.bounding_box() == avant and page.evaluate("window.scrollY") == y
+        assert lien.evaluate("a => a === document.activeElement")
+        haut = _place(page)["haut"]
+        page.evaluate("window.scrollBy(0, 200)")
+        p = _place(page)
+        assert p["y"] > y and abs(haut - p["haut"] - (p["y"] - y)) <= 1
+        assert page.evaluate("""[...document.querySelectorAll("#view-missions, #view-missions *")].filter(e =>
+            /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length""") == 0
+        assert page.locator("#view-missions .fiche").get_attribute("tabindex") is None
+        page.evaluate("window.scrollTo(0, 0)")
+        page.locator("#view-missions .mis-li").nth(1).locator(".mis-j").click()
+        assert _place(page)["marge"] == 0 and abs(_place(page)["haut"] - naturel) <= 1
+
+
+def test_une_fiche_courte_apres_une_longue_ne_remonte_pas_la_page(ecran):
+    page = _ouvre(ecran, taille=BASSE, reponses=_longue(9, pilotes_s1=80)).page
+    _lue(page)
+    p = _place(page)
+    assert p["bas"] > 1600 and p["papier"] >= p["bas"]   # le carnet s'allonge jusqu'au bas de la fiche
+    ligne = _rang(page, "S9")
+    _amene(page, ligne, 120)
+    retenue = []
+    page.route("**/api/debrief/sessions/S9", lambda route: retenue.append(route))
+    avant, y = ligne.bounding_box(), page.evaluate("window.scrollY")
+    assert y > 100
+    ligne.locator(".mis-j").click()
+    page.locator("#view-missions .fiche [data-fiche-ouvre]").first.wait_for()
+    assert page.locator("#view-missions .fiche .framed").count() == 0   # le squelette
+    assert ligne.bounding_box() == avant and page.evaluate("window.scrollY") == y
+    _sous_la_barre(page)
+    page.wait_for_timeout(100)
+    retenue[0].fulfill(status=200, content_type="application/json",
+                       body=json.dumps(_longue(9)["/api/debrief/sessions/S9"]))
+    _lue(page)
+    assert ligne.bounding_box() == avant and page.evaluate("window.scrollY") == y
+    _sous_la_barre(page)
+
+
+def test_la_place_de_la_fiche_se_garde_puis_se_recalcule(ecran):
+    page = _ouvre(ecran, taille=BASSE, reponses=_longue(30, pilotes_s1=40)).page
+    _lue(page)
+    ligne = page.locator("#view-missions .mis-li").nth(20)
+    _amene(page, ligne, 300)
+    retenue = []
+    page.route("**/api/debrief/sessions/S*", lambda route: retenue.append(route))
+    ident = ligne.get_attribute("data-open-session")
+    ligne.locator(".mis-j").click()
+    marge = _place(page)["marge"]
+    assert marge > 0
+    page.evaluate("window.scrollBy(0, 150)")
+    page.wait_for_timeout(100)
+    retenue[0].fulfill(status=200, content_type="application/json", body=json.dumps(_seance(ident, "Essai lu")))
+    _lue(page)
+    assert _place(page)["marge"] == marge   # l'arrivée de la session
+    page.evaluate("document.querySelector('.lang-toggle [data-lang=en]').click()")
+    assert _place(page)["marge"] == marge   # un redessin qui garde la mission
+    page.unroute("**/api/debrief/sessions/S*")
+    # Un filtre : la place se recalcule d'où l'on est.
+    page.evaluate("window.scrollTo(0, 150)")   # la barre d'outils reste dans la fenêtre : la liste filtrée reprend le focus
+    page.evaluate("""const s = document.querySelector('#view-missions select[data-filtre="squadron"]');
+        s.value = 'Alpha'; s.dispatchEvent(new Event('change', {bubbles: true}))""")
+    _sous_la_barre(page)
+    assert 0 < _place(page)["marge"] < marge
+    # Le retour d'une session : la ligne choisie revient à l'écran, la fiche avec elle.
+    page.locator('#view-missions [data-fiche-ouvre="session"]').click()
+    page.wait_for_url(f"**#debrief/session/{ident}")
+    page.go_back()
+    _lue(page)
+    page.wait_for_timeout(200)
+    assert page.evaluate("window.scrollY") > 0
+    _sous_la_barre(page)
+    # La tablette tournée : le carnet qui s'ouvre replace la fiche.
+    page.set_viewport_size({"width": 800, "height": 1180})
+    page.wait_for_function("document.documentElement.dataset.layout === 'intermediate'")
+    page.evaluate("window.scrollTo(0, 600)")
+    page.set_viewport_size({"width": 1157, "height": 800})
+    page.wait_for_function("document.documentElement.dataset.layout === 'large'")
+    page.wait_for_timeout(200)
+    assert page.evaluate("window.scrollY") > 0
+    _sous_la_barre(page)
+    # Campagnes, dans une fenêtre basse : le même geste.
+    page = _ouvre(ecran, CAMPAGNES, taille=(1157, 500)).page
+    naturel = _place(page, "campagnes")["haut"]
+    ligne = page.locator("#view-campagnes .cmp-li").nth(1)
+    assert _place(page, "campagnes")["marge"] == 0
+    _amene(page, ligne, 120)
+    avant, y = ligne.bounding_box(), page.evaluate("window.scrollY")
+    assert y > 0 and naturel - y < _place(page, "campagnes")["barre"] + 8
+    ligne.click()
+    page.locator("#view-campagnes .fiche .framed").first.wait_for()
+    _sous_la_barre(page, "campagnes")
+    assert ligne.bounding_box() == avant and page.evaluate("window.scrollY") == y
+
+
 def test_les_types_des_vols_du_plus_de_vols_au_moins_puis_par_nom():
     vols = [SimpleNamespace(aircraft_type=t) for t in ("Mi-8MT", "Mi-24P", None, "A-10A", "Mi-24P", "")]
     assert _types_des_vols(vols) == [{"type": "Mi-24P", "vols": 2}, {"type": "A-10A", "vols": 1}, {"type": "Mi-8MT", "vols": 1}]
