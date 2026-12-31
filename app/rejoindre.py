@@ -376,10 +376,14 @@ async def _geste(db: AsyncSession, uid: int, sid: int, sens: str, confirme: bool
         sq = await db.get(Squadron, sid)
         if sq is None or sq.entree_discord != "libre":
             return _Issue(t["rj_fermee"])
+        capacites = await _capacites(db)
+        # La connexion retourne au pool avant chaque appel à Discord : des clics en nombre, sous ses limites de
+        # débit, ne la gardent pas au portail.
+        await db.commit()
         discord = await _lire_discord(frais=True)
         if discord is None:
             return _Issue(t["rj_indispo"])
-        if _refus_de(sq, await _capacites(db), discord) is not None:
+        if _refus_de(sq, capacites, discord) is not None:
             return _Issue(t["rj_fermee"])
         membre = await _lire_membre(uid)
         if membre is None:
@@ -400,6 +404,7 @@ async def _geste(db: AsyncSession, uid: int, sid: int, sens: str, confirme: bool
 
         from app import discord_rsvp
 
+        await db.commit()
         reponse = await discord_rsvp._bot_request(
             "PUT" if sens == "rejoindre" else "DELETE",
             f"/guilds/{settings.DISCORD_GUILD_ID}/members/{uid}/roles/{role}",
