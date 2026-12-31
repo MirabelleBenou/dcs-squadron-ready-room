@@ -53,7 +53,7 @@ import app.command.api as command_api
 import app.debrief.api as debrief_api
 import app.depots as depots
 import app.relances as relances
-from app import capabilities, effectif, squadron
+from app import auth, capabilities, effectif, squadron
 from app.models import Profile, Squadron, SquadronMembership
 from test_escadrilles_amies import R_ALPHA, _centre, _compile, _Mem, _Res
 from test_planif_prive import ADMIN, _admins
@@ -672,6 +672,7 @@ def test_chef_de_deux_escadrilles_depots(monkeypatch):
     # Le dépôt « prévenir » d'un membre de deux escadrilles : le rôle est le premier que Discord offre,
     # l'active d'abord (aucune lecture à résultat unique).
     _admins(monkeypatch)
+    monkeypatch.setattr(auth, "_acces_serveur_cache", False)   # l'ouverture à tout le serveur éteinte
 
     class _DbDepot:
         async def execute(self, stmt):
@@ -682,7 +683,8 @@ def test_chef_de_deux_escadrilles_depots(monkeypatch):
     async def deposant(db, user, depot_id):
         return depot, NS(), None
 
-    async def choix(profile_id, kind):
+    async def choix(profile_id, kind, restreint):
+        assert restreint is False
         return {"salons": [{"id": "s1"}], "roles": [{"id": R_ALPHA}, {"id": R_RESERVE}]}
 
     monkeypatch.setattr(depots, "_exiger_deposant", deposant)

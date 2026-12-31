@@ -8,14 +8,18 @@
   `GET /guilds/{g}/members/{id}`. Un cache de 60 s tient le serveur, les salons et le membre du bot ; l'identifiant du
   bot vit autant que le processus ; le membre du déposant se relit toujours. Une lecture qui ne répond pas, ou hors
   2xx, lève `DiscordIndisponible` : jamais un `None` silencieux.
-- `choix_pour(profile_id, joindre=False)` : les salons et les rôles proposés ;
-  `role_mentionnable_dans(role_id, salon_id)` : le contrôle du `POST`, dans le salon choisi.
+- `choix_pour(profile_id, joindre=False, restreint=False)` : les salons et les rôles proposés ;
+  `role_mentionnable_dans(role_id, salon_id, deposant=None)` : le contrôle du `POST`, dans le salon choisi.
+
+Lot « L'accès de tout le serveur » : pour un déposant qui n'entre que par l'ouverture à tout le serveur
+(`restreint`), le bot ne fait rien que la personne ne puisse faire elle-même sur Discord.
 
 Le module ne lit `discord_rsvp._bot_request` qu'à l'appel (`discord_rsvp` importe `app.depots`, qui importe ce
 module) : un seul point que les tests doublent."""
 from __future__ import annotations
 
 import time
+from datetime import datetime, timezone
 
 from app.config import settings
 
@@ -96,6 +100,18 @@ def permissions(serveur: dict, membre: dict, salon: dict | None = None) -> int:
     if not perms & VIEW_CHANNEL:
         return 0
     return perms
+
+
+def en_exclusion(membre: dict) -> bool:
+    """Le membre est-il exclu temporairement (`communication_disabled_until` à venir) ? Discord ne lui laisse alors
+    que voir et lire, hors propriétaire et administrateur. Une date illisible vaut exclu."""
+    fin = membre.get("communication_disabled_until")
+    if not fin:
+        return False
+    try:
+        return datetime.fromisoformat(fin) > datetime.now(timezone.utc)
+    except (TypeError, ValueError):
+        return True
 
 
 # --- Les lectures ---------------------------------------------------------------------------
@@ -193,49 +209,63 @@ async def _membre_du_deposant(profile_id: int) -> dict | None:
 # --- Les choix ------------------------------------------------------------------------------
 
 
-async def choix_pour(profile_id: int, *, joindre: bool = False) -> dict:
+async def choix_pour(profile_id: int, *, joindre: bool = False, restreint: bool = False) -> dict:
     """`{"salons": [{id, nom}], "roles": [{id, nom}]}`.
 
     Salons : texte (0) ou annonces (5), où le bot a `VIEW_CHANNEL` et `SEND_MESSAGES` et que le déposant voit ;
     triés par `position` puis nom ; vides quand le déposant n'est pas membre du serveur. Avec `joindre` (lot « Le
     briefing PDF d'un évènement »), le bot doit aussi avoir `ATTACH_FILES` dans le salon. Rôles : hors `@everyone`
     et hors rôles gérés (bots, intégrations), `mentionable` ou le bot a `MENTION_EVERYONE` au niveau du serveur ;
-    triés par nom, sans tenir compte de la casse. Un déposant hors du serveur : ni salon ni rôle."""
+    triés par nom, sans tenir compte de la casse. Un déposant hors du serveur : ni salon ni rôle.
+
+    Avec `restreint`, en plus : le déposant a lui-même, dans le salon, les permissions demandées au bot ; un rôle
+    non `mentionable` demande qu'il ait lui aussi `MENTION_EVERYONE` au niveau du serveur ; exclu temporairement,
+    il n'a ni salon ni rôle ; et le résultat porte `deposant`, son membre déjà lu, pour `role_mentionnable_dans`."""
     serveur = await _serveur()
     salons = await _salons()
     bot = await _membre_du_bot()
     deposant = await _membre_du_deposant(profile_id)
 
     ecrire = VIEW_CHANNEL | SEND_MESSAGES | (ATTACH_FILES if joindre else 0)
+    # Restreint et exclu temporairement : la personne ne peut rien écrire, le bot non plus pour elle.
+    muet = (restreint and deposant is not None and en_exclusion(deposant)
+            and not permissions(serveur, deposant) & ADMINISTRATOR)
     proposes = []
-    if deposant is not None:
+    if deposant is not None and not muet:
         for salon in salons:
             if _entier(salon.get("type")) not in TYPES_SALON:
                 continue
             if permissions(serveur, bot, salon) & ecrire != ecrire:
                 continue
-            if not permissions(serveur, deposant, salon) & VIEW_CHANNEL:
+            exige = ecrire if restreint else VIEW_CHANNEL
+            if permissions(serveur, deposant, salon) & exige != exige:
                 continue
             proposes.append(salon)
     proposes.sort(key=lambda s: (_entier(s.get("position")), str(s.get("name", "")).casefold()))
 
     id_serveur = str(serveur.get("id", ""))
-    bot_mentionne_tout = bool(permissions(serveur, bot) & MENTION_EVERYONE)
-    roles = [] if deposant is None else [   # un déposant hors du serveur ne reçoit rien
+    mentionne_tout = bool(permissions(serveur, bot) & MENTION_EVERYONE)
+    if restreint and deposant is not None:
+        mentionne_tout = mentionne_tout and bool(permissions(serveur, deposant) & MENTION_EVERYONE)
+    roles = [] if deposant is None or muet else [   # un déposant hors du serveur ne reçoit rien
         r for r in serveur.get("roles") or []
         if str(r.get("id")) != id_serveur and not r.get("managed")
-        and (r.get("mentionable") or bot_mentionne_tout)
+        and (r.get("mentionable") or mentionne_tout)
     ]
     roles.sort(key=lambda r: str(r.get("name", "")).casefold())
-    return {
+    choix = {
         "salons": [{"id": str(s["id"]), "nom": str(s.get("name", ""))} for s in proposes],
         "roles": [{"id": str(r["id"]), "nom": str(r.get("name", ""))} for r in roles],
     }
+    if restreint:
+        choix["deposant"] = deposant
+    return choix
 
 
-async def role_mentionnable_dans(role_id: str, salon_id: str) -> bool:
+async def role_mentionnable_dans(role_id: str, salon_id: str, *, deposant: dict | None = None) -> bool:
     """Le bot peut-il mentionner ce rôle dans ce salon ? Oui si le rôle est `mentionable`, ou si le bot a
-    `MENTION_EVERYONE` DANS ce salon (les overwrites du salon comptent)."""
+    `MENTION_EVERYONE` DANS ce salon (les overwrites du salon comptent). `deposant`, pour un envoi restreint :
+    il faut alors qu'il ait lui aussi `MENTION_EVERYONE` dans ce salon."""
     serveur = await _serveur()
     role = next((r for r in serveur.get("roles") or [] if str(r.get("id")) == role_id), None)
     if role is None:
@@ -245,4 +275,6 @@ async def role_mentionnable_dans(role_id: str, salon_id: str) -> bool:
     salon = next((s for s in await _salons() if str(s.get("id")) == salon_id), None)
     if salon is None:
         return False
-    return bool(permissions(serveur, await _membre_du_bot(), salon) & MENTION_EVERYONE)
+    if not permissions(serveur, await _membre_du_bot(), salon) & MENTION_EVERYONE:
+        return False
+    return deposant is None or bool(permissions(serveur, deposant, salon) & MENTION_EVERYONE)

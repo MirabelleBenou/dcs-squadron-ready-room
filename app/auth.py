@@ -351,23 +351,30 @@ def invalidate_app_access_cache() -> None:
 # vidé après le commit de son écriture.
 CLE_ACCES_SERVEUR = "_acces_serveur"
 _acces_serveur_cache: bool | None = None
+# Avancé à chaque invalidation : une lecture partie avant ne se garde pas.
+_acces_serveur_tour = 0
 
 
 async def acces_serveur_ouvert(db: AsyncSession) -> bool:
     """Tout membre du serveur Discord entre-t-il, sans rôle de la porte ?"""
     global _acces_serveur_cache
-    if _acces_serveur_cache is None:
-        result = await db.execute(
-            select(Reglage.valeur).where(Reglage.cle == CLE_ACCES_SERVEUR)
-        )
-        _acces_serveur_cache = result.scalar_one_or_none() == "1"
-    return _acces_serveur_cache
+    if _acces_serveur_cache is not None:
+        return _acces_serveur_cache
+    tour = _acces_serveur_tour
+    result = await db.execute(
+        select(Reglage.valeur).where(Reglage.cle == CLE_ACCES_SERVEUR)
+    )
+    ouvert = result.scalar_one_or_none() == "1"
+    if tour == _acces_serveur_tour:
+        _acces_serveur_cache = ouvert
+    return ouvert
 
 
 def invalidate_acces_serveur_cache() -> None:
     """Appelée après commit par `PUT /rights/server-access`."""
-    global _acces_serveur_cache
+    global _acces_serveur_cache, _acces_serveur_tour
     _acces_serveur_cache = None
+    _acces_serveur_tour += 1
 
 
 async def entrant_sans_role(db: AsyncSession, profile_id, roles) -> bool:

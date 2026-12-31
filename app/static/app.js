@@ -1272,7 +1272,7 @@ const I18N = {
     cc_rights_choose:"choisir",
     cc_rights_conn_title:"Accès à l'application",
     cc_rights_conn_hint:"Les rôles Discord qui ouvrent la connexion. Un membre qui n'en porte aucun ne peut pas entrer. Les administrateurs entrent toujours, quels que soient leurs rôles.",
-    cc_rights_conn_hint_ouvert:"Tout le serveur Discord entre en ce moment. Les rôles ci-dessous garderont leur accès si l'option s'éteint.",
+    cc_rights_conn_hint_ouvert:"Tout le serveur Discord entre en ce moment. Les rôles ci-dessous donnent en plus les évènements privés, et garderont leur accès si l'option s'éteint.",
     cc_rights_srv_case:"Tout le serveur Discord, sans rôle",
     cc_rights_srv_ouvert:"Ouvert à tous",
     cc_rights_srv_hint:"Ouvre la Ready Room et le module Escadre à tout membre du serveur. Il devient Free Agent, sauf s'il porte le rôle d'une escadrille.",
@@ -1287,6 +1287,7 @@ const I18N = {
     cc_rights_srv_fermer_impact_many:" <b>{n} personnes</b> sans rôle ne pourraient plus entrer ; leurs fiches passent aux Archives.",
     cc_rights_srv_fermer_ok:"Fermer",
     cc_rights_conn_effect:"Un retrait prend effet immédiatement : la personne retombe sur la page de garde à son geste suivant. Le remettre la fait rentrer aussitôt.",
+    cc_rights_conn_effect_ouvert:"Retirer un rôle ne ferme pas la porte en ce moment : la personne perd les évènements privés, sauf si elle est dans une escadrille.",
     cc_rights_conn_src_app:"Géré ici.",
     cc_rights_debrief_title:"Accès au module Escadre",
     cc_rights_debrief_hint:"Les porteurs de ces rôles entrent dans le module Escadre, en plus des administrateurs, qui y entrent toujours.",
@@ -1304,6 +1305,7 @@ const I18N = {
     // Lot « L'évènement privé » (C4) : les rôles amis, à l'écran Droits.
     cc_rights_amis_title:"Rôles amis",
     cc_rights_amis_hint:"Les porteurs de ces rôles ne voient pas les évènements privés de la Planification, ni ne peuvent y répondre ; un administrateur les voit toujours. Ajouter un rôle ne retire aucune réponse déjà faite. Un rôle ami seul n'ouvre pas le portail : ses porteurs s'inscrivent par le bouton du bot et sont rangés en Free Agent.",
+    cc_rights_amis_hint_ouvert:"Les porteurs de ces rôles ne voient pas les évènements privés de la Planification, ni ne peuvent y répondre ; un administrateur les voit toujours. Ajouter un rôle ne retire aucune réponse déjà faite. En ce moment, leurs porteurs entrent au portail comme tout le serveur, sans pouvoir créer d'évènement.",
     cc_rights_conn_qual_chef:"désigne les chefs",
     cc_rights_conn_qual_squadron:"rattache à {squadron}",
     cc_rights_conn_add:"Ajouter un rôle qui ouvre la connexion",
@@ -1328,6 +1330,7 @@ const I18N = {
     cc_rights_content_camp_reload_hint:"Pour ces deux droits aussi, un octroi ne prend effet qu'au rechargement de la page.",
     cc_rights_ref_title:"Les rôles Discord, et ce qu'ils font ici",
     cc_rights_ref_hint:"Référence de lecture, pour tenir les rôles à jour côté Discord. Chaque membre porte un rôle qui ouvre l'accès, sauf un ami, qui s'inscrit par le bot ; les rôles d'escadrille et le rôle des chefs sont des rôles distincts, et n'ont pas à figurer dans la liste d'accès.",
+    cc_rights_ref_hint_ouvert:"Référence de lecture, pour tenir les rôles à jour côté Discord. Tout le serveur entre en ce moment, avec ou sans rôle d'accès ; les rôles d'escadrille et le rôle des chefs sont des rôles distincts, et n'ont pas à figurer dans la liste d'accès.",
     cc_rights_ref_col_role:"Rôle Discord",
     cc_rights_ref_col_office:"Ce qu'il fait ici",
     cc_rights_ref_col_count:"Membres connus",
@@ -3249,7 +3252,7 @@ const I18N = {
     cc_rights_choose:"choose",
     cc_rights_conn_title:"Application access",
     cc_rights_conn_hint:"The Discord roles that open the connection. A member with none of them can't get in. Administrators always get in, whatever their roles.",
-    cc_rights_conn_hint_ouvert:"The whole Discord server can enter right now. The roles below keep their access if the option is turned off.",
+    cc_rights_conn_hint_ouvert:"The whole Discord server can enter right now. The roles below also give private events, and keep their access if the option is turned off.",
     cc_rights_srv_case:"The whole Discord server, no role needed",
     cc_rights_srv_ouvert:"Open to all",
     cc_rights_srv_hint:"Opens the Ready Room and the Wing module to every member of the server. They become a Free Agent, unless they hold a squadron's role.",
@@ -3264,6 +3267,7 @@ const I18N = {
     cc_rights_srv_fermer_impact_many:" <b>{n} people</b> without a role could no longer enter; their records move to the Archives.",
     cc_rights_srv_fermer_ok:"Close",
     cc_rights_conn_effect:"A removal takes effect immediately: the person lands back on the sign-in page on their next action. Adding it back lets them straight back in.",
+    cc_rights_conn_effect_ouvert:"Removing a role does not close the door right now: the person loses private events, unless they are in a squadron.",
     cc_rights_conn_src_app:"Managed here.",
     cc_rights_debrief_title:"Access to the Wing module",
     cc_rights_debrief_hint:"Holders of these roles enter the Wing module, in addition to administrators, who always enter.",
@@ -3280,6 +3284,7 @@ const I18N = {
     // Lot « L'évènement privé » (C4) : the friends roles, on the Rights screen.
     cc_rights_amis_title:"Friends roles",
     cc_rights_amis_hint:"Holders of these roles do not see the Planning's private events, nor can they answer them; an administrator always sees them. Adding a role removes no reply already given. A friend role alone doesn't open the portal: its holders sign up with the bot's button and are filed as Free Agents.",
+    cc_rights_amis_hint_ouvert:"Holders of these roles do not see the Planning's private events, nor can they answer them; an administrator always sees them. Adding a role removes no reply already given. Right now, their holders enter the portal like the whole server, without being able to create events.",
     cc_rights_conn_qual_chef:"appoints leaders",
     cc_rights_conn_qual_squadron:"attaches to {squadron}",
     cc_rights_conn_add:"Add a role that opens the connection",
@@ -3304,6 +3309,7 @@ const I18N = {
     cc_rights_content_camp_reload_hint:"For these two rights too, a grant only takes effect when the page is reloaded.",
     cc_rights_ref_title:"Discord roles, and what they do here",
     cc_rights_ref_hint:"A reading reference, to keep roles up to date on Discord. Every member carries a role that opens access, except a friend, who signs up through the bot; squadron roles and the leader role are separate roles, and have no place in the access list.",
+    cc_rights_ref_hint_ouvert:"A reading reference, to keep roles up to date on Discord. The whole server can enter right now, with or without an access role; squadron roles and the leader role are separate roles, and have no place in the access list.",
     cc_rights_ref_col_role:"Discord role",
     cc_rights_ref_col_office:"What it does here",
     cc_rights_ref_col_count:"Known members",
@@ -18921,6 +18927,8 @@ let commandRightsConnErreur = null; // Lot « Le Centre au doigt et à la charte
 let commandRightsSrvArmed = null;     // null, ou la valeur demandée : true (ouvrir) | false (fermer)
 let commandRightsSrvEnCours = false;  // du clic sur « Ouvrir » / « Fermer » à la réponse du serveur
 let commandRightsSrvErreur = null;    // le refus du serveur, dans la note
+let commandRightsSrvLecture = null;   // la relecture des droits avant la note de fermeture : un jeton par lecture en cours
+let commandRightsSrvSansCompte = false; // cette relecture a échoué : la note se dit sans compte
 let commandRightsNoteCourante = null; // {titre, text, deny} de la note de confirmation ouverte, pour la redessiner avec un refus
 
 async function loadCommandRights(){
@@ -18931,6 +18939,8 @@ async function loadCommandRights(){
   commandRightsConnArmed = null;
   commandRightsSrvArmed = null;
   commandRightsSrvErreur = null;
+  commandRightsSrvLecture = null;
+  commandRightsSrvSansCompte = false;
   COMMAND_RIGHTS_DIRECTORY = null;
   renderCommandRights();
   try {
@@ -19434,6 +19444,8 @@ function renderCommandRights(){
   // lecture (§4⑤) ; la maquette validée ne le range pas parmi les blocs
   // réservés à l'administrateur.
   renderRoleReferenceBlock(data);
+  // Lot « L'accès de tout le serveur » : la phrase de la référence, lue par le chef comme par l'administrateur.
+  ccPhraseServeur("#ref-hint", "cc_rights_ref_hint", !!(data.server_access && data.server_access.actif));
 
   // Lot « Les boîtes repliables du Centre » : l'état, le résumé et l'icône de chaque boîte, une fois les blocs visibles posés.
   ccFoldApply($("#view-cc-droits"));
@@ -19802,6 +19814,8 @@ function renderServerAccess(data){
   ccPhraseServeur("#conn-hint", "cc_rights_conn_hint", ouvert);
   ccPhraseServeur("#debrief-hint", "cc_rights_debrief_hint", ouvert);
   ccPhraseServeur("#plan-hint", "cc_rights_plan_hint", ouvert, true);
+  ccPhraseServeur("#conn-effect", "cc_rights_conn_effect", ouvert);
+  ccPhraseServeur("#amis-hint", "cc_rights_amis_hint", ouvert);
   $("#conn-srv-case").checked = ouvert;
   $("#conn-srv-pill").classList.toggle("hidden", !ouvert);
   const n = ouvert ? (sa.entres || 0) : 0;
@@ -19812,7 +19826,7 @@ function renderServerAccess(data){
   if(ouvrir == null){ zone.innerHTML = ""; return; }
   let texte = t(ouvrir ? "cc_rights_srv_ouvrir_texte" : "cc_rights_srv_fermer_texte");
   if(!ouvrir){
-    const perdus = sa.entres || 0;
+    const perdus = commandRightsSrvSansCompte ? 0 : (sa.entres || 0);
     if(perdus) texte += t(perdus === 1 ? "cc_rights_srv_fermer_impact_one" : "cc_rights_srv_fermer_impact_many").replace("{n}", perdus);
     texte += t("cc_rights_conn_immediate");
   }
@@ -19829,15 +19843,35 @@ function ccFocusNoteServeur(){
 }
 
 // Cocher ou décocher n'écrit rien : la case garde l'état enregistré, la note de confirmation s'ouvre
-// (une seule note armée dans la boîte). Un second clic la referme.
-function demanderAccesServeur(cb){
+// (une seule note armée dans la boîte). Un second clic la referme. La note de fermeture dit un compte :
+// les droits se relisent d'abord (l'appel a pu créer les fiches depuis) ; pendant la lecture, un second
+// clic ne fait rien.
+async function demanderAccesServeur(cb){
   const enregistre = !!(COMMAND_RIGHTS.server_access && COMMAND_RIGHTS.server_access.actif);
   cb.checked = enregistre;
-  if(commandRightsSrvEnCours || commandRightsConnEnCours) return;
+  if(commandRightsSrvEnCours || commandRightsConnEnCours || commandRightsSrvLecture) return;
   commandRightsConnArmed = null;
   commandRightsConnErreur = null;
   commandRightsSrvErreur = null;
-  commandRightsSrvArmed = commandRightsSrvArmed == null ? !enregistre : null;
+  commandRightsSrvSansCompte = false;
+  if(commandRightsSrvArmed != null || !enregistre){
+    commandRightsSrvArmed = commandRightsSrvArmed == null ? true : null;
+    renderCommandRights();
+    ccFocusNoteServeur();
+    return;
+  }
+  const lecture = commandRightsSrvLecture = {};
+  renderCommandRights();
+  let droits = null, erreur = null;
+  try { droits = await apiFetch("/api/command/rights"); }
+  catch(err){ erreur = err.message || t("error_generic"); }
+  if(commandRightsSrvLecture !== lecture) return;   // un autre geste a pris la boîte
+  commandRightsSrvLecture = null;
+  if(droits) COMMAND_RIGHTS = droits;
+  commandRightsSrvErreur = erreur;
+  commandRightsSrvSansCompte = !droits;
+  // Déjà fermée ailleurs : rien à confirmer, la case le dit.
+  commandRightsSrvArmed = droits && !(droits.server_access && droits.server_access.actif) ? null : false;
   renderCommandRights();
   ccFocusNoteServeur();
 }
@@ -20237,7 +20271,7 @@ function wireCommandRightsEvents(){
     if(act === "srv-confirm"){ ccConfirmOccupe(b); confirmerAccesServeur(); return; }
     if(act === "rm-conn"){
       if(commandRightsSrvEnCours) return;
-      commandRightsSrvArmed = null; commandRightsSrvErreur = null;
+      commandRightsSrvArmed = null; commandRightsSrvErreur = null; commandRightsSrvLecture = null;
       const aa = COMMAND_RIGHTS.app_access || {role_ids:[]};
       const roleIds = aa.role_ids || [];
       const roleId = roleIds[+b.dataset.i];

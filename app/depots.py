@@ -68,7 +68,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import discord_droits, taches
-from app.auth import get_current_user
+from app.auth import entrant_sans_role, get_current_user
 from app.capabilities import can_edit_event, est_invite
 from app.config import settings
 from app.crests import CrestTooLarge, read_bounded
@@ -739,10 +739,10 @@ def _bot_prevu() -> None:
         raise HTTPException(status_code=503, detail="Le bot Discord n'est pas configuré.")
 
 
-async def _choix_ou_502(profile_id: int, kind: str) -> dict:
+async def _choix_ou_502(profile_id: int, kind: str, restreint: bool) -> dict:
     try:
         # Un briefing part en pièce jointe : seuls les salons où le bot peut joindre un fichier sont proposés.
-        return await discord_droits.choix_pour(profile_id, joindre=kind == "briefing")
+        return await discord_droits.choix_pour(profile_id, joindre=kind == "briefing", restreint=restreint)
     except discord_droits.DiscordIndisponible:
         logger.warning("Poster sur Discord : lecture de Discord impossible")
         raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")
@@ -759,7 +759,9 @@ async def choix_prevenir(
     depot, event, _occ = await _exiger_deposant(db, user, depot_id)
     _exiger_postable(depot)
     _bot_prevu()
-    choix = await _choix_ou_502(depot.profile_id, depot.kind)
+    # Lot « L'accès de tout le serveur » : qui n'entre que par l'option n'obtient du bot que ses propres droits Discord.
+    restreint = await entrant_sans_role(db, user["id"], user.get("roles", []))
+    choix = await _choix_ou_502(depot.profile_id, depot.kind, restreint)
     salon = discord_rsvp.salon_voulu(event)
     # Lot « Un membre peut appartenir à plusieurs escadrilles » : le déposant peut avoir plusieurs
     # escadrilles ; le rôle proposé est celui de la première que Discord offre, l'active d'abord
@@ -802,25 +804,27 @@ async def prevenir(
     # Un envoi à la fois par travail : posé juste après le test (aucun `await` entre les deux), retiré quoi qu'il arrive.
     _en_cours.add(depot_id)
     try:
-        return await _envoyer_prevenir(db, depot, occ, corps)
+        restreint = await entrant_sans_role(db, user["id"], user.get("roles", []))
+        return await _envoyer_prevenir(db, depot, occ, corps, restreint)
     finally:
         _en_cours.discard(depot_id)
 
 
-async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _PrevenirCorps) -> dict:
+async def _envoyer_prevenir(db: AsyncSession, depot: Depot, occ, corps: _PrevenirCorps, restreint: bool) -> dict:
     """Les contrôles de Discord, le message, puis l'armement du délai (sur succès seul)."""
     from app import discord_rsvp   # à l'appel : `discord_rsvp` importe ce module en tête
 
     # Capturés avant l'envoi : l'insertion du message se fait sous le verrou du déposant, et la session peut avoir expiré.
     depot_id, event_id, occ_date, profile_id = depot.id, depot.event_id, depot.occ_date, depot.profile_id
-    choix = await _choix_ou_502(depot.profile_id, depot.kind)
+    choix = await _choix_ou_502(depot.profile_id, depot.kind, restreint)
     if corps.salon_id not in {s["id"] for s in choix["salons"]}:
         raise HTTPException(status_code=422, detail="Salon non disponible")
     if corps.role_id is not None:
         if corps.role_id not in {r["id"] for r in choix["roles"]}:
             raise HTTPException(status_code=422, detail="Rôle non disponible")
         try:
-            mentionnable = await discord_droits.role_mentionnable_dans(corps.role_id, corps.salon_id)
+            mentionnable = await discord_droits.role_mentionnable_dans(
+                corps.role_id, corps.salon_id, deposant=choix.get("deposant"))
         except discord_droits.DiscordIndisponible:
             logger.warning("Poster sur Discord : lecture de Discord impossible")
             raise HTTPException(status_code=502, detail="Discord ne répond pas, réessayez plus tard.")

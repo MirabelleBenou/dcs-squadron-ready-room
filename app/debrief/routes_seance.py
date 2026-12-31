@@ -3,7 +3,7 @@ les vols remis du jour, retrouver la route de chaque vol (`lire`), poser ou reti
 purge efface ces dépôts, porter les choix à travers une fusion. Le calcul, pur, est dans `routes_prevues.py`.
 
 Qui voit une route : quiconque voit la séance ; pour un évènement privé, ses seuls inscrits (`present`, `maybe`) --
-ni un administrateur non inscrit, ni un invité. Les copies d'une route forment un groupe : la route d'un vol se
+ni un administrateur non inscrit, ni un invité, ni qui n'entre que par l'ouverture à tout le serveur. Les copies d'une route forment un groupe : la route d'un vol se
 choisit entre les groupes, sans regarder qui lit, puis chacun voit du groupe le premier membre qu'il a le droit de
 voir. Aucun : le groupe est masqué, et rien dans la réponse ne le dit.
 
@@ -26,6 +26,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import depots
+from app.auth import entrant_sans_role
 from app.capabilities import can_edit_session, est_invite
 from app.debrief import carte, engine, routes_prevues
 from app.debrief import pistes as pistes_mod
@@ -197,7 +198,8 @@ async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str
             tenus.add(event_id)
     prives = {event_id for event_id in tenus if evenements[event_id].prive}
     inscrit: set = set()
-    if prives and not est_invite(user):
+    # Lot « L'accès de tout le serveur » : l'entrant sans rôle, comme l'invité, même inscrit autrefois.
+    if prives and not est_invite(user) and not await entrant_sans_role(db, user["id"], user.get("roles", [])):
         reponses = await db.execute(
             select(Presence.event_id, Presence.state).where(
                 Presence.profile_id == int(user["id"]), Presence.occ_date == jour, Presence.event_id.in_(prives),
