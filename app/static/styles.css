@@ -5088,7 +5088,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-grp{display:flex;align-items:baseline;gap:var(--sp-12);background:var(--group-band);border-top:2px solid var(--border);padding:var(--sp-8);margin:var(--sp-16) 0 var(--sp-8);font-family:var(--font-title);font-weight:600;font-size:var(--fs-sm);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-tete+.srv-grp{margin-top:0;}
 html[data-layout="intermediate"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:1fr 1fr;}
-html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:1fr;gap:var(--sp-8);}
+html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:minmax(0,1fr);gap:var(--sp-8);}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-f{padding:var(--sp-8) var(--sp-12);}
 /* Lot « Piloter les missions : l'écran » (rr-v2.0.1+12) : la fiche choisie, son panneau, les missions du serveur. */
 #screen-app[data-module="command"] #view-cc-serveur .srv-f.srv-oui{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent);}
@@ -5102,11 +5102,12 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-fin{margin-left:auto;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-dernier{margin:var(--sp-12) 0 0;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-h{margin:var(--sp-20) 0 var(--sp-4);font-family:var(--font-label);font-weight:600;font-size:var(--fs-sm);letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);}
-#screen-app[data-module="command"] #view-cc-serveur .srv-l{list-style:none;margin:0;padding:0;border-top:1px solid var(--border);}
-#screen-app[data-module="command"] #view-cc-serveur .srv-m{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 var(--sp-12);min-height:44px;padding:var(--sp-4) var(--sp-8);border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}
-#screen-app[data-module="command"] #view-cc-serveur .srv-m.la{background:var(--group-band);color:var(--ink);}
-#screen-app[data-module="command"] #view-cc-serveur .srv-m .rr-confirm{grid-column:1/-1;margin-bottom:var(--sp-8);}
-#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-l+.cc-row{margin:var(--sp-8) 0;}
+/* Lot « La pause automatique » : le réglage de l'instance, le menu des missions et « Charger » à sa droite (dessous au compact). */
+#screen-app[data-module="command"] #view-cc-serveur .srv-pa{margin-top:var(--sp-16);}
+#screen-app[data-module="command"] #view-cc-serveur :is(#srv-pause-auto,#srv-mission){min-height:44px;}
+#screen-app[data-module="command"] #view-cc-serveur #srv-mission{flex:1 1 0;min-width:0;}
+html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur :is(#srv-pause-auto,#srv-mission){flex:1 1 100%;min-width:0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-charge+.rr-confirm{margin:var(--sp-8) 0;}
 #screen-app[data-module="command"] #view-cc-serveur #cc-srv-inst-nom{overflow-wrap:anywhere;}
 /* Lot « Le Centre et la Planche au grand écran » : « Serveur DCS », l'instance et « Agent » en colonnes (deux quand aucune
    instance n'est montrée). La rangée des cartouches est commune : les doubles filets restent à la même hauteur, quel que

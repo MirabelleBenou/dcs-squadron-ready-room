@@ -103,7 +103,7 @@ def ouvrir(page, largeur, serveur):
 
 
 def gestes(page):
-    return page.locator(PANNEAU + ' > .cc-row [data-act="agent-srv-geste"]')
+    return page.locator(PANNEAU + ' > .cc-row:not(.srv-charge) [data-act="agent-srv-geste"]')   # sans « Charger »
 
 
 def actifs(page) -> list[str]:
@@ -190,10 +190,12 @@ def test_les_commandes_selon_le_serveur_et_l_instance(banc, ecran, largeur):
         expect(page.locator(PANNEAU + " .srv-h")).to_have_count(0)
 
     lister(banc, s.jeton, ["Une", "Deux"], en_cours="m-1")
-    charger = page.locator(PANNEAU + ' [data-type="mission-charger"]')
+    charger, menu = page.locator("#srv-charger"), page.locator("#srv-mission")
     montrer()
     expect(gestes(page)).to_have_text(["Pause", "Relancer", "Arrêter"], ignore_case=True)
     assert actifs(page) == ["Pause", "Relancer", "Arrêter"]
+    expect(charger).to_be_disabled()                  # aucune mission choisie
+    menu.select_option("m-2")
     expect(charger).to_be_enabled()
 
     montrer(instance("en-pause"))
@@ -204,8 +206,8 @@ def test_les_commandes_selon_le_serveur_et_l_instance(banc, ecran, largeur):
     expect(page.locator(PANNEAU + " .srv-id")).to_contain_text("Aucune mission")
     assert actifs(page) == []
     expect(gestes(page).first).to_have_attribute("aria-describedby", "srv-etat")
-    expect(charger).to_have_count(2)                  # sans mission, aucune n'est « en cours »
-    expect(charger.first).to_be_enabled()
+    expect(menu.locator("option:disabled")).to_have_count(0)   # sans mission, aucune n'est « en cours »
+    expect(charger).to_be_enabled()
 
     for inst, dit in ((instance("dcs-arrete", mission=None, joueurs=None, pilotable=False), "DCS arrêté"),
                       (instance("inconnu", mission=None, joueurs=None, pilotable=False, cause="fige"), "DCS ne répond plus")):
@@ -213,7 +215,7 @@ def test_les_commandes_selon_le_serveur_et_l_instance(banc, ecran, largeur):
         expect(page.locator(PANNEAU + " .srv-id")).to_contain_text(dit)
         assert actifs(page) == []
         expect(page.locator("#srv-aide")).to_have_count(0)
-        expect(charger.first).to_be_disabled()
+        expect(charger).to_be_disabled()
 
     montrer(instance(pilotable=False))
     expect(page.locator("#srv-aide")).to_have_text("Instance pas prête : attend la prochaine mission.")
@@ -288,73 +290,102 @@ def test_les_gestes_et_leur_note(banc, ecran, largeur):
 
 
 @LARGEURS
-def test_la_liste_des_missions(banc, ecran, largeur):
+def test_le_menu_des_missions(banc, ecran, largeur):
     s = brancher(banc, "Alpha", instance())
     vu = ecran(largeur)
     page = vu.page
     envois = corps_envoyes(page)
     ouvrir(page, largeur, s.id)
-    zone, lignes = page.locator(PANNEAU), page.locator(PANNEAU + " .srv-m")
+    zone, menu, charger = page.locator(PANNEAU), page.locator("#srv-mission"), page.locator("#srv-charger")
+    options = menu.locator("option")
     expect(zone.locator(".cc-state")).to_have_text("Liste des missions non reçue.")
+    expect(zone.locator(".srv-h")).to_have_text("Missions du serveur", ignore_case=True)
     assert lectures(vu) == 0
 
     lister(banc, s.jeton, [])
     relire(page)
     expect(zone.locator(".cc-state")).to_have_text("Aucune mission dans la liste du serveur.")
+    expect(zone.locator(".srv-h")).to_have_text("Missions du serveur", ignore_case=True)
 
-    noms = [f"Mission {n}" for n in range(1, 13)]
+    noms = [f"Mission {n}" for n in range(1, 13)]     # toutes au menu, dans l'ordre reçu
     lister(banc, s.jeton, noms, en_cours="m-2")
     relire(page)
-    expect(lignes).to_have_count(10)
-    expect(page.locator("#srv-tout")).to_have_text("Afficher les 12", ignore_case=True)
-    expect(lignes.nth(1)).to_have_class(re.compile(r"\bla\b"))
-    expect(lignes.nth(1).locator(".sqn-status")).to_have_text("En cours", ignore_case=True)
-    expect(lignes.nth(1).locator("button")).to_have_count(0)
-    expect(page.locator("#srv-charger-m-3")).to_have_text("Charger", ignore_case=True)
-    expect(page.locator("#srv-charger-m-3")).to_have_attribute("aria-label", "Charger « Mission 3 »")
-    page.locator("#srv-tout").click()
-    expect(lignes).to_have_count(12)
-    expect(page.locator("#srv-suite")).to_be_focused()
+    expect(zone.locator(".srv-h")).to_have_text("Missions du serveur · 12", ignore_case=True)
+    expect(options).to_have_text(
+        ["Choisir une mission…", "Mission 1", "Mission 2 · En cours", *noms[2:]])
+    expect(options.nth(2)).to_be_disabled()
+    expect(charger).to_have_text("Charger", ignore_case=True)
+    expect(charger).to_be_disabled()
+    expect(menu).to_have_value("")
+    boite, bouton = menu.bounding_box(), charger.bounding_box()
+    assert boite["height"] >= 44
+    if largeur < 720:                                 # au compact, le bouton passe dessous
+        assert bouton["y"] >= boite["y"] + boite["height"]
+        assert boite["width"] >= page.locator(PANNEAU + " .srv-charge").bounding_box()["width"] - 1
+        assert menu.evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 16
+    else:
+        assert bouton["x"] >= boite["x"] + boite["width"] and bouton["y"] < boite["y"] + boite["height"]
+
+    menu.select_option("m-12")
+    expect(charger).to_be_enabled()
+    expect(charger).to_have_attribute("aria-label", "Charger « Mission 12 »")
     lues = lectures(vu)
+    menu.focus()
+    menu.evaluate("e => e.dataset.marque = 'gardee'")   # rien n'a changé : le même nœud, un menu ouvert le resterait
     relire(page)
-    expect(lignes).to_have_count(12)                  # la liste dépliée le reste, et ne se relit pas
+    expect(menu).to_have_attribute("data-marque", "gardee")
+    expect(menu).to_have_value("m-12")
+    expect(menu).to_be_focused()
     assert lectures(vu) == lues
 
-    page.locator("#srv-charger-m-12").click()
-    dessous = lignes.nth(11).locator(".rr-confirm")
-    expect(dessous.locator(".rr-confirm-titre")).to_have_text("Charger « Mission 12 » ?", ignore_case=True)
-    expect(dessous.locator(".rr-confirm-texte")).to_have_text("La mission en cours s'arrête. 7 joueurs connectés.")
-    dessous.locator("select").select_option("300")
+    charger.click()
+    expect(note(page).locator(".rr-confirm-titre")).to_have_text("Charger « Mission 12 » ?", ignore_case=True)
+    expect(note(page).locator(".rr-confirm-texte")).to_have_text("La mission en cours s'arrête. 7 joueurs connectés.")
+    assert note(page).bounding_box()["y"] > menu.bounding_box()["y"]
+    menu.select_option("m-3")                         # changer de choix ferme la note
+    expect(note(page)).to_have_count(0)
+    menu.select_option("m-12")
+    charger.click()
+    note(page).locator("select").select_option("300")
     sans_debordement(page)
-    dessous.locator('[data-act="agent-srv-confirmer"]').click()
+    note(page).locator('[data-act="agent-srv-confirmer"]').click()
     expect(bande(page)).to_contain_text("Charger « Mission 12 » · En attente")
     assert envois == [{"type": "mission-charger", "mission": "m-12", "preavis_s": 300, "instance": CLE, "attendue": MISSION,
                        "attendue_depuis": DEPUIS, "langue": "fr"}]
-    expect(page.locator("#srv-charger-m-1")).to_be_disabled()
+    expect(menu).to_have_value("")                    # l'ordre est parti : le choix se vide
+    menu.select_option("m-1")
+    expect(charger).to_be_disabled()                  # un ordre est actif
     page.locator("#srv-annuler-ordre").click()
-    expect(page.locator("#srv-charger-m-1")).to_be_enabled()
+    expect(charger).to_be_enabled()
 
-    page.locator("#srv-charger-m-3").click()
+    charger.click()
     expect(note(page)).to_have_count(1)
     lister(banc, s.jeton, ["Une autre"], tronquee=True)   # `change_le` change : la liste se relit
     relire(page)
-    expect(lignes).to_have_count(1)
-    expect(lignes.first).to_contain_text("Une autre")
-    expect(note(page)).to_have_count(0)                   # sa mission n'est plus dans la liste
+    expect(options).to_have_text(["Choisir une mission…", "Une autre"])
+    expect(menu).to_have_value("")                    # la mission choisie a quitté la liste
+    expect(note(page)).to_have_count(0)
     expect(zone).to_contain_text("Les 100 premières missions seulement.")
 
     vu.refus[f"GET {CENTRE}/missions"] = "Panne."
     lister(banc, s.jeton, ["Encore une"])
     relire(page)
     expect(zone.locator(".cc-note.deny")).to_have_text("Lecture des missions impossible.")
-    expect(lignes.first).to_contain_text("Une autre")     # la liste déjà lue reste
+    expect(options.nth(1)).to_have_text("Une autre")      # la liste déjà lue reste
     relire(page)
-    expect(lignes.first).to_contain_text("Encore une")
+    expect(options.nth(1)).to_have_text("Encore une")
     expect(zone.locator(".cc-note.deny")).to_have_count(0)
+
+    menu.select_option("m-1")
+    lister(banc, s.jeton, ["Encore une"], en_cours="m-1")     # elle devient celle en cours
+    relire(page)
+    expect(options.nth(1)).to_have_text("Encore une · En cours")
+    expect(menu).to_have_value("")
 
     etat(banc, s.jeton, instance("mission-arretee", mission=None, joueurs=0))
     relire(page)
-    page.locator("#srv-charger-m-1").click()
+    menu.select_option("m-1")
+    charger.click()
     expect(note(page).locator(".rr-confirm-texte")).to_have_text("Le serveur repart sur cette mission.")
     expect(note(page)).not_to_have_class(re.compile(r"\bdanger\b"))
     expect(page.locator("#srv-preavis")).to_have_count(0)
@@ -551,6 +582,7 @@ def test_le_tableau_des_ordres_en_anglais(banc, ecran, largeur):
     lister(banc, s.jeton, ["Une", "Deux"], en_cours="m-1")
 
     def jouer(type_, statut=None, detail=None, apres=0, remis=True, **plus):
+        banc.horloge["t"] += timedelta(seconds=1)     # lot « La pause automatique » : l'état est reçu après le résultat d'avant
         etat(banc, s.jeton, instance())
         ordre = poser(banc, s.id, type_, **plus)
         if remis:
@@ -564,7 +596,7 @@ def test_le_tableau_des_ordres_en_anglais(banc, ecran, largeur):
     jouer("mission-pause", "echec", "boom: inconnu")
     jouer("mission-relancer", apres=16, preavis_s=300)     # sans réponse : 10 min plus le préavis
     jouer("mission-arreter", remis=False, apres=3)         # expiré : 2 min
-    etat(banc, s.jeton, instance())
+    etat(banc, s.jeton, instance())                        # reçu après tous les résultats
     canal(banc, s.jeton)
     vu = ecran(largeur)
     page = vu.page
@@ -584,7 +616,7 @@ def test_le_tableau_des_ordres_en_anglais(banc, ecran, largeur):
         expect(rangees.nth(rang)).to_contain_text(etat_dit, ignore_case=True)
         expect(rangees.nth(rang)).to_contain_text(resultat)
     expect(page.locator(PANNEAU + " .srv-dernier")).to_contain_text(re.compile(r"Last order: Stop, \d\d:\d\d"))
-    expect(page.locator(PANNEAU + " .srv-h")).to_have_text("Server missions", ignore_case=True)
+    expect(page.locator(PANNEAU + " .srv-h")).to_have_text("Server missions · 2", ignore_case=True)
     sans_debordement(page)
 
 
@@ -623,3 +655,149 @@ def test_grand_ecran_trois_feuilles(banc, ecran):
     expect(reduite.locator("#view-cc-serveur .stage > .sheet:visible")).to_have_count(2)
     expect(reduite.locator("#cc-srv-feuille-inst .srv-p")).to_have_count(1)
     sans_debordement(reduite)
+
+
+# --- lot « La pause automatique » --------------------------------------------------------------
+
+AVEC_PAUSE = TOUS + ",pause-auto"
+PHRASES = {
+    "dcs": "L'agent n'intervient pas : le réglage du serveur DCS s'applique.",
+    "jamais": "La mission tourne dès son chargement, même sans joueur.",
+    "sans-joueur": "En pause tant que personne n'est connecté ; reprend au premier joueur.",
+    "chargement": "En pause à chaque chargement ; « Reprendre » la lance.",
+}
+
+
+@LARGEURS
+def test_la_pause_automatique(banc, ecran, largeur):
+    s = brancher(banc, "Alpha", instance(pause_auto="sans-joueur"), annonces=TOUS)
+    vu = ecran(largeur)
+    page = vu.page
+    envois = corps_envoyes(page)
+    ouvrir(page, largeur, s.id)
+    menu, phrase = page.locator("#srv-pause-auto"), page.locator("#srv-pa-texte")
+    pastille, echec = page.locator(PANNEAU + " .srv-pa .sqn-status"), page.locator("#srv-pa-texte + .srv-dernier")
+
+    def montrer(inst=None, annonces=AVEC_PAUSE):
+        etat(banc, s.jeton, inst or instance(pause_auto="sans-joueur"))
+        canal(banc, s.jeton, annonces=annonces)
+        relire(page)
+
+    # Un agent qui ne l'annonce pas : grisé, « Réglage de DCS ».
+    expect(menu).to_be_disabled()
+    expect(menu).to_have_value("dcs")
+    expect(phrase).to_have_text("Demande une version plus récente de l'agent.")
+    expect(pastille).to_have_count(0)
+
+    montrer()
+    expect(page.locator(PANNEAU + ' label[for="srv-pause-auto"]')).to_have_text("Pause automatique", ignore_case=True)
+    expect(menu.locator("option")).to_have_text(["Réglage de DCS", "Jamais", "Sans joueur", "Au chargement"])
+    expect(menu).to_be_enabled()
+    expect(menu).to_have_value("sans-joueur")
+    expect(phrase).to_have_text(PHRASES["sans-joueur"])
+    expect(pastille).to_have_text("Appliqué", ignore_case=True)
+    expect(pastille).to_have_class(re.compile(r"\bactif\b"))
+    boite = menu.bounding_box()
+    assert boite["height"] >= 44
+    if largeur < 720:
+        assert boite["width"] >= page.locator(PANNEAU + " .srv-pa").bounding_box()["width"] - 1
+        assert menu.evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 16
+
+    def choisir(regle):
+        banc.horloge["t"] += timedelta(seconds=1)      # chaque choix a sa date : le plus récent est listé d'abord
+        menu.select_option(regle)
+
+    menu.focus()
+    choisir("jamais")                                  # part aussitôt, sans confirmation
+    expect(pastille).to_have_text("Envoyé à l'agent", ignore_case=True)
+    expect(pastille).to_have_class(re.compile(r"\bpause\b"))
+    expect(menu).to_have_value("jamais")
+    expect(phrase).to_have_text(PHRASES["jamais"])
+    expect(menu).to_be_focused()
+    expect(note(page)).to_have_count(0)
+    assert envois == [{"type": "pause-auto", "instance": CLE, "regle": "jamais"}]
+    expect(page.locator("#cc-srv-ordres tbody")).to_contain_text("Pause automatique · Jamais · Campagne Caucase")
+
+    [ordre] = canal(banc, s.jeton, annonces=AVEC_PAUSE)
+    rendre(banc, s.jeton, ordre["id"], "fait", "réglage pris")
+    relire(page)
+    expect(pastille).to_have_text("Appliqué", ignore_case=True)
+    expect(menu).to_have_value("jamais")
+    expect(page.locator("#cc-srv-ordres tbody")).to_contain_text("Réglage pris")
+
+    choisir("chargement")
+    expect(menu).to_have_value("chargement")
+    [ordre] = canal(banc, s.jeton, annonces=AVEC_PAUSE)
+    rendre(banc, s.jeton, ordre["id"], "echec", "réglage non écrit")
+    relire(page)
+    expect(menu).to_have_value("jamais")
+    expect(echec).to_contain_text(re.compile(r"Dernier ordre : Pause automatique · Au chargement, \d\d:\d\d · Échec · "))
+    expect(echec).to_contain_text("Réglage non écrit")
+
+    # Un choix remplacé n'est pas un échec ; un refus de la pose se dit sous les commandes.
+    choisir("dcs")
+    expect(menu).to_have_value("dcs")
+    expect(echec).to_have_count(0)
+    expect(pastille).to_have_text("Envoyé à l'agent", ignore_case=True)
+    choisir("sans-joueur")
+    expect(menu).to_have_value("sans-joueur")
+    expect(echec).to_have_count(0)
+    vu.refus[f"POST {CENTRE}/ordres"] = "Serveur injoignable."
+    menu.select_option("jamais")
+    expect(page.locator(PANNEAU + " > .cc-note.deny")).to_have_text("Serveur injoignable.")
+    expect(menu).to_have_value("sans-joueur")
+    banc.horloge["t"] += timedelta(minutes=2)          # le choix en attente expire
+    montrer(instance(pause_auto="dcs"))
+    expect(menu).to_have_value("dcs")
+    expect(pastille).to_have_count(0)                  # rien à dire pour « Réglage de DCS »
+    expect(echec).to_contain_text("Expiré")
+
+    montrer(instance("dcs-arrete", mission=None, joueurs=None, pilotable=False, pause_auto="jamais"))
+    expect(menu).to_be_enabled()
+    montrer(instance(pause_auto=None))
+    expect(menu).to_be_disabled()
+    expect(phrase).to_have_text("Instance pas prête : attend la prochaine mission.")
+    montrer()
+    expect(menu).to_be_enabled()
+    banc.horloge["t"] += timedelta(minutes=11)
+    relire(page)
+    expect(menu).to_be_disabled()
+    etat(banc, s.jeton, instance(pause_auto="jamais"))
+    canal(banc, s.jeton, pilotage="0")                 # la barre remplace les commandes : le réglage s'en va
+    relire(page)
+    expect(menu).to_have_count(0)
+    sans_debordement(page)
+
+
+def test_releve_attendu_et_noms_longs_sans_debordement(banc, ecran):
+    s = brancher(banc, "Alpha", instance(pause_auto="chargement"), annonces=AVEC_PAUSE)
+    lister(banc, s.jeton, ["N" * 100, "Mot " * 25, "Autre"], en_cours="m-3")
+    vu = ecran(1280)
+    page = vu.page
+    ligne, menu = page.locator(PANNEAU + " .srv-id"), page.locator("#srv-mission")
+    expect(ligne).to_contain_text("2 h 14")
+    expect(menu.locator("option:disabled")).to_have_count(1)
+
+    ordre = poser(banc, s.id, "mission-pause")
+    canal(banc, s.jeton, annonces=AVEC_PAUSE)
+    rendre(banc, s.jeton, ordre, "fait")
+    relire(page)
+    expect(ligne.locator(".sqn-status")).to_have_text("En pause", ignore_case=True)
+    expect(ligne.locator(".d")).to_have_text("Relevé attendu")
+    expect(ligne.locator(".d.vif")).to_have_count(0)
+    expect(menu.locator("option:disabled")).to_have_count(0)      # la liste peut être d'avant
+    expect(fiche(page, s.id)).not_to_contain_text("Relevé attendu")
+    expect(page.locator("#view-cc-serveur .srv-bande")).not_to_contain_text("Relevé attendu")
+    assert [b.inner_text().capitalize() for b in gestes(page).all() if b.is_enabled()][0] == "Reprendre"
+
+    for largeur in (390, 723, 1157, 1920, 3427):
+        page.set_viewport_size({"width": largeur, "height": 900})
+        ouvrir(page, largeur, s.id)
+        menu.select_option("m-1")
+        expect(page.locator("#srv-charger")).to_be_enabled()
+        sans_debordement(page)
+
+    etat(banc, s.jeton, instance("en-pause", pause_auto="chargement"))   # le relevé arrive : la durée revient
+    relire(page)
+    expect(ligne.locator(".d.vif")).to_have_text(re.compile(r"\d"))
+    expect(ligne).not_to_contain_text("Relevé attendu")
