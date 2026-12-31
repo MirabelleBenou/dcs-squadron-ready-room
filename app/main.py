@@ -449,12 +449,14 @@ async def page_lien(request: Request):
     return defense.poser_politique(reponse, request, _EMPREINTES_LIEN)
 
 
-# Lot « Les suites servies par la Ready Room » : Mission Plan et Mission Tools,
-# deux fichiers HTML autoportants déposés par le porteur dans `settings.SUITES_DIR`.
-# Deux routes à noms de fichiers FIXES (aucun nom ne se tire de l'URL, aucun
+# Lot « Les suites servies par la Ready Room » : Mission Plan, Mission Generator,
+# Mission Tools et Mission Map, quatre fichiers HTML autoportants déposés par le porteur
+# dans `settings.SUITES_DIR`.
+# Quatre routes à noms de fichiers FIXES (aucun nom ne se tire de l'URL, aucun
 # StaticFiles sur le dossier), derrière la même garde que `/`. Ces routes sont
 # écrites ici, dans aucun routeur.
 _SUITE_PLAN = ("dcs_mission_plan.html", "https://mirabellebenou.github.io/dcs-mission-plan/")
+_SUITE_GENERATOR = ("dcs_mission_generator.html", "https://mirabellebenou.github.io/dcs-mission-generator/")
 _SUITE_TOOLS = ("dcs_mission_tools.html", "https://mirabellebenou.github.io/dcs-mission-tools/")
 _SUITE_MAP = ("dcs_mission_map.html", "https://mirabellebenou.github.io/dcs-mission-map/")
 _SUITE_CACHE_CONTROL = "private, no-cache"
@@ -462,10 +464,11 @@ _SUITE_CACHE_CONTROL = "private, no-cache"
 
 # Lot « Les suites servies tout faites » : pour chaque suite, une entrée en mémoire
 # (clé du fichier lu, ETag, corps brut, corps gzip), calculée une fois par version du
-# fichier, hors de la boucle. Trois entrées au plus (une par nom de fichier fixe).
+# fichier, hors de la boucle. Quatre entrées au plus (une par nom de fichier fixe).
 _SUITES_CACHE: dict[str, tuple] = {}
 _SUITES_VERROUS: dict[str, threading.Lock] = {
     _SUITE_PLAN[0]: threading.Lock(),
+    _SUITE_GENERATOR[0]: threading.Lock(),
     _SUITE_TOOLS[0]: threading.Lock(),
     _SUITE_MAP[0]: threading.Lock(),
 }
@@ -561,6 +564,13 @@ async def suite_mission_plan(
     return await _suite_repondre(request, user, _SUITE_PLAN)
 
 
+@app.get("/outils/mission-generator/")
+async def suite_mission_generator(
+    request: Request, user: dict | None = Depends(get_current_user_optional)
+):
+    return await _suite_repondre(request, user, _SUITE_GENERATOR)
+
+
 @app.get("/outils/mission-tools/")
 async def suite_mission_tools(
     request: Request, user: dict | None = Depends(get_current_user_optional)
@@ -580,6 +590,11 @@ async def suite_mission_map(
 @app.get("/outils/mission-plan")
 async def suite_mission_plan_sans_barre():
     return RedirectResponse("/outils/mission-plan/", status_code=307)
+
+
+@app.get("/outils/mission-generator")
+async def suite_mission_generator_sans_barre():
+    return RedirectResponse("/outils/mission-generator/", status_code=307)
 
 
 @app.get("/outils/mission-tools")

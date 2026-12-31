@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Home screen: Mission Generator**
+- Mission Generator, which builds and edits DCS missions, opens from the home screen like the other suites. Setup guide §4.3: place its file with the others; without it, the tile opens the public version.
+- The five tool tiles share one row, as wide as the three stations; on a tablet held upright, three then two.
+
 **Discord: refusals are shown, and tried again**
 - When Discord refuses the `/readyroom` command or a schedule message, the Ready Room tries again every 10 minutes until it goes through. The command used to wait for a restart, and the messages for the 6 a.m. update.
 - Command Center, Configuration, "Discord — replies": "Discord status" says what Discord accepted or refused, why, and when the next try is. "Try again" does not wait.

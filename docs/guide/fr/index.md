@@ -17,7 +17,7 @@ Certaines fonctions sont **facultatives** et s'allument plus tard, sans réinsta
 
 - le **planning dans Discord**, de l'une de deux façons : le **digest** de la semaine dans un salon, ou un message par séance avec les **boutons de présence** ([§3.7](03-discord-application.md#webhook)) ;
 - la commande **`/readyroom`**, qui donne un lien d'entrée quand la connexion Discord ne passe pas ;
-- les suites **Mission Plan**, **Mission Tools** et **Mission Map**, servies par la Ready Room avec l'identité de l'escadre et ses
+- les suites **Mission Plan**, **Mission Generator**, **Mission Tools** et **Mission Map**, servies par la Ready Room avec l'identité de l'escadre et ses
   escadrilles ([§4.3](04-get-the-ready-room.md#suites)) ; sans elles, les tuiles de l'accueil ouvrent leur version
   publique en ligne, qui ne connaît pas votre escadre ;
 - le **récit** des rapports de mission, rédigé par un modèle de langage (service payant d'Anthropic) ;
@@ -38,7 +38,7 @@ Certaines fonctions sont **facultatives** et s'allument plus tard, sans réinsta
 - Le **service partagé** (`https://dcs-tools-4thveaw.tail777510.ts.net/tuiles`) fournit nos tuiles F10, les fonds de
   la carte d'opérations et les charts des aérodromes ; l'application garde les tuiles reçues dans son **cache des
   tuiles** (`data/tiles-cache`).
-- **Facultatifs** (en pointillé) : Mission Plan, Mission Tools et Mission Map servis par la Ready Room, l'agent de votre serveur DCS,
+- **Facultatifs** (en pointillé) : Mission Plan, Mission Generator, Mission Tools et Mission Map servis par la Ready Room, l'agent de votre serveur DCS,
   l'API d'Anthropic (récits), les tuiles d'Olympus (en repli).
 
 ## 0.3 · Les versions { #versions }

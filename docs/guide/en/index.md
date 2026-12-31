@@ -15,7 +15,7 @@ Some features are **optional** and can be switched on later, without reinstallin
 
 - the **schedule in Discord**, in one of two ways: the weekly **digest** in a channel, or one message per session with the **attendance buttons** ([§3.7](03-discord-application.md#webhook));
 - the **`/readyroom`** command, which gives an entry link when the Discord sign-in does not get through;
-- the **Mission Plan**, **Mission Tools** and **Mission Map** suites, served by the Ready Room with the identity of the wing and its
+- the **Mission Plan**, **Mission Generator**, **Mission Tools** and **Mission Map** suites, served by the Ready Room with the identity of the wing and its
   squadrons ([§4.3](04-get-the-ready-room.md#suites)); without them, the tiles on the home page open their public
   online version, which does not know your wing;
 - the **narrative** of mission reports, written by a language model (a paid Anthropic service);
@@ -35,7 +35,7 @@ Some features are **optional** and can be switched on later, without reinstallin
 - The **shared service** (`https://dcs-tools-4thveaw.tail777510.ts.net/tuiles`) provides our F10 tiles, the
   operations map's basemaps and the airfield charts; the application keeps the tiles it receives in its **tile
   cache** (`data/tiles-cache`).
-- **Optional** (dashed): Mission Plan, Mission Tools and Mission Map served by the Ready Room, your DCS server's agent, the
+- **Optional** (dashed): Mission Plan, Mission Generator, Mission Tools and Mission Map served by the Ready Room, your DCS server's agent, the
   Anthropic API (narratives), the Olympus tiles (fallback).
 
 ## 0.3 · Versions { #versions }

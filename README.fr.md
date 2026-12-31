@@ -23,8 +23,9 @@ ses débriefings, le Centre de Commandement et le Manuel Pilote, derrière une c
   configuration, les sauvegardes, le journal de chaque changement, et le **Serveur DCS** : l'agent qui envoie les
   journaux du serveur, ses ordres et ses derniers envois.
 - **Manuel Pilote** — le guide illustré de chaque écran, servi avec l'application.
-- **Autres outils** — ouvre [DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan) et
-  [DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools) depuis l'accueil.
+- **Autres outils** — ouvre [DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan),
+  [DCS Mission Generator](https://github.com/MirabelleBenou/dcs-mission-generator), [DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools) et
+  [DCS Mission Map](https://github.com/MirabelleBenou/dcs-mission-map) depuis l'accueil.
 
 Chaque écran s'utilise sur un ordinateur, une tablette et un téléphone, en français et en anglais, en thème sombre et
 clair.
@@ -89,8 +90,9 @@ Insigne de la Squadron Ready Room : création originale du projet ; lettrage tir
 - Polices : Oswald, Zilla Slab et JetBrains Mono (SIL Open Font License 1.1), Special Elite (Apache License 2.0) —
   leurs licences sont dans [`app/static/assets/fonts/`](app/static/assets/fonts/LICENSES.md).
 - Vignettes des théâtres dessinées d'après GSHHG (P. Wessel et W. H. F. Smith, LGPL).
-- Compagnon de **[DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan)** et de
-  **[DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools)**.
+- Compagnon de **[DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan)**, de
+  **[DCS Mission Generator](https://github.com/MirabelleBenou/dcs-mission-generator)**, de **[DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools)** et de
+  **[DCS Mission Map](https://github.com/MirabelleBenou/dcs-mission-map)**.
 
 ---
 

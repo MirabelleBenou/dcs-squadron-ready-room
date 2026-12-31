@@ -21,8 +21,9 @@ the Command Center, and the Pilot's Manual, behind a Discord sign-in.
 - **Command Center** — members, ranks and rights, squadrons and their liveries, configuration, backups, the journal
   of every change, and the **DCS server**: the agent that sends the server's logs, its orders and what it last sent.
 - **Pilot's Manual** — the illustrated guide to every screen, served with the application.
-- **Other tools** — opens [DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan) and
-  [DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools) from the home screen.
+- **Other tools** — opens [DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan),
+  [DCS Mission Generator](https://github.com/MirabelleBenou/dcs-mission-generator), [DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools) and
+  [DCS Mission Map](https://github.com/MirabelleBenou/dcs-mission-map) from the home screen.
 
 Every screen works on a desktop, a tablet and a phone, in English and in French, with a dark and a light theme.
 
@@ -91,8 +92,9 @@ Squadron Ready Room insignia: original artwork of the project; lettering from Os
 - Fonts: Oswald, Zilla Slab and JetBrains Mono (SIL Open Font License 1.1), Special Elite (Apache License 2.0) — their
   licences are in [`app/static/assets/fonts/`](app/static/assets/fonts/LICENSES.md).
 - Theatre thumbnails drawn from GSHHG (P. Wessel and W. H. F. Smith, LGPL).
-- A companion to **[DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan)** and
-  **[DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools)**.
+- A companion to **[DCS Mission Plan](https://github.com/MirabelleBenou/dcs-mission-plan)**,
+  **[DCS Mission Generator](https://github.com/MirabelleBenou/dcs-mission-generator)**, **[DCS Mission Tools](https://github.com/MirabelleBenou/dcs-mission-tools)** and
+  **[DCS Mission Map](https://github.com/MirabelleBenou/dcs-mission-map)**.
 
 ---
 
