@@ -1028,17 +1028,17 @@ html[data-theme="light"] #screen-landing{
 .external-tools{
   margin-top:2.2rem;padding-top:var(--sp-24);
   border-top:1px solid var(--border);
-  width:100%;max-width:800px;
+  width:100%;max-width:892px;
   display:flex;flex-direction:column;align-items:center;gap:var(--sp-16);
 }
 .external-tools-title{
   font-family:var(--font-title);font-size:var(--fs-xs);font-weight:600;
   text-transform:uppercase;letter-spacing:.1em;color:var(--text-mute);
 }
-.external-tiles-grid{display:flex;gap:var(--sp-16);flex-wrap:wrap;justify-content:center;}
+.external-tiles-grid{width:100%;display:flex;gap:var(--sp-16);flex-wrap:wrap;justify-content:center;}
 .external-tile{
   position:relative;
-  width:180px;height:130px;
+  width:clamp(164px,calc((100% - 4 * var(--sp-16)) / 5),180px);height:130px;
   border-radius:8px;overflow:hidden;
   border:1px solid var(--border);
   box-shadow:var(--shadow);
