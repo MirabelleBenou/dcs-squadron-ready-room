@@ -709,7 +709,8 @@ def test_une_annulation_vise_l_ordre_vu_et_son_instance(banc):
     rep = clic(banc.db, f"rra:x:{serveur_id}:{autre}:{ordre_id}")
     assert lignes(rep)[0] == "Ordre inconnu." and banc.db.commits == 1
     # L'ordre vu est fini, un autre est posé : l'annulation en retard ne le touche pas.
-    banc.db.ordres[0].etat = "fait"
+    # Lot « La pause automatique » : rendu avant le dernier état reçu, l'instance reste « En cours ».
+    banc.db.ordres[0].etat, banc.db.ordres[0].rendu_le = "fait", T0 - MIN
     clic(banc.db, bouton(premier, "Pause"))
     rep = clic(banc.db, annuler)
     assert lignes(rep)[0] == "Rien à annuler." and [o.etat for o in banc.db.ordres] == ["fait", "pose"]
@@ -1420,3 +1421,15 @@ def test_le_nom_de_l_instance_est_en_gras_dans_la_confirmation(banc, nom):
     serveur(banc.db, 2, [], nom="Bravo")
     _, confirmation = _confirmation(banc)
     assert lignes(confirmation)[1].startswith(f"**{agent_discord._echappe(nom)}** · Un. ")
+
+
+def test_pause_faite_reprendre_se_pose_aussitot_depuis_discord(banc):
+    """Lot « La pause automatique » : le panneau montre l'effet d'un ordre fait, et le geste suivant se pose sur lui."""
+    une_instance(banc)
+    banc.db.profils[int(MEMBRE_ID)] = SimpleNamespace()
+    vue = clic(banc.db, bouton(commande(banc.db), "Pause"))
+    banc.db.ordres[0].etat, banc.db.ordres[0].rendu_le = "fait", T0
+    panneau = clic(banc.db, bouton(vue, "Actualiser"))
+    assert any(l.startswith("En pause") for l in lignes(panneau))
+    clic(banc.db, bouton(panneau, "Reprendre"))
+    assert [(o.type, o.etat) for o in banc.db.ordres] == [("mission-pause", "fait"), ("mission-reprendre", "pose")]

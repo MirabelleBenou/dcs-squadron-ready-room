@@ -183,8 +183,10 @@ class FausseBase:
                 else:
                     assert "SET etape=agent_ordre.etape" in sql, sql
         elif "rendu_le" in p and "id_1" not in p:     # les `pose` du serveur, en bloc : tous (retrait) ou les missions (jeton)
+            # Lot « La pause automatique » : aussi le choix remplacé, d'une seule instance.
             touches = [o for o in self.ordres if o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]
-                       and ("type_1" not in p or o.type in p["type_1"])]
+                       and ("type_1" not in p or o.type in p["type_1"])
+                       and ("instance_1" not in p or o.instance == p["instance_1"])]
             for o in touches:
                 o.etat, o.rendu_le, o.detail = p["etat"], p["rendu_le"], p["detail"]
         elif "rendu_le" in p and "version" not in p:     # l'annulation d'un ordre encore `pose`
@@ -243,6 +245,10 @@ class FausseBase:
             return _Resultat([(r,) for r, c in sorted(self.capacites) if c == p["capability_1"] and r in p["role_id_1"]])
         assert entite is AgentOrdre
         p = instruction.compile().params
+        if "rendu_le_1" in p:   # lot « La pause automatique » : les ordres faits de ces serveurs, depuis le dernier état
+            return _Resultat([o for o in self.ordres
+                              if o.serveur_id in p["serveur_id_1"] and o.etat == p["etat_1"] and o.type in p["type_1"]
+                              and o.rendu_le is not None and o.rendu_le >= p["rendu_le_1"]])
         if "id_1" in p:         # un ordre d'un serveur
             return _Resultat([o for o in self.ordres
                               if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"]])
@@ -684,7 +690,8 @@ def test_centre_pose_un_ordre(banc):
                  "par": {"nom": "Kestrel", "source": "centre"}, "remis_le": None, "rendu_le": None,
                  "detail": None, "version": None, "serveur": {"id": 1, "nom": "Serveur DCS"},
                  # lot « Piloter les missions » : nuls pour un ordre d'aujourd'hui
-                 "instance": None, "mission": None, "etape": None, "preavis_s": None}
+                 # lot « La pause automatique » : la règle aussi
+                 "instance": None, "mission": None, "etape": None, "preavis_s": None, "regle": None}
     assert len(x["id"]) == 36 and banc.db.ordres[0].par_id == ADMIN["id"] and banc.db.ordres[0].etat == "pose"
     assert [(j.action, j.objet, j.par_id) for j in banc.db.journal] == [("agent.ordre.pose", "agent-version", 111)]
     # Aucun blocage des doublons : le même ordre, deux fois.

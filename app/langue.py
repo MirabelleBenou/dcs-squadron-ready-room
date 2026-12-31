@@ -189,6 +189,10 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_m_srv_d_absente": "Commande absente de cette version de DCS",
         "dcs_m_srv_d_jeton_remplace": "Jeton remplacé",
         "dcs_m_srv_d_jeton_revoque": "Jeton révoqué",
+        "dcs_m_srv_d_regle_prise": "Réglage pris",
+        "dcs_m_srv_d_regle_non_ecrite": "Réglage non écrit",
+        "dcs_m_srv_d_regle_inconnue": "Règle inconnue",
+        "dcs_m_srv_d_remplace": "Remplacé par un choix plus récent",
         # Lot « Piloter les missions : le socle » : le préavis que l'agent affiche en jeu (`app/agent_missions.py`).
         "preavis_charger": "Changement de mission : {mission}.",
         "preavis_relancer": "La mission va redémarrer.",
@@ -369,6 +373,10 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_m_srv_d_absente": "Command missing in this DCS version",
         "dcs_m_srv_d_jeton_remplace": "Token replaced",
         "dcs_m_srv_d_jeton_revoque": "Token revoked",
+        "dcs_m_srv_d_regle_prise": "Setting applied",
+        "dcs_m_srv_d_regle_non_ecrite": "Setting not written",
+        "dcs_m_srv_d_regle_inconnue": "Unknown rule",
+        "dcs_m_srv_d_remplace": "Replaced by a newer choice",
         # Lot « Piloter les missions : le socle » : the in-game warning the agent shows (`app/agent_missions.py`).
         "preavis_charger": "Mission change: {mission}.",
         "preavis_relancer": "The mission is about to restart.",

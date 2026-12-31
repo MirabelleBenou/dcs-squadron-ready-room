@@ -316,8 +316,10 @@ def test_vue_comptes_durees_et_ordre(banc):
     assert [x["duree_s"] for x in s["instances"]] == [
         134 * 60 + 12, 41 * 60 + 12, 302 * 60 + 12, 80 * 60 + 12, 4320 * 60 + 12, None]
     # `cause` : « Le diagnostic » ; `cle`, `depuis`, `pilotable`, `missions`, `ordre` : « Piloter les missions »
+    # `pause_auto`, `pause_auto_ordre`, `deduit` : « La pause automatique »
     assert set(s["instances"][0]) == {
-        "nom", "etat", "mission", "joueurs", "duree_s", "cause", "cle", "depuis", "pilotable", "missions", "ordre"}
+        "nom", "etat", "mission", "joueurs", "duree_s", "cause", "cle", "depuis", "pilotable", "missions", "ordre",
+        "pause_auto", "pause_auto_ordre", "deduit"}
     # 9 min 59 s : OK ; 10 min : injoignable, les durées s'arrêtent au dernier signe.
     banc.horloge["t"] = T0 + 10 * MIN - SEC
     assert vue(banc)["serveurs"][0]["etat"] == "ok"
@@ -380,3 +382,83 @@ def test_le_centre_rend_la_cle_etat(banc):
     banc.acteur["user"] = {"id": "444", "name": "Odin", "roles": ["800000000000000009"]}
     r = banc.centre.get(CENTRE)
     assert r.status_code == 403 and r.json() == {"detail": "Réservé à l'administrateur."}
+
+
+# --- lot « La pause automatique » : la règle reçue, et ce qui se lit après « Fait » ------------
+
+
+def test_la_regle_recue_se_garde_ou_devient_nulle(banc):
+    jeton = donner_un_jeton(banc.db)
+    valeurs = ["dcs", "jamais", "sans-joueur", "chargement", "Jamais", "", None, 3, ["dcs"], {"a": 1}]
+    instances = [instance(f"s{n}", pause_auto=v) for n, v in enumerate(valeurs)] + [instance("absente")]
+    assert envoyer(banc, jeton, corps(instances)).status_code == 200
+    [e] = banc.db.etats
+    assert [i["pause_auto"] for i in e.instances[:-1]] == valeurs[:4] + [None] * 6
+    assert "pause_auto" not in e.instances[-1]
+
+
+def _fait(type_="mission-pause", rendu_le=T0 + MIN, etat="fait", cle="DCS.server1", **plus):
+    return SimpleNamespace(**{"id": type_, "type": type_, "etat": etat, "instance": cle, "emis_le": T0,
+                              "rendu_le": rendu_le, "regle": None, "mission_nom": "Syrie", **plus})
+
+
+def _relue(ordres, recu_le=T0, vu_le=T0, etat="en-cours", **plus):
+    gardee = instance(etat=etat, **plus)
+    copie = dict(gardee)
+    lue, deduit = agent_etat.apres_les_ordres(gardee, ordres, recu_le, vu_le)
+    assert gardee == copie                                              # pure : l'instance gardée ne change pas
+    return lue, deduit
+
+
+@pytest.mark.parametrize("type_,avant,apres", [
+    ("mission-pause", "en-cours", "en-pause"), ("mission-pause", "en-pause", None),
+    ("mission-pause", "mission-arretee", None),
+    ("mission-reprendre", "en-pause", "en-cours"), ("mission-reprendre", "en-cours", None),
+    ("mission-reprendre", "dcs-arrete", None),
+])
+def test_apres_pause_et_reprendre(type_, avant, apres):
+    lue, deduit = _relue([_fait(type_)], etat=avant)
+    assert (lue["etat"], deduit) == (apres or avant, apres is not None)
+    assert (lue["mission"], lue["joueurs"]) == ("Foothold Caucasus", 7)
+
+
+def test_apres_arreter_charger_et_relancer():
+    vide = (None, None, None)
+    lue, deduit = _relue([_fait("mission-arreter")], cause="x")
+    assert (lue["etat"], lue["mission"], lue["joueurs"], lue["depuis"], lue["cause"], deduit) == (
+        "mission-arretee", *vide, None, True)
+    for regle, joueurs, etat in (
+        (None, 7, "en-cours"), ("dcs", 0, "en-cours"), ("jamais", None, "en-cours"), ("chargement", 7, "en-pause"),
+        ("sans-joueur", 7, "en-cours"), ("sans-joueur", 0, "en-pause"), ("sans-joueur", None, "en-pause"),
+    ):
+        for type_, nom in (("mission-charger", "Syrie"), ("mission-relancer", "Foothold Caucasus")):
+            lue, deduit = _relue([_fait(type_)], pause_auto=regle, joueurs=joueurs)
+            assert (lue["etat"], lue["mission"], lue["joueurs"], lue["depuis"], deduit) == (
+                etat, nom, None, None, True), (type_, regle, joueurs)
+
+
+def test_apres_un_reglage_et_deux_ordres_de_suite():
+    regle = _fait("pause-auto", rendu_le=T0 + SEC, regle="chargement")
+    lue, deduit = _relue([regle], pause_auto="dcs")
+    assert (lue["pause_auto"], lue["etat"], deduit) == ("chargement", "en-cours", False)
+    # Donnés dans le désordre : ils s'appliquent dans l'ordre de leur résultat, avec la règle alors en place.
+    lue, deduit = _relue([_fait("mission-charger"), regle], pause_auto="dcs")
+    assert (lue["etat"], lue["mission"], deduit) == ("en-pause", "Syrie", True)
+    lue, _ = _relue([_fait("mission-arreter", rendu_le=T0 + 2 * MIN), _fait("mission-pause")])
+    assert lue["etat"] == "mission-arretee"
+
+
+@pytest.mark.parametrize("ordre,recu_le,vu_le", [
+    (_fait(rendu_le=T0 - SEC), T0, T0),                         # un état reçu après l'ordre l'emporte
+    (_fait(), T0, T0 + MIN + 30 * SEC),                         # « rien n'a changé », 30 s après
+    (_fait(etat="refuse"), T0, T0), (_fait(etat="echec"), T0, T0),
+    (_fait(cle="DCS.server2"), T0, T0), (_fait("rrlog"), T0, T0),
+])
+def test_apres_rien_ne_se_deduit(ordre, recu_le, vu_le):
+    lue, deduit = _relue([ordre], recu_le, vu_le)
+    assert (lue["etat"], deduit) == ("en-cours", False)
+
+
+def test_apres_un_en_tete_trop_tot_ne_defait_rien():
+    lue, deduit = _relue([_fait()], T0, T0 + MIN + 5 * SEC)
+    assert (lue["etat"], deduit) == ("en-pause", True)

@@ -194,7 +194,8 @@ def test_ordre_diagnostic_refuse_sans_annonce(banc):
     assert r.status_code == 409 and r.json() == {"detail": "Aucun jeton actif."}
     assert agent_ordres.TYPES == (       # lot « Piloter les missions » : les six ordres de mission, après les quatre
         "rrlog", "agent-maj", "agent-version", "diagnostic", "mission-charger", "mission-relancer", "mission-pause",
-        "mission-reprendre", "mission-arreter", "mission-annuler")
+        "mission-reprendre", "mission-arreter", "mission-annuler",
+        "pause-auto")                    # lot « La pause automatique » : le réglage, en dernier
 
 
 # --- 4 · ce que lit le Centre ----------------------------------------------------------------------

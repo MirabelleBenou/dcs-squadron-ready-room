@@ -5,7 +5,7 @@ d'historique), l'en-tête qui dit « rien n'a changé », les comptes, les duré
 
 Seules les clés du contrat se gardent (`cle`, `nom`, `etat`, `depuis`, `mission`, `joueurs`, et `cause`, lot « Le
 diagnostic de l'agent », et `pilotable`, lot « Piloter les missions : le socle », et `agent_service`, `agent_pose`,
-`agent_attend`, lot « La version de l'agent, instance par instance ») : toute autre est ignorée, jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
+`agent_attend`, lot « La version de l'agent, instance par instance », et `pause_auto`, lot « La pause automatique ») : toute autre est ignorée, jamais rangée ni écrite dans un log. Le nombre de joueurs seul, jamais leurs noms. L'heure est celle de
 `agent_ordres._maintenant`, que les routes passent.
 """
 from __future__ import annotations
@@ -18,7 +18,9 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent_ordres import _aware, _iso
+from app.agent_ordres import (
+    REGLES_PAUSE, TYPE_PAUSE_AUTO, TYPES_LUS, _aware, _iso, faits_depuis,
+)
 from app.models import AgentEtat, AgentJeton
 
 FORMAT = 1
@@ -28,6 +30,8 @@ TEXTE_MAX = 100             # `nom` et `mission`, tronqués au-delà
 VERSION_MAX = 32
 JOUEURS_MAX = 9999
 INJOIGNABLE_APRES = timedelta(minutes=10)
+# Lot « La pause automatique » : un en-tête « rien n'a changé » venu ce temps après le résultat d'un ordre l'emporte sur lui.
+RELEVE_APRES = timedelta(seconds=30)
 
 ETATS = ("en-cours", "en-pause", "mission-arretee", "dcs-arrete", "inconnu")
 _AVEC_MISSION = ("en-cours", "en-pause")        # hors de ces deux états, `mission` et `joueurs` sont nuls
@@ -114,6 +118,10 @@ def _instance(brute, vues: set) -> dict:
         "cle": cle, "nom": nom, "etat": etat, "depuis": depuis, "mission": mission, "joueurs": joueurs, "cause": cause,
         "pilotable": brute.get("pilotable") is True,
     }
+    # Lot « La pause automatique » : la clé ne se garde que si l'agent la dit ; hors des règles, nulle, jamais un refus.
+    if "pause_auto" in brute:
+        regle = brute["pause_auto"]
+        gardee["pause_auto"] = regle if isinstance(regle, str) and regle in REGLES_PAUSE else None
     return gardee | _versions_de_l_agent(brute)
 
 
@@ -211,6 +219,52 @@ async def effacer(db: AsyncSession) -> None:
     )
 
 
+# --- Après « Fait » ---------------------------------------------------------------------------------------------------------
+# Lot « La pause automatique » : une règle de lecture, rien ne s'écrit en base.
+
+
+def _effet(instance: dict, ordre, sans_joueur: bool) -> dict:
+    """Ce que change à l'instance lue un des cinq ordres qui agissent, rendu `fait`. `sans_joueur` : le dernier état n'avait
+    aucun joueur."""
+    etat = instance["etat"]
+    if ordre.type == "mission-pause":
+        return {"etat": "en-pause"} if etat == "en-cours" else {}
+    if ordre.type == "mission-reprendre":
+        return {"etat": "en-cours"} if etat == "en-pause" else {}
+    vide = {"joueurs": None, "depuis": None, "cause": None}
+    if ordre.type == "mission-arreter":
+        return {"etat": "mission-arretee", "mission": None, **vide}
+    regle = instance.get("pause_auto")
+    pause = regle == "chargement" or (regle == "sans-joueur" and sans_joueur)
+    change = {"etat": "en-pause" if pause else "en-cours", **vide}
+    if ordre.type == "mission-charger":
+        change["mission"] = ordre.mission_nom
+    return change
+
+
+def apres_les_ordres(instance: dict, ordres: list, recu_le: datetime, vu_le: datetime) -> tuple[dict, bool]:
+    """L'instance gardée, relue avec les ordres de son serveur que le dernier état (`recu_le`, `vu_le`) ne peut pas encore
+    dire : rendus `fait` depuis sa réception, sans en-tête « rien n'a changé » venu `RELEVE_APRES` après eux. Rend une copie
+    et `deduit` : un des ordres qui agissent y a changé quelque chose. Pure : ni base, ni heure."""
+    suite = sorted(
+        (
+            o for o in ordres
+            if o.instance == instance["cle"] and o.etat == "fait" and o.type in TYPES_LUS
+            and _aware(o.rendu_le) >= recu_le and vu_le < _aware(o.rendu_le) + RELEVE_APRES
+        ),
+        key=lambda o: (_aware(o.rendu_le), _aware(o.emis_le), o.id),
+    )
+    lue, deduit, sans_joueur = dict(instance), False, not instance.get("joueurs")
+    for o in suite:
+        if o.type == TYPE_PAUSE_AUTO:
+            lue["pause_auto"] = o.regle
+            continue
+        change = _effet(lue, o, sans_joueur)
+        deduit = deduit or any(lue.get(cle) != valeur for cle, valeur in change.items())
+        lue |= change
+    return lue, deduit
+
+
 # --- La vue ----------------------------------------------------------------------------------------------------------------
 
 
@@ -245,7 +299,7 @@ def ordonner(instances: list[dict]) -> list[dict]:
     return sorted(instances, key=lambda i: (i["cle"].casefold(), i["cle"]))
 
 
-def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str | None) -> dict:
+def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str | None, faits: list) -> dict:
     if ligne is None:
         return {
             "id": ident, "nom": nom, "etat": "non-transmis", "age_s": None, "vu_le": None, "comptes": None, "instances": [],
@@ -253,7 +307,8 @@ def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str
     vu_le, recu_le, releve_le = _aware(ligne.vu_le), _aware(ligne.recu_le), _aware(ligne.releve_le)
     muet = injoignable(ligne, maintenant)
     fin = vu_le if muet else maintenant
-    instances = ordonner(ligne.instances)
+    lues = [apres_les_ordres(i, faits, recu_le, vu_le) for i in ordonner(ligne.instances)]
+    instances = [lue for lue, _ in lues]
     return {
         "id": ident,
         "nom": nom,
@@ -273,8 +328,10 @@ def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str
                 "cle": i["cle"],
                 "depuis": i.get("depuis"),
                 "pilotable": i.get("pilotable") is True,     # faux aussi pour une ligne d'avant
+                "pause_auto": i.get("pause_auto"),
+                "deduit": deduit,
             }
-            for i in instances
+            for i, deduit in lues
         ],
     }
 
@@ -294,6 +351,16 @@ async def vue(db: AsyncSession, maintenant: datetime) -> dict:
     ).scalars().all()
     par_jeton = {ligne.jeton_id: ligne for ligne in lignes}
     noms = {s.id: s.nom for s in await serveurs(db)}
+    # Lot « La pause automatique » : les ordres faits depuis le plus ancien des derniers états, en une requête.
+    faits = [] if not lignes else await faits_depuis(
+        db, [j.serveur_id for j in jetons], min(_aware(ligne.recu_le) for ligne in lignes)
+    )
     return {
-        "serveurs": [_serveur(par_jeton.get(j.id), maintenant, j.serveur_id, noms.get(j.serveur_id)) for j in jetons]
+        "serveurs": [
+            _serveur(
+                par_jeton.get(j.id), maintenant, j.serveur_id, noms.get(j.serveur_id),
+                [o for o in faits if o.serveur_id == j.serveur_id],
+            )
+            for j in jetons
+        ]
     }

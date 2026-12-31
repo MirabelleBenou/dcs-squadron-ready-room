@@ -100,6 +100,8 @@ def _vrai(clause, ligne) -> bool:
         return gauche != valeur
     if op is operators.gt:
         return gauche > valeur
+    if op is operators.ge:          # lot « La pause automatique » : les ordres faits depuis le dernier état
+        return gauche is not None and gauche >= valeur
     if op is operators.not_in_op:
         return gauche not in valeur
     assert op is operators.in_op, op

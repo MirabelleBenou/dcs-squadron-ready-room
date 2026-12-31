@@ -50,7 +50,13 @@ VERSION_MAX = 32    # la version rendue, tronquée au-delà
 TYPES_AGIR = ("mission-charger", "mission-relancer", "mission-pause", "mission-reprendre", "mission-arreter")
 TYPE_ANNULER = "mission-annuler"
 TYPES_MISSION = (*TYPES_AGIR, TYPE_ANNULER)
-TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic", *TYPES_MISSION)
+# Lot « La pause automatique » : le réglage qu'un ordre donne à une instance. Il n'agit pas sur la mission : il n'occupe pas
+# l'instance, n'a pas d'étape et ne s'annule pas.
+TYPE_PAUSE_AUTO = "pause-auto"
+REGLES_PAUSE = ("dcs", "jamais", "sans-joueur", "chargement")
+TYPES_BREFS = (*TYPES_MISSION, TYPE_PAUSE_AUTO)     # 2 min, remise sous le verrou, refusés quand le jeton part
+TYPES_LUS = (*TYPES_AGIR, TYPE_PAUSE_AUTO)          # rendus `fait`, ils se lisent avant le relevé suivant
+TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic", *TYPES_MISSION, TYPE_PAUSE_AUTO)
 STATUTS_RENDUS = ("fait", "refuse", "echec")
 STATUT_EN_COURS = "en-cours"      # pour un ordre de mission : DCS l'a pris, le résultat suivra
 ETAPES = ("preavis", "chargement")
@@ -73,7 +79,7 @@ def _iso(dt: datetime | None) -> str | None:
 
 def expire_apres(type: str) -> timedelta:
     """Le délai au-delà duquel un ordre de ce type, jamais récupéré, expire."""
-    return EXPIRE_MISSION_APRES if type in TYPES_MISSION else EXPIRE_APRES
+    return EXPIRE_MISSION_APRES if type in TYPES_BREFS else EXPIRE_APRES
 
 
 def etat_affiche(ordre, maintenant: datetime) -> str:
@@ -212,8 +218,8 @@ async def ordres_poses(db: AsyncSession, maintenant: datetime, serveur_id: int) 
                 .where(
                     AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose",
                     or_(
-                        and_(AgentOrdre.type.in_(TYPES_MISSION), AgentOrdre.emis_le > maintenant - EXPIRE_MISSION_APRES),
-                        and_(AgentOrdre.type.not_in(TYPES_MISSION), AgentOrdre.emis_le > maintenant - EXPIRE_APRES),
+                        and_(AgentOrdre.type.in_(TYPES_BREFS), AgentOrdre.emis_le > maintenant - EXPIRE_MISSION_APRES),
+                        and_(AgentOrdre.type.not_in(TYPES_BREFS), AgentOrdre.emis_le > maintenant - EXPIRE_APRES),
                     ),
                 )
                 .order_by(AgentOrdre.emis_le, AgentOrdre.id)
@@ -259,9 +265,11 @@ async def rendre(
 def pour_l_agent(ordre: AgentOrdre) -> dict:
     """Ce que le canal remet d'un ordre. Un ordre d'aujourd'hui : ses trois clés, rien d'autre. Un des cinq ordres qui
     agissent y ajoute l'instance, la mission attendue et le préavis (et `mission` pour charger) ; une annulation,
-    l'instance et l'ordre visé."""
+    l'instance et l'ordre visé ; `pause-auto`, l'instance et la règle."""
     remis = {"id": ordre.id, "type": ordre.type, "emis": _iso(ordre.emis_le)}
-    if ordre.type == TYPE_ANNULER:
+    if ordre.type == TYPE_PAUSE_AUTO:
+        remis |= {"instance": ordre.instance, "regle": ordre.regle}
+    elif ordre.type == TYPE_ANNULER:
         remis |= {"instance": ordre.instance, "annule": ordre.annule}
     elif ordre.type in TYPES_AGIR:
         remis["instance"] = ordre.instance
@@ -333,14 +341,41 @@ async def annuler_le_pose(db: AsyncSession, ordre_id: str, maintenant: datetime,
     return bool(lignes)
 
 
-async def actifs_de_mission(db: AsyncSession, maintenant: datetime, serveur_id: int | None = None) -> list[AgentOrdre]:
-    """Les ordres de mission actifs (état affiché `pose` ou `remis`), d'un serveur ou de tous, du plus ancien au plus
-    récent. Un résultat, « sans réponse » ou l'expiration libèrent l'instance."""
-    requete = select(AgentOrdre).where(AgentOrdre.type.in_(TYPES_MISSION), AgentOrdre.etat.in_(("pose", "remis")))
+async def actifs_de_mission(
+    db: AsyncSession, maintenant: datetime, serveur_id: int | None = None, types: tuple = TYPES_MISSION
+) -> list[AgentOrdre]:
+    """Les ordres actifs (état affiché `pose` ou `remis`) de ces `types`, de mission par défaut, d'un serveur ou de tous, du
+    plus ancien au plus récent. Un résultat, « sans réponse » ou l'expiration libèrent l'instance."""
+    requete = select(AgentOrdre).where(AgentOrdre.type.in_(types), AgentOrdre.etat.in_(("pose", "remis")))
     if serveur_id is not None:
         requete = requete.where(AgentOrdre.serveur_id == serveur_id)
     lignes = (await db.execute(requete.order_by(AgentOrdre.emis_le, AgentOrdre.id))).scalars().all()
     return [o for o in lignes if etat_affiche(o, maintenant) in ("pose", "remis")]
+
+
+async def faits_depuis(db: AsyncSession, serveur_ids: list[int], depuis: datetime) -> list[AgentOrdre]:
+    """Lot « La pause automatique » : les ordres de `TYPES_LUS` de ces serveurs rendus `fait` à `depuis` ou après, ce que
+    lit `agent_etat.apres_les_ordres`. Une seule requête, quel que soit le nombre d'instances."""
+    return list((await db.execute(
+        select(AgentOrdre).where(
+            AgentOrdre.serveur_id.in_(serveur_ids), AgentOrdre.etat == "fait", AgentOrdre.type.in_(TYPES_LUS),
+            AgentOrdre.rendu_le >= depuis,
+        )
+    )).scalars().all())
+
+
+async def remplacer_la_regle_posee(db: AsyncSession, serveur_id: int, instance: str, maintenant: datetime) -> None:
+    """Le dernier choix l'emporte : un `pause-auto` encore `pose` de cette instance passe à `refuse`, « remplacé ». Un ordre
+    déjà `remis` ne change pas. Sans commit ni signal ; l'appelant tient `verrouiller_emission`."""
+    await db.execute(
+        update(AgentOrdre)
+        .where(
+            AgentOrdre.serveur_id == serveur_id, AgentOrdre.type == TYPE_PAUSE_AUTO, AgentOrdre.instance == instance,
+            AgentOrdre.etat == "pose",
+        )
+        .values(etat="refuse", rendu_le=maintenant, detail="remplacé")
+        .execution_options(synchronize_session=False)
+    )
 
 
 def types_annonces(en_tete: str | None) -> str | None:
@@ -381,12 +416,12 @@ async def refuser_du_serveur(db: AsyncSession, serveur_id: int, detail: str, mai
 
 
 async def refuser_les_missions_posees(db: AsyncSession, serveur_id: int, detail: str, maintenant: datetime) -> bool:
-    """Un jeton remplacé ou révoqué : les ordres de mission encore `pose` de ce serveur passent à `refuse`, avec `detail`,
-    pour ne jamais partir au jeton suivant. Un ordre déjà `remis` et les autres types ne changent pas. Vrai si une ligne a
+    """Un jeton remplacé ou révoqué : les ordres de mission et `pause-auto` encore `pose` de ce serveur passent à `refuse`,
+    avec `detail`, pour ne jamais partir au jeton suivant. Un ordre déjà `remis` et les autres types ne changent pas. Vrai si une ligne a
     changé. Sans commit ni signal."""
     lignes = (await db.execute(
         update(AgentOrdre)
-        .where(AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose", AgentOrdre.type.in_(TYPES_MISSION))
+        .where(AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "pose", AgentOrdre.type.in_(TYPES_BREFS))
         .values(etat="refuse", rendu_le=maintenant, detail=detail)
         .returning(AgentOrdre.id)
         .execution_options(synchronize_session=False)
@@ -443,6 +478,7 @@ async def vue_centre(db: AsyncSession, maintenant: datetime, serveurs: list) -> 
                 "mission": o.mission_nom,
                 "etape": o.etape,
                 "preavis_s": o.preavis_s,
+                "regle": o.regle,       # lot « La pause automatique » : nulle pour les autres ordres
             }
             for o in liste
         ],

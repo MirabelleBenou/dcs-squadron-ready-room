@@ -91,6 +91,12 @@ DETAILS = {
     "commande absente de cette version de dcs": "dcs_m_srv_d_absente",
     "jeton remplacé": "dcs_m_srv_d_jeton_remplace",
     "jeton révoqué": "dcs_m_srv_d_jeton_revoque",
+    # Lot « La pause automatique ». « canal ferme » : un agent d'avant la 1.12.0 le rend encore.
+    "réglage pris": "dcs_m_srv_d_regle_prise",
+    "réglage non écrit": "dcs_m_srv_d_regle_non_ecrite",
+    "règle inconnue": "dcs_m_srv_d_regle_inconnue",
+    "remplacé": "dcs_m_srv_d_remplace",
+    "canal ferme": "dcs_m_srv_d_tard",
 }
 
 # Un suivi au plus par message : `message.id` -> sa tâche, qu'un nouveau clic sur le message annule.

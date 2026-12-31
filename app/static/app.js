@@ -1799,6 +1799,10 @@ const I18N = {
     cc_srv_d_absente:"Commande absente de cette version de DCS",
     cc_srv_d_jeton_remplace:"Jeton remplacé",
     cc_srv_d_jeton_revoque:"Jeton révoqué",
+    cc_srv_d_regle_prise:"Réglage pris",
+    cc_srv_d_regle_non_ecrite:"Réglage non écrit",
+    cc_srv_d_regle_inconnue:"Règle inconnue",
+    cc_srv_d_remplace:"Remplacé par un choix plus récent",
     // rr-v1.3.0+60 : l'onglet « Serveur DCS » (titre de page : cc_agent_title), ses quatre boîtes et leurs résumés repliés.
     nav_cc_serveur:"Serveur",
     cc_agent_jeton_titre:"Jeton de l'agent",
@@ -3733,6 +3737,10 @@ const I18N = {
     cc_srv_d_absente:"Command missing in this DCS version",
     cc_srv_d_jeton_remplace:"Token replaced",
     cc_srv_d_jeton_revoque:"Token revoked",
+    cc_srv_d_regle_prise:"Setting applied",
+    cc_srv_d_regle_non_ecrite:"Setting not written",
+    cc_srv_d_regle_inconnue:"Unknown rule",
+    cc_srv_d_remplace:"Replaced by a newer choice",
     // rr-v1.3.0+60: the "DCS server" tab (page title: cc_agent_title), its four boxes and their folded summaries.
     nav_cc_serveur:"Server",
     cc_agent_jeton_titre:"Agent token",
@@ -22039,6 +22047,9 @@ const COMMAND_SRV_DETAILS = new Map([
   ["chargement refusé par dcs", "cc_srv_d_charge_refus"], ["chargement trop long", "cc_srv_d_charge_long"],
   ["refusé sur le serveur", "cc_srv_d_refus"], ["commande absente de cette version de dcs", "cc_srv_d_absente"],
   ["jeton remplacé", "cc_srv_d_jeton_remplace"], ["jeton révoqué", "cc_srv_d_jeton_revoque"],
+  // Lot « La pause automatique ». « canal ferme » : un agent d'avant la 1.12.0 le rend encore.
+  ["réglage pris", "cc_srv_d_regle_prise"], ["réglage non écrit", "cc_srv_d_regle_non_ecrite"],
+  ["règle inconnue", "cc_srv_d_regle_inconnue"], ["remplacé", "cc_srv_d_remplace"], ["canal ferme", "cc_srv_d_tard"],
 ]);
 let commandSrvChoix = null;           // {serveur, cle, auto} : la fiche choisie, tant que l'écran vit (`auto` : prise d'office)
 let commandSrvNote = null;            // la note ouverte : {type, serveur, cle, mission, nom, attendue, depuis, tourne, preavis, err, occupe}

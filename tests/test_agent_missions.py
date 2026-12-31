@@ -1016,7 +1016,8 @@ def test_le_centre_voit_le_pilotage(banc, user):
         [s] = banc.centre.get(CENTRE).json()["serveurs"]
         return s
 
-    assert (serveur()["pilotage_serveur"], serveur()["ordres_missions"]) == (True, list(agent_ordres.TYPES_MISSION))
+    # Lot « La pause automatique » : son type est dit aussi, quand l'agent l'annonce.
+    assert (serveur()["pilotage_serveur"], serveur()["ordres_missions"]) == (True, list(agent_ordres.TYPES_BREFS))
     i = instances_vues(banc)[CLE]
     assert (i["cle"], i["depuis"], i["pilotable"], i["missions"], i["ordre"]) == (
         CLE, VUE_DEPUIS.isoformat(), True, {"n": 2, "change_le": T0.isoformat()}, None)
@@ -1072,7 +1073,7 @@ def test_aucune_lecture_de_plus_par_instance(banc):
     assert sum("FROM agent_missions" in s for s in beaucoup) == 1
 
 
-def test_le_statut_discord_ne_lit_ni_listes_ni_ordres(banc):
+def test_le_statut_discord_ne_lit_ni_listes_ni_ordres_actifs(banc):
     pret(banc)
     reussi(banc)
     banc.db.sql.clear()
@@ -1080,7 +1081,10 @@ def test_le_statut_discord_ne_lit_ni_listes_ni_ordres(banc):
 
     vue = asyncio.run(agent_etat.vue(banc.db, T0))
     assert len(vue["serveurs"][0]["instances"]) == 2
-    assert not [s for s in banc.db.sql if "agent_missions" in s or "agent_ordre" in s]
+    assert not [s for s in banc.db.sql if "agent_missions" in s]
+    # Lot « La pause automatique » : une seule requête d'ordres, celle des ordres faits depuis l'état reçu.
+    [requete] = [s for s in banc.db.sql if "agent_ordre" in s]
+    assert "agent_ordre.rendu_le >=" in requete
 
 
 def test_la_liste_des_missions_au_centre(banc):
@@ -1108,3 +1112,170 @@ def test_la_liste_des_missions_au_centre(banc):
 
 def test_la_liste_des_missions_sans_aucun_serveur(banc):
     assert refus(banc.centre.get(f"{CENTRE}/missions?instance=x")) == (404, "Liste inconnue.")
+
+
+# --- 12 · lot « La pause automatique » --------------------------------------------------------
+
+
+def regler(banc, regle="jamais", instance_=CLE, **plus):
+    return poser_au_centre(banc, {"type": "pause-auto", "instance": instance_, "regle": regle, **plus})
+
+
+def pret_a_regler(banc, pause_auto="dcs", etat="en-cours", **plus) -> str:
+    return pret(banc, etat, pause_auto=pause_auto, **plus)
+
+
+def test_la_pause_auto_se_pose_et_se_remet_au_corps_pres(banc):
+    jeton = pret_a_regler(banc)
+    banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
+    banc.acteur["user"] = MEMBRE
+    assert refus(regler(banc)) == (403, "Réservé à l'administrateur.")
+    banc.acteur["user"] = PILOTE                                        # les mêmes droits qu'un ordre de mission
+    assert regler(banc, "sans-joueur", mission="m-2", preavis_s="x", attendue=3).status_code == 201
+    [o] = banc.db.ordres
+    assert (o.type, o.etat, o.instance, o.instance_nom, o.regle) == ("pause-auto", "pose", CLE, NOM, "sans-joueur")
+    assert [o.mission, o.mission_nom, o.attendue, o.attendue_depuis, o.preavis_s, o.preavis_texte, o.annule] == [None] * 7
+    assert [(j.action, j.objet) for j in banc.db.journal] == [("agent.ordre.pose", f"pause-auto · {NOM} · sans-joueur")]
+    assert appeler(banc, jeton).content.decode("utf-8") == (
+        '{"ordres":[{"id":"%s","type":"pause-auto","emis":"%s","instance":"%s","regle":"sans-joueur"}]}'
+        % (o.id, T0.isoformat(), CLE))
+    assert rendre(banc, jeton, o.id, {"statut": "en-cours", "detail": "préavis"}).status_code == 404   # sans étape
+    assert refus(annuler(banc, o.id)) == (404, "Ordre inconnu.")                                       # ne s'annule pas
+    assert rendre(banc, jeton, o.id, {"statut": "fait", "detail": "réglage pris"}).status_code == 200
+    [ligne] = banc.centre.get(CENTRE).json()["ordres"]["liste"]
+    assert (ligne["type"], ligne["regle"], ligne["instance"], ligne["etat"]) == (
+        "pause-auto", "sans-joueur", {"cle": CLE, "nom": NOM}, "fait")
+
+
+def test_les_refus_de_la_pause_auto_dans_leur_ordre(banc):
+    donner_un_jeton(banc.db, revoque=True)
+    banc.db.sql.clear()
+    for valeur in (None, "", "DCS", "Jamais", "jamais ", 3, ["dcs"], {}):
+        assert refus(regler(banc, valeur, "autre")) == (422, "Règle inconnue."), valeur
+    # Avant toute lecture : rien d'autre que le verrou de la pose.
+    assert all("pg_advisory_xact_lock" in s for s in banc.db.sql) and banc.db.ordres == []
+    assert refus(regler(banc, "jamais", "autre")) == (409, "Aucun jeton actif.")
+    jeton = donner_un_jeton(banc.db)
+    assert refus(regler(banc, "jamais", "autre")) == (409, "Pilotage non autorisé par ce serveur.")
+    assert appeler(banc, jeton, annonces=",".join(agent_ordres.TYPES_MISSION)).status_code == 204
+    assert refus(regler(banc, "jamais", "autre")) == (409, "L'agent de ce serveur ne sait pas faire cet ordre.")
+    assert "pause-auto" not in banc.centre.get(CENTRE).json()["serveurs"][0]["ordres_missions"]
+    assert appeler(banc, jeton).status_code == 204
+    assert refus(regler(banc, "jamais", "autre")) == (409, "Serveur injoignable.")      # aucun état
+    etat_avec(banc, jeton, pause_auto=None)
+    banc.horloge["t"] = T0 + 10 * MIN
+    assert refus(regler(banc, "jamais", "autre")) == (409, "Serveur injoignable.")
+    banc.horloge["t"] = T0
+    assert refus(regler(banc, "jamais", "autre")) == (404, "Instance inconnue.")
+    pas_prete = (409, "Instance pas prête : attend la prochaine mission.")
+    assert refus(regler(banc)) == pas_prete                             # `pause_auto` nul
+    etat_avec(banc, jeton)
+    assert refus(regler(banc)) == pas_prete                             # `pause_auto` absent
+    assert banc.db.ordres == [] and banc.db.journal == []
+    # DCS arrêté, rien de pilotable : le réglage se pose.
+    etat_avec(banc, jeton, "dcs-arrete", pause_auto="dcs", pilotable=False)
+    assert regler(banc).status_code == 201
+
+
+def test_la_pause_auto_n_occupe_pas_l_instance(banc):
+    pret_a_regler(banc)
+    reussi(banc, "mission-pause")
+    assert regler(banc).status_code == 201                              # pendant un ordre de mission
+    banc.db.ordres[0].etat = "refuse"
+    reussi(banc, "mission-pause")                                       # et un ordre de mission pendant un réglage
+    assert [(o.type, o.etat) for o in banc.db.ordres] == [
+        ("mission-pause", "refuse"), ("pause-auto", "pose"), ("mission-pause", "pose")]
+    assert instances_vues(banc)[CLE]["ordre"]["type"] == "mission-pause"
+
+
+def test_le_dernier_reglage_gagne(banc):
+    jeton = pret_a_regler(banc)
+    assert envoyer_etat(banc, jeton, corps_etat([
+        instance(CLE, pause_auto="dcs"), instance("DCS.server2", pause_auto="dcs")])).status_code == 200
+    assert regler(banc, "jamais", "DCS.server2").status_code == 201
+    assert regler(banc, "jamais").status_code == 201
+    assert regler(banc, "chargement").status_code == 201
+    ailleurs, premier, second = banc.db.ordres
+    assert (premier.etat, premier.detail, premier.rendu_le) == ("refuse", "remplacé", T0)
+    assert (ailleurs.etat, second.etat) == ("pose", "pose")
+    assert {(o["id"], o["regle"]) for o in appeler(banc, jeton).json()["ordres"]} == {
+        (ailleurs.id, "jamais"), (second.id, "chargement")}
+    assert regler(banc, "dcs").status_code == 201                       # un réglage déjà remis ne change pas
+    assert (second.etat, second.detail) == ("remis", None)
+
+
+def test_les_delais_de_la_pause_auto(banc):
+    jeton = pret_a_regler(banc)
+    assert regler(banc).status_code == 201
+    [o] = banc.db.ordres
+    assert agent_ordres.etat_affiche(o, T0 + 2 * MIN - SEC) == "pose"
+    assert agent_ordres.etat_affiche(o, T0 + 2 * MIN) == "expire"
+    banc.horloge["t"] = T0 + 2 * MIN
+    assert appeler(banc, jeton).status_code == 204 and o.etat == "pose"
+    o.etat, o.remis_le = "remis", T0
+    assert agent_ordres.etat_affiche(o, T0 + 10 * MIN - SEC) == "remis"
+    assert agent_ordres.etat_affiche(o, T0 + 10 * MIN) == "sans_reponse"
+
+
+def test_la_remise_de_la_pause_auto_prend_le_verrou_de_la_pose(banc, monkeypatch):
+    jeton = donner_un_jeton(banc.db)
+    pris = []
+
+    async def verrou(db):
+        pris.append(banc.horloge["t"])
+        banc.horloge["t"] = T0 + 2 * MIN
+
+    monkeypatch.setattr(agent, "verrouiller_emission", verrou)
+    poser(banc.db, "p-1", type="pause-auto", instance=CLE, regle="dcs")
+    assert appeler(banc, jeton).status_code == 204 and pris == [T0]
+    assert [o.etat for o in banc.db.ordres] == ["pose"]
+
+
+def test_un_jeton_qui_part_refuse_aussi_un_reglage_pose(banc):
+    pret_a_regler(banc)
+    assert regler(banc).status_code == 201
+    geste_sur_le_jeton(banc, "revoque")
+    [o] = banc.db.ordres
+    assert (o.etat, o.detail) == ("refuse", "jeton révoqué")
+
+
+def test_le_centre_voit_le_reglage(banc):
+    jeton = pret_a_regler(banc, "jamais")
+    vues = instances_vues(banc)
+    assert (vues[CLE]["pause_auto"], vues[CLE]["pause_auto_ordre"]) == ("jamais", None)
+    assert (vues["DCS.server2"]["pause_auto"], vues["DCS.server2"]["pause_auto_ordre"]) == (None, None)
+    assert regler(banc, "chargement").status_code == 201
+    [o] = banc.db.ordres
+    attendu = {"id": o.id, "regle": "chargement", "remis_le": None}
+    assert instances_vues(banc)[CLE]["pause_auto_ordre"] == attendu
+    banc.horloge["t"] = T0 + MIN
+    assert len(appeler(banc, jeton).json()["ordres"]) == 1
+    assert instances_vues(banc)[CLE]["pause_auto_ordre"] == attendu | {"remis_le": (T0 + MIN).isoformat()}
+    assert instances_vues(banc)[CLE]["pause_auto"] == "jamais"          # le relevé, tant que l'agent n'a pas rendu
+    assert rendre(banc, jeton, o.id, {"statut": "fait", "detail": "réglage pris"}).status_code == 200
+    i = instances_vues(banc)[CLE]
+    assert (i["pause_auto"], i["pause_auto_ordre"], i["deduit"]) == ("chargement", None, False)
+
+
+def test_apres_fait_la_fiche_le_bandeau_et_la_pose_lisent_pareil(banc):
+    """« Pause » faite : « Reprendre » se pose aussitôt, avec la mission et la date que l'écran montre."""
+    jeton = pret(banc)
+    pause = reussi(banc, "mission-pause")
+    banc.horloge["t"] = T0 + MIN
+    assert len(appeler(banc, jeton).json()["ordres"]) == 1
+    assert rendre(banc, jeton, pause.id, {"statut": "fait"}).status_code == 200
+    [garde] = banc.db.etats
+    avant = (garde.etat_id, [dict(i) for i in garde.instances])
+    etat = banc.centre.get(CENTRE).json()["etat"]["serveurs"][0]
+    i = etat["instances"][0]
+    assert (i["etat"], i["deduit"], etat["comptes"]["pauses"]) == ("en-pause", True, 1)
+    assert refus(poser_au_centre(banc, demande("mission-pause"))) == (409, "Impossible dans l'état actuel de l'instance.")
+    assert poser_au_centre(
+        banc, demande("mission-reprendre", attendue=i["mission"], attendue_depuis=i["depuis"])).status_code == 201
+    charge = banc.db.ordres[-1]
+    charge.type, charge.etat, charge.rendu_le, charge.mission_nom = "mission-charger", "fait", T0 + MIN, "Syrie"
+    i = instances_vues(banc)[CLE]
+    assert (i["etat"], i["mission"], i["depuis"], i["joueurs"], i["duree_s"]) == ("en-cours", "Syrie", None, None, None)
+    o = reussi(banc, "mission-relancer", attendue="Syrie", attendue_depuis=None)
+    assert (o.attendue, o.attendue_depuis) == ("Syrie", None)
+    assert (garde.etat_id, garde.instances) == avant                    # rien ne s'écrit dans l'état reçu

@@ -640,15 +640,18 @@ class AgentOrdre(Base):
     Lot « Piloter les missions : le socle » (migration 0071) : six types `mission-…` de plus et, pour eux seuls, les colonnes
     qui suivent `version` (nulles pour les autres ordres) : l'instance visée, la mission à charger, la mission vue à la pose,
     le préavis, l'ordre qu'une annulation vise et l'`etape` qu'annonce l'agent (`preavis` ou `chargement`) tant que l'ordre
-    est `remis`. Un ordre de mission expire au bout de 2 min."""
+    est `remis`. Un ordre de mission expire au bout de 2 min.
+    Lot « La pause automatique » (migration 0074) : le type `pause-auto`, l'instance visée et `regle` (`dcs`, `jamais`,
+    `sans-joueur` ou `chargement` ; nulle pour les autres ordres) ; il expire aussi au bout de 2 min."""
 
     __tablename__ = "agent_ordre"
     __table_args__ = (
         CheckConstraint(
             "type IN ('rrlog', 'agent-maj', 'agent-version', 'diagnostic', 'mission-charger', 'mission-relancer', "
-            "'mission-pause', 'mission-reprendre', 'mission-arreter', 'mission-annuler')",
+            "'mission-pause', 'mission-reprendre', 'mission-arreter', 'mission-annuler', 'pause-auto')",
             name="ck_agent_ordre_type",
         ),
+        CheckConstraint("regle IN ('dcs', 'jamais', 'sans-joueur', 'chargement')", name="ck_agent_ordre_regle"),
         CheckConstraint("preavis_s IN (0, 60, 300)", name="ck_agent_ordre_preavis_s"),
         CheckConstraint("etape IN ('preavis', 'chargement')", name="ck_agent_ordre_etape"),
         CheckConstraint("etat IN ('pose', 'remis', 'fait', 'refuse', 'echec')", name="ck_agent_ordre_etat"),
@@ -679,6 +682,8 @@ class AgentOrdre(Base):
     preavis_texte: Mapped[str | None] = mapped_column(String(200), nullable=True)
     annule: Mapped[str | None] = mapped_column(String(64), nullable=True)
     etape: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Lot « La pause automatique » : la règle que porte un `pause-auto`.
+    regle: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class AgentMissions(Base):

@@ -208,6 +208,41 @@ def verifier_le_jeton(jeton: AgentJeton | None, type_: str) -> None:
         raise _refus(409, "L'agent de ce serveur ne sait pas faire cet ordre.")
 
 
+async def _instance_recue(db: AsyncSession, jeton: AgentJeton, instance, maintenant: datetime) -> tuple[AgentEtat, dict]:
+    """Le dernier état de ce jeton et l'instance qu'il porte sous cette `cle` ; `409` sans état ou injoignable, `404` sans
+    elle."""
+    etat = (await db.execute(select(AgentEtat).where(AgentEtat.jeton_id == jeton.id))).scalars().first()
+    if etat is None or agent_etat.injoignable(etat, maintenant):
+        raise _refus(409, "Serveur injoignable.")
+    vue = next((i for i in etat.instances if i["cle"] == instance), None)
+    if vue is None:
+        raise _refus(404, "Instance inconnue.")
+    return etat, vue
+
+
+# Lot « La pause automatique » : l'ordre `pause-auto`.
+
+
+def lire_la_regle(valeur) -> str:
+    """`regle` du corps : une des règles, exactement ; `422` sinon."""
+    if not isinstance(valeur, str) or valeur not in agent_ordres.REGLES_PAUSE:
+        raise _refus(422, "Règle inconnue.")
+    return valeur
+
+
+async def preparer_la_regle(
+    db: AsyncSession, jeton: AgentJeton | None, *, instance, regle: str, maintenant: datetime
+) -> dict:
+    """Vérifie, dans l'ordre, qu'un `pause-auto` peut se poser (le premier refus arrête), et rend les colonnes à écrire. Ni
+    `pilotable` ni l'état de l'instance ne comptent : il se pose DCS arrêté ou sans mission. L'appelant tient
+    `verrouiller_emission`."""
+    verifier_le_jeton(jeton, agent_ordres.TYPE_PAUSE_AUTO)
+    _, vue = await _instance_recue(db, jeton, instance, maintenant)
+    if vue.get("pause_auto") is None:
+        raise _refus(409, "Instance pas prête : attend la prochaine mission.")
+    return {"instance": vue["cle"], "instance_nom": (vue.get("nom") or vue["cle"])[:NOM_MAX], "regle": regle}
+
+
 async def preparer(
     db: AsyncSession, jeton: AgentJeton | None, type_: str, *, instance, mission, attendue,
     attendue_depuis: datetime | None, preavis_s: int, demandee, maintenant: datetime,
@@ -216,12 +251,11 @@ async def preparer(
     colonnes à écrire : elles viennent de l'App (dernier état, liste des missions), jamais du corps. L'appelant tient
     `verrouiller_emission`."""
     verifier_le_jeton(jeton, type_)
-    etat = (await db.execute(select(AgentEtat).where(AgentEtat.jeton_id == jeton.id))).scalars().first()
-    if etat is None or agent_etat.injoignable(etat, maintenant):
-        raise _refus(409, "Serveur injoignable.")
-    vue = next((i for i in etat.instances if i["cle"] == instance), None)
-    if vue is None:
-        raise _refus(404, "Instance inconnue.")
+    etat, vue = await _instance_recue(db, jeton, instance, maintenant)
+    # Lot « La pause automatique » : la même lecture que l'écran, ordres faits compris.
+    recu_le = agent_ordres._aware(etat.recu_le)
+    faits = await agent_ordres.faits_depuis(db, [jeton.serveur_id], recu_le)
+    vue, _ = agent_etat.apres_les_ordres(vue, faits, recu_le, agent_ordres._aware(etat.vu_le))
     if vue.get("pilotable") is not True:
         raise _refus(409, "Instance pas prête : attend la prochaine mission.")
     actifs = await agent_ordres.actifs_de_mission(db, maintenant, jeton.serveur_id)
@@ -299,8 +333,9 @@ async def objet_de_l_ordre(db: AsyncSession, serveur: AgentServeur, type_: str, 
 
 async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, AgentJeton], maintenant: datetime) -> dict:
     """Ajoute à chaque instance de la vue `etat` (`agent_etat.vue`) `missions` (`{"n", "change_le"}`, nul sans liste ou
-    quand le serveur ne se pilote pas) et `ordre`, l'ordre actif parmi les cinq qui agissent (nul sinon). `jetons` : le
-    jeton actif de chaque serveur. Une requête pour les listes, une pour les ordres, quel que soit le nombre d'instances."""
+    quand le serveur ne se pilote pas), `ordre`, l'ordre actif parmi les cinq qui agissent (nul sinon), et
+    `pause_auto_ordre`, le `pause-auto` actif le plus récent (`{"id", "regle", "remis_le"}`, nul sinon). `jetons` : le jeton
+    actif de chaque serveur. Une requête pour les listes, une pour les ordres, quel que soit le nombre d'instances."""
     pilotes = [j.id for j in jetons.values() if j.pilotage_serveur is True]
     listes = {
         (ligne.jeton_id, ligne.instance): ligne
@@ -308,7 +343,8 @@ async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, Agent
             await db.execute(select(AgentMissions).where(AgentMissions.jeton_id.in_(pilotes)))
         ).scalars().all()
     }
-    actifs = await agent_ordres.actifs_de_mission(db, maintenant)
+    actifs = await agent_ordres.actifs_de_mission(db, maintenant, types=agent_ordres.TYPES_BREFS)
+    regles = {(o.serveur_id, o.instance): o for o in actifs if o.type == agent_ordres.TYPE_PAUSE_AUTO}
     annules = {o.annule for o in actifs if o.type == agent_ordres.TYPE_ANNULER}
     # Du plus ancien au plus récent : le dernier l'emporte.
     ordres = {(o.serveur_id, o.instance): o for o in actifs if o.type in agent_ordres.TYPES_AGIR}
@@ -329,5 +365,9 @@ async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, Agent
                 "emis_le": agent_ordres._iso(o.emis_le),
                 "remis_le": agent_ordres._iso(o.remis_le),
                 "annulation": o.id in annules,
+            }
+            r = regles.get((serveur["id"], instance["cle"]))
+            instance["pause_auto_ordre"] = None if r is None else {
+                "id": r.id, "regle": r.regle, "remis_le": agent_ordres._iso(r.remis_le),
             }
     return etat

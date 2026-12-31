@@ -3598,8 +3598,9 @@ async def _agent_jeton(db: AsyncSession, actif: AgentJeton | None) -> dict | Non
 
 
 def _ordres_missions(actif: AgentJeton | None) -> list[str]:
-    """Lot « Piloter les missions : le socle » : les types d'ordre de mission que ce jeton annonce."""
-    return [t for t in agent_ordres.TYPES_MISSION if agent_ordres.annonce(actif, t)]
+    """Lot « Piloter les missions : le socle » : les types d'ordre de mission que ce jeton annonce. Lot « La pause
+    automatique » : `pause-auto` aussi."""
+    return [t for t in agent_ordres.TYPES_BREFS if agent_ordres.annonce(actif, t)]
 
 
 @router.get("/agent")
@@ -3767,6 +3768,7 @@ class OrdreAgentPayload(BaseModel):
     preavis_s: Any = None
     annule: Any = None
     langue: Any = None
+    regle: Any = None      # lot « La pause automatique »
 
 
 @router.post("/agent/ordres", status_code=201)
@@ -3784,7 +3786,10 @@ async def post_agent_ordre(
 
     Lot « Piloter les missions : le socle » : les cinq ordres de mission qui agissent se vérifient sous le même verrou
     (`agent_missions.preparer`), un seul actif par instance ; ce qui s'écrit vient de l'App. `mission-annuler` vise l'ordre
-    `annule` : encore `pose`, l'App l'annule seule, sans rien poser (`agent_missions.annuler`)."""
+    `annule` : encore `pose`, l'App l'annule seule, sans rien poser (`agent_missions.annuler`).
+
+    Lot « La pause automatique » : `pause-auto` (`agent_missions.preparer_la_regle`) ne s'ajoute pas à un choix encore en
+    attente, il le remplace."""
     if not await peut_piloter_agent(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     if payload.type not in agent_ordres.TYPES:
@@ -3796,6 +3801,9 @@ async def post_agent_ordre(
     if agit:       # lot « Piloter les missions » : le corps se refuse avant toute lecture
         preavis_s = agent_missions.lire_le_preavis(payload.type, payload.preavis_s)
         attendue_depuis = agent_missions.lire_la_date(payload.attendue_depuis)
+    regle_pause = payload.type == agent_ordres.TYPE_PAUSE_AUTO
+    if regle_pause:       # lot « La pause automatique » : de même
+        regle = agent_missions.lire_la_regle(payload.regle)
     cible = await _serveur_vise(db, serveur)
     jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
     mission: dict = {}
@@ -3820,11 +3828,20 @@ async def post_agent_ordre(
                 attendue_depuis=attendue_depuis, preavis_s=preavis_s, demandee=payload.langue,
                 maintenant=agent_ordres._maintenant(),
             )
+        if regle_pause:
+            mission = await agent_missions.preparer_la_regle(
+                db, jeton, instance=payload.instance, regle=regle, maintenant=agent_ordres._maintenant()
+            )
+            await agent_ordres.remplacer_la_regle_posee(
+                db, cible.id, mission["instance"], agent_ordres._maintenant()
+            )
     await agent_ordres.poser(
         db, payload.type, serveur_id=cible.id, par_id=str(user["id"]), par_nom=await _nom_de_l_auteur(db, user),
         source="centre", **mission
     )
-    await _consigner_l_ordre(db, user, cible, payload.type, mission.get("instance_nom"), mission.get("mission_nom"))
+    await _consigner_l_ordre(
+        db, user, cible, payload.type, mission.get("instance_nom"), mission.get("mission_nom"), mission.get("regle")
+    )
     await db.commit()
     agent_ordres.signaler()
     return await _ordres_du_centre(db)
