@@ -235,6 +235,7 @@ async def selectionner(db: AsyncSession, profil: Profile, maintenant: datetime) 
                     invite=False,
                     admin=is_admin({"id": str(profil.id)}),
                     roles=list(profil.roles_snapshot or []),
+                    profile_id=profil.id,
                 )
             if prive_cache:
                 continue

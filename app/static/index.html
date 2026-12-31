@@ -909,7 +909,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <div class="cc-block" id="blk-plan">
         <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-plan" aria-expanded="false" aria-controls="blk-plan-corps"><span data-i18n="cc_rights_plan_title">Édition des évènements du planning</span></button></h3>
         <div class="cc-fold-corps" id="blk-plan-corps" hidden>
-        <p class="cc-hint" data-i18n-html="cc_rights_plan_hint">Qui peut créer des évènements. Par rôle du serveur Discord, ou personne par personne. <b>Chacun modifie ensuite ce qu'il a créé</b> — modifier l'évènement d'un autre est un droit distinct, plus bas.</p>
+        <p class="cc-hint" id="plan-hint" data-i18n-html="cc_rights_plan_hint">Qui peut créer des évènements. Par rôle du serveur Discord, ou personne par personne. <b>Chacun modifie ensuite ce qu'il a créé</b> — modifier l'évènement d'un autre est un droit distinct, plus bas.</p>
         <p class="cc-hint"><b data-i18n="cc_rights_plan_by_role">Par rôle Discord</b></p>
         <div class="cc-row" id="row-plan-roles"></div>
         <p class="cc-hint" style="margin-top:var(--sp-12)"><b data-i18n="cc_rights_plan_by_person">Nominativement</b></p>
@@ -920,13 +920,21 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <div class="cc-block" id="blk-conn">
         <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-conn" aria-expanded="false" aria-controls="blk-conn-corps"><span data-i18n="cc_rights_conn_title">Accès à l'application</span></button></h3>
         <div class="cc-fold-corps" id="blk-conn-corps" hidden>
-        <p class="cc-hint" data-i18n="cc_rights_conn_hint">Les rôles Discord qui ouvrent la connexion. Un membre qui n'en porte aucun ne peut pas entrer. Les administrateurs entrent toujours, quels que soient leurs rôles.</p>
+        <p class="cc-hint" id="conn-hint" data-i18n="cc_rights_conn_hint">Les rôles Discord qui ouvrent la connexion. Un membre qui n'en porte aucun ne peut pas entrer. Les administrateurs entrent toujours, quels que soient leurs rôles.</p>
         <p class="cc-hint" id="conn-src"></p>
         <p class="cc-hint" data-i18n="cc_rights_conn_effect">Un retrait prend effet immédiatement : la personne retombe sur la page de garde à son geste suivant. Le remettre la fait rentrer aussitôt.</p>
 
         <div class="cc-row" id="row-conn"></div>
 
         <div id="conn-notes"></div>
+
+        <!-- Lot « L'accès de tout le serveur » : l'option, sous les rôles et un filet. -->
+        <div class="cc-srv">
+          <label class="cc-srv-case"><input type="checkbox" id="conn-srv-case"><span data-i18n="cc_rights_srv_case">Tout le serveur Discord, sans rôle</span></label>
+          <span class="sqn-status pause hidden" id="conn-srv-pill" data-i18n="cc_rights_srv_ouvert">Ouvert à tous</span>
+          <p class="cc-hint"><span data-i18n="cc_rights_srv_hint">Ouvre la Ready Room et le module Escadre à tout membre du serveur. Il devient Free Agent, sauf s'il porte le rôle d'une escadrille.</span><span id="conn-srv-entres"></span></p>
+          <div id="conn-srv-note"></div>
+        </div>
         </div>
       </div>
 
@@ -947,7 +955,7 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
       <div class="cc-block" id="blk-debrief">
         <h3 class="cc-sub ui-fa-box"><button type="button" class="ui-fold-head" data-fold="blk-debrief" aria-expanded="false" aria-controls="blk-debrief-corps"><span data-i18n="cc_rights_debrief_title">Accès au module Escadre</span></button></h3>
         <div class="cc-fold-corps" id="blk-debrief-corps" hidden>
-        <p class="cc-hint" data-i18n="cc_rights_debrief_hint">Les porteurs de ces rôles entrent dans le module Escadre, en plus des administrateurs, qui y entrent toujours.</p>
+        <p class="cc-hint" id="debrief-hint" data-i18n="cc_rights_debrief_hint">Les porteurs de ces rôles entrent dans le module Escadre, en plus des administrateurs, qui y entrent toujours.</p>
         <p class="cc-hint" data-i18n="cc_rights_debrief_reload_hint">Un octroi ne prend effet qu'au rechargement de la page — pas immédiatement, à la différence de l'accès à l'application.</p>
 
         <div class="cc-row" id="row-debrief"></div>

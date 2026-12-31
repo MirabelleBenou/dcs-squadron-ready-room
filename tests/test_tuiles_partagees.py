@@ -515,6 +515,8 @@ def test_me_tuiles_partagees(monkeypatch):
 
     monkeypatch.setattr(api, "has_capability", _non)
     monkeypatch.setattr(api, "can_create_event", _non)
+    monkeypatch.setattr(api, "acces_serveur_ouvert", _non)
+    monkeypatch.setattr(api, "entrant_sans_role", _non)
     monkeypatch.setattr(api, "has_command_access", _non)
     monkeypatch.setattr(api, "get_name_strip_tokens", _rien)
     monkeypatch.setattr(api, "_read_wing_dict", _aucune)

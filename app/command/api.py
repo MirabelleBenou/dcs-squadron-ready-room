@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy import and_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -38,17 +38,22 @@ from app import agent as agent_mod
 from app import agent_etat, agent_missions, agent_ordres, agent_rapport, agent_versions
 from app import appel, connexion_secours, crests, discord_etat, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
+    CLE_ACCES_SERVEUR,
     _app_access_role_ids,
+    acces_serveur_ouvert,
     echeance_initiale,
     echeance_prolongee,
     get_current_user,
     has_app_access,
     identifiant_discord_valide,
+    invalidate_acces_serveur_cache,
     invalidate_app_access_cache,
     invitation_active,
 )
 from app.capabilities import (
     AGENT_PILOT,
+    _amis_role_ids,
+    _roles_amies,
     can_admin_squadron,
     can_delete_campaigns,
     can_manage_campaigns,
@@ -141,6 +146,13 @@ class AppAccessPayload(BaseModel):
     `EventEditorsPayload`."""
 
     role_ids: list[str] = []
+
+
+class ServerAccessPayload(BaseModel):
+    """Lot « L'accès de tout le serveur » -- corps de `PUT /command/rights/server-access` :
+    l'option « tout le serveur Discord », un booléen strict (ni « 1 », ni « true » en texte)."""
+
+    actif: StrictBool
 
 
 class DebriefAccessPayload(BaseModel):
@@ -1969,9 +1981,17 @@ async def get_rights(
     # entre toujours, quels que soient ses rôles -- l'inclure ferait
     # sur-affirmer la phrase, exactement la faute que ce lot répare.
     impact_by_role: dict[str, int] = {rid: 0 for rid in app_access_role_ids}
+    # Lot « L'accès de tout le serveur » : option allumée, une fiche non archivée entre sans rôle ;
+    # retirer un rôle ne fait alors perdre l'entrée qu'aux fiches déjà archivées.
+    ouvert = await acces_serveur_ouvert(db)
+    non_archives: set[int] = set()
+    if ouvert:
+        non_archives = set((await db.execute(
+            select(Profile.id).where(Profile.archived_at.is_(None))
+        )).scalars().all())
     if app_access_role_ids:
         for pid, snapshot in all_profiles_snapshots:
-            if str(pid) in settings.admin_ids_set:
+            if str(pid) in settings.admin_ids_set or pid in non_archives:
                 continue
             snap = {str(r) for r in (snapshot or [])}
             inter = snap & app_access_role_ids
@@ -2058,6 +2078,10 @@ async def get_rights(
         "debrief_access": {
             "role_ids": debrief_access_role_ids,
         },
+        "server_access": {
+            "actif": ouvert,
+            "entres": await _entres_sans_role(db) if ouvert else 0,
+        },
         "agent_pilot": {
             "role_ids": agent_pilot_role_ids,
         },
@@ -2069,6 +2093,29 @@ async def get_rights(
             "role_ids": amis_role_ids,
         },
     }
+
+
+async def _entres_sans_role(db: AsyncSession) -> int:
+    """Lot « L'accès de tout le serveur » : les fiches non archivées qui ne tiennent qu'à
+    l'option -- ni administrateur, ni rôle de la porte, ni escadrille active de l'escadre, et hors
+    rôle ami et escadrille amie."""
+    gardent = await _app_access_role_ids(db) | await _amis_role_ids(db) | await _roles_amies(db)
+    en_escadrille = set((await db.execute(
+        select(SquadronMembership.profile_id)
+        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        .where(SquadronMembership.ended_at.is_(None), Squadron.status == "actif", Squadron.amie.is_(False))
+    )).scalars().all())
+    profils = (await db.execute(
+        select(Profile.id, Profile.roles_snapshot, Profile.escadrille_amie_id).where(Profile.archived_at.is_(None))
+    )).all()
+    return sum(
+        1
+        for pid, roles, amie in profils
+        if str(pid) not in settings.admin_ids_set
+        and pid not in en_escadrille
+        and amie is None
+        and not ({str(r) for r in (roles or [])} & gardent)
+    )
 
 
 @router.put("/rights/chef-role")
@@ -2368,6 +2415,43 @@ async def put_event_editors(
         "event_editors": {
             "role_ids": role_ids,
             "profile_ids": [str(p) for p in profile_ids_int],
+        }
+    }
+
+
+@router.put("/rights/server-access")
+async def put_server_access(
+    payload: ServerAccessPayload,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lot « L'accès de tout le serveur » : allume ou éteint l'option qui fait entrer tout membre
+    du serveur Discord sans rôle. Administrateur seul -> 403 sinon. Même valeur qu'en place : rien
+    n'est écrit ni journalisé. Sinon : écriture, journal, commit, cache vidé, puis l'appel -- qui
+    crée les fiches à l'allumage, et range aux Archives à l'extinction."""
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+
+    avant = await acces_serveur_ouvert(db)
+    if payload.actif != avant:
+        poser = {"valeur": "1" if payload.actif else "0", "maj_le": func.now(), "maj_par": int(user["id"])}
+        await db.execute(
+            pg_insert(Reglage)
+            .values(cle=CLE_ACCES_SERVEUR, **poser)
+            .on_conflict_do_update(index_elements=[Reglage.cle], set_=poser)
+        )
+        journal.consigner(
+            db, user, "rights.server_access",
+            lignes=journal.ecarts({"actif": avant}, {"actif": payload.actif}),
+        )
+        await db.commit()
+        invalidate_acces_serveur_cache()  # après commit, jamais avant
+        appel.demander_appel("droits")
+
+    return {
+        "server_access": {
+            "actif": payload.actif,
+            "entres": await _entres_sans_role(db) if payload.actif else 0,
         }
     }
 
@@ -4436,7 +4520,8 @@ async def post_member_lien_secours(
     secours pour un membre : administrateur seul (403 avant toute lecture en
     base), 404 si le profil n'existe pas, 409 si le membre n'a pas le droit de
     connexion (archivé, ou ni administrateur ni porteur d'un rôle d'accès sur
-    `roles_snapshot` -- un lien ne lui ouvrirait rien). Valable 24 heures, une
+    `roles_snapshot`, l'ouverture à tout le serveur éteinte -- un lien ne lui
+    ouvrirait rien). Valable 24 heures, une
     seule fois ; en émettre un nouveau annule le précédent. Une ligne au
     journal du Centre ; le lien n'est rendu qu'ici, jamais conservé."""
     if not is_admin(user):
@@ -4446,7 +4531,7 @@ async def post_member_lien_secours(
         raise HTTPException(status_code=404, detail="Profil introuvable.")
     droit = profil.archived_at is None and (
         str(profil.id) in settings.admin_ids_set
-        or await has_app_access(db, {"id": profil.id, "roles": profil.roles_snapshot})
+        or await has_app_access(db, {"id": profil.id, "roles": profil.roles_snapshot, "archive": False})
     )
     if not droit:
         raise HTTPException(

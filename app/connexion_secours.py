@@ -33,7 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent as agent_mod
 from app import discord_etat, taches
-from app.auth import _app_access_role_ids, _ouvrir_session, has_app_access
+from app.auth import _app_access_role_ids, _ouvrir_session, acces_serveur_ouvert, has_app_access
 from app.command import journal
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
@@ -170,11 +170,16 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     allowed_role_ids = await _app_access_role_ids(db)
     if str(user_id) not in settings.admin_ids_set:
         if not (member_role_ids & allowed_role_ids):
-            logger.warning(
-                "Commande /readyroom refusée (aucun rôle d'accès) : compte Discord %s (@%s)",
-                user_id, username,
-            )
-            return _ephemere(t["cmd_sans_acces"])
+            # Lot « L'accès de tout le serveur » : comme à la connexion, l'option laisse entrer un
+            # membre sans rôle, sauf s'il n'a pas encore accepté le règlement du serveur.
+            ouvert = await acces_serveur_ouvert(db)
+            if not ouvert or member.get("pending"):
+                logger.warning(
+                    "Commande /readyroom refusée (%s) : compte Discord %s (@%s)",
+                    "règlement du serveur non accepté" if ouvert else "aucun rôle d'accès",
+                    user_id, username,
+                )
+                return _ephemere(t["cmd_reglement"] if ouvert else t["cmd_sans_acces"])
 
     # Le profil, comme une connexion (sans `last_login_at` : il se pose à
     # l'entrée). Nom affiché : la règle du callback.
@@ -399,7 +404,7 @@ async def entrer_par_lien(request: Request, db: AsyncSession = Depends(get_db)):
         or not (
             str(profile.id) in settings.admin_ids_set
             or await has_app_access(
-                db, {"id": profile.id, "roles": profile.roles_snapshot}
+                db, {"id": profile.id, "roles": profile.roles_snapshot, "archive": False}
             )
         )
     ):

@@ -21,7 +21,7 @@ from app import defense, langue
 from app.command import journal
 from app.config import settings
 from app.db import get_db
-from app.models import Invitation, Profile, RoleCapability
+from app.models import Invitation, Profile, Reglage, RoleCapability, Squadron, SquadronMembership
 from app.squadron import appliquer_roles
 
 templates = Jinja2Templates(directory="app/templates")
@@ -225,16 +225,22 @@ async def callback(request: Request, db: AsyncSession = Depends(get_db)):
     # de rôles.
     if str(user["id"]) not in settings.admin_ids_set:
         if not (member_role_ids & allowed_role_ids):
-            logger.warning(
-                "Connexion refusée (aucun rôle d'accès) : compte Discord %s (@%s), rôles du membre : %s",
-                user["id"], user["username"], sorted(member_role_ids),
-            )
-            return defense.poser_politique(
-                templates.TemplateResponse(
-                    request, "noaccess.html", _contexte_refus(request, user, "sans_role"), status_code=403
-                ),
-                request, _EMPREINTES_NOACCESS,
-            )
+            # Lot « L'accès de tout le serveur » : option allumée, un membre sans rôle de la porte
+            # entre, sauf s'il n'a pas encore accepté le règlement du serveur (`pending`).
+            ouvert = await acces_serveur_ouvert(db)
+            if not ouvert or member.get("pending"):
+                motif = "reglement" if ouvert else "sans_role"
+                logger.warning(
+                    "Connexion refusée (%s) : compte Discord %s (@%s), rôles du membre : %s",
+                    "règlement du serveur non accepté" if ouvert else "aucun rôle d'accès",
+                    user["id"], user["username"], sorted(member_role_ids),
+                )
+                return defense.poser_politique(
+                    templates.TemplateResponse(
+                        request, "noaccess.html", _contexte_refus(request, user, motif), status_code=403
+                    ),
+                    request, _EMPREINTES_NOACCESS,
+                )
 
     discord_id = int(user["id"])
     now = datetime.now(timezone.utc)
@@ -337,6 +343,59 @@ def invalidate_app_access_cache() -> None:
     _app_access_cache = None
 
 
+# --- Lot « L'accès de tout le serveur » -- l'option de l'écran Droits -------
+#
+# Elle vit dans `reglage` sous une clé interne (patron de `_reprise` : absente de
+# l'écran Configuration et de ses listes, jamais lue du `.env`). Présente et « 1 » :
+# allumée ; tout le reste : éteinte. Même cache de processus que la porte par rôle,
+# vidé après le commit de son écriture.
+CLE_ACCES_SERVEUR = "_acces_serveur"
+_acces_serveur_cache: bool | None = None
+
+
+async def acces_serveur_ouvert(db: AsyncSession) -> bool:
+    """Tout membre du serveur Discord entre-t-il, sans rôle de la porte ?"""
+    global _acces_serveur_cache
+    if _acces_serveur_cache is None:
+        result = await db.execute(
+            select(Reglage.valeur).where(Reglage.cle == CLE_ACCES_SERVEUR)
+        )
+        _acces_serveur_cache = result.scalar_one_or_none() == "1"
+    return _acces_serveur_cache
+
+
+def invalidate_acces_serveur_cache() -> None:
+    """Appelée après commit par `PUT /rights/server-access`."""
+    global _acces_serveur_cache
+    _acces_serveur_cache = None
+
+
+async def entrant_sans_role(db: AsyncSession, profile_id, roles) -> bool:
+    """Lot « L'accès de tout le serveur » : qui n'entre que par l'option -- ni
+    administrateur, ni porteur d'un rôle de la porte, ni membre d'une escadrille active de
+    l'escadre (appartenance ouverte). Toujours faux option éteinte."""
+    if profile_id is not None and str(profile_id) in settings.admin_ids_set:
+        return False
+    if not await acces_serveur_ouvert(db):
+        return False
+    if {str(r) for r in roles} & await _app_access_role_ids(db):
+        return False
+    if profile_id is None:
+        return True
+    result = await db.execute(
+        select(SquadronMembership.squadron_id)
+        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        .where(
+            SquadronMembership.profile_id == int(profile_id),
+            SquadronMembership.ended_at.is_(None),
+            Squadron.status == "actif",
+            Squadron.amie.is_(False),
+        )
+        .limit(1)
+    )
+    return result.first() is None
+
+
 async def has_app_access(db: AsyncSession, user: dict) -> bool:
     """Résolution de l'accès permanent à l'application (§5.1/§5.2).
     `is_admin`-équivalent en premier, avant toute lecture de table --
@@ -345,12 +404,19 @@ async def has_app_access(db: AsyncSession, user: dict) -> bool:
     volontairement sur `settings.admin_ids_set`, pas de refactor de
     `is_admin()` pour l'occasion (hors périmètre, 40 points d'appel).
     Sinon, intersection entre les rôles de `user` -- ceux du profil depuis
-    le lot « L'appel » -- et la liste résolue."""
+    le lot « L'appel » -- et la liste résolue.
+    Lot « L'accès de tout le serveur » : sans rôle de la porte, l'option fait
+    entrer une fiche NON archivée, et elle seule -- `user["archive"]` le dit ;
+    la clé absente vaut « archivée » (porte fermée)."""
     if str(user["id"]) in settings.admin_ids_set:
         return True
     role_ids = await _app_access_role_ids(db)
     roles = {str(r) for r in user.get("roles", [])}
-    return bool(roles & role_ids)
+    if roles & role_ids:
+        return True
+    if user.get("archive", True):
+        return False
+    return await acces_serveur_ouvert(db)
 
 
 async def get_current_user(
@@ -431,6 +497,8 @@ async def get_current_user(
         "lang": request.session.get("lang", "fr"),
         "avatar": request.session.get("avatar"),
         "squadron": profile.squadron,
+        # Lot « L'accès de tout le serveur » : l'option n'ouvre qu'à une fiche non archivée.
+        "archive": profile.archived_at is not None,
     }
 
     if not await has_app_access(db, user):

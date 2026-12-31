@@ -25,6 +25,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.testclient import TestClient
 
 from app import api
+from app import auth
 from app.auth import get_current_user
 from app.config import settings
 from app.db import get_db
@@ -208,6 +209,7 @@ def test_le_format_est_fige(monkeypatch):
 
 
 def test_refus_dans_leur_ordre(monkeypatch):
+    monkeypatch.setattr(auth, "_acces_serveur_cache", False)   # l'ouverture à tout le serveur éteinte
     monkeypatch.setattr(settings, "ADMIN_IDS", "")
     monkeypatch.setattr(settings, "MODE_DEMO", False)
     base = _Base(_evenement(), reponses=[(MOI, "present", "Faucon", [], None)])

@@ -109,6 +109,11 @@
  "PUT /api/command/rights/app-access": {
   "json": {}
  },
+ "PUT /api/command/rights/server-access": {
+  "json": {
+   "actif": true
+  }
+ },
  "PUT /api/command/rights/debrief-access": {
   "json": {}
  },

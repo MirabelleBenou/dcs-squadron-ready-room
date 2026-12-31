@@ -303,6 +303,7 @@ def test_droits_sur_postgresql(monkeypatch, tmp_path):
         # leur appel échoue ici, comme sans réseau : l'application l'attrape (`httpx.HTTPError`).
         monkeypatch.setattr(httpx.AsyncClient, "send", _reseau_ferme)
         auth.invalidate_app_access_cache()
+        auth.invalidate_acces_serveur_cache()
 
         client = TestClient(app, base_url="https://t", raise_server_exceptions=False, follow_redirects=False)
         secret = str(settings.SESSION_SECRET)
@@ -365,6 +366,7 @@ def test_droits_sur_postgresql(monkeypatch, tmp_path):
             boucle.run_until_complete(moteur.dispose())
             appdb.AsyncSessionLocal.configure(bind=ancien_lien)
         auth.invalidate_app_access_cache()
+        auth.invalidate_acces_serveur_cache()
         boucle.close()
 
     # Visible avec `pytest -s` : le compte des cases jouées, par valeur de la table.

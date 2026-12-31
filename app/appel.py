@@ -25,6 +25,11 @@ d'un ami naît au clic RSVP. Lot « Les escadrilles amies » : le rôle d'une es
 une fiche de même (`peut_entrer(..., porte | amis | roles_amies)`), sans en créer
 (`_entrants` reste à la porte seule).
 
+Lot « L'accès de tout le serveur » : l'option de l'écran Droits allumée, tout membre du serveur
+(ni bot, ni `pending` -- règlement du serveur pas encore accepté) passe la porte de l'appel :
+il reçoit un profil, ou revient des archives. Un `pending` que rien d'autre ne fait entrer n'est
+ni créé ni ramené ; déjà à l'effectif, il y reste. Option éteinte : les règles ci-dessus.
+
 Lot « L'effectif complet » (R195) : avant d'écrire, l'appel lit aussi la
 liste du serveur (`lister_serveur`, `GET /guilds/{guild}/members`) -- sa
 seule lecture qui demande l'intent « Server Members ». Tout membre sans
@@ -44,13 +49,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, timezone
+from functools import partial
 from typing import Awaitable, Callable, Iterable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import effectif, relances, taches
-from app.auth import _app_access_role_ids
+from app.auth import _app_access_role_ids, acces_serveur_ouvert
 from app.capabilities import _amis_role_ids, _roles_amies
 from app.config import settings
 from app.db import AsyncSessionLocal
@@ -103,6 +109,12 @@ def lecture(statut: Optional[int], corps) -> Optional[set[str]]:
     if statut == 404 and isinstance(corps, dict) and corps.get("code") in _DEPARTS:
         return None
     raise AppelInterrompu(f"réponse HTTP {statut}")
+
+
+def en_attente(corps) -> bool:
+    """Lot « L'accès de tout le serveur » : le membre n'a pas encore accepté le règlement du
+    serveur (`pending`, dans la réponse que l'appel lit déjà). Pure."""
+    return isinstance(corps, dict) and bool(corps.get("pending"))
 
 
 def peut_entrer(profile_id: int, roles: Optional[set[str]], porte: set[str]) -> bool:
@@ -246,7 +258,8 @@ async def _cases(db) -> tuple[dict, dict]:
     return cases, noms
 
 
-async def _lire_membre(profile_id: int) -> Optional[set[str]]:
+async def _lire_membre(profile_id: int, attente: Optional[set] = None) -> Optional[set[str]]:
+    """Les rôles d'un membre (`lecture`) ; `attente`, s'il est donné, recueille les `pending`."""
     reponse = await _bot_request("GET", f"/guilds/{settings.DISCORD_GUILD_ID}/members/{profile_id}")
     if reponse is None:
         return lecture(None, None)
@@ -254,7 +267,10 @@ async def _lire_membre(profile_id: int) -> Optional[set[str]]:
         corps = reponse.json()
     except ValueError:
         corps = None
-    return lecture(reponse.status_code, corps)
+    roles = lecture(reponse.status_code, corps)
+    if attente is not None and roles is not None and en_attente(corps):
+        attente.add(profile_id)
+    return roles
 
 
 async def lister_serveur() -> tuple[Optional[list], Optional[str]]:
@@ -290,10 +306,11 @@ async def lister_serveur() -> tuple[Optional[list], Optional[str]]:
     return membres, None
 
 
-async def _entrants(db, avant: dict, lus: dict, porte: set[str]) -> tuple[list, Optional[str]]:
+async def _entrants(db, avant: dict, lus: dict, porte: set[str], ouvert: bool = False) -> tuple[list, Optional[str]]:
     """Lot « L'effectif complet » (R195) : les membres du serveur sans
     profil qui passent R183 -- le rôle d'une escadrille active, ou le droit
-    d'entrée --, avec leurs rôles. Lecture seule. Rend `(entrants, motif)` :
+    d'entrée --, ou, option « tout le serveur » allumée (`ouvert`), qui ne
+    sont pas `pending` ; avec leurs rôles. Lecture seule. Rend `(entrants, motif)` :
     si la liste manque ou se contredit, personne n'entre et `motif` dit
     pourquoi. Les bots n'entrent jamais."""
     membres, motif = await lister_serveur()
@@ -308,7 +325,7 @@ async def _entrants(db, avant: dict, lus: dict, porte: set[str]) -> tuple[list, 
         if uid in avant:
             continue
         roles = {str(r) for r in m.get("roles", [])}
-        if peut_entrer(uid, roles, porte) or await _resolve_squadron_ids(db, roles):
+        if peut_entrer(uid, roles, porte) or await _resolve_squadron_ids(db, roles) or (ouvert and not en_attente(m)):
             entrants.append((m, roles))
     return entrants, None
 
@@ -347,20 +364,29 @@ async def _appel(source: str) -> dict:
         # l'appel le lit et applique ses rôles comme ceux de tous ; `connus` le garde hors des
         # entrants et de la liste du serveur, `avant` seul fait les comptes.
         connus = {**avant, **{pid: RESERVE for pid in await effectif.reserve_seule(db)}}
+        attente: set = set()  # les `pending`
         try:
-            lus = await collecter(sorted(connus), _lire_membre)
+            lus = await collecter(sorted(connus), partial(_lire_membre, attente=attente))
         except AppelInterrompu as exc:
             cr["erreur"] = str(exc)
             return cr
         porte = await _app_access_role_ids(db)
         amis = await _amis_role_ids(db)
         roles_amies = await _roles_amies(db)  # lot « Les escadrilles amies »
-        entrants, cr["liste"] = await _entrants(db, connus, lus, porte)
+        ouvert = await acces_serveur_ouvert(db)  # lot « L'accès de tout le serveur »
+        entrants, cr["liste"] = await _entrants(db, connus, lus, porte, ouvert)
+        # Les fiches en place (non archivées) : un `pending` déjà à l'effectif y reste sous l'option.
+        en_place = set()
+        if ouvert and attente:
+            en_place = set((await db.execute(select(Profile.id).where(Profile.archived_at.is_(None)))).scalars().all())
         for pid, roles in lus.items():
-            await appliquer_roles(db, pid, roles or set(), peut_entrer(pid, roles, porte | amis | roles_amies))
+            entre = peut_entrer(pid, roles, porte | amis | roles_amies) or (
+                ouvert and roles is not None and (pid not in attente or pid in en_place)
+            )
+            await appliquer_roles(db, pid, roles or set(), entre)
         for membre, roles in entrants:
             uid = await _creer_profil(db, membre, roles)
-            await appliquer_roles(db, uid, roles, peut_entrer(uid, roles, porte))
+            await appliquer_roles(db, uid, roles, peut_entrer(uid, roles, porte) or (ouvert and not en_attente(membre)))
         apres, noms = await _cases(db)
     cr["lus"] = sum(1 for pid in lus if pid in avant)   # un membre réserve seule n'est lu que pour ses rôles : aucun compte de l'appel
     cr.update(compte_rendu(avant, apres, noms))

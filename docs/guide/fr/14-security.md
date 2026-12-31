@@ -8,7 +8,8 @@ ce qui part vers d'autres services.
 - **Une seule adresse HTTPS**, celle du chapitre 6. L'application elle-même n'écoute que sur `127.0.0.1:8000` : elle
   n'est joignable que par le proxy HTTPS du même serveur. La base n'a aucun port ouvert.
 - **On n'entre que par Discord** : un compte du serveur Discord de l'escadre, avec un rôle qui ouvre l'accès
-  ([§8.1](08-first-settings.md#app-access)), ou un administrateur fondateur. Sans session, on ne voit que la page de
+  ([§8.1](08-first-settings.md#app-access)), ou un administrateur fondateur. L'option **Tout le serveur Discord, sans
+  rôle** allumée, tout membre de ce serveur entre sans rôle. Sans session, on ne voit que la page de
   connexion.
 - **La documentation automatique de l'API est fermée** : rien ne décrit l'API à un visiteur.
 - **Les invités** voient en lecture seule, trente jours au plus sans prolongation

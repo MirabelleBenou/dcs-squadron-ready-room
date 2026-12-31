@@ -119,7 +119,7 @@ from starlette.requests import Request
 import app.defense as defense
 import app.depots as depots
 import app.discord_droits as discord_droits
-from app import discord_rsvp, events, taches
+from app import auth, discord_rsvp, events, taches
 from app.config import settings
 from app.debrief_models import DebriefSession, RouteGardee
 from app.models import Depot, DepotMessage, Event, OccurrenceMessage, Presence, Profile, RoleCapability, Squadron, SquadronMembership
@@ -361,6 +361,7 @@ def _monde(monkeypatch, tmp_path, *, prive=False, titre="Sortie", createur=P1):
     annulées) : `signaux` note chaque `publish_invalidate`, `annulées` les occurrences annulées."""
     monkeypatch.setattr(settings, "DEPOT_STORAGE_DIR", str(tmp_path / "depots"))
     monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])
+    monkeypatch.setattr(auth, "_acces_serveur_cache", False)   # l'ouverture à tout le serveur éteinte
     evenement = _evenement(prive, createur)
     base = _Base([evenement])
     for user, etat in ((P1, "present"), (P2, "present"), (MAYBE, "maybe"), (ABSENT, "absent")):

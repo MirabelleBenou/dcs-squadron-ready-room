@@ -27,6 +27,7 @@ from sqlalchemy.sql.dml import Delete
 
 import app.discord_notify as discord_notify
 import app.events as events
+from app import auth
 from app.config import settings
 from app.models import Event, RoleCapability
 
@@ -98,6 +99,7 @@ def _effets(monkeypatch):
     appels: dict[str, list] = {"sse": [], "digest": [], "discord": []}
     monkeypatch.setattr(settings, "ADMIN_IDS", ADMIN["id"])
     monkeypatch.setattr(settings, "ADMINS_NOMMES", frozenset())
+    monkeypatch.setattr(auth, "_acces_serveur_cache", False)   # l'ouverture à tout le serveur éteinte
     monkeypatch.setattr(events, "publish_invalidate", lambda *a, **k: appels["sse"].append(a))
     monkeypatch.setattr(discord_notify, "schedule_digest_refresh", lambda *a, **k: appels["digest"].append(a))
     monkeypatch.setattr(events, "_schedule_reproject_occurrence_safe", lambda *a, **k: appels["discord"].append(a))

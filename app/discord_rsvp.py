@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent_discord, agent_discord_missions, connexion_secours, discord_etat, discord_notify, taches
 from app import squadron as squadron_module
-from app.auth import _app_access_role_ids
+from app.auth import _app_access_role_ids, acces_serveur_ouvert
 from app.capabilities import has_capability
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
@@ -1132,8 +1132,12 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
     # Lot « Les escadrilles amies » (R1094) : l'escadrille amie du membre -- l'escadre prime, NULL
     # s'il se résout à une escadrille de l'escadre. Un pilote d'amie passe la porte comme un ami.
     amie_id = await squadron_module.amie_du_membre(db, member_role_ids, user_id, allowed_role_ids)
+    # Lot « L'accès de tout le serveur » : option allumée, un membre sans rôle passe aussi, sauf
+    # s'il n'a pas encore accepté le règlement du serveur.
+    ouvert = await acces_serveur_ouvert(db)
+    par_l_option = ouvert and not member.get("pending")
     if str(user_id) not in settings.admin_ids_set:
-        if not (member_role_ids & allowed_role_ids) and not est_ami and amie_id is None:
+        if not (member_role_ids & allowed_role_ids) and not est_ami and amie_id is None and not par_l_option:
             return _ephemeral(
                 "Accès non autorisé — connecte-toi au portail pour rejoindre l'escadrille."
             )
@@ -1142,12 +1146,22 @@ async def _handle_rsvp_click(db: AsyncSession, body: dict) -> dict:
     # ami (capacité `planif.ami`) -- jamais à un administrateur (la garde ci-dessus). Lot
     # « rr-planif-amis-bot » : le refus passe avant l'écriture de la fiche, un clic refusé
     # n'écrit rien.
+    # Lot « L'accès de tout le serveur » : il est fermé aussi à qui n'entre que par l'option
+    # (ni rôle de la porte, ni escadrille de l'escadre), sur les rôles que porte le clic.
     evenement = await db.get(Event, event_id)
     if (
         evenement is not None
         and evenement.prive
         and str(user_id) not in settings.admin_ids_set
-        and (est_ami or amie_id is not None)
+        and (
+            est_ami
+            or amie_id is not None
+            or (
+                ouvert
+                and not (member_role_ids & allowed_role_ids)
+                and not await squadron_module._resolve_squadron_ids(db, member_role_ids)
+            )
+        )
         and not (
             # Lot « Les escadrilles amies » (R1094 ③) : un privé n'admet que les amies qu'il
             # nomme ; aucune par défaut.

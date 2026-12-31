@@ -17,10 +17,11 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import get_current_user
+from app.auth import acces_serveur_ouvert, get_current_user
 from app.config import settings
 from app.db import get_db
 from app.models import AccountCapability, RoleCapability, Squadron, SquadronMembership
+from app.squadron import amie_du_membre
 
 # Capacités ouvertes à tout membre authentifié, sans passer par la table
 # `role_capabilities` (règle MVP explicite de la spec). v0.77 : `event.create`
@@ -211,15 +212,29 @@ async def _event_create_base_authoritative(db: AsyncSession) -> bool:
     return (await db.execute(account_stmt)).first() is not None
 
 
+async def _creation_par_l_acces_serveur(db: AsyncSession, user: dict, roles: set[str]) -> bool:
+    """Lot « L'accès de tout le serveur » : option allumée, toute personne qui entre (fiche non
+    archivée ; la clé absente ferme) crée des évènements -- sauf un invité, un porteur d'un rôle
+    ami et un pilote d'escadrille amie, pour qui la règle reste celle des rôles et personnes réglés."""
+    if est_invite(user) or user.get("archive", True):
+        return False
+    if not await acces_serveur_ouvert(db):
+        return False
+    if await has_capability(db, list(roles), "planif.ami"):
+        return False
+    return await amie_du_membre(db, roles, int(user["id"])) is None
+
+
 async def can_create_event(db: AsyncSession, user: dict) -> bool:
     """Admin (.env) OU la base, qui fait autorité (lot « rr-socle-proprete »,
-    v1.0111 : plus de repli `.env`) :
+    v1.0111 : plus de repli `.env`), OU l'ouverture à tout le serveur :
 
     1. `is_admin(user)` -- vrai ;
     2. si la base a quelque chose à dire sur `event.create`
        (`_event_create_base_authoritative`) : elle fait autorité SEULE
        (`has_capability()` OU `has_account_capability()`) ;
-    3. sinon, base muette : faux."""
+    3. sinon, l'option « tout le serveur Discord » (`_creation_par_l_acces_serveur`), qu'une base
+       muette ne ferme pas et qui ne compte pas comme une ligne de la base ; éteinte : faux."""
     if is_admin(user):  # GARDE-FOU anti-lock-out : jamais retirable.
         return True
     roles = {str(r) for r in user.get("roles", [])}
@@ -227,9 +242,10 @@ async def can_create_event(db: AsyncSession, user: dict) -> bool:
         # La base fait autorité, seule, même si elle ne mentionne pas CET utilisateur.
         if await has_capability(db, list(roles), "event.create"):
             return True
-        return await has_account_capability(db, int(user["id"]), "event.create")
-    # La base est muette : personne, hors administrateur.
-    return False
+        if await has_account_capability(db, int(user["id"]), "event.create"):
+            return True
+    # Base muette ou sans ce membre : seule l'option peut encore ouvrir.
+    return await _creation_par_l_acces_serveur(db, user, roles)
 
 
 async def can_edit_event(db: AsyncSession, user: dict, event_creator_id: int) -> bool:
@@ -282,8 +298,9 @@ async def require_debrief_access(
 ) -> dict:
     """Gate du module Debriefing (v0.76) : réservé aux admins, ou aux rôles
     dotés de la capacité `debrief.access` via `role_capabilities` (non
-    ajoutée à `OPEN_CAPABILITIES` — accès fermé par défaut). Appliqué au
-    point de montage unique (`router.include_router(debrief_router, ...)`
+    ajoutée à `OPEN_CAPABILITIES` — accès fermé par défaut), ou à toute
+    personne qui entre quand l'option « tout le serveur Discord » est
+    allumée. Appliqué au point de montage unique (`router.include_router(debrief_router, ...)`
     dans `app/api.py`), jamais route par route."""
     if is_admin(user):
         return user
@@ -291,6 +308,9 @@ async def require_debrief_access(
     if est_invite(user):
         return user
     if await has_capability(db, user.get("roles", []), "debrief.access"):
+        return user
+    # Lot « L'accès de tout le serveur » : `get_current_user` a déjà dit que la personne entre.
+    if await acces_serveur_ouvert(db):
         return user
     raise HTTPException(status_code=403, detail="Module Escadre — accès réservé.")
 

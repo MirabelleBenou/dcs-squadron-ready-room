@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Open the Ready Room to your whole Discord server**
+- Command Center, Rights, Application access: a new option, off by default, lets every member of the Discord server into the Ready Room and the Wing module, without a role. They join the roster as Free Agents.
+- They can read, answer and create events, and upload flights. The Command Center and private events stay closed to them. While the option is on, every member can create events, friends excepted. Members who have not accepted the server's rules cannot enter.
+
 **DCS server: automatic pause, and a mission menu**
 - Command Center, DCS server: each instance has an "Automatic pause" setting: DCS setting, never, without players, or on load. It is sent at once, without confirmation. Needs agent RRA-V1.12.0 or later.
 - The server's missions are now in a menu, with one "Load" button.

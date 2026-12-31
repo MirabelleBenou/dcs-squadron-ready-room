@@ -28,6 +28,14 @@ removing a role takes effect **immediately**.
     The list cannot be emptied: the last role cannot be removed, add another one first. Before a removal, the Ready
     Room says how many known members would lose their last access role.
 
+**The whole Discord server.** Under the roles, the option **The whole Discord server, no role needed**, off by default,
+lets every member of your server into the Ready Room and the Wing module without a role. They can read the schedule, the
+flights and the pilots' names, answer events, create them and upload flights; while the option is on, every member can
+create events, friends excepted. The Command Center and private events stay closed to them, and members who have not
+accepted the server's rules cannot enter. The roll call adds every member of the server to the roster, as a Free Agent
+unless they hold a squadron's role. Anyone with an invitation to your server can therefore read all this: turn it on only
+for a server whose members you know.
+
 ## 8.2 · The wing's identity { #wing }
 
 1. **Command Center › Wing**, block **Wing identity**.

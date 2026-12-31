@@ -8,7 +8,8 @@ what goes to other services.
 - **A single HTTPS address**, the one from chapter 6. The application itself listens only on `127.0.0.1:8000`: it can
   be reached only through the HTTPS proxy on the same server. The database has no open port.
 - **The only way in is through Discord**: an account on the wing's Discord server, with a role that opens access
-  ([§8.1](08-first-settings.md#app-access)), or a founding administrator. Without a session, only the sign-in page is
+  ([§8.1](08-first-settings.md#app-access)), or a founding administrator. With the option **The whole Discord server, no
+  role needed** on, any member of that server gets in without a role. Without a session, only the sign-in page is
   visible.
 - **The API's automatic documentation is closed**: nothing describes the API to a visitor.
 - **Guests** see read-only, thirty days at most without an extension

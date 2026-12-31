@@ -97,6 +97,7 @@ def test_lire_gardes(monkeypatch):
     monkeypatch.setattr(acces, "_app_access_role_ids", lecture(PORTE))
     monkeypatch.setattr(acces, "_amis_role_ids", lecture(AMIS))
     monkeypatch.setattr(acces, "_roles_amies", lecture(AMIES))
+    monkeypatch.setattr(acces, "acces_serveur_ouvert", lecture(False))
     rattachees: list[int] = []
 
     async def resoudre(db, roles):

@@ -29,6 +29,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy.dialects import postgresql
 
 import app.agenda as agenda
+from app import auth
 from app.config import settings
 from app.models import Event, OccurrenceOverride, Presence, Profile, RoleCapability
 
@@ -204,6 +205,7 @@ def _rep(ev, jour, etat, pid=ID_PILOTE):
 
 
 def _reglages(monkeypatch):
+    monkeypatch.setattr(auth, "_acces_serveur_cache", False)   # l'ouverture à tout le serveur éteinte
     monkeypatch.setattr(settings, "BASE_URL", "https://" + HOTE + "/")
     monkeypatch.setattr(settings, "ADMIN_IDS", str(ID_ADMIN))
     monkeypatch.setattr(settings, "ADMINS_NOMMES", frozenset())

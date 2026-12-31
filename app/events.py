@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import effectif
 from app.auth import get_current_user
+from app.auth import entrant_sans_role
 from app.capabilities import can_create_event, can_edit_event, est_invite, has_capability, is_admin
 from app.command import journal
 from app.config import settings
@@ -291,24 +292,39 @@ def _schedule_delete_event_messages_safe(pairs: list[tuple[str, str]]) -> None:
 # --- Helpers de sérialisation -----------------------------------------------
 
 
-async def prive_cache_pour(db: AsyncSession, *, invite: bool, admin: bool, roles: list[str]) -> bool:
+async def prive_cache_pour(
+    db: AsyncSession, *, invite: bool, admin: bool, roles: list[str], profile_id=None
+) -> bool:
     """Lot « Mon agenda » (`rr-v1.3.0+63`) : la règle des évènements privés, hors de toute session -- le flux d'un
     pilote la joue sur les rôles de son profil (`roles_snapshot`). Oui pour l'invité ; jamais pour un administrateur ;
-    sinon, oui si l'un des `roles` porte la capacité `planif.ami`."""
+    sinon, oui si l'un des `roles` porte la capacité `planif.ami`, ou pour un entrant sans rôle
+    (lot « L'accès de tout le serveur » ; `profile_id` dit ses escadrilles, absent : aucune)."""
     if invite:
         return True
     if admin:
         return False
-    return await has_capability(db, roles, "planif.ami")
+    if await has_capability(db, roles, "planif.ami"):
+        return True
+    return await entrant_sans_role(db, profile_id, roles)
 
 
 async def _prive_cache(db: AsyncSession, user: dict) -> bool:
     """Lot « L'évènement privé » (E5) : les évènements privés sont-ils cachés à `user` ?
     Oui pour l'invité ; jamais pour un administrateur ; sinon, oui s'il porte un rôle de la
-    capacité `planif.ami`. Calculée une fois par requête."""
+    capacité `planif.ami` ou s'il n'entre que par l'ouverture à tout le serveur. Calculée une fois
+    par requête."""
     if est_invite(user):
         return True
-    return await prive_cache_pour(db, invite=False, admin=is_admin(user), roles=user.get("roles", []))
+    return await prive_cache_pour(
+        db, invite=False, admin=is_admin(user), roles=user.get("roles", []), profile_id=user["id"]
+    )
+
+
+async def _refuser_prive_sans_role(db: AsyncSession, user: dict, prive: Optional[bool]) -> None:
+    """Lot « L'accès de tout le serveur » : un entrant sans rôle ne crée ni ne rend privé un
+    évènement -- il ne pourrait plus le lire. À jouer avant toute écriture."""
+    if prive and await entrant_sans_role(db, user["id"], user.get("roles", [])):
+        raise HTTPException(status_code=403, detail="Un évènement privé demande un rôle ou une escadrille.")
 
 
 async def _amies_de(db: AsyncSession, event_id: UUID) -> list[int]:
@@ -711,6 +727,7 @@ async def create_event(
 ):
     if not await can_create_event(db, user):
         raise HTTPException(status_code=403, detail="Droit de création d'évènement requis")
+    await _refuser_prive_sans_role(db, user, body.prive)
 
     start_at_utc = body.start_at.astimezone(UTC)
     recurrence_dict = (
@@ -783,6 +800,7 @@ async def patch_event(
         raise HTTPException(
             status_code=403, detail="Droit insuffisant pour modifier cet évènement"
         )
+    await _refuser_prive_sans_role(db, user, body.prive)
 
     provided = body.model_dump(exclude_unset=True)
 

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent, crests
-from app.auth import get_current_user
+from app.auth import acces_serveur_ouvert, entrant_sans_role, get_current_user
 from app.capabilities import (
     can_create_event,
     est_invite,
@@ -136,6 +136,9 @@ async def read_me(
         capabilities.append("event.edit_any")
     if is_admin(user) and "debrief.access" not in capabilities:
         capabilities.append("debrief.access")
+    # Lot « L'accès de tout le serveur » : le module Escadre suit la porte d'entrée.
+    if not invite and "debrief.access" not in capabilities and await acces_serveur_ouvert(db):
+        capabilities.append("debrief.access")
     if is_admin(user) and "agent.pilot" not in capabilities:   # rr-v1.3.0+61 : même patron que `debrief.access`
         capabilities.append("agent.pilot")
     if await has_command_access(db, user) and "command.access" not in capabilities:
@@ -221,6 +224,9 @@ async def read_me(
         "tuiles_partagees": settings.TILES_SHARED,
         # Lot « Les escadrilles amies » : `[{id, designation}]`, vide pour l'invité.
         "escadrilles_amies": amies,
+        # Lot « L'accès de tout le serveur » : l'éditeur propose-t-il « Évènement privé » ?
+        # Faux pour l'invité et pour qui n'entre que par l'ouverture à tout le serveur.
+        "evenement_prive": not invite and not await entrant_sans_role(db, user["id"], roles),
     }
 
 

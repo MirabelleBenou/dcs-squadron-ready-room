@@ -327,7 +327,7 @@ def test_appel_reserve_seule_lue_et_appliquee(monkeypatch):
     async def vide(db=None):
         return set()
 
-    async def entrants(db, connus, lus, porte):
+    async def entrants(db, connus, lus, porte, ouvert):
         entrants_vus.append((dict(connus), dict(lus)))
         return [], None
 
@@ -343,6 +343,11 @@ def test_appel_reserve_seule_lue_et_appliquee(monkeypatch):
     monkeypatch.setattr(appel, "_app_access_role_ids", vide)
     monkeypatch.setattr(appel, "_amis_role_ids", vide)
     monkeypatch.setattr(appel, "_roles_amies", vide)
+
+    async def eteinte(db):
+        return False
+
+    monkeypatch.setattr(appel, "acces_serveur_ouvert", eteinte)
     monkeypatch.setattr(appel, "_entrants", entrants)
     monkeypatch.setattr(appel, "appliquer_roles", appliquer)
     cr = asyncio.run(appel._appel("test"))

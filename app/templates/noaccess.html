@@ -44,6 +44,8 @@
     <p>{{ t.noaccess_non_membre|safe }}</p>
     {% elif motif == "sans_role" %}
     <p>{{ t.noaccess_sans_role|safe }}</p>
+    {% elif motif == "reglement" %}
+    <p>{{ t.noaccess_reglement|safe }}</p>
     {% endif %}
     <p>{{ t.noaccess_mauvais_compte|safe }}</p>
     {% if commande %}

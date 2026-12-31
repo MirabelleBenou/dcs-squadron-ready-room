@@ -13,7 +13,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import _app_access_role_ids
+from app.auth import _app_access_role_ids, acces_serveur_ouvert
 from app.capabilities import _amis_role_ids, _roles_amies
 from app.config import settings
 from app.models import AccountCapability, Profile, RoleCapability, Squadron, SquadronMembership
@@ -49,7 +49,13 @@ def diagnostic(pid: int, roles: list[str], archive: bool, etat: dict) -> list[di
 
     Lot « rr-socle-proprete » (v1.0111) : plus de repli `.env` -- la base fait
     autorité ; muette, l'accès et la création d'évènements ne s'ouvrent à personne
-    (hors administrateur)."""
+    (hors administrateur).
+
+    Lot « L'accès de tout le serveur » : `serveur` (l'option allumée), `amis`, `amies` et
+    `escadrilles` (les rôles des escadrilles actives de l'escadre) ; absents : éteinte. La source
+    `serveur` ne se dit que si aucun autre chemin n'ouvre le droit : l'entrée et le module Escadre
+    pour une fiche non archivée (ou un porteur d'un rôle de la porte, pour l'Escadre), la création
+    d'évènements de même, sauf ami et pilote d'escadrille amie."""
     admin = str(pid) in {str(a) for a in etat["admins"]}
     portes = sorted(str(r) for r in roles)
 
@@ -62,6 +68,15 @@ def diagnostic(pid: int, roles: list[str], archive: bool, etat: dict) -> list[di
 
     def compte(droit: str) -> bool:
         return str(pid) in {str(p) for p in etat["comptes_par_droit"].get(droit, ())}
+
+    ouvert = bool(etat.get("serveur"))
+
+    def pilote_amie() -> bool:
+        return (
+            un_role(etat.get("amies", ())) is not None
+            and un_role(etat["app_roles"]) is None
+            and un_role(etat.get("escadrilles", ())) is None
+        )
 
     def source(droit: str) -> Optional[dict]:
         if droit == "relances.destinataire":
@@ -78,7 +93,7 @@ def diagnostic(pid: int, roles: list[str], archive: bool, etat: dict) -> list[di
         if droit == "app.access":
             r = un_role(etat["app_roles"])
             if r is None:
-                return None
+                return {"type": "serveur"} if ouvert and not archive else None
             return {"type": "role", "role_id": r}
         if droit == "command.access":
             r = role_par_droit(droit)
@@ -92,9 +107,17 @@ def diagnostic(pid: int, roles: list[str], archive: bool, etat: dict) -> list[di
             r = role_par_droit(droit)
             if r is not None:
                 return {"type": "role", "role_id": r}
-            return {"type": "compte"} if compte(droit) else None
+            if compte(droit):
+                return {"type": "compte"}
+            if ouvert and not archive and un_role(etat.get("amis", ())) is None and not pilote_amie():
+                return {"type": "serveur"}
+            return None
         r = role_par_droit(droit)
-        return {"type": "role", "role_id": r} if r is not None else None
+        if r is not None:
+            return {"type": "role", "role_id": r}
+        if droit == "debrief.access" and ouvert and (not archive or un_role(etat["app_roles"]) is not None):
+            return {"type": "serveur"}
+        return None
 
     out = []
     for droit in DROITS:
@@ -140,7 +163,26 @@ async def lire_etat(db: AsyncSession, pid: int) -> dict:
             .limit(1)
         )
     ).scalar_one_or_none()
+    ouvert = await acces_serveur_ouvert(db)
+    escadrilles: set = set()
+    if ouvert:
+        escadrilles = {
+            str(r)
+            for r in (
+                await db.execute(
+                    select(Squadron.discord_role_id).where(
+                        Squadron.status == "actif",
+                        Squadron.amie.is_(False),
+                        Squadron.discord_role_id.is_not(None),
+                    )
+                )
+            ).scalars().all()
+        }
     return {
+        "serveur": ouvert,
+        "amis": await _amis_role_ids(db) if ouvert else set(),
+        "amies": await _roles_amies(db) if ouvert else set(),
+        "escadrilles": escadrilles,
         "admins": settings.admin_ids_set,
         "app_roles": set(app_roles),
         "roles_par_droit": roles_par_droit,
@@ -150,11 +192,13 @@ async def lire_etat(db: AsyncSession, pid: int) -> dict:
 
 
 # Lot « rr-diag-garde-free-agent » : ce qui garde la fiche d'un membre sans escadrille.
-def gardes(pid: int, roles, admins, porte, amis, amies) -> list[dict]:
+def gardes(pid: int, roles, admins, porte, amis, amies, ouvert: bool = False) -> list[dict]:
     """TOUT ce qui garde la fiche du profil `pid` à l'appel : `{"type": "admin"}`,
     puis, pour chaque rôle de `sorted(roles)`, une seule entrée `{"type", "role_id"}`
     par le premier cas vrai -- `acces` (`porte`), `ami` (`amis`), `amie` (`amies`).
-    Pure ; liste vide = rien ne la garde (même verdict que `appel.peut_entrer`)."""
+    Pure ; liste vide = rien ne la garde (même verdict que `appel.peut_entrer`). Lot « L'accès de
+    tout le serveur » : option allumée (`ouvert`) et rien d'autre, `{"type": "serveur"}` -- l'appel
+    garde la fiche d'un membre du serveur."""
     out: list[dict] = []
     if str(pid) in {str(a) for a in admins}:
         out.append({"type": "admin"})
@@ -165,6 +209,8 @@ def gardes(pid: int, roles, admins, porte, amis, amies) -> list[dict]:
             out.append({"type": "ami", "role_id": r})
         elif r in amies:
             out.append({"type": "amie", "role_id": r})
+    if ouvert and not out:
+        out.append({"type": "serveur"})
     return out
 
 
@@ -197,4 +243,5 @@ async def lire_gardes(db: AsyncSession, profil: Profile, roles: list[str]) -> Op
         await _app_access_role_ids(db),
         await _amis_role_ids(db),
         await _roles_amies(db),
+        await acces_serveur_ouvert(db),
     )

@@ -1262,6 +1262,7 @@ const I18N = {
     cc_rights_no_member:"aucun membre",
     cc_rights_plan_title:"Édition des évènements du planning",
     cc_rights_plan_hint:"Qui peut créer des évènements. Par rôle du serveur Discord, ou personne par personne. <b>Chacun modifie ensuite ce qu'il a créé</b> — modifier l'évènement d'un autre est un droit distinct, plus bas.",
+    cc_rights_plan_hint_ouvert:"Tout le monde peut créer des évènements en ce moment, par « Accès à l'application », sauf les amis. Les rôles et personnes ci-dessous garderont ce droit si l'option s'éteint. <b>Chacun modifie ensuite ce qu'il a créé</b> — modifier l'évènement d'un autre est un droit distinct, plus bas.",
     cc_rights_plan_by_role:"Par rôle Discord",
     cc_rights_plan_by_person:"Nominativement",
     cc_rights_plan_none:"Aucun",
@@ -1271,10 +1272,25 @@ const I18N = {
     cc_rights_choose:"choisir",
     cc_rights_conn_title:"Accès à l'application",
     cc_rights_conn_hint:"Les rôles Discord qui ouvrent la connexion. Un membre qui n'en porte aucun ne peut pas entrer. Les administrateurs entrent toujours, quels que soient leurs rôles.",
+    cc_rights_conn_hint_ouvert:"Tout le serveur Discord entre en ce moment. Les rôles ci-dessous garderont leur accès si l'option s'éteint.",
+    cc_rights_srv_case:"Tout le serveur Discord, sans rôle",
+    cc_rights_srv_ouvert:"Ouvert à tous",
+    cc_rights_srv_hint:"Ouvre la Ready Room et le module Escadre à tout membre du serveur. Il devient Free Agent, sauf s'il porte le rôle d'une escadrille.",
+    cc_rights_srv_entres_one:" <b>{n} personne</b> sans rôle à l'effectif.",
+    cc_rights_srv_entres_many:" <b>{n} personnes</b> sans rôle à l'effectif.",
+    cc_rights_srv_ouvrir_titre:"Ouvrir à tout le serveur Discord ?",
+    cc_rights_srv_ouvrir_texte:"Toute personne qui rejoint le serveur entre à l'effectif comme Free Agent. Elle pourra lire le planning, les vols et les noms des pilotes, répondre aux évènements, en créer et déposer des vols. Ni le Centre, ni les évènements privés. L'effet est <b>immédiat</b>.",
+    cc_rights_srv_ouvrir_ok:"Ouvrir",
+    cc_rights_srv_fermer_titre:"Fermer à ceux qui n'ont pas de rôle ?",
+    cc_rights_srv_fermer_texte:"Seuls les rôles de cette boîte ouvriront la connexion.",
+    cc_rights_srv_fermer_impact_one:" <b>{n} personne</b> sans rôle ne pourrait plus entrer ; sa fiche passe aux Archives.",
+    cc_rights_srv_fermer_impact_many:" <b>{n} personnes</b> sans rôle ne pourraient plus entrer ; leurs fiches passent aux Archives.",
+    cc_rights_srv_fermer_ok:"Fermer",
     cc_rights_conn_effect:"Un retrait prend effet immédiatement : la personne retombe sur la page de garde à son geste suivant. Le remettre la fait rentrer aussitôt.",
     cc_rights_conn_src_app:"Géré ici.",
     cc_rights_debrief_title:"Accès au module Escadre",
     cc_rights_debrief_hint:"Les porteurs de ces rôles entrent dans le module Escadre, en plus des administrateurs, qui y entrent toujours.",
+    cc_rights_debrief_hint_ouvert:"Tout membre du serveur Discord entre en ce moment, par « Accès à l'application ». Ces rôles garderont leur accès si l'option s'éteint.",
     cc_rights_debrief_reload_hint:"Un octroi ne prend effet qu'au rechargement de la page — pas immédiatement, à la différence de l'accès à l'application.",
     // rr-v1.3.0+61 : le droit « Piloter l'agent » (capacité agent.pilot) : /rr-agent sur Discord et les ordres de l'onglet Serveur DCS.
     cc_rights_agent_title:"Piloter l'agent",
@@ -1496,6 +1512,7 @@ const I18N = {
     cc_diag_fa_ami:"rôle « {role} » (rôle ami)",
     cc_diag_fa_amie:"rôle « {role} » (escadrille amie)",
     cc_diag_fa_aucun:"Sans escadrille, et aucun rôle ne garde cette fiche : le prochain appel l'archive.",
+    cc_diag_src_serveur:"par l'ouverture à tout le serveur Discord",
     cc_diag_col_droit:"Droit",
     cc_diag_col_accorde:"Accordé",
     cc_diag_col_par:"Par",
@@ -1553,6 +1570,7 @@ const I18N = {
     cc_jr_a_rights_chef_role:"Rôle des chefs",
     cc_jr_a_rights_event_editors:"Éditeurs du planning",
     cc_jr_a_rights_app_access:"Accès à l'application",
+    cc_jr_a_rights_server_access:"Accès de tout le serveur Discord",
     cc_jr_a_rights_debrief_access:"Accès à l'Escadre",
     cc_jr_a_rights_agent_pilot:"Piloter l'agent",
     cc_jr_a_rights_relances:"Destinataires des relances",
@@ -3221,6 +3239,7 @@ const I18N = {
     cc_rights_no_member:"no member",
     cc_rights_plan_title:"Planning event editing",
     cc_rights_plan_hint:"Who can create events. By Discord server role, or person by person. <b>Each person then edits what they created</b> — editing someone else's event is a separate right, further below.",
+    cc_rights_plan_hint_ouvert:"Everyone can create events right now, through “Application access”, except friends. The roles and people below keep this right if the option is turned off. <b>Each person then edits what they created</b> — editing someone else's event is a separate right, further below.",
     cc_rights_plan_by_role:"By Discord role",
     cc_rights_plan_by_person:"By name",
     cc_rights_plan_none:"None",
@@ -3230,10 +3249,25 @@ const I18N = {
     cc_rights_choose:"choose",
     cc_rights_conn_title:"Application access",
     cc_rights_conn_hint:"The Discord roles that open the connection. A member with none of them can't get in. Administrators always get in, whatever their roles.",
+    cc_rights_conn_hint_ouvert:"The whole Discord server can enter right now. The roles below keep their access if the option is turned off.",
+    cc_rights_srv_case:"The whole Discord server, no role needed",
+    cc_rights_srv_ouvert:"Open to all",
+    cc_rights_srv_hint:"Opens the Ready Room and the Wing module to every member of the server. They become a Free Agent, unless they hold a squadron's role.",
+    cc_rights_srv_entres_one:" <b>{n} person</b> without a role on the roster.",
+    cc_rights_srv_entres_many:" <b>{n} people</b> without a role on the roster.",
+    cc_rights_srv_ouvrir_titre:"Open to the whole Discord server?",
+    cc_rights_srv_ouvrir_texte:"Anyone who joins the server joins the roster as a Free Agent. They will be able to read the schedule, the flights and the pilots' names, answer events, create them and upload flights. No Command Center, no private events. The effect is <b>immediate</b>.",
+    cc_rights_srv_ouvrir_ok:"Open",
+    cc_rights_srv_fermer_titre:"Close to those without a role?",
+    cc_rights_srv_fermer_texte:"Only the roles in this box will open sign-in.",
+    cc_rights_srv_fermer_impact_one:" <b>{n} person</b> without a role could no longer enter; their record moves to the Archives.",
+    cc_rights_srv_fermer_impact_many:" <b>{n} people</b> without a role could no longer enter; their records move to the Archives.",
+    cc_rights_srv_fermer_ok:"Close",
     cc_rights_conn_effect:"A removal takes effect immediately: the person lands back on the sign-in page on their next action. Adding it back lets them straight back in.",
     cc_rights_conn_src_app:"Managed here.",
     cc_rights_debrief_title:"Access to the Wing module",
     cc_rights_debrief_hint:"Holders of these roles enter the Wing module, in addition to administrators, who always enter.",
+    cc_rights_debrief_hint_ouvert:"Every member of the Discord server can enter right now, through “Application access”. These roles keep their access if the option is turned off.",
     cc_rights_debrief_reload_hint:"A grant only takes effect on page reload — not immediately, unlike application access.",
     // rr-v1.3.0+61: the "Agent control" right (capability agent.pilot): /rr-agent on Discord and the orders of the DCS server tab.
     cc_rights_agent_title:"Agent control",
@@ -3453,6 +3487,7 @@ const I18N = {
     cc_diag_fa_ami:"role “{role}” (friend role)",
     cc_diag_fa_amie:"role “{role}” (friendly squadron)",
     cc_diag_fa_aucun:"No squadron, and no role keeps this record: the next roll call archives it.",
+    cc_diag_src_serveur:"through the opening to the whole Discord server",
     cc_diag_col_droit:"Right",
     cc_diag_col_accorde:"Granted",
     cc_diag_col_par:"Through",
@@ -3509,6 +3544,7 @@ const I18N = {
     cc_jr_a_rights_chef_role:"Leaders' role",
     cc_jr_a_rights_event_editors:"Planning editors",
     cc_jr_a_rights_app_access:"App access",
+    cc_jr_a_rights_server_access:"Whole Discord server access",
     cc_jr_a_rights_debrief_access:"Wing access",
     cc_jr_a_rights_agent_pilot:"Agent control",
     cc_jr_a_rights_relances:"Reminder recipients",
@@ -5001,7 +5037,8 @@ function ccFoldResume(id){
     case "blk-plan":
       return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.event_editors)), ccSumOmis("cc_sum_comptes", nbComptes(d.event_editors))]) : "";
     case "blk-conn":
-      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.app_access))]) : "";
+      // Lot « L'accès de tout le serveur » : la boîte repliée le dit aussi.
+      return d ? aucun([ccSumOmis("cc_sum_roles", nbRoles(d.app_access)), d.server_access && d.server_access.actif ? t("cc_rights_srv_ouvert") : ""]) : "";
     case "blk-invites":
       return invitesLoadState === "ready" ? aucun([ccSumOmis("cc_sum_invites", INVITES.length)]) : "";
     case "blk-debrief":
@@ -7490,6 +7527,11 @@ async function openDayModal(dateStr){
 // Lot « Les escadrilles amies » : sous la case privée, une case par escadrille amie (`ME.escadrilles_amies`),
 // visible seulement si la case privée est cochée et la liste non vide ; pré-cochée depuis `event.amies`.
 let editPrefillAmies = [];   // les admissions de la série ouverte en modification : celles que le formulaire ne connaît pas sont gardées
+// Lot « L'accès de tout le serveur » : qui n'entre que par l'ouverture à tout le serveur ne fait pas
+// d'évènement privé (`/api/me`, `evenement_prive`) : l'éditeur ne montre alors ni la case, ni sa note,
+// ni les escadrilles amies.
+function evenementPrivePermis(){ return !(ME && ME.evenement_prive === false); }
+
 function amiesFormHtml(p){
   const liste = (ME && ME.escadrilles_amies) || [];
   if(!liste.length) return "";
@@ -7582,8 +7624,8 @@ function buildEventFormHTML(prefill, withDateRecurrence){
         <div class="form-field"><label>${t('field_time')} <span class="fuseau-nom">(${escapeHtml(fuseauEscadre())})</span></label><input type="time" id="f-time" value="${escapeAttr(p.time||"21:00")}"></div>
       </div>
       <div class="form-hint" id="f-chez-vous"></div>
-      <div class="form-field field-checkbox"><label><input type="checkbox" id="f-prive"${p.prive?" checked":""}> ${t('field_prive')}</label></div>
-      ${amiesFormHtml(p)}
+      ${evenementPrivePermis() ? `<div class="form-field field-checkbox"><label><input type="checkbox" id="f-prive"${p.prive?" checked":""}> ${t('field_prive')}</label></div>
+      ${amiesFormHtml(p)}` : ""}
     </div>
     <div class="form-group">
       <div class="form-group-title">${t('form_group_recurrence')}</div>
@@ -7610,7 +7652,7 @@ function buildEventFormHTML(prefill, withDateRecurrence){
         </div>
       </div>
     </div>`;
-  } else if(typeof p.prive === "boolean"){
+  } else if(typeof p.prive === "boolean" && evenementPrivePermis()){
     html += `<div class="form-group"><div class="form-group-title">${t('form_group_quand')}</div><div class="form-hint" id="f-prive-note">${t(p.prive ? 'prive_note_occurrence_oui' : 'prive_note_occurrence_non')}</div></div>`;
   }
 
@@ -7929,12 +7971,17 @@ async function submitEventForm(){
       body.recurrence = null;
     }
     // Lot « L'évènement privé » (F1) : la case, pour toute la série.
-    body.prive = $("#f-prive").checked;
-    // Lot « Les escadrilles amies » : les amies admises, `[]` quand la case privée est décochée.
-    // Les admissions que le formulaire ne connaît pas (une amie marquée pendant la session) sont gardées.
-    const connues = ((ME && ME.escadrilles_amies) || []).map(a => a.id);
-    const inconnues = (editPrefillAmies || []).map(Number).filter(i => !connues.includes(i));
-    body.amies = body.prive ? $$(".f-amie:checked").map(c => parseInt(c.value, 10)).concat(inconnues) : [];
+    // Lot « L'accès de tout le serveur » : sans la case (`evenement_prive` faux), une création envoie
+    // `prive` faux et une modification n'en dit rien.
+    const casePrive = $("#f-prive");
+    if(casePrive || currentModalMode !== "edit"){
+      body.prive = !!(casePrive && casePrive.checked);
+      // Lot « Les escadrilles amies » : les amies admises, `[]` quand la case privée est décochée.
+      // Les admissions que le formulaire ne connaît pas (une amie marquée pendant la session) sont gardées.
+      const connues = ((ME && ME.escadrilles_amies) || []).map(a => a.id);
+      const inconnues = (editPrefillAmies || []).map(Number).filter(i => !connues.includes(i));
+      body.amies = body.prive ? $$(".f-amie:checked").map(c => parseInt(c.value, 10)).concat(inconnues) : [];
+    }
   }
 
   // Lot « Les finitions de l'édition » (v1.0103, ARC-14) : le bouton attend la réponse du serveur (pas de doublon
@@ -18697,6 +18744,7 @@ function commandAccesSourceText(s){
   if(!s) return t("cc_diag_s_aucun");
   if(s.type === "role") return escFill(t("cc_diag_s_role"), {role: ccRoleName(s.role_id)});
   if(s.type === "adjoint") return escFill(t("cc_diag_s_adjoint"), {escadrille: s.escadrille});
+  if(s.type === "serveur") return t("cc_diag_src_serveur");   // lot « L'accès de tout le serveur »
   return t("cc_diag_s_" + s.type);   // admin · compte
 }
 
@@ -18736,6 +18784,7 @@ function commandAccesHtml(){
     if(d.free_agent){
       const raisons = d.free_agent.map(g => g.type === "admin"
         ? escapeHtml(t("cc_diag_s_admin"))
+        : g.type === "serveur" ? escapeHtml(t("cc_rights_srv_case"))
         : escFill(escapeHtml(t("cc_diag_fa_" + g.type)), {role: escapeHtml(ccRoleName(g.role_id))})).join(" · ");
       libre = `<div class="cc-note">${raisons ? escFill(escapeHtml(t("cc_diag_fa")), {raisons}) : escapeHtml(t("cc_diag_fa_aucun"))}</div>`;
     }
@@ -18868,6 +18917,10 @@ let commandRightsConnArmed = null;  // id du rôle d'accès armé pour retrait, 
 let commandRightsConnEnCours = false; // Addendum 1 (A1) : vrai du clic sur « Appliquer » de la note de retrait à l'issue de l'appel
 let commandRightsEnCours = false;     // Addendum 1 (A1) : idem pour la note de confirmation de `showCommandRightsNote` (`cc-confirm`)
 let commandRightsConnErreur = null; // Lot « Le Centre au doigt et à la charte » (R5) : le refus du serveur, dans la note ; remis à null à chaque armement, annulation ou succès
+// Lot « L'accès de tout le serveur » : la note de la case « Tout le serveur Discord ».
+let commandRightsSrvArmed = null;     // null, ou la valeur demandée : true (ouvrir) | false (fermer)
+let commandRightsSrvEnCours = false;  // du clic sur « Ouvrir » / « Fermer » à la réponse du serveur
+let commandRightsSrvErreur = null;    // le refus du serveur, dans la note
 let commandRightsNoteCourante = null; // {titre, text, deny} de la note de confirmation ouverte, pour la redessiner avec un refus
 
 async function loadCommandRights(){
@@ -18876,6 +18929,8 @@ async function loadCommandRights(){
   commandRightsError = null;
   commandRightsAddMode = null;
   commandRightsConnArmed = null;
+  commandRightsSrvArmed = null;
+  commandRightsSrvErreur = null;
   COMMAND_RIGHTS_DIRECTORY = null;
   renderCommandRights();
   try {
@@ -19324,6 +19379,7 @@ function renderCommandRights(){
   $("#blk-conn").classList.toggle("hidden", !admin);
   if(admin){
     renderConnBlock(data);
+    renderServerAccess(data);
   }
 
   // Lot « L'accès invité » (R12) : #blk-invites, entre #blk-conn et #blk-debrief.
@@ -19728,6 +19784,86 @@ function renderConnBlock(data){
   renderConnNotes(data, aa, squadronByRole);
 }
 
+// Lot « L'accès de tout le serveur » : une phrase de boîte, selon que l'option est allumée. La clé
+// se pose sur l'élément, pour que le changement de langue la relise.
+function ccPhraseServeur(sel, cle, ouvert, html){
+  const el = $(sel);
+  if(!el) return;
+  const k = ouvert ? cle + "_ouvert" : cle;
+  if(html){ el.dataset.i18nHtml = k; el.innerHTML = t(k); }
+  else { el.dataset.i18n = k; el.textContent = t(k); }
+}
+
+// La case « Tout le serveur Discord, sans rôle » : son état enregistré, le nombre d'entrés, la note de
+// confirmation. `server_access` absent vaut éteinte.
+function renderServerAccess(data){
+  const sa = data.server_access || {actif:false, entres:0};
+  const ouvert = !!sa.actif;
+  ccPhraseServeur("#conn-hint", "cc_rights_conn_hint", ouvert);
+  ccPhraseServeur("#debrief-hint", "cc_rights_debrief_hint", ouvert);
+  ccPhraseServeur("#plan-hint", "cc_rights_plan_hint", ouvert, true);
+  $("#conn-srv-case").checked = ouvert;
+  $("#conn-srv-pill").classList.toggle("hidden", !ouvert);
+  const n = ouvert ? (sa.entres || 0) : 0;
+  $("#conn-srv-entres").innerHTML = n ? t(n === 1 ? "cc_rights_srv_entres_one" : "cc_rights_srv_entres_many").replace("{n}", n) : "";
+
+  const zone = $("#conn-srv-note");
+  const ouvrir = commandRightsSrvArmed;
+  if(ouvrir == null){ zone.innerHTML = ""; return; }
+  let texte = t(ouvrir ? "cc_rights_srv_ouvrir_texte" : "cc_rights_srv_fermer_texte");
+  if(!ouvrir){
+    const perdus = sa.entres || 0;
+    if(perdus) texte += t(perdus === 1 ? "cc_rights_srv_fermer_impact_one" : "cc_rights_srv_fermer_impact_many").replace("{n}", perdus);
+    texte += t("cc_rights_conn_immediate");
+  }
+  zone.innerHTML = ccConfirmHtml({
+    titre: t(ouvrir ? "cc_rights_srv_ouvrir_titre" : "cc_rights_srv_fermer_titre"), texte, danger: true,
+    err: commandRightsSrvErreur, occupe: commandRightsSrvEnCours,
+    annuler: "srv-cancel", ok: "srv-confirm", libelle: t(ouvrir ? "cc_rights_srv_ouvrir_ok" : "cc_rights_srv_fermer_ok"),
+  });
+}
+
+function ccFocusNoteServeur(){
+  const note = $("#conn-srv-note .rr-confirm");
+  if(note){ note.tabIndex = -1; note.focus(); }
+}
+
+// Cocher ou décocher n'écrit rien : la case garde l'état enregistré, la note de confirmation s'ouvre
+// (une seule note armée dans la boîte). Un second clic la referme.
+function demanderAccesServeur(cb){
+  const enregistre = !!(COMMAND_RIGHTS.server_access && COMMAND_RIGHTS.server_access.actif);
+  cb.checked = enregistre;
+  if(commandRightsSrvEnCours || commandRightsConnEnCours) return;
+  commandRightsConnArmed = null;
+  commandRightsConnErreur = null;
+  commandRightsSrvErreur = null;
+  commandRightsSrvArmed = commandRightsSrvArmed == null ? !enregistre : null;
+  renderCommandRights();
+  ccFocusNoteServeur();
+}
+
+async function confirmerAccesServeur(){
+  const actif = commandRightsSrvArmed;
+  if(actif == null || commandRightsSrvEnCours) return;
+  commandRightsSrvErreur = null;
+  commandRightsSrvEnCours = true;
+  try {
+    await apiFetch("/api/command/rights/server-access", {
+      method:"PUT", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({actif}),
+    });
+    commandRightsSrvEnCours = false;
+    await loadCommandRights();   // referme la note
+    const cb = $("#conn-srv-case");
+    if(cb) cb.focus();
+  } catch(err){
+    commandRightsSrvEnCours = false;
+    commandRightsSrvErreur = err.message || t("error_generic");
+    renderCommandRights();
+    ccFocusNoteServeur();
+  }
+}
+
 // Zone de notes du bloc 4 : confirmation armée d'un retrait, le cas
 // échéant. Zone LOCALE au bloc (#conn-notes), distincte de #role-notes et #cmd-notes
 // (blocs 1/2, mécanisme de set-chef/set-rolechef) -- éviter qu'une
@@ -19797,6 +19933,7 @@ function wireCommandRightsEvents(){
   view.dataset.wired = "1";
 
   view.addEventListener("change", e=>{
+    if(e.target.id === "conn-srv-case"){ demanderAccesServeur(e.target); return; }
     const sel = e.target.closest("select.cc-set"); if(!sel) return;
     const act = sel.dataset.act;
     const value = sel.value || null;
@@ -20090,7 +20227,17 @@ function wireCommandRightsEvents(){
     // Annuler). Aucun appel réseau avant confirmation. Reclique sur la
     // même puce : désarme (toggle), même patron que le "arme" de la
     // maquette.
+    if(act === "srv-cancel"){
+      if(commandRightsSrvEnCours) return;
+      commandRightsSrvArmed = null; commandRightsSrvErreur = null;
+      renderCommandRights();
+      $("#conn-srv-case").focus();
+      return;
+    }
+    if(act === "srv-confirm"){ ccConfirmOccupe(b); confirmerAccesServeur(); return; }
     if(act === "rm-conn"){
+      if(commandRightsSrvEnCours) return;
+      commandRightsSrvArmed = null; commandRightsSrvErreur = null;
       const aa = COMMAND_RIGHTS.app_access || {role_ids:[]};
       const roleIds = aa.role_ids || [];
       const roleId = roleIds[+b.dataset.i];
@@ -23289,6 +23436,8 @@ function commandJrValeur(champ, v, objet){
   // Lot « Les escadrilles amies » : la marque se lit « Amie », comme la colonne Statut.
   if(champ === "amie") return v ? t("cc_sqn_status_amie") : "—";
   if(champ === "reserve") return v ? t("cc_sqn_status_reserve") : "—";
+  // Lot « L'accès de tout le serveur » : l'option se lit « Activé » / « Désactivé ».
+  if(champ === "actif") return t(v ? "cc_cfg_oui" : "cc_cfg_non");
   if(/role_ids?$/.test(champ)) return ccRoleName(v);
   // Lot « La plume » §6 : la catégorie forcée d'un type, dans la langue de l'écran.
   if(champ === "categorie") return catLabel(String(v));
@@ -23297,7 +23446,7 @@ function commandJrValeur(champ, v, objet){
 
 function commandJrLigneHtml(l, objet){
   // Lot « L'accès invité » : le champ `jusqua` des invitations réemploie la colonne « Jusqu'au ».
-  const lib = escapeHtml(t(l.champ === "jusqua" ? "cc_inv_col_jusqua" : (l.champ === "amie" ? "cc_sqn_amie" : (l.champ === "reserve" ? "cc_sqn_reserve" : "cc_jr_f_" + l.champ))));   // lot « Les escadrilles amies » : la marque réemploie « Escadrille amie »
+  const lib = escapeHtml(t(l.champ === "jusqua" ? "cc_inv_col_jusqua" : (l.champ === "amie" ? "cc_sqn_amie" : (l.champ === "reserve" ? "cc_sqn_reserve" : (l.champ === "actif" ? "cc_jr_f_status" : "cc_jr_f_" + l.champ)))));   // lot « Les escadrilles amies » : la marque réemploie « Escadrille amie »
   if(l.ajoutes || l.retires){
     const plus = (l.ajoutes || []).map(v => "+ " + escapeHtml(commandJrValeur(l.champ, v, objet)));
     const moins = (l.retires || []).map(v => "− " + escapeHtml(commandJrValeur(l.champ, v, objet)));
