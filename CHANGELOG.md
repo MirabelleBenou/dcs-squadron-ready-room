@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**DCS server: automatic pause, and a mission menu**
+- Command Center, DCS server: each instance has an "Automatic pause" setting: DCS setting, never, without players, or on load. It is sent at once, without confirmation. Needs agent RRA-V1.12.0 or later.
+- The server's missions are now in a menu, with one "Load" button.
+- Once an order is done, the instance shows its effect right away, here and on Discord. "Status pending" means the server has not confirmed it yet.
+
 **Operations map: the route of a flight handed over**
 - The planned route also comes from a flight handed over with "Hand over my flight" in Mission Plan. Sharing the whole work as well is no longer needed.
 - When a pilot has filed the same flight twice for a mission, the latest one counts.
