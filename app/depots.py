@@ -1017,7 +1017,7 @@ async def purger_depots(db: AsyncSession, aujourd_hui: date) -> tuple[int, int]:
     gardé, à J−31 effacé) avec leurs fichiers, puis les fichiers sans ligne (la cascade d'un évènement
     supprimé ne les voit pas), enfin les temporaires de `_tmp/` de plus de 24 h. Rend (lignes effacées, fichiers sans ligne
     effacés) ; ne journalise qu'un compte, jamais un nom.
-    Lot « La route prévue » (`rr-v2.0.1+17`) : les routes d'un travail échu dont le jour a une séance se gardent dans la
+    Lot « La route prévue » (`rr-v2.0.1+17`) : les routes d'un travail ou d'un vol remis échu dont le jour a une séance se gardent dans la
     même transaction que son effacement ; une route gardée dont le jour n'a plus de séance s'efface."""
     from app.debrief import routes_seance   # à l'appel : `routes_seance` importe ce module en tête
 

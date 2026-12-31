@@ -535,6 +535,7 @@ const I18N = {
     carte_route_nom:"Route {nom}",
     carte_route_sans_nom:"Route sans nom",
     carte_route_de:"travail de {nom}",
+    carte_route_remis:"remis par {nom}",
     carte_route_choix:"Route de ce vol",
     carte_route_auto:"Automatique",
     carte_route_auto_de:"Auto · {route}",
@@ -2481,6 +2482,7 @@ const I18N = {
     carte_route_nom:"Route {nom}",
     carte_route_sans_nom:"Unnamed route",
     carte_route_de:"{nom}'s work",
+    carte_route_remis:"handed over by {nom}",
     carte_route_choix:"This flight's route",
     carte_route_auto:"Automatic",
     carte_route_auto_de:"Auto · {route}",
@@ -14073,7 +14075,8 @@ function carteRouteParties(r, avecNom){
   const vol = r.cle.slice(r.cle.indexOf("/") + 1).startsWith("r:") ? "" : String(r.vol || "");
   const parties = [vol ? ["carte_route_vol", vol] : r.route ? ["carte_route_nom", r.route] : ["carte_route_sans_nom", ""]];
   if(avecNom && vol && r.route) parties.push(["", r.route]);
-  if(r.par) parties.push(["carte_route_de", callsign(r.par)]);
+  // Lot « La route d'un vol remis » (`rr-v2.0.1+38`) : un vol remis ne se dit pas « travail ».
+  if(r.par) parties.push([r.source === "paquet" ? "carte_route_remis" : "carte_route_de", callsign(r.par)]);
   return parties;
 }
 // Les libellés se calculent une fois par réponse de `/routes` et par langue, pas à chaque redessin de la lecture.

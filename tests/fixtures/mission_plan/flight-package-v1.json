@@ -1,0 +1,189 @@
+{
+ "format": "dcs-flight-package-v1",
+ "createdAt": "2026-01-10T18:00:00.000Z",
+ "createdBy": "HQ",
+ "theatre": "Syria",
+ "sourceMission": {
+  "filename": "model.miz",
+  "fingerprint": "model-fingerprint"
+ },
+ "flights": [
+  {
+   "groupName": "HAMMER",
+   "aircraftType": "Mi-24P",
+   "coalition": "blue",
+   "groupFrequency": {
+    "value": 127.5,
+    "modulation": 0
+   },
+   "route": {
+    "points": {
+     "1": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -35775.77632523654,
+      "y": -268903.87007263256,
+      "alt": 0,
+      "alt_type": "BARO",
+      "speed": 61.11111111111111,
+      "name": "AKROTIRI",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "2": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -22887.793349851854,
+      "y": -279902.3756040451,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "KILO",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "3": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -4541.49256341625,
+      "y": -287970.6294927129,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "LIMA",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "4": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": 14050.256757693365,
+      "y": -299655.87113571283,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "IP NORTH",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     }
+    }
+   },
+   "units": [
+    {
+     "name": "HAMMER-1",
+     "callsign": 101,
+     "liveryId": "AF USSR",
+     "radios": [
+      {
+       "radioIndex": 1,
+       "channels": {
+        "1": 127.5,
+        "2": 135
+       }
+      },
+      {
+       "radioIndex": 2,
+       "channels": {
+        "1": 30
+       }
+      }
+     ],
+     "payload": {
+      "ammo_type": 1,
+      "chaff": 0,
+      "flare": 192,
+      "fuel": 1701,
+      "gun": 100,
+      "pylons": {
+       "1": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       },
+       "2": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "5": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "6": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       }
+      }
+     }
+    },
+    {
+     "name": "HAMMER-2",
+     "callsign": 102,
+     "liveryId": "AF USSR",
+     "radios": [
+      {
+       "radioIndex": 1,
+       "channels": {
+        "1": 127.5,
+        "2": 135
+       }
+      },
+      {
+       "radioIndex": 2,
+       "channels": {
+        "1": 30
+       }
+      }
+     ],
+     "payload": {
+      "ammo_type": 1,
+      "chaff": 0,
+      "flare": 192,
+      "fuel": 1701,
+      "gun": 100,
+      "pylons": {
+       "1": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       },
+       "2": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "5": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "6": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

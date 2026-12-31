@@ -1,0 +1,733 @@
+{
+ "format": "dcs-flight-package-v2",
+ "createdAt": "2026-12-27T20:12:57.522Z",
+ "createdBy": "Flight Configurator",
+ "theatre": "Syria",
+ "flights": [
+  {
+   "groupName": "HAMMER",
+   "coalition": "blue",
+   "groupFrequency": null,
+   "route": {
+    "points": {
+     "1": {
+      "type": "TakeOffParking",
+      "action": "From Parking Area",
+      "x": -35778.63,
+      "y": -268906.12,
+      "alt": 0,
+      "alt_type": "BARO",
+      "speed": 61.11111111111111,
+      "name": "Akrotiri",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      },
+      "airdromeId": 44
+     },
+     "2": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -22887.793349851854,
+      "y": -279902.3756040451,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "KILO",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "3": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -4541.49256341625,
+      "y": -287970.6294927129,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "LIMA",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "4": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": 14050.256757693365,
+      "y": -299655.87113571283,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "IP NORTH",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "5": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": 21362.748532653786,
+      "y": -291848.9274755409,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 50,
+      "name": "DEPOT",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "6": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -35775.77632523654,
+      "y": -268903.87007263256,
+      "alt": 0,
+      "alt_type": "BARO",
+      "speed": 61.11111111111111,
+      "name": "AKROTIRI",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     }
+    },
+    "times": {
+     "1": {
+      "t": "09:28:58"
+     },
+     "2": {
+      "t": "09:33:34"
+     },
+     "3": {
+      "t": "09:39:02"
+     },
+     "4": {
+      "t": "09:45:00",
+      "fixed": "locked",
+      "label": "IP"
+     },
+     "5": {
+      "t": "09:48:33",
+      "speed": "locked"
+     },
+     "6": {
+      "t": "10:05:19"
+     }
+    }
+   },
+   "departure": {
+    "start": "parking",
+    "airdromeId": 44,
+    "airdrome": "Akrotiri",
+    "x": -35778.63,
+    "y": -268906.12,
+    "stands": [
+     {
+      "parking": 2,
+      "parking_id": "C1",
+      "x": -36358.77,
+      "y": -268523
+     },
+     {
+      "parking": 3,
+      "parking_id": "C2",
+      "x": -36311.91,
+      "y": -268418.16
+     },
+     {
+      "parking": 4,
+      "parking_id": "C3",
+      "x": -36463.01,
+      "y": -268475.69
+     },
+     {
+      "parking": 5,
+      "parking_id": "C4",
+      "x": -36415.34,
+      "y": -268371.56
+     },
+     {
+      "parking": 6,
+      "parking_id": "E2",
+      "x": -36517.72,
+      "y": -268123.69
+     },
+     {
+      "parking": 7,
+      "parking_id": "E1",
+      "x": -36447.69,
+      "y": -268066.09
+     },
+     {
+      "parking": 8,
+      "parking_id": "E3",
+      "x": -36529.83,
+      "y": -267962.15
+     },
+     {
+      "parking": 9,
+      "parking_id": "E4",
+      "x": -36605.18,
+      "y": -268021.18
+     },
+     {
+      "parking": 10,
+      "parking_id": "F1",
+      "x": -36802.86,
+      "y": -267884.91
+     },
+     {
+      "parking": 11,
+      "parking_id": "F2",
+      "x": -36867.52,
+      "y": -267791.75
+     },
+     {
+      "parking": 12,
+      "parking_id": "F4",
+      "x": -36901.48,
+      "y": -267956.63
+     },
+     {
+      "parking": 13,
+      "parking_id": "F3",
+      "x": -36965.29,
+      "y": -267859.75
+     },
+     {
+      "parking": 20,
+      "parking_id": "G8",
+      "x": -36541.75,
+      "y": -267715.16
+     },
+     {
+      "parking": 21,
+      "parking_id": "G10",
+      "x": -36591.25,
+      "y": -267694.91
+     },
+     {
+      "parking": 22,
+      "parking_id": "G12",
+      "x": -36641.58,
+      "y": -267672.16
+     },
+     {
+      "parking": 23,
+      "parking_id": "G14",
+      "x": -36696.8,
+      "y": -267647.94
+     },
+     {
+      "parking": 24,
+      "parking_id": "G16",
+      "x": -36742.91,
+      "y": -267627.06
+     },
+     {
+      "parking": 32,
+      "parking_id": "01",
+      "x": -35903.24,
+      "y": -269329.53
+     },
+     {
+      "parking": 33,
+      "parking_id": "H4",
+      "x": -35850.55,
+      "y": -269570.47
+     },
+     {
+      "parking": 34,
+      "parking_id": "H3",
+      "x": -35856.1,
+      "y": -269529.16
+     },
+     {
+      "parking": 35,
+      "parking_id": "H2",
+      "x": -35829.12,
+      "y": -269466.06
+     },
+     {
+      "parking": 36,
+      "parking_id": "H1",
+      "x": -35799.94,
+      "y": -269506.88
+     },
+     {
+      "parking": 37,
+      "parking_id": "02",
+      "x": -35930.82,
+      "y": -269264.66
+     },
+     {
+      "parking": 38,
+      "parking_id": "F5",
+      "x": -37085.12,
+      "y": -267803.09
+     },
+     {
+      "parking": 39,
+      "parking_id": "F6",
+      "x": -37057.34,
+      "y": -267543.94
+     },
+     {
+      "parking": 40,
+      "parking_id": "B2",
+      "x": -35626.73,
+      "y": -270167.78
+     },
+     {
+      "parking": 41,
+      "parking_id": "B1",
+      "x": -35731.88,
+      "y": -270189.12
+     },
+     {
+      "parking": 42,
+      "parking_id": "A3",
+      "x": -35430.04,
+      "y": -270624.24
+     },
+     {
+      "parking": 43,
+      "parking_id": "A1",
+      "x": -35434.07,
+      "y": -270484.61
+     },
+     {
+      "parking": 44,
+      "parking_id": "A4",
+      "x": -35555.17,
+      "y": -270636.97
+     },
+     {
+      "parking": 45,
+      "parking_id": "A2",
+      "x": -35565.32,
+      "y": -270496.91
+     },
+     {
+      "parking": 46,
+      "parking_id": "G1",
+      "x": -36525.87,
+      "y": -267610.25
+     }
+    ]
+   },
+   "units": [
+    {
+     "name": "HAMMER-1",
+     "type": "Mi-24P",
+     "callsign": 101,
+     "liveryId": "AF USSR",
+     "radios": [
+      {
+       "radioIndex": 1,
+       "channels": {
+        "1": 127.5,
+        "2": 135,
+        "3": 136,
+        "4": 127,
+        "5": 125,
+        "6": 121,
+        "7": 141,
+        "8": 128,
+        "9": 126,
+        "10": 133,
+        "11": 130,
+        "12": 129,
+        "13": 123,
+        "14": 131,
+        "15": 134,
+        "16": 132,
+        "17": 138,
+        "18": 122,
+        "19": 124,
+        "20": 137
+       }
+      },
+      {
+       "radioIndex": 2,
+       "channels": {
+        "1": 21.5,
+        "2": 25.7,
+        "3": 27,
+        "4": 28,
+        "5": 30,
+        "6": 32,
+        "7": 40,
+        "8": 50,
+        "9": 55.5,
+        "10": 59.9
+       }
+      }
+     ],
+     "payload": {
+      "ammo_type": 1,
+      "chaff": 0,
+      "flare": 192,
+      "fuel": 1701,
+      "gun": 100,
+      "pylons": {
+       "1": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       },
+       "2": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "5": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "6": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       }
+      },
+      "restricted": {}
+     },
+     "onboardNum": "01",
+     "stand": {
+      "parking": 2,
+      "parking_id": "C1",
+      "x": -36358.77,
+      "y": -268523
+     },
+     "AddPropAircraft": {
+      "ExhaustScreen": true
+     }
+    },
+    {
+     "name": "HAMMER-2",
+     "type": "Mi-24P",
+     "callsign": 102,
+     "liveryId": "AF USSR",
+     "radios": [
+      {
+       "radioIndex": 1,
+       "channels": {
+        "1": 127.5,
+        "2": 135,
+        "3": 136,
+        "4": 127,
+        "5": 125,
+        "6": 121,
+        "7": 141,
+        "8": 128,
+        "9": 126,
+        "10": 133,
+        "11": 130,
+        "12": 129,
+        "13": 123,
+        "14": 131,
+        "15": 134,
+        "16": 132,
+        "17": 138,
+        "18": 122,
+        "19": 124,
+        "20": 137
+       }
+      },
+      {
+       "radioIndex": 2,
+       "channels": {
+        "1": 21.5,
+        "2": 25.7,
+        "3": 27,
+        "4": 28,
+        "5": 30,
+        "6": 32,
+        "7": 40,
+        "8": 50,
+        "9": 55.5,
+        "10": 59.9
+       }
+      }
+     ],
+     "payload": {
+      "ammo_type": 1,
+      "chaff": 0,
+      "flare": 192,
+      "fuel": 1701,
+      "gun": 100,
+      "pylons": {
+       "1": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       },
+       "2": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "5": {
+        "CLSID": "B_8V20A_OFP2"
+       },
+       "6": {
+        "CLSID": "{B919B0F4-7C25-455E-9A02-CEA51DB895E3}"
+       }
+      },
+      "restricted": {}
+     },
+     "onboardNum": "02",
+     "stand": {
+      "parking": 3,
+      "parking_id": "C2",
+      "x": -36311.91,
+      "y": -268418.16
+     },
+     "AddPropAircraft": {
+      "ExhaustScreen": true
+     }
+    }
+   ]
+  },
+  {
+   "groupName": "ANVIL",
+   "coalition": "blue",
+   "groupFrequency": null,
+   "route": {
+    "points": {
+     "1": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -10980.049867950846,
+      "y": -309543.0593876651,
+      "alt": 0,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "FARM",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "2": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": -4643.416428628843,
+      "y": -321095.95869655197,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "ALPHA",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "3": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": 10735.846971244551,
+      "y": -317321.10049796244,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "BRAVO",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     },
+     "4": {
+      "type": "Turning Point",
+      "action": "Turning Point",
+      "x": 16978.18343529431,
+      "y": -317184.07753378013,
+      "alt": 50,
+      "alt_type": "RADIO",
+      "speed": 61.11111111111111,
+      "name": "CHARLIE",
+      "ETA": 0,
+      "ETA_locked": false,
+      "speed_locked": true,
+      "formation_template": "",
+      "task": {
+       "id": "ComboTask",
+       "params": {
+        "tasks": {}
+       }
+      }
+     }
+    }
+   },
+   "departure": {
+    "start": "air",
+    "airdromeId": null,
+    "airdrome": null,
+    "x": null,
+    "y": null,
+    "stands": []
+   },
+   "units": [
+    {
+     "name": "ANVIL-1",
+     "type": "Mi-8MT",
+     "callsign": null,
+     "liveryId": "Abkhazia",
+     "radios": [
+      {
+       "radioIndex": 1,
+       "channels": {
+        "1": 127.5,
+        "2": 135,
+        "3": 136,
+        "4": 127,
+        "5": 125,
+        "6": 121,
+        "7": 141,
+        "8": 128,
+        "9": 126,
+        "10": 133,
+        "11": 130,
+        "12": 129,
+        "13": 123,
+        "14": 131,
+        "15": 134,
+        "16": 132,
+        "17": 138,
+        "18": 122,
+        "19": 124,
+        "20": 137
+       }
+      },
+      {
+       "radioIndex": 2,
+       "channels": {
+        "1": 21.5,
+        "2": 25.7,
+        "3": 27,
+        "4": 28,
+        "5": 30,
+        "6": 32,
+        "7": 40,
+        "8": 50,
+        "9": 55.5,
+        "10": 59.9
+       }
+      }
+     ],
+     "payload": null,
+     "stand": null,
+     "AddPropAircraft": {
+      "ExhaustScreen": true,
+      "AdditionalArmor": true,
+      "CargoHalfdoor": true
+     }
+    },
+    {
+     "name": "ANVIL-2",
+     "type": "Mi-8MT",
+     "callsign": null,
+     "liveryId": "Abkhazia",
+     "radios": [
+      {
+       "radioIndex": 1,
+       "channels": {
+        "1": 127.5,
+        "2": 135,
+        "3": 136,
+        "4": 127,
+        "5": 125,
+        "6": 121,
+        "7": 141,
+        "8": 128,
+        "9": 126,
+        "10": 133,
+        "11": 130,
+        "12": 129,
+        "13": 123,
+        "14": 131,
+        "15": 134,
+        "16": 132,
+        "17": 138,
+        "18": 122,
+        "19": 124,
+        "20": 137
+       }
+      },
+      {
+       "radioIndex": 2,
+       "channels": {
+        "1": 21.5,
+        "2": 25.7,
+        "3": 27,
+        "4": 28,
+        "5": 30,
+        "6": 32,
+        "7": 40,
+        "8": 50,
+        "9": 55.5,
+        "10": 59.9
+       }
+      }
+     ],
+     "payload": null,
+     "stand": null,
+     "AddPropAircraft": {
+      "ExhaustScreen": true,
+      "AdditionalArmor": true,
+      "CargoHalfdoor": true
+     }
+    }
+   ]
+  }
+ ]
+}

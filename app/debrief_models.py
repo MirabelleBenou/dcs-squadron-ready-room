@@ -709,10 +709,10 @@ class DebriefReportRun(Base):
 
 
 class RouteGardee(Base):
-    """Lot « La route prévue » (`rr-v2.0.1+17`, migration 0073) -- les routes d'un travail partagé que la purge des
-    dépôts a effacé, gardées tant que leur jour a une séance. Rangée par jour et non par séance : une fusion de
+    """Lot « La route prévue » (`rr-v2.0.1+17`, migration 0073) -- les routes d'un travail partagé ou d'un vol remis que
+    la purge des dépôts a effacé, gardées tant que leur jour a une séance. Rangée par jour et non par séance : une fusion de
     séances n'y touche pas. `depot_id` : celui du dépôt disparu (aucune clé étrangère) ; `depose_le` : son
-    `updated_at` ; `routes` : la sortie de `routes_prevues.lire_travail`, rien d'autre du travail."""
+    `updated_at` ; `routes` : la sortie de `routes_prevues.lire_travail` ou `lire_paquet`, rien d'autre du fichier."""
 
     __tablename__ = "route_gardee"
     __table_args__ = (Index("ix_route_gardee_occ_date", "occ_date"),)

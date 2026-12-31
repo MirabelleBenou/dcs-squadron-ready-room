@@ -1,6 +1,6 @@
-"""Lot « La route prévue » (`rr-v2.0.1+17`) -- les routes d'une séance, côté base : lire les travaux partagés du
-jour, retrouver la route de chaque vol (`lire`), poser ou retirer un choix à la main, garder les routes quand la
-purge efface les travaux, porter les choix à travers une fusion. Le calcul, pur, est dans `routes_prevues.py`.
+"""Lot « La route prévue » (`rr-v2.0.1+17`) -- les routes d'une séance, côté base : lire les travaux partagés et
+les vols remis du jour, retrouver la route de chaque vol (`lire`), poser ou retirer un choix à la main, garder les routes quand la
+purge efface ces dépôts, porter les choix à travers une fusion. Le calcul, pur, est dans `routes_prevues.py`.
 
 Qui voit une route : quiconque voit la séance ; pour un évènement privé, ses seuls inscrits (`present`, `maybe`) --
 ni un administrateur non inscrit, ni un invité. Les copies d'une route forment un groupe : la route d'un vol se
@@ -35,7 +35,7 @@ from app.models import Depot, Event, Presence
 
 logger = logging.getLogger(__name__)
 
-# Deux mémoires bornées, par `sha256` du fichier : les routes d'un travail, les groupes d'un `.rrlog`. La plus
+# Deux mémoires bornées, par `sha256` du fichier : les routes d'un dépôt, les groupes d'un `.rrlog`. La plus
 # ancienne entrée sort. Rien d'autre ne reste en mémoire.
 MEMOIRE_MAX = 64
 _memoire_routes: dict[str, list[dict]] = {}
@@ -48,20 +48,24 @@ def _retenir(memoire: dict, cle: str, valeur) -> None:
         del memoire[next(iter(memoire))]
 
 
-def _lire_et_extraire(depot_id: uuid.UUID) -> tuple[list[dict], str] | None:
+# Lot « La route d'un vol remis » (`rr-v2.0.1+38`) : les dépôts qui portent des routes, et leur lecteur.
+_LECTEURS = {"travail": routes_prevues.lire_travail, "paquet": routes_prevues.lire_paquet}
+
+
+def _lire_et_extraire(depot_id: uuid.UUID, kind: str) -> tuple[list[dict], str] | None:
     lu = depots._lire_fichier(depot_id)
     if lu is None:
         return None
     octets, sha = lu
-    return routes_prevues.lire_travail(octets), sha
+    return _LECTEURS[kind](octets), sha
 
 
-async def _routes_du_travail(depot_id: uuid.UUID, sha256: str) -> list[dict]:
-    """Les routes d'un travail déposé ; `[]` quand son fichier manque ou ne se lit pas (le journal le dit, sans
+async def _routes_du_travail(depot_id: uuid.UUID, sha256: str, kind: str) -> list[dict]:
+    """Les routes d'un travail ou d'un vol remis (`kind`) ; `[]` quand son fichier manque ou ne se lit pas (le journal le dit, sans
     nom). La liste rendue est celle de la mémoire : l'appelant ne la modifie pas."""
     if sha256 in _memoire_routes:
         return _memoire_routes[sha256]
-    lu = await asyncio.to_thread(_lire_et_extraire, depot_id)
+    lu = await asyncio.to_thread(_lire_et_extraire, depot_id, kind)
     if lu is None:
         return []
     routes, sha = lu
@@ -95,9 +99,9 @@ async def _jours_avec_seance(db: AsyncSession, jours: set[date]) -> set[date]:
 
 async def garder_routes(db: AsyncSession, depot_ids: list) -> None:
     """Avant que la purge n'efface les dépôts `depot_ids`, dans sa transaction : les routes de chaque `travail`
-    dont le jour a au moins une séance se gardent (rien si la liste est vide ; une ligne déjà là se remplace)."""
+    ou `paquet` dont le jour a au moins une séance se gardent (rien si la liste est vide ; une ligne déjà là se remplace)."""
     travaux = (
-        await db.execute(select(Depot).where(Depot.id.in_(depot_ids), Depot.kind == "travail"))
+        await db.execute(select(Depot).where(Depot.id.in_(depot_ids), Depot.kind.in_(tuple(_LECTEURS))))
     ).scalars().all()
     if not travaux:
         return
@@ -106,7 +110,7 @@ async def garder_routes(db: AsyncSession, depot_ids: list) -> None:
         if depot.occ_date not in jours:
             continue
         try:
-            routes = await _routes_du_travail(depot.id, depot.sha256)
+            routes = await _routes_du_travail(depot.id, depot.sha256, depot.kind)
         except Exception as exc:   # un travail illisible n'arrête pas la purge : il s'efface comme les autres
             logger.warning("Route prévue : un travail échu ne se lit pas (%s)", type(exc).__name__)
             continue
@@ -167,12 +171,12 @@ RAYON_HELICO_KM, RAYON_AVION_KM = 2.0, 5.0
 
 async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str) -> list[list[dict]]:
     """Les routes du jour sur ce théâtre, par groupes de copies. Chaque route porte en plus `depose_le`,
-    `profile_id` et `visible` (`user` peut-il la voir ?).
+    `profile_id`, `depot_id`, `event_id` et `visible` (`user` peut-il la voir ?).
 
-    Les sources : les travaux déposés ce jour-là et les routes gardées du même jour, dont l'occurrence existe ;
-    pour un même dépôt, le dépôt l'emporte."""
+    Les sources : les travaux et les vols remis déposés ce jour-là et les routes gardées du même jour, dont
+    l'occurrence existe ; pour un même dépôt, le dépôt l'emporte. Pour un même vol, le dépôt le plus récent."""
     travaux = (
-        await db.execute(select(Depot).where(Depot.kind == "travail", Depot.occ_date == jour))
+        await db.execute(select(Depot).where(Depot.kind.in_(tuple(_LECTEURS)), Depot.occ_date == jour))
     ).scalars().all()
     deposes = {d.id for d in travaux}
     gardees = [
@@ -207,17 +211,17 @@ async def _routes_du_jour(db: AsyncSession, user: dict, jour: date, theatre: str
         visible = event_id not in prives or event_id in inscrit
         toutes.extend(
             r | {"cle": f"{depot_id}/{r['cle']}", "depose_le": depose_le, "profile_id": profile_id,
-                 "visible": visible}
+                 "depot_id": depot_id, "event_id": event_id, "visible": visible}
             for r in routes if r["theatre"] == theatre
         )
 
     for d in travaux:
         if d.event_id in tenus:
-            ajouter(d.id, d.event_id, d.profile_id, d.updated_at, await _routes_du_travail(d.id, d.sha256))
+            ajouter(d.id, d.event_id, d.profile_id, d.updated_at, await _routes_du_travail(d.id, d.sha256, d.kind))
     for g in gardees:
         if g.event_id in tenus:
             ajouter(g.depot_id, g.event_id, g.profile_id, g.depose_le, g.routes)
-    return routes_prevues.grouper_copies(toutes)
+    return routes_prevues.grouper_copies(routes_prevues.remplacer(toutes))
 
 
 def _lire_pistes(session_id: str, chemin: Path):
@@ -415,6 +419,7 @@ async def lire(db: AsyncSession, session: DebriefSession, user: dict) -> dict:
         {
             "cle": r["cle"], "vol": r["vol"], "route": r["route"], "types": list(r["types"]),
             "par": noms.get(r["profile_id"]), "points": [_point_servi(p) for p in r["points"]],
+            "source": r.get("source", "travail"),   # `lire_travail` n'en donne pas
         }
         for r in sorted(visibles, key=lambda r: (r["vol"], r["route"], r["cle"]))
     ]

@@ -5,6 +5,8 @@ Module PUR, comme `rrlog.py` et `pistes.py` : ni base, ni réseau. Il n'entre pa
 (`revision._MODULES`) : rien ne se recalcule.
 
 - `lire_travail` : les routes d'un fichier de travail partagé, et rien d'autre du travail ;
+- `lire_paquet` : les routes d'un paquet de vol remis, et rien d'autre du paquet ;
+- `remplacer` : pour un même vol, le dépôt le plus récent ;
 - `heures` : l'heure prévue et le temps écoulé à chaque point (le calcul de Mission Plan, porté en Python) ;
 - `passages` : quand, et à quelle distance, la trace d'un vol est passée à chaque point ;
 - `ecarts` : l'avance ou le retard à chaque point ;
@@ -19,6 +21,7 @@ import math
 import re
 import unicodedata
 from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from pathlib import Path
 from typing import Union
 
@@ -373,6 +376,98 @@ def heures(points: list[dict], vitesse, marge) -> tuple[list[float | None], list
     return t, ecoule
 
 
+# --- Lire un paquet de vol ------------------------------------------------------------------
+#
+# Lot « La route d'un vol remis » (`rr-v2.0.1+38`) : « Remettre mon vol », dans Mission Plan, dépose un paquet de vol ;
+# ses points sont dans le repère de DCS.
+
+_FORMATS_PAQUET = ("dcs-flight-package-v1", "dcs-flight-package-v2")
+_XY_MAX_M = 5_000_000
+_REFERENCES_PAQUET = (("BARO", "MSL"), ("RADIO", "AGL"))
+_CHIFFRES = re.compile(r"[0-9]+")
+
+
+def _points_d_un_vol_remis(route) -> list[tuple[str, dict]] | None:
+    """`(clé, point)` d'une route de paquet, dans l'ordre des clés lues comme des nombres ; `None` si elle est à
+    écarter (une route entière ou rien)."""
+    points = route.get("points") if isinstance(route, dict) else None
+    if not isinstance(points, dict) or not POINTS_MIN <= len(points) <= POINTS_MAX:
+        return None
+    if not all(_CHIFFRES.fullmatch(cle) for cle in points):
+        return None
+    for p in points.values():
+        if not isinstance(p, dict):
+            return None
+        x, y = _nombre(p.get("x")), _nombre(p.get("y"))
+        if x is None or y is None or abs(x) > _XY_MAX_M or abs(y) > _XY_MAX_M:
+            return None
+    # L'ordre des nombres sans les convertir : la longueur sans les zéros de tête, puis le texte.
+    return sorted(points.items(), key=lambda kv: (len(kv[0].lstrip("0")), kv[0].lstrip("0"), kv[0]))
+
+
+def _points_remis(tries: list[tuple[str, dict]], temps, theatre: str) -> list[dict]:
+    """Les points servis d'une route de paquet : positions, altitudes et heures."""
+    temps = temps if isinstance(temps, dict) else {}
+    lus, a_calculer = [], []
+    for cle, p in tries:
+        lon, lat = carte.dcs_vers_lonlat(theatre, p["x"], p["y"])
+        note = temps.get(cle)
+        note = note if isinstance(note, dict) else {}
+        vitesse = _nombre(p.get("speed"))
+        calcul = {"lat": lat, "lon": lon, "t": note.get("t"), "gsLock": note.get("speed") == "locked",
+                  "gsAuto": note.get("speed") == "auto"}
+        if vitesse is not None and note.get("speed") != "unset":
+            calcul["gs"] = vitesse * 3.6   # `speed` est en m/s, le calcul des heures en km/h
+        a_calculer.append(calcul)
+        reference = next((ref for alt_type, ref in _REFERENCES_PAQUET if p.get("alt_type") == alt_type), None)
+        lus.append({
+            "nom": _texte(p.get("name"), NOM_POINT_MAX), "lat": lat, "lon": lon,
+            "alt": p["alt"] if _nombre(p.get("alt")) is not None else None, "ref": reference,
+        })
+    t, ecoule = heures(a_calculer, 0, None)
+    return [p | {"t": _fini(t[i]), "ecoule": _fini(ecoule[i])} for i, p in enumerate(lus)]
+
+
+def lire_paquet(octets: bytes) -> list[dict]:
+    """Les routes d'un paquet de vol de Mission Plan, au plus 60, dans l'ordre des vols. La sortie de `lire_travail`
+    (`cle` vaut `v:` + le nom du vol, `route` est vide), plus `source` à `"paquet"`. Une clé inconnue s'ignore ; ce
+    qui manque ou n'est pas du bon type est écarté sans erreur ; au pire la liste est vide."""
+    paquet = _decoder(octets)
+    if paquet is None:
+        logger.warning("Route prévue : un vol remis ne se décode pas")
+        return []
+    if not isinstance(paquet, dict) or paquet.get("format") not in _FORMATS_PAQUET:
+        return []
+    nom_theatre = paquet.get("theatre")
+    theatre = carte.theatre_connu(nom_theatre) if isinstance(nom_theatre, str) else None
+    if theatre is None:
+        return []
+
+    rendues: list[dict] = []
+    deja: set[str] = set()
+    for vol in _liste(paquet, "flights"):
+        if len(rendues) == ROUTES_MAX:
+            break
+        if not isinstance(vol, dict):
+            continue
+        nom = _texte(vol.get("groupName"), NOM_ROUTE_MAX)
+        if not nom or nom in deja:
+            continue
+        route = vol.get("route")
+        tries = _points_d_un_vol_remis(route)
+        if tries is None:
+            continue
+        deja.add(nom)
+        type_du_vol = _texte(vol.get("aircraftType"), TYPE_MAX)
+        rendues.append({
+            "cle": f"v:{nom}", "vol": nom,
+            "types": _types_d_un_vol(vol) or ([type_du_vol] if type_du_vol else []),
+            "route": "", "theatre": theatre, "points": _points_remis(tries, route.get("times"), theatre),
+            "source": "paquet",
+        })
+    return rendues
+
+
 # --- Les passages ---------------------------------------------------------------------------
 
 _KM_PAR_DEGRE = 111.195
@@ -620,6 +715,35 @@ def _de_vol(cle: str) -> bool:
     return cle.startswith("v:") or cle.partition("/")[2].startswith("v:")
 
 
+def remplacer(routes: list[dict]) -> list[dict]:
+    """Lot « La route d'un vol remis » (`rr-v2.0.1+38`) : pour un même vol (évènement, pilote, nom de vol), seules
+    restent les routes du dépôt le plus récent (`depose_le`, puis le plus petit `depot_id`). La première de ce dépôt
+    porte `anciennes`, les clés des routes retirées. Une route sans vol ou sans nom ne se remplace pas. L'entrée
+    n'est pas modifiée."""
+    def vol_de(r) -> tuple | None:
+        nom = _nom_compare(r["vol"])
+        return (r["event_id"], r["profile_id"], nom) if nom and _de_vol(r["cle"]) else None
+
+    def rang(r) -> tuple:
+        return (-r["depose_le"].timestamp(), str(r["depot_id"]))
+
+    gardes: dict[tuple, dict] = {}   # le vol -> la première route du dépôt gardé
+    for r in routes:
+        vol = vol_de(r)
+        if vol is not None and (vol not in gardes or rang(r) < rang(gardes[vol])):
+            gardes[vol] = r
+    retirees: dict[tuple, list[str]] = defaultdict(list)
+    restent: list[dict] = []
+    for r in routes:
+        vol = vol_de(r)
+        if vol is not None and r["depot_id"] != gardes[vol]["depot_id"]:
+            retirees[vol].append(r["cle"])
+        else:
+            restent.append(r)
+    return [r | {"anciennes": retirees[v]} if (v := vol_de(r)) in retirees and r is gardes[v] else r
+            for r in restent]
+
+
 def grouper_copies(routes: list[dict]) -> list[list[dict]]:
     """Les copies d'une route forment un groupe : même nom de vol (casse et espaces à part) et mêmes points (`lat`,
     `lon` à 5 décimales). Dans un groupe, l'ordre est le même pour tous : une route de vol avant une route sans vol,
@@ -651,13 +775,14 @@ def choisir(copies: list[list[dict]], choix: dict | None, groupe: str | None, ty
     """La route d'un vol : `(clé, origine)`, la clé étant celle du premier membre du groupe de copies retenu.
     `copies` : les routes du théâtre, groupées (`grouper_copies`) ; chaque groupe se lit par son premier membre.
     `choix` : le choix à la main (`{"cle": …}`, `cle` à `None` : aucune route) ou `None` ; il peut nommer n'importe
-    quel membre. `passes_de(route)` : les passages du vol à ses points (`points_passes`)."""
+    quel membre, ou la clé d'une route que l'un d'eux a remplacée (`anciennes`, voir `remplacer`). `passes_de(route)` :
+    les passages du vol à ses points (`points_passes`)."""
     if choix is not None:
         cle = choix["cle"]
         if cle is None:
             return None, "main"
         for membres in copies:
-            if any(r["cle"] == cle for r in membres):
+            if any(r["cle"] == cle or cle in r.get("anciennes", ()) for r in membres):
                 return membres[0]["cle"], "main"
         # Une clé qui n'existe plus : comme s'il n'y avait pas de choix.
     # Une route sans vol ne se choisit qu'à la main.

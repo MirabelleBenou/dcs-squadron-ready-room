@@ -277,10 +277,10 @@ def test_purge_un_travail_dont_la_lecture_leve(monkeypatch, caplog):
     casse = _depot(db, ev, _travail(vol="AIGLE"), profil=AUTRE)
     vraie = routes_seance._lire_et_extraire
 
-    def lire(depot_id):
+    def lire(depot_id, kind):
         if depot_id == casse.id:
             raise KeyError("AIGLE Ghost Sortie")   # ce que dit l'erreur ne va pas au journal
-        return vraie(depot_id)
+        return vraie(depot_id, kind)
 
     monkeypatch.setattr(routes_seance, "_lire_et_extraire", lire)
     assert _purger(db) == (3, 0)
@@ -489,7 +489,8 @@ def test_lire_la_reponse_entiere():
     assert list(r) == ["id", "jour", "peut_choisir", "routes", "vols"]
     assert (r["id"], r["jour"], r["peut_choisir"]) == (str(session.id), "2026-11-23", False)
     (route,) = r["routes"]
-    assert list(route) == ["cle", "vol", "route", "types", "par", "points"]
+    assert list(route) == ["cle", "vol", "route", "types", "par", "points", "source"]
+    assert route["source"] == "travail"
     assert (route["cle"], route["vol"], route["route"], route["types"], route["par"]) == (
         cle, "ALPHA", "TRAJET", ["Mi-24P"], "Kestrel")
     assert list(route["points"][0]) == ["nom", "lat", "lon", "alt", "ref", "t", "ecoule"]
@@ -931,3 +932,72 @@ def test_le_corps_du_choix():
     for corps in ({}, {"cle": "x" * 201}, {"cle": 3}):
         with pytest.raises(ValidationError):
             dapi._ChoixDeRoute(**corps)
+
+
+# --- Le vol remis (`rr-v2.0.1+38`) --------------------------------------------------------------
+
+
+def _paquet_vole(vol="ALPHA", xs=X_POINTS, y=0.0) -> bytes:
+    points = {str(i + 1): {"x": x, "y": y, "alt": 50, "alt_type": "RADIO", "speed": 61.0, "name": f"P{i}"}
+              for i, x in enumerate(xs)}
+    return json.dumps({
+        "format": depots.FORMAT_PAQUET_V2, "theatre": "Syria",
+        "flights": [{"groupName": vol, "units": [{"type": "Mi-24P"}], "route": {"points": points}}],
+    }).encode("utf-8")
+
+
+def test_un_vol_remis_seul():
+    db, ev, session, depot, vol = _scene()
+    db.lignes[Depot].clear()
+    paquet = _depot(db, ev, _paquet_vole(), kind="paquet")
+    r = _lire(db, session)
+    (route,) = r["routes"]
+    assert (route["cle"], route["vol"], route["route"], route["par"], route["source"]) == (
+        f"{paquet.id}/v:ALPHA", "ALPHA", "", "Kestrel", "paquet")
+    assert list(route) == ["cle", "vol", "route", "types", "par", "points", "source"]
+    assert r["vols"][str(vol.id)]["cle"] == route["cle"]
+
+
+@pytest.mark.parametrize("recent", ["travail", "paquet"])
+def test_le_meme_vol_depose_deux_fois(recent):
+    db, ev, session, depot, vol = _scene()
+    paquet = _depot(db, ev, _paquet_vole(y=300.0), kind="paquet")
+    neuf, vieux = (paquet, depot) if recent == "paquet" else (depot, paquet)
+    neuf.updated_at = vieux.updated_at + timedelta(hours=1)
+    ancienne = f"{vieux.id}/v:{'f1' if vieux is depot else 'ALPHA'}"
+    r = _lire(db, session)
+    assert [(x["cle"].partition("/")[0], x["source"]) for x in r["routes"]] == [(str(neuf.id), recent)]
+    # Un choix à la main posé sur la route remplacée désigne la récente ; elle ne se choisit plus.
+    _choix(db, session.id, "101", ancienne)
+    entree = _lire(db, session)["vols"][str(vol.id)]
+    assert (entree["cle"], entree["origine"]) == (r["routes"][0]["cle"], "main")
+    assert asyncio.run(routes_seance.cles_nommables(db, session, _moi())) == {r["routes"][0]["cle"]}
+
+
+def test_deux_pilotes_les_deux_routes_restent():
+    db, ev, session, depot, vol = _scene()
+    _depot(db, ev, _paquet_vole(y=300.0), kind="paquet", profil=AUTRE)
+    assert sorted((x["par"], x["source"]) for x in _lire(db, session)["routes"]) == [
+        ("Ghost", "paquet"), ("Kestrel", "travail")]
+
+
+def test_un_vol_remis_d_un_evenement_prive():
+    db, ev, session, depot, vol = _scene(prive=True)
+    db.lignes[Depot].clear()
+    _depot(db, ev, _paquet_vole(), kind="paquet")
+    r = _lire(db, session, _moi(AUTRE))
+    assert r["routes"] == [] and r["vols"] == {}
+    _inscrire(db, ev, AUTRE)
+    assert [x["source"] for x in _lire(db, session, _moi(AUTRE))["routes"]] == ["paquet"]
+
+
+def test_un_vol_remis_echu_se_garde():
+    db, ev, session, depot, vol = _scene()
+    _depot(db, ev, _paquet_vole(vol="AIGLE", y=400.0), kind="paquet", profil=AUTRE)
+    avant = json.dumps(_lire(db, session))
+    assert _purger(db) == (2, 0) and db.lignes[Depot] == [] and len(db.lignes[RouteGardee]) == 2
+    routes_seance._memoire_routes.clear()
+    assert json.dumps(_lire(db, session)) == avant
+    # Une route gardée avant ce lot n'a pas de `source` : un travail.
+    assert sorted("source" in g.routes[0] for g in db.lignes[RouteGardee]) == [False, True]
+    assert sorted(x["source"] for x in json.loads(avant)["routes"]) == ["paquet", "travail"]

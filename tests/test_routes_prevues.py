@@ -590,3 +590,137 @@ def test_groupes_du_rrlog(tmp_path):
     assert rp.groupes_du_rrlog(clair) == attendu and rp.groupes_du_rrlog(compresse) == attendu
     with pytest.raises(OSError):
         rp.groupes_du_rrlog(tmp_path / "absent.rrlog")
+
+
+# --- Le paquet de vol (`rr-v2.0.1+38`) ---------------------------------------------------------
+#
+# `tests/fixtures/mission_plan/` : des fichiers modèles de Mission Plan, inventés.
+
+MODELES = Path(__file__).resolve().parent / "fixtures" / "mission_plan"
+
+
+def _pt(x=0.0, y=-270000.0, **plus):
+    return {"x": x, "y": y, "alt": 50, "alt_type": "RADIO", "speed": 50.0, "name": "P"} | plus
+
+
+def _vol_remis(nom="ALPHA", points=None, times=None, **plus):
+    route = {"points": points if points is not None else {"1": _pt(), "2": _pt(10000)}}
+    if times is not None:
+        route["times"] = times
+    return {"groupName": nom, "route": route} | plus
+
+
+def _paquet(*vols, theatre="Syria", format="dcs-flight-package-v2") -> bytes:
+    return json.dumps({"format": format, "theatre": theatre, "flights": list(vols)}).encode("utf-8")
+
+
+def test_paquet_modele_v2_comme_le_travail():
+    travail = {r["vol"]: r for r in rp.lire_travail((MODELES / "work-v1.json").read_bytes())}
+    paquet = {r["vol"]: r for r in rp.lire_paquet((MODELES / "flight-package-v2.json").read_bytes())}
+    assert list(paquet) == ["HAMMER", "ANVIL"]
+    for vol, r in paquet.items():
+        assert list(r) == list(travail[vol]) + ["source"] and "source" not in travail[vol]
+        assert (r["cle"], r["route"], r["source"], r["theatre"]) == (f"v:{vol}", "", "paquet", "syria")
+        assert r["types"] == travail[vol]["types"]
+        for i, (a, b) in enumerate(zip(r["points"], travail[vol]["points"], strict=True)):
+            # Le premier point de HAMMER est posé sur la base : 3,6 m ; les autres, à 1 m près.
+            assert rp._km_orthodromie(a, b) * 1000 < (4 if (vol, i) == ("HAMMER", 0) else 1)
+            assert (a["alt"], a["ref"]) == (b["alt"], b["ref"])
+            assert a["t"] is None if b["t"] is None else abs(a["t"] - b["t"]) <= 1
+    assert [round(p["t"]) for p in paquet["HAMMER"]["points"]] == [34138, 34414, 34742, 35100, 35313, 36319]
+    assert [p["t"] for p in paquet["ANVIL"]["points"]] == [None] * 4
+    assert [round(p["ecoule"]) for p in paquet["ANVIL"]["points"]] == [0, 214, 473, 575]
+
+
+def test_paquet_modele_v1():
+    (r,) = rp.lire_paquet((MODELES / "flight-package-v1.json").read_bytes())
+    assert (r["vol"], r["types"]) == ("HAMMER", ["Mi-24P"])   # sans type d'unité : `aircraftType`
+    assert [p["t"] for p in r["points"]] == [None] * 4
+    assert [round(p["ecoule"]) for p in r["points"]] == [0, 276, 604, 962]
+
+
+def test_paquet_sans_route():
+    for octets in (
+        _paquet(_vol_remis(), format="dcs-mission-plan-work-v1"), _paquet(_vol_remis(), theatre="Iraq"),
+        _paquet(_vol_remis(), theatre=None), b'[]', b'{"format": "dcs-flight-package-v2", "theatre": "Syria"}',
+    ):
+        assert rp.lire_paquet(octets) == []
+
+
+def test_paquet_illisible(caplog):
+    caplog.set_level(logging.WARNING)
+    assert rp.lire_paquet(b"ALPHA pas du JSON") == []
+    assert "un vol remis ne se décode pas" in caplog.text and "ALPHA" not in caplog.text
+
+
+def test_paquet_un_vol_illisible_a_cote_d_un_bon():
+    abimes = [
+        {"1": _pt()}, {str(i): _pt() for i in range(31)}, {"1": _pt(), "a": _pt()}, {"1": _pt(), "\u0662": _pt()},
+        {"1": _pt(), "2": "point"}, {"1": _pt(), "2": _pt(x="0")}, {"1": _pt(), "2": _pt(y=5_000_001)},
+        [_pt(), _pt()],
+    ]
+    vols = [_vol_remis(f"V{i}", points) for i, points in enumerate(abimes)]
+    vols += ["vol", _vol_remis("  "), {"groupName": "SANS"}, _vol_remis("BON")]
+    assert [r["vol"] for r in rp.lire_paquet(_paquet(*vols))] == ["BON"]
+
+
+def test_paquet_ordre_des_cles_en_nombres():
+    points = {cle: _pt(1000 * int(cle), name=cle) for cle in ("10", "2", "9", "1")}
+    (r,) = rp.lire_paquet(_paquet(_vol_remis(points=points)))
+    assert [p["nom"] for p in r["points"]] == ["1", "2", "9", "10"]
+
+
+def test_paquet_noms_types_points():
+    points = {"1": _pt(alt_type="BARO", alt="haut", name=None), "2": _pt(10000, alt_type=["BARO"], inconnu=1)}
+    unites = [{"type": "Mi-8MT"}, {"type": "Mi-8MT"}]
+    routes = rp.lire_paquet(_paquet(
+        _vol_remis(" AL\nPHA ", {"1": _pt()}),
+        _vol_remis("AL PHA", points, aircraftType="Mi-24P", units=unites, kneeboardImages=["x" * 100]),
+        _vol_remis("AL PHA", aircraftType="F-16C"),
+    ))
+    (r,) = routes   # le premier illisible, puis le premier lisible de ce nom
+    assert (r["cle"], r["vol"], r["types"]) == ("v:AL PHA", "AL PHA", ["Mi-8MT"])
+    assert [(p["nom"], p["alt"], p["ref"]) for p in r["points"]] == [("", None, "MSL"), ("P", 50, None)]
+    assert len(rp.lire_paquet(_paquet(*(_vol_remis(f"V{i}") for i in range(70))))) == rp.ROUTES_MAX
+
+
+def test_paquet_vitesse_d_une_branche():
+    for note, attendu in (({}, 200), ({"speed": "locked"}, 200), ({"speed": "unset"}, None), ({"speed": "auto"}, None)):
+        (r,) = rp.lire_paquet(_paquet(_vol_remis(times={"2": note})))   # 10 km à 50 m/s : 200 s
+        ecoule = r["points"][1]["ecoule"]
+        assert ecoule is None if attendu is None else abs(ecoule - attendu) < 2, note
+
+
+# --- Le même vol (`rr-v2.0.1+38`) --------------------------------------------------------------
+
+
+def _deposee(depot, n="1", jour=0, vol="ALPHA", event="ev", profil=1, lat=35.0):
+    return _candidate(f"{depot}/v:{n}", vol=vol, jour=jour, lat=lat) | {
+        "depot_id": depot, "event_id": event, "profile_id": profil}
+
+
+def test_remplacer_le_depot_le_plus_recent():
+    anciennes = [_deposee("a", "1"), _deposee("a", "2", vol="al pha"), _deposee("a", "3", vol="AIGLE")]
+    recentes = [_deposee("b", "1", jour=1, lat=36), _deposee("b", "2", jour=1, lat=37)]
+    routes = anciennes + recentes
+    avant = [dict(r) for r in routes]
+    restent = rp.remplacer(routes)
+    assert [r["cle"] for r in restent] == ["a/v:3", "b/v:1", "b/v:2"] and routes == avant
+    assert [r.get("anciennes") for r in restent] == [None, ["a/v:1", "a/v:2"], None]
+    # À date égale : le plus petit `depot_id`.
+    assert [r["cle"] for r in rp.remplacer([_deposee("b"), _deposee("a")])] == ["a/v:1"]
+
+
+def test_remplacer_ne_touche_pas_les_autres():
+    sans_vol = _deposee("b", jour=1) | {"cle": "b/r:1"}
+    for deux in (_deposee("b", jour=1, profil=2), _deposee("b", jour=1, event="autre"),
+                 _deposee("b", jour=1, vol="AIGLE"), sans_vol):
+        une = _deposee("a")
+        assert rp.remplacer([une, deux]) == [une, deux]
+    sans_nom = [_deposee("a", vol=""), _deposee("b", vol="")]
+    assert rp.remplacer(sans_nom) == sans_nom
+
+
+def test_choix_a_la_main_d_une_route_remplacee():
+    restent = rp.remplacer([_deposee("a"), _deposee("b", jour=1, lat=36)])
+    assert _choisir(restent, {"cle": "a/v:1"}, None, None, _passes()) == ("b/v:1", "main")

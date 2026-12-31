@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Operations map: the route of a flight handed over**
+- The planned route also comes from a flight handed over with "Hand over my flight" in Mission Plan. Sharing the whole work as well is no longer needed.
+- When a pilot has filed the same flight twice for a mission, the latest one counts.
+
 **Home screen: Mission Generator**
 - Mission Generator, which builds and edits DCS missions, opens from the home screen like the other suites. Setup guide §4.3: place its file with the others; without it, the tile opens the public version.
 - The five tool tiles share one row, as wide as the three stations; on a tablet held upright, three then two.
