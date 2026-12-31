@@ -52,8 +52,6 @@ from app.auth import (
 )
 from app.capabilities import (
     AGENT_PILOT,
-    _amis_role_ids,
-    _roles_amies,
     can_admin_squadron,
     can_delete_campaigns,
     can_manage_campaigns,
@@ -1551,6 +1549,10 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
     rôles de deux escadrilles actives non réserve. Un compte de personnes se fait sur les `id`
     distincts.
 
+    Lot « rr-acces-premiere-connexion » : option « tout le serveur Discord » allumée, une fiche
+    jamais venue (`effectif.jamais_venus`) n'est ni dans `members` ni dans `hors_effectif`, qui
+    garde les seuls administrateurs.
+
     Lot « L'appel » (R184, R185) : sans les profils archivés, et avec le
     compte rendu du dernier appel (`appel`), que l'écran montre en tête.
     L'annuaire de l'écran Droits lit aussi cette route : un archivé qui y
@@ -1575,7 +1577,9 @@ async def list_command_members(db: AsyncSession = Depends(get_db)):
     dehors = await effectif.hors_effectif(db)
     # Lot « Les escadrilles amies » (R1094 ②) : le pilote d'une amie n'est pas à l'annuaire.
     amies = await effectif.fiches_amies(db)
-    toutes = [r for r in result.all() if r[0].id not in amies]
+    # Lot « rr-acces-premiere-connexion » : la fiche jamais venue ne paraît dans aucun des deux groupes.
+    jamais = await effectif.jamais_venus(db)
+    toutes = [r for r in result.all() if r[0].id not in amies and r[0].id not in jamais]
     # Lot « Un membre peut appartenir à plusieurs escadrilles » : un membre qui
     # porte les rôles de DEUX escadrilles actives (non réserve) garde les deux appartenances, sans
     # principale ; l'écran le signale (`deux_actives`).
@@ -2097,25 +2101,8 @@ async def get_rights(
 
 async def _entres_sans_role(db: AsyncSession) -> int:
     """Lot « L'accès de tout le serveur » : les fiches non archivées qui ne tiennent qu'à
-    l'option -- ni administrateur, ni rôle de la porte, ni escadrille active de l'escadre, et hors
-    rôle ami et escadrille amie."""
-    gardent = await _app_access_role_ids(db) | await _amis_role_ids(db) | await _roles_amies(db)
-    en_escadrille = set((await db.execute(
-        select(SquadronMembership.profile_id)
-        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
-        .where(SquadronMembership.ended_at.is_(None), Squadron.status == "actif", Squadron.amie.is_(False))
-    )).scalars().all())
-    profils = (await db.execute(
-        select(Profile.id, Profile.roles_snapshot, Profile.escadrille_amie_id).where(Profile.archived_at.is_(None))
-    )).all()
-    return sum(
-        1
-        for pid, roles, amie in profils
-        if str(pid) not in settings.admin_ids_set
-        and pid not in en_escadrille
-        and amie is None
-        and not ({str(r) for r in (roles or [])} & gardent)
-    )
+    l'option (`effectif.sans_role`). Lot « rr-acces-premiere-connexion » : et qui sont venues."""
+    return len(await effectif.sans_role(db) & await effectif.venues(db))
 
 
 @router.put("/rights/chef-role")

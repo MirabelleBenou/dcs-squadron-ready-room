@@ -39,6 +39,10 @@ RSVP, puis passe par `appliquer_roles`. Un départ reste une lecture
 manque ou se contredit, personne n'entre, le reste de l'appel se fait, et le
 compte rendu porte `liste`.
 
+Lot « rr-acces-premiere-connexion » : une fiche jamais venue avant l'appel (sans rôle, ni connexion
+ni réponse) compte comme nouvelle au seul compte rendu : un rôle reçu en fait une arrivée, et son
+départ ne la nomme pas.
+
 Les noms et les avatars des profils existants ne sont pas touchés : le
 moteur rattache les vols par le nom. Déploiement mono-processus (`entrypoint.sh`, un seul uvicorn) :
 le verrou et le dernier compte rendu vivent en mémoire de processus, comme le
@@ -360,10 +364,16 @@ async def _appel(source: str) -> dict:
         return cr
     async with AsyncSessionLocal() as db:
         avant, _noms = await _cases(db)
+        # Lot « rr-acces-premiere-connexion » : les jamais venues d'avant l'appel, option allumée
+        # ou non ; seul le compte rendu les tient pour absentes d'`avant`.
+        jamais = await effectif.sans_role_jamais_venus(db)
         # Lot « plusieurs escadrilles » : un membre réserve seule n'a pas de case, mais
         # l'appel le lit et applique ses rôles comme ceux de tous ; `connus` le garde hors des
         # entrants et de la liste du serveur, `avant` seul fait les comptes.
-        connus = {**avant, **{pid: RESERVE for pid in await effectif.reserve_seule(db)}}
+        # Lot « rr-acces-premiere-connexion » : masquée de l'effectif, une jamais venue reste une
+        # fiche en place pour l'appel (lecture, contrôle de la liste, entrants).
+        connus = {**avant, **{pid: FA for pid in jamais},
+                  **{pid: RESERVE for pid in await effectif.reserve_seule(db)}}
         attente: set = set()  # les `pending`
         try:
             lus = await collecter(sorted(connus), partial(_lire_membre, attente=attente))
@@ -389,7 +399,7 @@ async def _appel(source: str) -> dict:
             await appliquer_roles(db, uid, roles, peut_entrer(uid, roles, porte) or (ouvert and not en_attente(membre)))
         apres, noms = await _cases(db)
     cr["lus"] = sum(1 for pid in lus if pid in avant)   # un membre réserve seule n'est lu que pour ses rôles : aucun compte de l'appel
-    cr.update(compte_rendu(avant, apres, noms))
+    cr.update(compte_rendu({pid: case for pid, case in avant.items() if pid not in jamais}, apres, noms))
     return cr
 
 

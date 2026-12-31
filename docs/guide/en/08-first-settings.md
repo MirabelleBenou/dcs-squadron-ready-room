@@ -32,9 +32,9 @@ removing a role takes effect **immediately**.
 lets every member of your server into the Ready Room and the Wing module without a role. They can read the schedule, the
 flights and the pilots' names, answer events, create them and upload flights; while the option is on, every member can
 create events, friends excepted. The Command Center and private events stay closed to them, and members who have not
-accepted the server's rules cannot enter. The roll call adds every member of the server to the roster, as a Free Agent
-unless they hold a squadron's role. Anyone with an invitation to your server can therefore read all this: turn it on only
-for a server whose members you know.
+accepted the server's rules cannot enter. A member without a squadron appears on the roster, as a Free Agent, the first
+time they sign in or answer an event. Anyone with an invitation to your server can therefore read all this: turn it on
+only for a server whose members you know.
 
 ## 8.2 · The wing's identity { #wing }
 

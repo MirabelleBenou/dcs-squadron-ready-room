@@ -33,9 +33,9 @@ leurs rôles. Un ajout ou un retrait prend effet **immédiatement**.
 Ready Room et le module Escadre à tout membre de votre serveur, sans rôle. Il peut lire le planning, les vols et les noms
 des pilotes, répondre aux évènements, en créer et déposer des vols ; tant que l'option est allumée, tout membre peut
 créer des évènements, sauf les amis. Le Centre et les évènements privés lui restent fermés, et un membre qui n'a pas
-accepté le règlement du serveur n'entre pas. L'appel inscrit à l'effectif tous les membres du serveur, comme Free Agent
-sauf s'ils portent le rôle d'une escadrille. Toute personne qui a une invitation à votre serveur peut donc lire tout
-cela : ne l'allumez que pour un serveur dont vous connaissez les membres.
+accepté le règlement du serveur n'entre pas. Un membre sans escadrille paraît à l'effectif, comme Free Agent, à sa
+première connexion ou à sa première réponse à un évènement. Toute personne qui a une invitation à votre serveur peut
+donc lire tout cela : ne l'allumez que pour un serveur dont vous connaissez les membres.
 
 ## 8.2 · L'identité de l'escadre { #wing }
 

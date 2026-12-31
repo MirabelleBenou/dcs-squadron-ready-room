@@ -275,6 +275,7 @@ def _faire_appel(monkeypatch, *, liste_lisible=True):
                         ("_creer_profil", creer), ("appliquer_roles", appliquer), ("collecter", collecter)):
         monkeypatch.setattr(appel, nom, valeur)
     monkeypatch.setattr(effectif, "reserve_seule", personne)
+    monkeypatch.setattr(effectif, "sans_role_jamais_venus", personne)   # lot « rr-acces-premiere-connexion »
     monkeypatch.setattr(settings, "DISCORD_BOT_TOKEN", "jeton-fictif")
     assert asyncio.run(appel._appel("test"))["erreur"] is None
     return sorted(crees), appliques

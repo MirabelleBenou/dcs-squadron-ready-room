@@ -343,6 +343,7 @@ def test_appel_reserve_seule_lue_et_appliquee(monkeypatch):
     monkeypatch.setattr(appel, "_app_access_role_ids", vide)
     monkeypatch.setattr(appel, "_amis_role_ids", vide)
     monkeypatch.setattr(appel, "_roles_amies", vide)
+    monkeypatch.setattr(effectif, "sans_role_jamais_venus", vide)   # lot « rr-acces-premiere-connexion »
 
     async def eteinte(db):
         return False
