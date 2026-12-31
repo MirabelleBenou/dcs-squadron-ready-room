@@ -785,7 +785,7 @@ def test_releve_attendu_et_noms_longs_sans_debordement(banc, ecran):
     expect(ligne.locator(".sqn-status")).to_have_text("En pause", ignore_case=True)
     expect(ligne.locator(".d")).to_have_text("Relevé attendu")
     expect(ligne.locator(".d.vif")).to_have_count(0)
-    expect(menu.locator("option:disabled")).to_have_count(0)      # la liste peut être d'avant
+    expect(menu.locator("option:disabled")).to_have_text("Autre · En pause")   # une pause ne change pas la mission
     expect(fiche(page, s.id)).not_to_contain_text("Relevé attendu")
     expect(page.locator("#view-cc-serveur .srv-bande")).not_to_contain_text("Relevé attendu")
     assert [b.inner_text().capitalize() for b in gestes(page).all() if b.is_enabled()][0] == "Reprendre"
@@ -801,3 +801,108 @@ def test_releve_attendu_et_noms_longs_sans_debordement(banc, ecran):
     relire(page)
     expect(ligne.locator(".d.vif")).to_have_text(re.compile(r"\d"))
     expect(ligne).not_to_contain_text("Relevé attendu")
+
+
+def test_apres_charger_le_menu_marque_la_neuve(banc, ecran):
+    s = brancher(banc, "Alpha", instance())
+    lister(banc, s.jeton, [MISSION, "Kobuleti CAS"], en_cours="m-1")
+    vu = ecran(1280)
+    page = vu.page
+    options = page.locator("#srv-mission option")
+    expect(options.nth(1)).to_be_disabled()
+    ordre = poser(banc, s.id, "mission-charger", mission="m-2")
+    canal(banc, s.jeton)
+    rendre(banc, s.jeton, ordre, "fait", "mission chargée")
+    relire(page)
+    expect(options).to_have_text(["Choisir une mission…", MISSION, "Kobuleti CAS · En cours"])
+    expect(options.nth(1)).to_be_enabled()
+    expect(options.nth(2)).to_be_disabled()
+
+
+@LARGEURS
+def test_le_reglage_au_clavier(banc, ecran, largeur):
+    """Les flèches sur le menu fermé ne font rien partir : un seul ordre, à Entrée ou au départ du focus."""
+    s = brancher(banc, "Alpha", instance(pause_auto="dcs"), annonces=AVEC_PAUSE)
+    vu = ecran(largeur)
+    page = vu.page
+    envois = corps_envoyes(page)
+    ouvrir(page, largeur, s.id)
+    menu = page.locator("#srv-pause-auto")
+
+    menu.focus()
+    for _ in range(3):
+        menu.press("ArrowDown")
+    expect(menu).to_have_value("chargement")
+    etat(banc, s.jeton, instance("en-pause", pause_auto="dcs"))     # le panneau se réécrit : le choix reste, rien ne part
+    relire(page)
+    expect(menu).to_have_value("chargement")
+    expect(menu).to_be_focused()
+    assert envois == []
+    menu.press("Escape")
+    expect(menu).to_have_value("dcs")
+    menu.press("Tab")
+    assert envois == []
+
+    menu.focus()
+    for _ in range(3):
+        menu.press("ArrowDown")
+    menu.press("Enter")
+    expect(page.locator(PANNEAU + " .srv-pa .sqn-status")).to_have_text("Envoyé à l'agent", ignore_case=True)
+    expect(menu).to_be_enabled()
+    assert envois == [{"type": "pause-auto", "instance": CLE, "regle": "chargement"}]
+
+    menu.focus()
+    menu.press("ArrowUp")
+    menu.press("ArrowDown")                            # revenu au départ : rien à envoyer
+    menu.press("Tab")
+    assert len(envois) == 1
+    banc.horloge["t"] += timedelta(seconds=1)
+    menu.focus()
+    menu.press("ArrowUp")
+    page.locator(PANNEAU + " .srv-id").click()          # le focus s'en va : le choix part
+    expect(menu).to_have_value("sans-joueur")
+    page.wait_for_function("() => !document.getElementById('srv-pause-auto').disabled")
+    assert envois[1:] == [{"type": "pause-auto", "instance": CLE, "regle": "sans-joueur"}]
+
+
+def test_le_focus_qui_part_par_un_clic_ne_l_avale_pas(banc, ecran):
+    a = brancher(banc, "Alpha", instance(pause_auto="dcs"), annonces=AVEC_PAUSE)
+    b = brancher(banc, "Bravo", instance(pause_auto="dcs"), annonces=AVEC_PAUSE)
+    vu = ecran(390)
+    page = vu.page
+    envois = corps_envoyes(page)
+    ouvrir(page, 390, a.id)
+    menu = page.locator("#srv-pause-auto")
+    menu.focus()
+    menu.press("ArrowDown")
+    fiche(page, b.id).click()                          # la fiche touchée s'ouvre, le choix part pour celle qu'on quitte
+    expect(page.locator(PANNEAU)).to_have_attribute("data-serveur", str(b.id))
+    page.wait_for_function("() => !document.getElementById('srv-pause-auto').disabled")
+    expect(page.locator(PANNEAU)).to_have_attribute("data-serveur", str(b.id))
+    assert envois == [{"type": "pause-auto", "instance": CLE, "regle": "jamais"}]
+    assert [o["type"] for o in canal(banc, a.jeton, annonces=AVEC_PAUSE)] == ["pause-auto"]
+
+
+def test_une_relecture_en_echec_garde_le_reglage_envoye(banc, ecran):
+    s = brancher(banc, "Alpha", instance(pause_auto="dcs"), annonces=AVEC_PAUSE)
+    vu = ecran(1280)
+    page = vu.page
+    menu, pastille = page.locator("#srv-pause-auto"), page.locator(PANNEAU + " .srv-pa .sqn-status")
+    vu.refus[f"GET {CENTRE}"] = "Panne."                # la relecture qui suit l'envoi échoue
+    menu.select_option("jamais")
+    expect(menu).to_be_enabled()
+    expect(menu).to_have_value("jamais")
+    expect(pastille).to_have_text("Envoyé à l'agent", ignore_case=True)
+    [ordre] = canal(banc, s.jeton, annonces=AVEC_PAUSE)
+    rendre(banc, s.jeton, ordre["id"], "fait", "réglage pris")
+    relire(page)                                       # la première relecture qui rapporte l'état
+    expect(pastille).to_have_text("Appliqué", ignore_case=True)
+    expect(menu).to_have_value("jamais")
+
+    vu.refus[f"POST {CENTRE}/ordres"] = "Serveur injoignable."    # après un refus, la valeur revient tout de suite
+    vu.refus[f"GET {CENTRE}"] = "Panne."
+    menu.select_option("chargement")
+    expect(page.locator(PANNEAU + " > .cc-note.deny")).to_have_text("Serveur injoignable.")
+    expect(menu).to_be_enabled()
+    expect(menu).to_have_value("jamais")
+    expect(pastille).to_have_text("Appliqué", ignore_case=True)

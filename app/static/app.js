@@ -22095,7 +22095,11 @@ let commandSrvRefus = null;           // {serveur, cle, texte} : le refus de Pau
 let commandSrvListes = new Map();     // serveur et `cle` -> {pour, donnees, absente, erreur, essai} (`pour` : le `change_le` demandé)
 let commandSrvListesEnRoute = new Set();
 let commandSrvMissionsChoisies = new Map();   // serveur et `cle` -> {id, nom} : la mission choisie au menu
-let commandSrvRegleEnvoi = null;      // {serveur, cle, regle} : le réglage qui part, montré jusqu'à la relecture
+let commandSrvRegleEnvoi = null;      // {serveur, cle, regle, parti} : le réglage envoyé, montré jusqu'à un état relu
+let commandSrvRegleClavier = null;    // {serveur, cle, depart, valeur} : un réglage choisi au clavier, pas encore parti
+let commandSrvRegleDepart = null;     // la valeur du menu à la première touche ; nulle : menu manié au doigt ou à la souris
+let commandSrvRedessin = false;       // une réécriture en cours : le focus qu'elle fait perdre n'envoie rien
+let commandSrvPointeur = false;       // un bouton de souris ou un doigt est posé
 let commandSrvLectures = 0;           // monte à chaque relecture : une liste en échec se redemande
 let commandSrvGeneration = 0;         // un `etat` demandé avant la réponse du dernier ordre ne la recouvre pas
 
@@ -22245,8 +22249,8 @@ function commandSrvRegleHtml(v, agent){
   const regle = !annonce ? "dcs" : envoi ? envoi.regle : ordre ? ordre.regle : i.pause_auto || "dcs";
   const grise = !annonce || !i.pause_auto || s.etat !== "ok" || commandSrvOccupe;
   const phrase = !annonce ? "cc_srv_pa_requis" : !i.pause_auto ? "cc_srv_p_pas_prete" : "cc_srv_pa_" + regle.replace("-", "_") + "_texte";
-  const pastille = !annonce || !i.pause_auto || envoi ? ""
-    : ordre ? `<span class="sqn-status pause">${escapeHtml(t("cc_srv_pa_envoye"))}</span>`
+  const pastille = !annonce || !i.pause_auto || (envoi && !envoi.parti) ? ""
+    : envoi || ordre ? `<span class="sqn-status pause">${escapeHtml(t("cc_srv_pa_envoye"))}</span>`
     : regle !== "dcs" ? `<span class="sqn-status actif">${escapeHtml(t("cc_srv_pa_applique"))}</span>` : "";
   return `<div class="cc-row srv-pa"><label class="cc-office" for="srv-pause-auto">${escapeHtml(t("cc_agent_ordre_pause_auto"))}</label>` +
     `<select class="cc-set" id="srv-pause-auto" data-act="agent-srv-pause-auto" aria-describedby="srv-pa-texte"${grise ? " disabled" : ""}>` +
@@ -22266,9 +22270,9 @@ function commandSrvRegleEchecHtml(v){
     commandAgentOrdreEtatHtml(x), reponse === "—" ? "" : reponse])}</p>`;
 }
 
-// La mission en cours, telle que le dernier relevé la dit ; après un ordre fait, la liste peut être d'avant : aucune.
+// La mission en cours : celle du dernier « Charger » fait tant que le relevé n'est pas arrivé, sinon celle que dit la liste.
 function commandSrvCourante(i, id, enCours){
-  return !i.deduit && (i.etat === "en-cours" || i.etat === "en-pause") && id === enCours;
+  return (i.etat === "en-cours" || i.etat === "en-pause") && id === (i.mission_chargee || enCours);
 }
 
 // La mission choisie au menu, gardée par instance d'une relecture à l'autre ; elle se vide quand elle quitte la liste ou
@@ -22417,14 +22421,74 @@ async function commandSrvRelever(){
   }
 }
 
-// Lot « La pause automatique » : les deux menus du panneau. Le réglage part dès qu'il change, sans confirmation ; choisir
-// une autre mission ferme la note de « Charger ».
+// Lot « La pause automatique » : le réglage part, sans confirmation. `retour` : où rendre le focus.
+function commandSrvRegler(serveur, cle, regle, retour){
+  const v = commandSrvTrouver(serveur, cle);
+  if(v && !commandSrvOccupe) commandSrvEnvoyer(v, {type: "pause-auto", instance: cle, regle}, null, retour);
+}
+
+// Au clavier, chaque flèche sur le menu fermé change sa valeur : le choix ne part qu'à Entrée ou quand le focus s'en va,
+// et Échap rend la valeur de départ. À la souris et au doigt, il part aussitôt.
+function commandSrvRegleValider(retour){
+  const c = commandSrvRegleClavier;
+  commandSrvRegleClavier = commandSrvRegleDepart = null;
+  if(c) commandSrvRegler(c.serveur, c.cle, c.valeur, retour);
+}
+
+function commandSrvRegleTouche(e){   // rend vrai quand la touche a été prise
+  if(["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) return false;
+  if(commandSrvRegleClavier && (e.key === "Enter" || e.key === "Escape")){
+    e.preventDefault();
+    if(e.key === "Enter") commandSrvRegleValider(["srv-pause-auto", "srv-etat"]);
+    else {
+      e.target.value = commandSrvRegleClavier.depart;
+      commandSrvRegleClavier = commandSrvRegleDepart = null;
+    }
+    return true;
+  }
+  if(commandSrvRegleDepart === null) commandSrvRegleDepart = e.target.value;
+  return false;
+}
+
+// Le focus s'en va : le choix fait au clavier part, pour l'instance où il a été fait. S'il s'en va par un clic, il part après
+// lui, pour que la réécriture du panneau n'avale pas ce clic ; le choix est pris tout de suite, le clic peut changer de fiche.
+function commandSrvRegleQuitter(){
+  const c = commandSrvRegleClavier;
+  commandSrvRegleClavier = commandSrvRegleDepart = null;
+  if(!c) return;
+  const envoyer = () => setTimeout(() => commandSrvRegler(c.serveur, c.cle, c.valeur, []), 0);
+  if(!commandSrvPointeur){ envoyer(); return; }
+  const fini = () => {
+    document.removeEventListener("pointerup", fini, true);
+    document.removeEventListener("pointercancel", fini, true);
+    envoyer();
+  };
+  document.addEventListener("pointerup", fini, true);
+  document.addEventListener("pointercancel", fini, true);
+}
+
+// Une réécriture du panneau garde au menu le choix pas encore parti ; un menu disparu ou grisé le perd.
+function commandSrvRegleGarder(){
+  const c = commandSrvRegleClavier;
+  if(!c) return;
+  const menu = document.getElementById("srv-pause-auto"), p = menu && menu.closest(".srv-p");
+  if(p && !menu.disabled && Number(p.dataset.serveur) === c.serveur && p.dataset.cle === c.cle) menu.value = c.valeur;
+  else commandSrvRegleClavier = commandSrvRegleDepart = null;
+}
+
+// Les deux menus du panneau. Choisir une autre mission ferme la note de « Charger ».
 function commandSrvMenu(menu){
   const p = menu.closest(".srv-p");
   const v = p && commandSrvTrouver(Number(p.dataset.serveur), p.dataset.cle);
   if(!v) return;
   if(menu.dataset.act === "agent-srv-pause-auto"){
-    if(!commandSrvOccupe) commandSrvEnvoyer(v, {type: "pause-auto", instance: v.i.cle, regle: menu.value}, null, ["srv-pause-auto", "srv-etat"]);
+    const depart = commandSrvRegleDepart;
+    if(depart !== null){       // au clavier : rien ne part encore
+      commandSrvRegleClavier = menu.value === depart ? null : {serveur: v.s.id, cle: v.i.cle, depart, valeur: menu.value};
+      return;
+    }
+    commandSrvRegleClavier = null;
+    commandSrvRegler(v.s.id, v.i.cle, menu.value, ["srv-pause-auto", "srv-etat"]);
     return;
   }
   const ident = commandSrvIdent(v.s.id, v.i.cle), m = commandSrvMissionListee(v, menu.value);
@@ -22441,10 +22505,14 @@ async function commandSrvEnvoyer(v, corps, note, retour){
   const serveur = v.s.id, cle = v.i.cle;
   commandSrvOccupe = true;
   commandSrvRefus = null;
-  commandSrvChoix = {serveur, cle, auto: false};
+  // Lot « La pause automatique » : un réglage qui part au départ du focus ne ramène pas la fiche quittée et laisse la note
+  // que le même clic a pu ouvrir.
+  const regle = corps.type === "pause-auto", envoiAvant = commandSrvRegleEnvoi;
+  if(!regle || (commandSrvChoix && commandSrvChoix.serveur === serveur && commandSrvChoix.cle === cle))
+    commandSrvChoix = {serveur, cle, auto: false};
   if(note){ note.occupe = true; note.err = null; }
-  else commandSrvNote = null;   // Pause, Reprendre, « Annuler l'ordre » : une note restée ouverte se ferme
-  if(corps.type === "pause-auto") commandSrvRegleEnvoi = {serveur, cle, regle: corps.regle};
+  else if(!regle) commandSrvNote = null;   // Pause, Reprendre, « Annuler l'ordre » : une note restée ouverte se ferme
+  if(regle) commandSrvRegleEnvoi = {serveur, cle, regle: corps.regle, parti: false};
   commandSrvArreter();   // la relecture en route ne recouvre pas la réponse
   commandAgentGeneration++;
   commandSrvDessiner();
@@ -22455,16 +22523,17 @@ async function commandSrvEnvoyer(v, corps, note, retour){
     refus = commandSrvDetail((err && err.message) || t("error_generic"));
   }
   commandSrvGeneration = ++commandAgentGeneration;
+  if(refus !== null && regle) commandSrvRegleEnvoi = envoiAvant;     // un refus : la valeur d'avant revient aussitôt
   if(refus === null){
     if(commandSrvNote === note) commandSrvNote = null;
     if(corps.type === "mission-charger") commandSrvMissionsChoisies.delete(commandSrvIdent(serveur, cle));
+    if(regle) commandSrvRegleEnvoi.parti = true;     // montré jusqu'à la première relecture qui rapporte l'état
     if(COMMAND_AGENT && rep && rep.ordres) COMMAND_AGENT.ordres = rep.ordres;
   } else if(note) note.err = refus;
   else if(commandSrvChoix && commandSrvChoix.serveur === serveur && commandSrvChoix.cle === cle) commandSrvRefus = {serveur, cle, texte: refus};
   commandAgentRedessinerSiChange();
   await commandSrvRelever();
   commandSrvOccupe = false;
-  commandSrvRegleEnvoi = null;
   if(note) note.occupe = false;
   commandAgentRedessinerSiChange();
   commandSrvReprendre(retour);
@@ -22541,6 +22610,7 @@ function commandSrvDessiner(){
     commandSrvEcrire($("#cc-srv-choisie"), aCote);
     $("#cc-srv-feuille-inst").hidden = !aCote;
   });
+  commandSrvRegleGarder();
   if(v) commandSrvLireListe(v);
 }
 
@@ -22626,7 +22696,10 @@ function commandSrvRelire(delai){
 function commandAgentRelu(d, generation){
   if(!COMMAND_AGENT || !d) return;
   commandSrvLectures++;
-  if(d.etat && generation >= commandSrvGeneration){ COMMAND_AGENT.etat = d.etat; COMMAND_AGENT.etatLe = Date.now(); }
+  if(d.etat && generation >= commandSrvGeneration){
+    COMMAND_AGENT.etat = d.etat; COMMAND_AGENT.etatLe = Date.now();
+    if(commandSrvRegleEnvoi && commandSrvRegleEnvoi.parti) commandSrvRegleEnvoi = null;   // lot « La pause automatique »
+  }
   if(generation !== commandAgentGeneration) return;
   if(d.serveurs) COMMAND_AGENT.serveurs = d.serveurs;
   if(d.ordres) COMMAND_AGENT.ordres = d.ordres;
@@ -22665,7 +22738,9 @@ function commandAgentGarderFocus(rendre){
   const vue = $("#view-cc-serveur"), actif = document.activeElement;
   const cle = vue && actif && vue.contains(actif) ? commandAgentCle(actif) : "";
   const curseur = cle && actif.tagName === "INPUT" ? [actif.selectionStart, actif.selectionEnd] : null;
-  rendre();
+  const avant = commandSrvRedessin;
+  commandSrvRedessin = true;
+  try { rendre(); } finally { commandSrvRedessin = avant; }
   if(!cle || (actif.isConnected && document.activeElement === actif)) return;
   const e = Array.from(vue.querySelectorAll(actif.tagName)).find(x => commandAgentCle(x) === cle);
   if(!e) return;
@@ -22782,7 +22857,18 @@ function wireCommandServeurEvents(){
     }
     commandAgentDessine = commandAgentSignature();   // l'écran porte déjà la saisie
   });
+  // Lot « La pause automatique » : le menu du réglage, au clavier (le choix attend) ou à la souris et au doigt (il part).
+  view.addEventListener("focusout", e=>{
+    if(e.target.id === "srv-pause-auto" && !commandSrvRedessin) commandSrvRegleQuitter();
+  });
+  view.addEventListener("pointerdown", e=>{
+    if(e.target.id === "srv-pause-auto") commandSrvRegleDepart = null;
+  });
+  document.addEventListener("pointerdown", ()=>{ commandSrvPointeur = true; }, true);
+  document.addEventListener("pointerup", ()=>{ commandSrvPointeur = false; }, true);
+  document.addEventListener("pointercancel", ()=>{ commandSrvPointeur = false; }, true);
   view.addEventListener("keydown", e=>{
+    if(e.target.id === "srv-pause-auto" && commandSrvRegleTouche(e)) return;
     if(e.key === "Escape" && commandSrvNote && e.target.closest(".srv-p")){ e.preventDefault(); commandSrvAnnulerNote(); return; }
     const saisie = e.target.closest(".cc-agent-saisie");
     if(saisie && e.key === "Escape"){ e.preventDefault(); commandAgentSaisieFermer(); return; }
@@ -22806,7 +22892,8 @@ async function loadCommandAgent(){
   commandAgentMajConf = null;
   commandDiagTextes = new Map(); commandDiagEnCours = new Set(); commandDiagOuvert = null; commandDiagErreur = null;
   commandSrvNote = null; commandSrvRefus = null;
-  commandSrvListes = new Map(); commandSrvListesEnRoute = new Set(); commandSrvMissionsChoisies = new Map(); commandSrvRegleEnvoi = null;
+  commandSrvListes = new Map(); commandSrvListesEnRoute = new Set(); commandSrvMissionsChoisies = new Map();
+  commandSrvRegleEnvoi = commandSrvRegleClavier = commandSrvRegleDepart = null;
   commandSrvRefusee = false;
   commandSrvArreter();
   renderCommandServeur();
@@ -22841,6 +22928,7 @@ async function commandAgentRecharger(){
   } catch(e){
     return false;
   }
+  if(commandSrvRegleEnvoi && commandSrvRegleEnvoi.parti) commandSrvRegleEnvoi = null;
   commandAgentAccorder();
   return true;
 }

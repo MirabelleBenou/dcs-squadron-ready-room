@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select
@@ -27,7 +27,7 @@ MISSIONS_MAX = 100
 NOM_MAX = 100               # le nom d'une mission, coupé au-delà
 TEXTE_PREAVIS_MAX = 200
 PREAVIS = (0, 60, 300)      # secondes
-ECART_DEPUIS = timedelta(seconds=2)
+ECART_DEPUIS = agent_etat.ECART_DEPUIS
 
 _FORME_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 

@@ -1433,3 +1433,19 @@ def test_pause_faite_reprendre_se_pose_aussitot_depuis_discord(banc):
     assert any(l.startswith("En pause") for l in lignes(panneau))
     clic(banc.db, bouton(panneau, "Reprendre"))
     assert [(o.type, o.etat) for o in banc.db.ordres] == [("mission-pause", "fait"), ("mission-reprendre", "pose")]
+
+
+def test_apres_charger_le_menu_propose_l_ancienne_et_plus_la_neuve(banc):
+    """Lot « La pause automatique » : la liste reçue dit encore l'ancienne mission en cours ; le « Charger » fait l'emporte."""
+    une_instance(banc)
+    [avant] = menus(commande(banc.db))
+    libelles_avant = [o["label"] for o in avant["options"]]
+    neuve = banc.db.missions[0].missions[1]
+    assert neuve["nom"] in libelles_avant
+    banc.db.ordres.append(AgentOrdre(
+        id="3f1c0b1e-0000-4000-8000-000000000002", serveur_id=1, type="mission-charger", etat="fait", emis_le=T0,
+        rendu_le=T0, par_id=ADMIN["id"], par_nom="Kestrel", source="centre", instance="DCS.server1",
+        instance_nom="Campagne Caucase", mission=neuve["id"], mission_nom=neuve["nom"], preavis_s=0))
+    [apres] = menus(commande(banc.db))
+    libelles_apres = [o["label"] for o in apres["options"]]
+    assert neuve["nom"] not in libelles_apres and MISSION in libelles_apres

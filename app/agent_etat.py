@@ -32,6 +32,7 @@ JOUEURS_MAX = 9999
 INJOIGNABLE_APRES = timedelta(minutes=10)
 # Lot « La pause automatique » : un en-tête « rien n'a changé » venu ce temps après le résultat d'un ordre l'emporte sur lui.
 RELEVE_APRES = timedelta(seconds=30)
+ECART_DEPUIS = timedelta(seconds=2)      # deux dates de début de mission à moins de 2 s sont la même
 
 ETATS = ("en-cours", "en-pause", "mission-arretee", "dcs-arrete", "inconnu")
 _AVEC_MISSION = ("en-cours", "en-pause")        # hors de ces deux états, `mission` et `joueurs` sont nuls
@@ -242,10 +243,26 @@ def _effet(instance: dict, ordre, sans_joueur: bool) -> dict:
     return change
 
 
+def _deja_dit(instance: dict, ordre) -> bool:
+    """L'état lu montre déjà ce que l'ordre a fait (reçu juste avant son résultat) : il n'y a rien à en déduire. Pour un
+    chargement ou une relance : la mission visée y tourne, depuis une autre date que celle que la pose avait vue."""
+    etat = instance["etat"]
+    if ordre.type == "mission-arreter":
+        return etat in ("mission-arretee", "dcs-arrete")
+    if ordre.type not in ("mission-charger", "mission-relancer") or etat not in _AVEC_MISSION:
+        return False
+    visee = ordre.mission_nom if ordre.type == "mission-charger" else ordre.attendue
+    depuis = instance.get("depuis")
+    if visee is None or instance.get("mission") != visee or depuis is None:
+        return False
+    return ordre.attendue_depuis is None or abs(datetime.fromisoformat(depuis) - _aware(ordre.attendue_depuis)) > ECART_DEPUIS
+
+
 def apres_les_ordres(instance: dict, ordres: list, recu_le: datetime, vu_le: datetime) -> tuple[dict, bool]:
     """L'instance gardée, relue avec les ordres de son serveur que le dernier état (`recu_le`, `vu_le`) ne peut pas encore
     dire : rendus `fait` depuis sa réception, sans en-tête « rien n'a changé » venu `RELEVE_APRES` après eux. Rend une copie
-    et `deduit` : un des ordres qui agissent y a changé quelque chose. Pure : ni base, ni heure."""
+    et `deduit` : un des ordres qui agissent y a changé quelque chose. La copie porte `mission_chargee`, la mission du
+    dernier « Charger » retenu, sinon nulle. Pure : ni base, ni heure."""
     suite = sorted(
         (
             o for o in ordres
@@ -254,10 +271,14 @@ def apres_les_ordres(instance: dict, ordres: list, recu_le: datetime, vu_le: dat
         ),
         key=lambda o: (_aware(o.rendu_le), _aware(o.emis_le), o.id),
     )
-    lue, deduit, sans_joueur = dict(instance), False, not instance.get("joueurs")
+    lue, deduit, sans_joueur = dict(instance, mission_chargee=None), False, not instance.get("joueurs")
     for o in suite:
         if o.type == TYPE_PAUSE_AUTO:
             lue["pause_auto"] = o.regle
+            continue
+        if o.type == "mission-charger":
+            lue["mission_chargee"] = o.mission
+        if _deja_dit(lue, o):
             continue
         change = _effet(lue, o, sans_joueur)
         deduit = deduit or any(lue.get(cle) != valeur for cle, valeur in change.items())
@@ -330,6 +351,7 @@ def _serveur(ligne: AgentEtat | None, maintenant: datetime, ident: int, nom: str
                 "pilotable": i.get("pilotable") is True,     # faux aussi pour une ligne d'avant
                 "pause_auto": i.get("pause_auto"),
                 "deduit": deduit,
+                "mission_chargee": i["mission_chargee"],
             }
             for i, deduit in lues
         ],

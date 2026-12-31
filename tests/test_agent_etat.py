@@ -319,7 +319,7 @@ def test_vue_comptes_durees_et_ordre(banc):
     # `pause_auto`, `pause_auto_ordre`, `deduit` : « La pause automatique »
     assert set(s["instances"][0]) == {
         "nom", "etat", "mission", "joueurs", "duree_s", "cause", "cle", "depuis", "pilotable", "missions", "ordre",
-        "pause_auto", "pause_auto_ordre", "deduit"}
+        "pause_auto", "pause_auto_ordre", "deduit", "mission_chargee"}
     # 9 min 59 s : OK ; 10 min : injoignable, les durées s'arrêtent au dernier signe.
     banc.horloge["t"] = T0 + 10 * MIN - SEC
     assert vue(banc)["serveurs"][0]["etat"] == "ok"
@@ -399,7 +399,8 @@ def test_la_regle_recue_se_garde_ou_devient_nulle(banc):
 
 def _fait(type_="mission-pause", rendu_le=T0 + MIN, etat="fait", cle="DCS.server1", **plus):
     return SimpleNamespace(**{"id": type_, "type": type_, "etat": etat, "instance": cle, "emis_le": T0,
-                              "rendu_le": rendu_le, "regle": None, "mission_nom": "Syrie", **plus})
+                              "rendu_le": rendu_le, "regle": None, "mission": "m-2", "mission_nom": "Syrie",
+                              "attendue": "Foothold Caucasus", "attendue_depuis": T0 - 134 * MIN, **plus})
 
 
 def _relue(ordres, recu_le=T0, vu_le=T0, etat="en-cours", **plus):
@@ -462,3 +463,33 @@ def test_apres_rien_ne_se_deduit(ordre, recu_le, vu_le):
 def test_apres_un_en_tete_trop_tot_ne_defait_rien():
     lue, deduit = _relue([_fait()], T0, T0 + MIN + 5 * SEC)
     assert (lue["etat"], deduit) == ("en-pause", True)
+
+
+@pytest.mark.parametrize("etat", ["mission-arretee", "dcs-arrete"])
+def test_un_arret_que_l_etat_dit_deja_ne_retouche_rien(etat):
+    lue, deduit = _relue([_fait("mission-arreter")], etat=etat, joueurs=None, cause="x")
+    assert (lue["etat"], lue["mission"], lue["cause"], deduit) == (etat, "Foothold Caucasus", "x", False)
+
+
+@pytest.mark.parametrize("type_,mission", [("mission-charger", "Syrie"), ("mission-relancer", "Foothold Caucasus")])
+def test_un_chargement_que_l_etat_dit_deja_ne_retouche_rien(type_, mission):
+    """La mission visée tourne, depuis une autre date que celle que la pose avait vue : la durée et les joueurs restent."""
+    depuis = T0.isoformat()
+    for attendue_depuis in (T0 - 134 * MIN, None):
+        for etat in ("en-cours", "en-pause"):
+            lue, deduit = _relue([_fait(type_, attendue_depuis=attendue_depuis)], etat=etat, mission=mission, depuis=depuis)
+            assert (lue["etat"], lue["depuis"], lue["joueurs"], deduit) == (etat, depuis, 7, False)
+            assert lue["mission_chargee"] == ("m-2" if type_ == "mission-charger" else None)
+    # La même mission rechargée, vue avec la date d'avant (à 2 s près) : toujours déduite. Sans date : de même.
+    for gardee in ((T0 - 134 * MIN + 2 * SEC).isoformat(), None):
+        lue, deduit = _relue([_fait(type_)], mission=mission, depuis=gardee)
+        assert (lue["depuis"], lue["joueurs"], deduit) == (None, None, True)
+
+
+def test_deux_chargements_de_suite():
+    premier = _fait("mission-charger", rendu_le=T0 + SEC)
+    second = _fait("mission-charger", mission="m-3", mission_nom="Kobuleti", attendue="Syrie", attendue_depuis=None)
+    lue, deduit = _relue([second, premier])
+    assert (lue["mission"], lue["mission_chargee"], lue["depuis"], deduit) == ("Kobuleti", "m-3", None, True)
+    lue, deduit = _relue([_fait("mission-pause")])
+    assert (lue["mission_chargee"], deduit) == (None, True)

@@ -401,7 +401,9 @@ async def _panneau(
             lignes.append(t["dcs_m_srv_p_liste_vide"])
         else:
             tourne = instance["etat"] in _TOURNE
-            missions = [m for m in liste.missions if not (tourne and m["id"] == liste.en_cours)]
+            # Lot « La pause automatique » : après un « Charger » fait, la mission en cours est la sienne.
+            courante = instance.get("mission_chargee") or liste.en_cours
+            missions = [m for m in liste.missions if not (tourne and m["id"] == courante)]
             missions = missions[: OPTIONS_MAX * MENUS_MISSIONS_MAX]
             rangs = range(0, len(missions), OPTIONS_MAX)
             for n, rang in enumerate(rangs):
