@@ -307,6 +307,16 @@ def test_le_menu_des_missions(banc, ecran, largeur):
     expect(zone.locator(".cc-state")).to_have_text("Aucune mission dans la liste du serveur.")
     expect(zone.locator(".srv-h")).to_have_text("Missions du serveur", ignore_case=True)
 
+    lister(banc, s.jeton, ["x" * 100])                # un nom long et sans espace : la note le coupe
+    relire(page)
+    menu.select_option("m-1")
+    charger.click()
+    expect(note(page).locator(".rr-confirm-titre")).to_contain_text("x" * 100, ignore_case=True)
+    sans_debordement(page)
+    lister(banc, s.jeton, [])                         # la mission quitte la liste : la note se ferme
+    relire(page)
+    expect(note(page)).to_have_count(0)
+
     noms = [f"Mission {n}" for n in range(1, 13)]     # toutes au menu, dans l'ordre reçu
     lister(banc, s.jeton, noms, en_cours="m-2")
     relire(page)

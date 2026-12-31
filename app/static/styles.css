@@ -5113,6 +5113,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur #srv-mission{flex:1 1 0;min-width:0;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur :is(#srv-pause-auto,#srv-mission){flex:1 1 100%;min-width:0;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-charge+.rr-confirm{margin:var(--sp-8) 0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm{overflow-wrap:anywhere;}
 #screen-app[data-module="command"] #view-cc-serveur #cc-srv-inst-nom{overflow-wrap:anywhere;}
 /* Lot « Le Centre et la Planche au grand écran » : « Serveur DCS », l'instance et « Agent » en colonnes (deux quand aucune
    instance n'est montrée). La rangée des cartouches est commune : les doubles filets restent à la même hauteur, quel que
