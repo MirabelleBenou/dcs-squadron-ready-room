@@ -3739,6 +3739,9 @@ html[data-layout="compact"] #screen-app[data-module="debrief"] .view textarea{fo
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table{display:block;min-width:0;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;}
+  /* Lot « Une fiche seule prend toute la largeur » : seule dans son tableau, ou seule sous sa bande. */
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody tr:only-child{grid-column:1 / -1;}
+  html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody tr.cc-group+tr:last-child,html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody tr.cc-group+tr:has(+tr.cc-group){grid-column:1 / -1;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody tr{display:block;background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);padding:var(--sp-8) var(--sp-12);}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td{display:flex;align-items:baseline;flex-wrap:wrap;row-gap:var(--sp-4);gap:var(--sp-8);padding:var(--sp-4) 0;border-bottom:none;}
   html[data-layout="intermediate"] #screen-app[data-module="command"] table.cc-table tbody td::before{content:attr(data-label);flex:0 0 34%;font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-xs);color:var(--text-mute);}
@@ -5080,6 +5083,8 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-f.vieux .m,#screen-app[data-module="command"] #view-cc-serveur .srv-f.vieux .j{color:var(--text-mute);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f.vieux .sqn-status{color:var(--text-mute);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-12);margin:0;padding:0;list-style:none;}
+/* Lot « Une fiche seule prend toute la largeur » : une instance seule, à tous les paliers. */
+#screen-app[data-module="command"] #view-cc-serveur .srv-fiches>li:only-child{grid-column:1 / -1;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-4) var(--sp-12);align-items:baseline;align-content:start;background:var(--panel-raised);border:1px solid var(--border);border-radius:var(--radius);padding:var(--sp-12) var(--sp-16);width:100%;height:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .i{overflow-wrap:anywhere;font-family:var(--font-label);font-weight:600;font-size:var(--fs-md);color:var(--ink);line-height:1.25;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .j{justify-self:end;text-align:right;font-family:var(--font-label);font-size:var(--fs-md);color:var(--ink);white-space:nowrap;}
