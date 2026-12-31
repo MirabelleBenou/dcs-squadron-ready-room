@@ -741,6 +741,14 @@ html[data-theme="light"] .station-tile.mod-command{background-image:linear-gradi
          Conteneur vide posé ici, rempli par app.js. -->
     <div id="cc-sqn-note-zone"></div>
 
+    <!-- Lot « Rejoindre une escadrille depuis Discord » : admin seul, rempli par app.js. -->
+    <div class="cc-block hidden" id="cc-rj">
+      <h3 class="cc-sub" data-i18n="cc_rj_titre">Rejoindre depuis Discord</h3>
+      <p class="cc-hint" data-i18n="cc_rj_aide">Un message du bot, avec un bouton par escadrille ouverte : chacun prend lui-même son rôle, dans une ou plusieurs escadrilles. La commande /readyroom fait la même chose, même sans message publié.</p>
+      <div id="cc-rj-corps"></div>
+      <p class="sr-only" id="cc-rj-annonce" role="status" aria-live="polite"></p>
+    </div>
+
 </div><div class="cc-col cote">
     <!-- Bloc de création -- admin seul (§2 point 1), masqué au non-admin
          et pendant le chargement. Structure exacte de la maquette. -->

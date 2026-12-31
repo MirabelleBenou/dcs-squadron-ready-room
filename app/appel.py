@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timezone
 from functools import partial
 from typing import Awaitable, Callable, Iterable, Optional
@@ -66,7 +67,9 @@ from app.config import settings
 from app.db import AsyncSessionLocal
 from app.discord_rsvp import _bot_request
 from app.models import Profile, Squadron, SquadronMembership
-from app.squadron import _resolve_squadron_ids, appliquer_roles, joindre_escadrilles
+from app.squadron import (
+    _resolve_squadron_ids, appliquer_roles, joindre_escadrilles, role_ecrit_depuis, verrou_personne,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -375,6 +378,9 @@ async def _appel(source: str) -> dict:
         connus = {**avant, **{pid: FA for pid in jamais},
                   **{pid: RESERVE for pid in await effectif.reserve_seule(db)}}
         attente: set = set()  # les `pending`
+        # Lot « Rejoindre une escadrille depuis Discord » : un rôle écrit par le bot à partir d'ici rend la
+        # lecture de ce pilote périmée -- son geste a déjà appliqué les rôles d'après.
+        debut = time.monotonic()
         try:
             lus = await collecter(sorted(connus), partial(_lire_membre, attente=attente))
         except AppelInterrompu as exc:
@@ -393,10 +399,17 @@ async def _appel(source: str) -> dict:
             entre = peut_entrer(pid, roles, porte | amis | roles_amies) or (
                 ouvert and roles is not None and (pid not in attente or pid in en_place)
             )
-            await appliquer_roles(db, pid, roles or set(), entre)
+            async with verrou_personne(pid):
+                if not role_ecrit_depuis(pid, debut):
+                    await appliquer_roles(db, pid, roles or set(), entre)
         for membre, roles in entrants:
-            uid = await _creer_profil(db, membre, roles)
-            await appliquer_roles(db, uid, roles, peut_entrer(uid, roles, porte) or (ouvert and not en_attente(membre)))
+            pid = int(membre["user"]["id"])
+            async with verrou_personne(pid):
+                if not role_ecrit_depuis(pid, debut):
+                    uid = await _creer_profil(db, membre, roles)
+                    await appliquer_roles(
+                        db, uid, roles, peut_entrer(uid, roles, porte) or (ouvert and not en_attente(membre))
+                    )
         apres, noms = await _cases(db)
     cr["lus"] = sum(1 for pid in lus if pid in avant)   # un membre réserve seule n'est lu que pour ses rôles : aucun compte de l'appel
     cr.update(compte_rendu({pid: case for pid, case in avant.items() if pid not in jamais}, apres, noms))

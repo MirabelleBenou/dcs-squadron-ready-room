@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Join a squadron from Discord**
+- Command Center, Squadrons: open a squadron and members take its Discord role themselves, from a message posted by the bot or with `/readyroom`. They can join several squadrons and leave one at any time. Off by default.
+- Needs the "Manage Roles" permission for the bot, with its role above the squadrons' roles. A role that carries sensitive Discord permissions or Command Center rights cannot be opened.
+
 **Open the Ready Room to your whole Discord server**
 - Command Center, Rights, Application access: a new option, off by default, lets every member of the Discord server into the Ready Room and the Wing module, without a role. They appear on the roster, as Free Agents, the first time they sign in or answer an event.
 - They can read, answer and create events, and upload flights. The Command Center and private events stay closed to them. While the option is on, every member can create events, friends excepted. Members who have not accepted the server's rules cannot enter.

@@ -1028,6 +1028,8 @@ async def update_squadron(
         squadron.discord_role_id = new_role_id
     if "amie" in fields:
         squadron.amie = amie_voulue
+        if amie_voulue:
+            squadron.entree_discord = "fermee"  # lot « Rejoindre une escadrille depuis Discord »
     if "reserve" in fields:
         squadron.reserve = reserve_voulue
     if "aircraft" in fields:
@@ -1219,6 +1221,7 @@ async def sleep_squadron(
 
     squadron.status = "sommeil"
     squadron.discord_role_id = None
+    squadron.entree_discord = "fermee"  # lot « Rejoindre une escadrille depuis Discord »
     journal.consigner(db, user, "squadron.sleep", objet=squadron.designation, toujours=True)
     await db.commit()
     await db.refresh(squadron)

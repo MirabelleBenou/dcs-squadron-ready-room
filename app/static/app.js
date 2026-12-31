@@ -435,6 +435,46 @@ const I18N = {
     cc_sqn_amie:"Escadrille amie",
     cc_sqn_status_amie:"Amie",
     cc_sqn_reserve:"Escadrille de réserve",   // lot « plusieurs escadrilles » : la marque « réserve », à côté de « amie »
+    // Lot « Rejoindre une escadrille depuis Discord » : le bloc sous le tableau des escadrilles.
+    cc_rj_titre:"Rejoindre depuis Discord",
+    cc_rj_aide:"Un message du bot, avec un bouton par escadrille ouverte : chacun prend lui-même son rôle, dans une ou plusieurs escadrilles. La commande /readyroom fait la même chose, même sans message publié.",
+    cc_rj_salon:"Salon du message",
+    cc_rj_salon_choisir:"— choisir —",
+    cc_rj_publier:"Publier le message",
+    cc_rj_maj:"Mettre à jour le message",
+    cc_rj_retirer:"Retirer le message",
+    cc_rj_etat_publie:"Publié",
+    cc_rj_etat_perime:"À mettre à jour",
+    cc_rj_etat_aucun:"Non publié",
+    cc_rj_col_escadrille:"Escadrille",
+    cc_rj_col_entree:"Entrée",
+    cc_rj_col_savoir:"À savoir",
+    cc_rj_fermee:"Fermée",
+    cc_rj_libre:"Libre",
+    cc_rj_r_sommeil:"En sommeil.",
+    cc_rj_r_sans_role:"Sans rôle Discord.",
+    cc_rj_r_amie:"Escadrille amie : son rôle ne se prend pas ici.",
+    cc_rj_r_role_absent:"Son rôle n'existe plus sur le serveur Discord.",
+    cc_rj_r_role_gere:"Son rôle est géré par une intégration Discord.",
+    cc_rj_r_droits_discord:"Son rôle donne des droits Discord sensibles : il ne se prend pas depuis Discord.",
+    cc_rj_r_droits_centre:"Son rôle donne des droits du Centre : il ne se prend pas depuis Discord.",
+    cc_rj_r_trop_haut:"Son rôle est au-dessus de celui du bot. Sur Discord, montez le rôle du bot.",
+    cc_rj_s_app:"Ce rôle ouvre aussi la Ready Room.",
+    cc_rj_s_escadre:"Ce rôle ouvre aussi le module Escadre.",
+    cc_rj_s_creer:"Ce rôle permet de créer des évènements.",
+    cc_rj_s_sans_acces:"Ce rôle n'ouvre pas la Ready Room.",
+    cc_rj_s_reserve:"Escadrille de réserve : pas de relances si on n'a qu'elle.",
+    cc_rj_b_pas_pret:"Le bot n'est pas configuré : voyez l'écran Configuration.",
+    cc_rj_b_injoignable:"Discord ne répond pas. Réessayez dans un instant.",
+    cc_rj_b_droit:"Il manque au bot la permission « Gérer les rôles ».",
+    cc_rj_aucun_salon:"Aucun salon où le bot peut écrire.",
+    cc_rj_err_aucune:"Ouvrez d'abord une escadrille.",
+    cc_rj_err_salon:"Le bot ne peut plus écrire dans ce salon.",
+    cc_rj_err_envoi:"Discord a refusé le message.",
+    cc_rj_err_plafond:"24 escadrilles ouvertes au plus.",
+    cc_rj_err_lecture:"Impossible de lire ce réglage.",
+    cc_rj_ret_titre:"Retirer le message ?",
+    cc_rj_ret_texte:"Le message et ses boutons disparaissent de Discord. /readyroom sert toujours les escadrilles ouvertes.",
     cc_sqn_status_reserve:"Réserve",
     escadre_orbat_reserve:"Réserve",
     cc_mbr_deux_actives:"Deux escadrilles actives",
@@ -1564,6 +1604,8 @@ const I18N = {
     cc_jr_a_squadron_delete:"Escadrille supprimée",
     cc_jr_a_squadron_leader:"Chef désigné",
     cc_jr_a_squadron_deputy:"Adjoint désigné",
+    cc_jr_a_squadron_entree:"Entrée depuis Discord",
+    cc_jr_a_rejoindre_message:"Message « Rejoindre depuis Discord »",
     cc_jr_a_campaign_create:"Campagne créée",
     cc_jr_a_campaign_edit:"Campagne modifiée",
     cc_jr_a_campaign_delete:"Campagne supprimée",
@@ -1917,6 +1959,8 @@ const I18N = {
     cc_jr_f_mission:"Mission",
     cc_jr_f_absorbee:"Mission absorbée",
     cc_jr_f_designation:"Désignation",
+    cc_jr_f_entree:"Entrée",
+    cc_jr_f_salon:"Salon",
     cc_jr_f_callsign:"Indicatif",
     cc_jr_f_full_name:"Nom complet",
     cc_jr_f_discord_role_id:"Rôle Discord",
@@ -2423,6 +2467,46 @@ const I18N = {
     cc_sqn_amie:"Friendly squadron",
     cc_sqn_status_amie:"Friendly",
     cc_sqn_reserve:"Reserve squadron",
+    // Lot « Rejoindre une escadrille depuis Discord »: the block under the squadrons table.
+    cc_rj_titre:"Join from Discord",
+    cc_rj_aide:"A bot message with one button per open squadron: members take the role themselves, in one squadron or several. The /readyroom command does the same, even without a published message.",
+    cc_rj_salon:"Message channel",
+    cc_rj_salon_choisir:"— choose —",
+    cc_rj_publier:"Publish the message",
+    cc_rj_maj:"Update the message",
+    cc_rj_retirer:"Remove the message",
+    cc_rj_etat_publie:"Published",
+    cc_rj_etat_perime:"Needs updating",
+    cc_rj_etat_aucun:"Not published",
+    cc_rj_col_escadrille:"Squadron",
+    cc_rj_col_entree:"Entry",
+    cc_rj_col_savoir:"Good to know",
+    cc_rj_fermee:"Closed",
+    cc_rj_libre:"Open",
+    cc_rj_r_sommeil:"Dormant.",
+    cc_rj_r_sans_role:"No Discord role.",
+    cc_rj_r_amie:"Friendly squadron: its role is not taken here.",
+    cc_rj_r_role_absent:"Its role no longer exists on the Discord server.",
+    cc_rj_r_role_gere:"Its role is managed by a Discord integration.",
+    cc_rj_r_droits_discord:"Its role grants sensitive Discord permissions: it cannot be taken from Discord.",
+    cc_rj_r_droits_centre:"Its role grants Command Center rights: it cannot be taken from Discord.",
+    cc_rj_r_trop_haut:"Its role is above the bot's role. On Discord, move the bot's role up.",
+    cc_rj_s_app:"This role also opens the Ready Room.",
+    cc_rj_s_escadre:"This role also opens the Wing module.",
+    cc_rj_s_creer:"This role allows creating events.",
+    cc_rj_s_sans_acces:"This role does not open the Ready Room.",
+    cc_rj_s_reserve:"Reserve squadron: no reminders for members who only have this one.",
+    cc_rj_b_pas_pret:"The bot is not set up: see the Configuration screen.",
+    cc_rj_b_injoignable:"Discord is not responding. Try again in a moment.",
+    cc_rj_b_droit:"The bot lacks the “Manage Roles” permission.",
+    cc_rj_aucun_salon:"No channel where the bot can write.",
+    cc_rj_err_aucune:"Open a squadron first.",
+    cc_rj_err_salon:"The bot can no longer write in this channel.",
+    cc_rj_err_envoi:"Discord refused the message.",
+    cc_rj_err_plafond:"24 open squadrons at most.",
+    cc_rj_err_lecture:"Could not read this setting.",
+    cc_rj_ret_titre:"Remove the message?",
+    cc_rj_ret_texte:"The message and its buttons disappear from Discord. /readyroom still offers the open squadrons.",
     cc_sqn_status_reserve:"Reserve",
     escadre_orbat_reserve:"Reserve",
     cc_mbr_deux_actives:"Two active squadrons",
@@ -3541,6 +3625,8 @@ const I18N = {
     cc_jr_a_squadron_delete:"Squadron deleted",
     cc_jr_a_squadron_leader:"Leader set",
     cc_jr_a_squadron_deputy:"Deputy set",
+    cc_jr_a_squadron_entree:"Entry from Discord",
+    cc_jr_a_rejoindre_message:"“Join from Discord” message",
     cc_jr_a_campaign_create:"Campaign created",
     cc_jr_a_campaign_edit:"Campaign edited",
     cc_jr_a_campaign_delete:"Campaign deleted",
@@ -3890,6 +3976,8 @@ const I18N = {
     cc_jr_f_mission:"Mission",
     cc_jr_f_absorbee:"Merged mission",
     cc_jr_f_designation:"Designation",
+    cc_jr_f_entree:"Entry",
+    cc_jr_f_salon:"Channel",
     cc_jr_f_callsign:"Callsign",
     cc_jr_f_full_name:"Full name",
     cc_jr_f_discord_role_id:"Discord role",
@@ -5301,6 +5389,7 @@ function setLang(lang){
   const ouvertCc = id => { const v = $("#view-cc-" + id); return !!v && !v.classList.contains("hidden"); };
   if(ouvertCc("droits")) renderCommandRights();
   if(ouvertCc("membres")) renderCommandMembers();
+  if(ouvertCc("escadrilles")) ccRjDessiner();   // lot « Rejoindre une escadrille depuis Discord »
 }
 
 /* ---------- Temps réel (SSE) ---------- */
@@ -17313,6 +17402,7 @@ async function loadCommandSquadrons(){
       : null;
     await ensureCommandDcsTable();
     commandSquadronsLoadState = "ready";
+    ccRjCharger();   // lot « Rejoindre une escadrille depuis Discord » : relu après chaque geste sur une escadrille
   } catch(e){
     commandSquadronsLoadState = "error";
     rrErreurs["squadrons"] = rrDetailErreur(e);
@@ -17324,6 +17414,7 @@ async function loadCommandSquadrons(){
 function ensureCommandSquadronsLoaded(){
   if(commandSquadronsLoadState === "ready" || commandSquadronsLoadState === "loading"){
     renderCommandSquadrons();
+    if(commandSquadronsLoadState === "ready") ccRjCharger();
   } else {
     loadCommandSquadrons();
   }
@@ -17778,6 +17869,7 @@ function renderCommandSquadrons(){
   const errorEl = $("#cc-sqn-error");
   const partialEl = $("#cc-sqn-partial");
   if(!table || !tbody || !wrap || !emptyEl || !errorEl || !partialEl) return;
+  ccRjDessiner();
 
   wrap.classList.add("hidden");
   emptyEl.classList.add("hidden");
@@ -17962,6 +18054,209 @@ function handleCommandSquadronCrestPick(input){
   input.value = "";
 }
 
+/* ===================================================================
+   Lot « Rejoindre une escadrille depuis Discord » -- le bloc sous le tableau des escadrilles, à l'administrateur
+   seul : l'entrée de chaque escadrille (« Fermée », « Libre », enregistrée au choix) et le message du bot. Il se lit
+   par `GET /api/command/rejoindre` et se relit après chaque geste ; un refus se dit là où le geste a été fait.
+   =================================================================== */
+let ccRj = null;                 // la dernière réponse du serveur
+let ccRjEtat = "loading";        // loading | ready | error
+let ccRjErreur = null;           // {id, texte} : un refus, à la ligne d'une escadrille (id) ou au message (null)
+let ccRjSalon = "";              // le salon choisi, pas encore publié
+let ccRjRetrait = null;          // {enCours, erreur} : la note « Retirer le message ? » est ouverte
+let ccRjOccupe = false;
+let ccRjJeton = 0;               // écarte une lecture devenue périmée
+
+const CC_RJ_REFUS = {
+  sommeil: "cc_rj_r_sommeil", sans_role: "cc_rj_r_sans_role", amie: "cc_rj_r_amie",
+  role_absent: "cc_rj_r_role_absent", role_gere: "cc_rj_r_role_gere", droits_discord: "cc_rj_r_droits_discord",
+  droits_centre: "cc_rj_r_droits_centre", trop_haut: "cc_rj_r_trop_haut",
+};
+const CC_RJ_SAVOIR = {
+  app: "cc_rj_s_app", escadre: "cc_rj_s_escadre", creer: "cc_rj_s_creer",
+  sans_acces: "cc_rj_s_sans_acces", reserve: "cc_rj_s_reserve",
+};
+const CC_RJ_CODES = Object.assign({
+  pas_pret: "cc_rj_b_pas_pret", discord_injoignable: "cc_rj_b_injoignable", droit: "cc_rj_b_droit",
+  aucune: "cc_rj_err_aucune", salon: "cc_rj_err_salon", envoi: "cc_rj_err_envoi", plafond: "cc_rj_err_plafond",
+}, CC_RJ_REFUS);
+const CC_RJ_ETATS = {publie: ["cc_rj_etat_publie", "actif"], perime: ["cc_rj_etat_perime", "perime"], aucun: ["cc_rj_etat_aucun", "sommeil"]};
+
+function ccRjTexteErreur(e){
+  const cle = CC_RJ_CODES[e && e.detail && e.detail.code];
+  return cle ? t(cle) : ((e && e.message) || t("error_generic"));
+}
+function ccRjAdmin(){ return !!(COMMAND_SQUADRONS_YOU && COMMAND_SQUADRONS_YOU.is_admin); }
+function ccRjAnnoncer(texte){
+  const zone = $("#cc-rj-annonce");
+  if(zone) zone.textContent = texte;
+}
+
+async function ccRjCharger(){
+  if(!ccRjAdmin()){ ccRjDessiner(); return; }
+  const jeton = ++ccRjJeton;
+  if(!ccRj){ ccRjEtat = "loading"; ccRjDessiner(); }
+  try {
+    const d = await apiFetch("/api/command/rejoindre");
+    if(jeton !== ccRjJeton) return;
+    ccRj = d;
+    ccRjEtat = "ready";
+  } catch(e){
+    if(jeton !== ccRjJeton) return;
+    ccRj = null;
+    ccRjEtat = "error";
+  }
+  ccRjDessiner();
+}
+
+// Publication et ouverture impossibles : bot pas prêt, Discord muet, ou permission absente.
+function ccRjNote(){
+  if(!ccRj.bot.pret) return "cc_rj_b_pas_pret";
+  if(ccRj.bot.discord !== "ok") return "cc_rj_b_injoignable";
+  if(ccRj.bot.gerer_roles === false) return "cc_rj_b_droit";
+  return null;
+}
+
+function ccRjLigneHtml(sq, bloque){
+  const fermee = sq.entree !== "libre";
+  const nom = escapeHtml(sq.designation);
+  const entree = (sq.refus && fermee)
+    ? `<span>${escapeHtml(t("cc_rj_fermee"))}</span>`
+    : `<select class="cc-set" id="cc-rj-entree-${sq.id}" data-act="rj-entree" data-id="${sq.id}" aria-label="${escapeAttr(sq.designation + " — " + t("cc_rj_col_entree"))}"${bloque && fermee ? " disabled" : ""}>`
+      + `<option value="fermee"${fermee ? " selected" : ""}>${escapeHtml(t("cc_rj_fermee"))}</option>`
+      + `<option value="libre"${fermee ? "" : " selected"}>${escapeHtml(t("cc_rj_libre"))}</option></select>`;
+  const savoir = sq.refus
+    ? escapeHtml(t(CC_RJ_REFUS[sq.refus]))
+    : sq.savoir.map(m => escapeHtml(t(CC_RJ_SAVOIR[m]))).join(" ");
+  const refus = (ccRjErreur && ccRjErreur.id === sq.id) ? `<div class="cc-note deny">${escapeHtml(ccRjErreur.texte)}</div>` : "";
+  return `<tr><td class="sqn-tag">${nom}</td><td>${entree}</td><td><span class="cc-hint">${savoir}</span>${refus}</td></tr>`;
+}
+
+function ccRjHtml(){
+  if(ccRjEtat === "error") return rrEtatErreurHtml(t("cc_rj_err_lecture"), 'data-act="rj-retry"');
+  if(ccRjEtat !== "ready" || !ccRj) return rrSqueletteHtml();
+  const note = ccRjNote();
+  const etat = ccRj.message.etat;
+  const choisi = ccRjSalon || ccRj.message.salon || "";
+  const connu = ccRj.salons.some(s => s.id === choisi);
+  const options = `<option value="">${escapeHtml(t("cc_rj_salon_choisir"))}</option>`
+    + ccRj.salons.map(s => `<option value="${escapeAttr(s.id)}"${s.id === choisi ? " selected" : ""}>#${escapeHtml(s.nom)}</option>`).join("");
+  const [cleEtat, classeEtat] = CC_RJ_ETATS[etat];
+  let h = note ? `<div class="cc-note deny">${escapeHtml(t(note))}</div>` : "";
+  h += `<div class="cc-row">`
+    + `<label class="cc-champ"><span class="cc-champ-l">${escapeHtml(t("cc_rj_salon"))}</span>`
+    + `<select class="cc-set" id="cc-rj-salon" data-act="rj-salon"${note ? " disabled" : ""}>${options}</select></label>`
+    + `<button type="button" class="btn btn-sm btn-accent cc-act" id="cc-rj-publier" data-act="rj-publier"${note || !connu ? " disabled" : ""}>${escapeHtml(t(etat === "aucun" ? "cc_rj_publier" : "cc_rj_maj"))}</button>`
+    + (etat === "aucun" ? "" : `<button type="button" class="btn btn-sm cc-act" id="cc-rj-retirer" data-act="rj-retirer">${escapeHtml(t("cc_rj_retirer"))}</button>`)
+    + `<span class="sqn-status ${classeEtat}">${escapeHtml(t(cleEtat))}</span>`
+    + `</div>`;
+  if(!note && !ccRj.salons.length) h += `<p class="cc-hint">${escapeHtml(t("cc_rj_aucun_salon"))}</p>`;
+  if(ccRjErreur && ccRjErreur.id === null) h += `<div class="cc-note deny">${escapeHtml(ccRjErreur.texte)}</div>`;
+  if(ccRjRetrait) h += ccConfirmHtml({
+    titre: t("cc_rj_ret_titre"), texte: escapeHtml(t("cc_rj_ret_texte")), danger: true,
+    err: ccRjRetrait.erreur || null, occupe: !!ccRjRetrait.enCours,
+    annuler: "rj-ret-annuler", ok: "rj-ret-ok", libelle: t("cc_rj_retirer"),
+  });
+  if(ccRj.escadrilles.length){
+    h += `<div class="cc-wrap"><table class="cc-table"><thead><tr>`
+      + ["cc_rj_col_escadrille", "cc_rj_col_entree", "cc_rj_col_savoir"].map(k => `<th>${escapeHtml(t(k))}</th>`).join("")
+      + `</tr></thead><tbody>${ccRj.escadrilles.map(sq => ccRjLigneHtml(sq, !!note)).join("")}</tbody></table></div>`;
+  }
+  return h;
+}
+
+function ccRjDessiner(){
+  const bloc = $("#cc-rj");
+  const corps = $("#cc-rj-corps");
+  if(!bloc || !corps) return;
+  const admin = ccRjAdmin();
+  bloc.classList.toggle("hidden", !admin);
+  if(!admin) return;
+  rrOccupe(corps, ccRjEtat === "loading" || ccRjOccupe);   // rien ne se grise pendant un geste : le focus reste où il est
+  rrGarderFocus(corps, ()=>{ corps.innerHTML = ccRjHtml(); ccStampLabels(bloc); });
+}
+
+async function ccRjEntree(id, entree){
+  const sq = ccRj && ccRj.escadrilles.find(s => s.id === id);
+  if(!sq) return;
+  if(ccRjOccupe){ ccRjDessiner(); return; }   // un geste court encore : le choix revient à ce que dit le serveur
+  ccRjOccupe = true;
+  ccRjErreur = null;
+  ccRjDessiner();
+  try {
+    await apiFetch(`/api/command/squadrons/${id}/entree`, {
+      method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({entree}),
+    });
+    ccRjAnnoncer(`${sq.designation}${deuxPoints()}${t(entree === "libre" ? "cc_rj_libre" : "cc_rj_fermee")}`);
+  } catch(e){
+    ccRjErreur = {id, texte: ccRjTexteErreur(e)};
+    ccRjAnnoncer(`${sq.designation}${deuxPoints()}${ccRjErreur.texte}`);
+  }
+  ccRjOccupe = false;
+  ccRjDessiner();      // un refus remet l'ancienne valeur
+  await ccRjCharger();
+}
+
+async function ccRjPublier(){
+  const select = $("#cc-rj-salon");
+  const salon = select ? select.value : "";
+  if(!salon || ccRjOccupe) return;
+  ccRjOccupe = true;
+  ccRjErreur = null;
+  ccRjDessiner();
+  try {
+    await apiFetch("/api/command/rejoindre/message", {
+      method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({salon}),
+    });
+    ccRjSalon = "";
+    ccRjAnnoncer(t("cc_rj_etat_publie"));
+  } catch(e){
+    ccRjErreur = {id: null, texte: ccRjTexteErreur(e)};
+    ccRjAnnoncer(ccRjErreur.texte);
+  }
+  ccRjOccupe = false;
+  ccRjDessiner();
+  await ccRjCharger();
+}
+
+async function ccRjRetirer(){
+  const note = ccRjRetrait;
+  if(!note || note.enCours) return;
+  note.enCours = true;
+  note.erreur = null;
+  ccRjDessiner();
+  try {
+    await apiFetch("/api/command/rejoindre/message", {method: "DELETE"});
+    ccRjRetrait = null;
+    ccRjSalon = "";
+    ccRjErreur = null;
+    ccRjAnnoncer(t("cc_rj_etat_aucun"));
+  } catch(e){
+    note.enCours = false;
+    note.erreur = ccRjTexteErreur(e);
+    ccRjDessiner();
+    return;
+  }
+  await ccRjCharger();
+  const publier = $("#cc-rj-publier");
+  if(publier) publier.focus({preventScroll: true});
+}
+
+function ccRjClic(act){
+  if(act === "rj-retry"){ ccRj = null; ccRjCharger(); return; }
+  if(act === "rj-publier"){ ccRjPublier(); return; }
+  if(act === "rj-retirer"){ ccRjRetrait = {enCours: false, erreur: null}; ccRjDessiner(); return; }
+  if(act === "rj-ret-annuler"){
+    if(ccRjRetrait && ccRjRetrait.enCours) return;
+    ccRjRetrait = null;
+    ccRjDessiner();
+    const retirer = $("#cc-rj-retirer");
+    if(retirer) retirer.focus({preventScroll: true});
+    return;
+  }
+  if(act === "rj-ret-ok") ccRjRetirer();
+}
+
 // Câblage des événements de l'écran Escadrilles (§7.3). Patron :
 // `wireCommandRightsEvents()` -- câblage unique, `view.dataset.wired`.
 function wireCommandSquadronsEvents(){
@@ -17973,6 +18268,7 @@ function wireCommandSquadronsEvents(){
     const b = e.target.closest("[data-act]");
     if(!b || b.tagName === "SELECT") return;
     const act = b.dataset.act;
+    if(act.startsWith("rj-")){ ccRjClic(act); return; }   // lot « Rejoindre une escadrille depuis Discord »
     const id = b.dataset.id ? Number(b.dataset.id) : (commandSquadronsArmed ? commandSquadronsArmed.id : null);
     const sq = (COMMAND_SQUADRONS||[]).find(s=>s.id===id);
 
@@ -18336,6 +18632,8 @@ function wireCommandSquadronsEvents(){
     const act = sel.dataset.act;
     const value = sel.value || null;
 
+    if(act === "rj-entree"){ ccRjEntree(Number(sel.dataset.id), sel.value); return; }   // lot « Rejoindre une escadrille depuis Discord »
+    if(act === "rj-salon"){ ccRjSalon = sel.value; ccRjErreur = null; ccRjDessiner(); return; }
     if(act === "ed-role"){
       commandSquadronsEditRole = value;
       renderCommandSquadronsNote();
@@ -23469,6 +23767,7 @@ function commandJrValeur(champ, v, objet){
   }
   // Lot « Les escadrilles amies » : la marque se lit « Amie », comme la colonne Statut.
   if(champ === "amie") return v ? t("cc_sqn_status_amie") : "—";
+  if(champ === "entree") return t(v === "libre" ? "cc_rj_libre" : "cc_rj_fermee");   // lot « Rejoindre une escadrille depuis Discord »
   if(champ === "reserve") return v ? t("cc_sqn_status_reserve") : "—";
   // Lot « L'accès de tout le serveur » : l'option se lit « Activé » / « Désactivé ».
   if(champ === "actif") return t(v ? "cc_cfg_oui" : "cc_cfg_non");

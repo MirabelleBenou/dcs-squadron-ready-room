@@ -91,6 +91,16 @@
  "PUT /api/command/squadrons/{squadron_id}/wake": {
   "json": {}
  },
+ "PUT /api/command/squadrons/{squadron_id}/entree": {
+  "json": {
+   "entree": "fermee"
+  }
+ },
+ "PUT /api/command/rejoindre/message": {
+  "json": {
+   "salon": "1"
+  }
+ },
  "POST /api/command/campaigns": {
   "json": {}
  },

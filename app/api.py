@@ -34,6 +34,7 @@ from app.events import router as events_router
 from app.models import AgentCalque, Profile, Squadron, SquadronMembership, Wing
 from app.photos import router as photos_router
 from app.realtime import router as realtime_router
+from app.rejoindre import router as rejoindre_router
 from app.squadron import get_name_strip_tokens
 
 router = APIRouter(prefix="/api")
@@ -59,6 +60,10 @@ router.include_router(
 # (cf. spec Socle v1.1 §5.1) -- jamais route par route.
 router.include_router(
     command_router, dependencies=[Depends(require_command_access)]
+)
+# Lot « Rejoindre une escadrille depuis Discord » : les routes du réglage, sous le même préfixe et la même porte.
+router.include_router(
+    rejoindre_router, dependencies=[Depends(require_command_access)]
 )
 
 # `VERSION` (racine du dépôt) est l'unique source de vérité (cf. brief Lot 8).

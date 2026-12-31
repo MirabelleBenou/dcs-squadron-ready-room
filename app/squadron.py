@@ -34,8 +34,11 @@ et une property statique de `Settings`. Quatre points d'entrée :
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from datetime import datetime, timezone
+from weakref import WeakValueDictionary
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,6 +54,37 @@ FREE_AGENT = "Free Agent"
 # Lot « Un membre peut appartenir à plusieurs escadrilles » : le séparateur des désignations
 # jointes, dans `Profile.squadron` (cache d'affichage), la session et la case de l'appel.
 SEP_ESCADRILLES = " · "
+
+
+# Lot « Rejoindre une escadrille depuis Discord » : un geste d'un même pilote à la fois, et l'instant du dernier
+# rôle que le bot lui a écrit -- pour que l'appel, qui lit tous les membres avant d'appliquer, ne défasse pas un
+# geste fait pendant qu'il lisait. En mémoire (l'App tient en un processus) ; un verrou disparaît avec son dernier
+# porteur, une écriture de plus d'une heure s'efface.
+_verrous: WeakValueDictionary = WeakValueDictionary()
+_ecritures_de_role: dict[int, float] = {}
+_DUREE_ECRITURE_S = 3600.0
+
+
+def verrou_personne(profile_id: int) -> asyncio.Lock:
+    """Le verrou du pilote : le même pour tous tant que quelqu'un le tient ou l'attend."""
+    verrou = _verrous.get(profile_id)
+    if verrou is None:
+        verrou = _verrous[profile_id] = asyncio.Lock()
+    return verrou
+
+
+def noter_ecriture_role(profile_id: int) -> None:
+    maintenant = time.monotonic()
+    for pid, instant in list(_ecritures_de_role.items()):
+        if maintenant - instant > _DUREE_ECRITURE_S:
+            del _ecritures_de_role[pid]
+    _ecritures_de_role[profile_id] = maintenant
+
+
+def role_ecrit_depuis(profile_id: int, debut: float) -> bool:
+    """Le bot a-t-il écrit un rôle de ce pilote depuis `debut` (`time.monotonic`) ?"""
+    instant = _ecritures_de_role.get(profile_id)
+    return instant is not None and instant >= debut
 
 
 def joindre_escadrilles(designations: list[str]) -> str | None:
@@ -235,6 +269,22 @@ async def sync_squadron_membership(
                 .limit(1)
             )
         ).scalar_one_or_none() or "member"
+        # Lot « Rejoindre une escadrille depuis Discord » : le poste reporté peut avoir été repris entre-temps
+        # (un seul chef et un seul adjoint ouverts par escadrille, en base) -- on revient alors membre.
+        if reported_role in ("leader", "deputy"):
+            tenu = (
+                await db.execute(
+                    select(SquadronMembership.profile_id)
+                    .where(
+                        SquadronMembership.squadron_id == resolved_id,
+                        SquadronMembership.role == reported_role,
+                        SquadronMembership.ended_at.is_(None),
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if tenu is not None:
+                reported_role = "member"
         db.add(
             SquadronMembership(
                 profile_id=profile_id,

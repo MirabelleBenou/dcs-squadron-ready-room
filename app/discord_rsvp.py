@@ -27,6 +27,7 @@ import re
 import time as _time
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -37,7 +38,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_discord, agent_discord_missions, connexion_secours, discord_etat, discord_notify, taches
+from app import agent_discord, agent_discord_missions, connexion_secours, discord_etat, discord_notify, rejoindre, taches
 from app import squadron as squadron_module
 from app.auth import _app_access_role_ids, acces_serveur_ouvert
 from app.capabilities import has_capability
@@ -338,6 +339,7 @@ def _raison_discord(response: httpx.Response) -> str:
 async def _bot_request(
     method: str, path: str, *, json_body: Optional[dict] = None,
     fichier: Optional[tuple[str, bytes, str]] = None, delai: float = 10.0,
+    motif: Optional[str] = None,
 ) -> Optional[httpx.Response]:
     """Requête REST bot générique : attend les limites annoncées par Discord
     (par route et globale), réessaie un 429 jusqu'à deux fois (durée annoncée
@@ -345,12 +347,15 @@ async def _bot_request(
     propagée (cf. brief §7b). Lot « Le briefing PDF d'un évènement » : avec
     `fichier` `(nom, octets, type)`, l'appel part en `multipart/form-data`
     (`payload_json` pour le JSON, `files[0]` pour le fichier) ; `delai` est
-    celui du client. Ni le nom ni le contenu du fichier au journal."""
+    celui du client. Ni le nom ni le contenu du fichier au journal. Lot « Rejoindre une escadrille
+    depuis Discord » : `motif` part au journal d'audit du serveur Discord (`X-Audit-Log-Reason`, encodé)."""
     # Lot « rr-planif-discord » : sans jeton, aucun appel réseau.
     if not settings.bot_token_present:
         logger.warning("Bot Discord : jeton absent, %s %s non envoyé", method, _masquer(path))
         return None
     headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
+    if motif:
+        headers["X-Audit-Log-Reason"] = quote(motif)
     cle = _cle_route(method, path)
     try:
         async with httpx.AsyncClient(base_url=_API_BASE, timeout=delai) as client:
@@ -1268,6 +1273,9 @@ async def discord_interactions(request: Request, db: AsyncSession = Depends(get_
         custom_id = data.get("custom_id") if isinstance(data, dict) else None
         if isinstance(custom_id, str) and custom_id.startswith(agent_discord_missions.PREFIXE):
             return await agent_discord_missions.clic(db, body)
+        # Lot « Rejoindre une escadrille depuis Discord » : les composants `rj:v1:`.
+        if isinstance(custom_id, str) and custom_id.startswith(rejoindre.PREFIXE):
+            return await rejoindre.clic(db, body)
         return await _handle_rsvp_click(db, body)
 
     # Lot « La connexion de secours » (R325) : la commande `/readyroom`
@@ -1276,7 +1284,10 @@ async def discord_interactions(request: Request, db: AsyncSession = Depends(get_
         # Lot « /dcs et « Piloter l'agent » » (rr-v1.3.0+61) : `/rr-agent` va aux ordres à l'agent, le reste à `/readyroom`.
         if (body.get("data") or {}).get("name") == "rr-agent":
             return await agent_discord.traiter(db, body)
-        return await connexion_secours.traiter_commande(db, body)
+        reponse = await connexion_secours.traiter_commande(db, body)
+        # Lot « Rejoindre une escadrille depuis Discord » : le panneau s'ajoute ensuite au même message.
+        rejoindre.apres_readyroom(body, reponse)
+        return reponse
 
     # Lot « Plusieurs serveurs DCS : Discord » : la frappe d'une option (APPLICATION_COMMAND_AUTOCOMPLETE) ; seule
     # `/rr-agent` en a, les autres commandes reçoivent une liste vide.

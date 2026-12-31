@@ -343,6 +343,7 @@ class Squadron(Base):
                 "discord_role_id IS NOT NULL AND status = 'actif'"
             ),
         ),
+        CheckConstraint("entree_discord IN ('fermee', 'libre')", name="ck_squadron_entree_discord"),
     )
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
@@ -376,6 +377,11 @@ class Squadron(Base):
     # Jamais ensemble avec `amie` (refusé par le Centre).
     reserve: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
+    )
+    # Lot « Rejoindre une escadrille depuis Discord » (migration 0075) : `libre`, chacun prend et rend
+    # lui-même son rôle depuis Discord (`app/rejoindre.py`) ; `fermee`, rien ne s'y prend.
+    entree_discord: Mapped[str] = mapped_column(
+        Text, nullable=False, default="fermee", server_default="fermee"
     )
 
 
