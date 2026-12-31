@@ -18208,7 +18208,6 @@ async function ccRjPublier(){
     await apiFetch("/api/command/rejoindre/message", {
       method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({salon}),
     });
-    ccRjSalon = "";
     ccRjAnnoncer(t("cc_rj_etat_publie"));
   } catch(e){
     ccRjErreur = {id: null, texte: ccRjTexteErreur(e)};
@@ -18217,6 +18216,7 @@ async function ccRjPublier(){
   ccRjOccupe = false;
   ccRjDessiner();
   await ccRjCharger();
+  if(!ccRjErreur) ccRjSalon = "";   // le salon choisi est désormais celui du serveur (après la relecture : le bouton reste actif)
 }
 
 async function ccRjRetirer(){
@@ -18238,8 +18238,8 @@ async function ccRjRetirer(){
     return;
   }
   await ccRjCharger();
-  const publier = $("#cc-rj-publier");
-  if(publier) publier.focus({preventScroll: true});
+  const salon = $("#cc-rj-salon");
+  if(salon) salon.focus({preventScroll: true});
 }
 
 function ccRjClic(act){

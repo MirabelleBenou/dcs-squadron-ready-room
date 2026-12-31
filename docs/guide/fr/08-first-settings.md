@@ -96,6 +96,10 @@ rôle que vous choisissez alors. **Supprimer**, sur la ligne d'une escadrille en
 ses membres partis, après l'appel qui suit sa mise en sommeil. Les pseudos qui portent encore son identifiant ne sont
 plus raccourcis.
 
+**Rejoindre depuis Discord** (facultatif) : sous le tableau, ouvrez une escadrille (**Libre**) et publiez le message du
+bot : chacun prend et rend lui-même son rôle, par ses boutons ou par `/readyroom`. Le bot a besoin de la permission
+**Gérer les rôles**, son rôle au-dessus des rôles des escadrilles ([§3.5](03-discord-application.md#invite-bot)).
+
 ## 8.4 · L'appel des membres { #roll-call }
 
 L'effectif suit Discord : **l'appel** lit les membres de votre serveur et leurs rôles, range chacun dans son escadrille,

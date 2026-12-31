@@ -88,6 +88,13 @@ Facultatif : la permission **Attach Files** (« Joindre des fichiers ») permet 
 d'un briefing. Sans elle, aucun salon n'est proposé pour un briefing. Dans un salon privé, donnez-la aussi au bot sur le
 salon lui-même.
 
+Facultatif : la permission **Manage Roles** (« Gérer les rôles ») ne sert qu'à « Rejoindre depuis Discord »
+([§8.3](08-first-settings.md#squadrons)) : le bot donne et retire le rôle d'une escadrille ouverte. Pour l'accorder en
+invitant le bot, ou à un bot déjà invité, ouvrez le lien ci-dessous avec `permissions=268553216`. Sur votre serveur, le
+rôle du bot doit être placé **au-dessus** des rôles des escadrilles. Si le serveur exige la double authentification, le
+propriétaire de l'application doit l'avoir activée. Attention : **un rôle qui ouvre des salons privés les ouvre à qui
+le prend**.
+
 ![Générateur d'URL OAuth2 : les portées](../images/discord-url-generator-scopes-fr.png)
 
 ![Générateur d'URL OAuth2 : les permissions](../images/discord-url-generator-permissions-fr.png)

@@ -94,6 +94,10 @@ and the record of who served in it; the Command Centre journal keeps the deletio
 members have left, after the roll call that follows putting it to sleep. Nicknames that still carry its identifier are
 no longer shortened.
 
+**Join from Discord** (optional): under the table, open a squadron (**Open**) and publish the bot's message: members
+take and give back its role themselves, with its buttons or with `/readyroom`. The bot needs the **Manage Roles**
+permission, with its role above the squadron roles ([§3.5](03-discord-application.md#invite-bot)).
+
 ## 8.4 · The roll call { #roll-call }
 
 The roster follows Discord: **the roll call** reads your server's members and their roles, puts each one in their

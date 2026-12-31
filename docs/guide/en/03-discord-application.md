@@ -87,6 +87,12 @@ Optional: the "Mention @everyone, @here, and All Roles" permission lets "Post on
 Optional: the **Attach Files** permission lets "Post on Discord" attach a briefing's PDF. Without it, no channel is
 offered for a briefing. In a private channel, also give it to the bot on the channel itself.
 
+Optional: the **Manage Roles** permission is for "Join from Discord" only ([§8.3](08-first-settings.md#squadrons)): the
+bot gives and removes the role of an open squadron. To grant it when inviting the bot, or to a bot already invited, open
+the link below with `permissions=268553216`. On your server, the bot's role must sit **above** the squadron roles. If
+the server requires two-factor authentication, the application's owner must have it enabled. Beware: **a role that opens
+private channels opens them to whoever takes it**.
+
 ![URL Generator: the scopes](../images/discord-url-generator-scopes-fr.png)
 
 ![URL Generator: the permissions](../images/discord-url-generator-permissions-fr.png)
