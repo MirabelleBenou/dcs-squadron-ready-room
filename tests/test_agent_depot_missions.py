@@ -618,3 +618,10 @@ def test_le_journal_dit_le_nom_et_le_sha256_les_logs_aucun_nom(banc, caplog):
     ]
     assert not any(n in r.getMessage() for r in caplog.records if r.name.startswith("app")
                    for n in ("Secret_de_nuit", "Convoi de nuit"))
+    # La ligne d'accès d'uvicorn porte la requête : le nom y est masqué, le reste non.
+    adresse = f"{MISSIONS}?serveur=1&instance={CLE}&nom=Secret_de_nuit.miz&remplacer=m-2"
+    ligne = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
+                              ("127.0.0.1:1", "POST", adresse, "1.1", 201), None)
+    assert all(f.filter(ligne) for f in logging.getLogger("uvicorn.access").filters)
+    assert ligne.getMessage() == (f'127.0.0.1:1 - "POST {MISSIONS}?serveur=1&instance={CLE}&nom=***&remplacer=m-2 '
+                                  'HTTP/1.1" 201')

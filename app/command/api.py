@@ -4050,6 +4050,23 @@ def _poser_le_fichier(temporaire: Path, destination: Path) -> None:
     temporaire.replace(destination)
 
 
+# Lot « rr-v2.0.1+47 » : le nom du fichier déposé est dans la requête de `POST /command/agent/missions` ; la ligne d'accès
+# d'uvicorn (`uvicorn.access`, chemin en 3e argument) le porterait. Il y est masqué avant tout écrivain.
+_NOM_EN_REQUETE = re.compile(r"([?&]nom=)[^&]*")
+
+
+class _MasqueNomDeMission(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) \
+                and "/api/command/agent/missions?" in args[2]:
+            record.args = args[:2] + (_NOM_EN_REQUETE.sub(r"\1***", args[2]),) + args[3:]
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_MasqueNomDeMission())
+
+
 @router.post("/agent/missions", status_code=201)
 async def post_agent_mission(
     request: Request,
