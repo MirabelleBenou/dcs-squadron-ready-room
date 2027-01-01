@@ -595,7 +595,8 @@ def _controler_miz(chemin: Path) -> None:
 
 async def _exiger_responsable(db: AsyncSession, user: dict, event: Event) -> None:
     if not await _est_responsable(db, user, event):
-        raise HTTPException(status_code=403, detail="Réservé aux responsables de la mission")
+        raise HTTPException(status_code=403, detail="Réservé au propriétaire de l'évènement, aux administrateurs, "
+                                                    "aux chefs d'escadrille et à leurs adjoints")
 
 
 async def _deposer_mission(

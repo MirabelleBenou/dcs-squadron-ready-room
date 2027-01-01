@@ -1686,7 +1686,7 @@ html[data-layout="wide"] .hebdo-fewevents .hebdo-cards{display:flex;}
 .modal-footer{flex-shrink:0;border-top:1px solid var(--border);padding:0 var(--sp-20);}
 .modal-desc{font-size:var(--fs-md);color:var(--text-dim);line-height:1.5;margin-bottom:var(--sp-16);}
 .modal-creator{font-size:var(--fs-xs);color:var(--text-mute);margin-bottom:var(--sp-20);}
-.modal-section-title{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--text-mute);font-family:var(--font-title);font-weight:600;margin-bottom:var(--sp-8);}
+.modal-section-title,.titre-info-bouton{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--text-mute);font-family:var(--font-title);font-weight:600;margin-bottom:var(--sp-8);}
 .rsvp-control{display:flex;gap:var(--sp-8);}
 .rsvp-opt{
   flex:1;display:flex;align-items:center;justify-content:center;gap:var(--sp-8);
@@ -4834,6 +4834,12 @@ html[data-layout="compact"] .rsvp-series{gap:var(--sp-12);}
    tiennent, l'un sous l'autre sinon. */
 .fiche-preparer{display:flex;flex-wrap:wrap;gap:var(--sp-8);}
 .fiche-preparer .btn{flex:1 1 14rem;justify-content:center;text-align:center;}
+/* Lot « Diffusion restreinte » : un titre de section et, sur sa ligne, un bouton « i ». Le bouton fait 44 px à toucher ;
+   ses marges négatives le ramènent à la hauteur d'une ligne du titre, dont il partage l'habit (.modal-section-title). */
+.titre-info{display:flex;align-items:center;justify-content:space-between;column-gap:var(--sp-12);margin-bottom:var(--sp-8);}
+.titre-info > .modal-section-title{margin:0;}
+.titre-info-bouton{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:var(--sp-8);min-height:44px;margin:calc((1lh - 44px) / 2) 0;padding:0;border:0;background:none;line-height:inherit;text-align:right;cursor:pointer;}
+.titre-info-bouton svg{flex:none;}
 
 /* rr-v1.3.0+40 — la pilule FR/EN de la roue de l'accueil : centrée (plus de vide sous le bouton actif) ; l'écart sous la pilule
    est une marge, pas un remplissage. */

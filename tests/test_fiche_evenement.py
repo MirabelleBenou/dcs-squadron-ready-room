@@ -471,10 +471,10 @@ def test_mission_qui_la_voit(ecran):
 
 def test_mission_la_place_et_la_rangee(ecran):
     for langue, textes in (
-        ("fr", ("Préparer dans Mission Generator", "Mission (.miz)", "Visible des seuls responsables de la mission.",
+        ("fr", ("Préparer dans Mission Generator", "Mission (.miz)", "Visible par le propriétaire de l'évènement, les administrateurs, les chefs d'escadrille et leurs adjoints.",
                 "Mission de Raven", "05 janv. 2027 à 21:41 · 3,4\u00a0Mo", "Télécharger",
                 "Télécharger la mission de Raven", "Autres actions sur la mission de Raven")),
-        ("en", ("Prepare in Mission Generator", "Mission (.miz)", "Only those in charge of the mission can see it.",
+        ("en", ("Prepare in Mission Generator", "Mission (.miz)", "Visible to the event's owner, the administrators, the squadron leaders and their deputies.",
                 "Raven's mission", "05 Jan 2027 at 21:41 · 3.4\u00a0MB", "Download",
                 "Download Raven's mission", "More actions on Raven's mission")),
     ):
@@ -509,8 +509,8 @@ def test_mission_la_place_et_la_rangee(ecran):
 
 def test_mission_retirer(ecran):
     for langue, titre, texte, message in (
-        ("fr", "Retirer cette mission\u00a0?", "Les responsables ne pourront plus la télécharger.", "Mission retirée"),
-        ("en", "Remove this mission?", "Those in charge will no longer be able to download it.", "Mission removed"),
+        ("fr", "Retirer cette mission\u00a0?", "Plus personne ne pourra la télécharger.", "Mission retirée"),
+        ("en", "Remove this mission?", "No one will be able to download it any more.", "Mission removed"),
     ):
         # Sans droit de retirer, pas de ⋯.
         vu = ecran(_occurrence("present"), [{**MISSION, "peut_retirer": False}], responsable=True, langue=langue)
@@ -547,3 +547,54 @@ def test_mission_focus_et_cibles_a_360_px(ecran):
         _signal(page, "depots")
         expect(page.locator("#depots-briefings")).to_be_visible()
         assert page.evaluate("document.activeElement.dataset.outil") == "Mission Generator"
+
+
+def test_mission_diffusion_restreinte(ecran):
+    """Lot « Diffusion restreinte » : la phrase fermée à l'ouverture, ouverte puis refermée au toucher et au clavier,
+    gardée avec le focus au redessin ; 44 px à toucher sans prendre de place, sans débord."""
+    long = {**MISSION, "par": {"profile_id": AUTRE, "nom": "Archibald-Maximilien de la Tour du Faucon Pelerin"}}
+    for langue, libelle in (("fr", "Diffusion restreinte"), ("en", "Restricted distribution")):
+        vu = ecran(_occurrence("present"), [long, TRAVAIL], responsable=True, largeur=360, hauteur=740, langue=langue)
+        page = vu.page
+        bouton, phrase = page.get_by_role("button", name=libelle, exact=True), page.locator("#depots-mission-note")
+
+        def etat(ouvert):
+            expect(bouton).to_have_attribute("aria-expanded", "true" if ouvert else "false")
+            expect(phrase).to_be_visible(visible=ouvert)
+
+        etat(False)
+        assert bouton.get_attribute("aria-controls") == "depots-mission-note"
+        assert bouton.locator("svg").get_attribute("aria-hidden") == "true"
+        # Sur la ligne du titre, à droite ; la ligne garde la hauteur du titre, à 16 px du filet.
+        section = page.locator("#depots-missions").bounding_box()
+        titre = page.locator("#depots-missions .modal-section-title").bounding_box()
+        rangee = page.locator("#depots-missions .depots-ligne").bounding_box()
+        cible = bouton.bounding_box()
+        assert cible["height"] >= 44 and cible["x"] > titre["x"] + titre["width"]
+        assert cible["x"] + cible["width"] == pytest.approx(section["x"] + section["width"], abs=1)
+        assert cible["y"] + cible["height"] / 2 == pytest.approx(titre["y"] + titre["height"] / 2, abs=1)
+        assert titre["y"] - section["y"] == pytest.approx(17, abs=1)   # le filet et ses 16 px
+        assert rangee["y"] == pytest.approx(titre["y"] + titre["height"] + 8, abs=1)
+        bouton.click()
+        etat(True)
+        assert page.locator("#modal-overlay .modal-body").evaluate("e => e.scrollWidth - e.clientWidth") <= 0
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+        bouton.click()
+        etat(False)
+        bouton.focus()
+        for touche, ouvert in (("Enter", True), (" ", False), ("Enter", True)):
+            page.keyboard.press(touche)
+            etat(ouvert)
+        vu.depots = [long, BRIEFING, TRAVAIL]
+        _signal(page, "depots")
+        expect(page.locator("#depots-briefings")).to_be_visible()   # redessiné
+        etat(True)
+        expect(bouton).to_be_focused()
+    # Une autre fiche repart fermée.
+    page.evaluate("""() => document.querySelector('#modal-close').click()""")
+    page.evaluate(f"""() => {{ location.hash = '#planif'; }}""")
+    expect(page.locator("#modal-overlay")).to_be_hidden()
+    page.evaluate(f"""() => {{ location.hash = '#planif/evenement/{EVENEMENT}/{JOUR}'; }}""")
+    expect(page.locator("#depots-missions")).to_be_visible()
+    etat(False)
+

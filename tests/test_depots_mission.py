@@ -56,7 +56,8 @@ from test_depots import (
 )
 from test_socle_defense import _session_membre
 
-RESPONSABLES_SEULS = "Réservé aux responsables de la mission"
+RESPONSABLES_SEULS = ("Réservé au propriétaire de l'évènement, aux administrateurs, aux chefs d'escadrille et à leurs "
+                      "adjoints")
 PAS_UNE_MISSION = "Le fichier n'est pas une mission DCS (.miz)"
 INCONNU = (404, "Dépôt introuvable")
 TROP = "Fichier de plus de 100 Mio"
