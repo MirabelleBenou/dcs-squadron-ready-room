@@ -5133,6 +5133,16 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-charge+.rr-confirm{margin:var(--sp-8) 0;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm{overflow-wrap:anywhere;}
 #screen-app[data-module="command"] #view-cc-serveur #cc-srv-inst-nom{overflow-wrap:anywhere;}
+/* Lot « rr-v2.0.1+47 » : « Déposer un .miz » sous un filet pointillé, son aide à droite (dessous au compact), puis le dépôt en
+   cours ; au compact, « Charger » et « Supprimer » côte à côte sous le menu. */
+#screen-app[data-module="command"] #view-cc-serveur .srv-depot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-8) var(--sp-16);margin:var(--sp-8) 0 0;padding-top:var(--sp-12);border-top:1px dotted color-mix(in srgb,var(--ink) 36%,transparent);font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-depot>.cc-hint{flex:1 1 14rem;min-width:0;margin:0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-depot>.srv-dep-refus{color:var(--coa-red);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-dep-barre{flex:1 1 8rem;height:8px;border-radius:4px;overflow:hidden;background:var(--border);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-dep-barre>i{display:block;height:100%;width:0;background:var(--accent);}
+html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-depot>:is(.btn,.cc-hint,.srv-dep-barre){flex:1 1 100%;}
+html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-charge:has(>#srv-supprimer)>.btn{flex:1 1 0;}
+html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur :is(.srv-depot,.srv-charge:has(>#srv-supprimer))>.btn{justify-content:center;text-align:center;}
 /* Lot « Le Centre et la Planche au grand écran » : « Serveur DCS », l'instance et « Agent » en colonnes (deux quand aucune
    instance n'est montrée). La rangée des cartouches est commune : les doubles filets restent à la même hauteur, quel que
    soit le nombre de serveurs dans la bande. */

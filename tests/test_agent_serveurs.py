@@ -138,7 +138,7 @@ class FausseBase:
             self.lignes[objet.__class__].append(objet)
         self.ajoutes = []
 
-    async def get(self, modele, cle):
+    async def get(self, modele, cle, **_):        # lot « rr-v2.0.1+47 » : `populate_existing`
         assert modele is Profile
         return self.profils.get(cle)
 
@@ -147,6 +147,9 @@ class FausseBase:
 
     async def flush(self):
         self._vider()
+
+    async def close(self):          # lot « rr-v2.0.1+47 » : la session rendue avant la réception d'un dépôt
+        pass
 
     async def commit(self):
         self._vider()

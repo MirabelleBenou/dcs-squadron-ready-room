@@ -6,15 +6,20 @@ base en mémoire de `test_agent_serveurs` ; l'agent parle par ses vraies routes.
 """
 from __future__ import annotations
 
+import os
 import re
+import zipfile
 from datetime import timedelta
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 
 import test_agent_serveurs as serveurs_dcs
+from app.command import api as centre_api
+from app.config import settings
 from app.models import AgentOrdre
-from test_agent_serveurs import CENTRE, T0, ajouter, bearer
+from test_agent_serveurs import ADMIN, CENTRE, T0, ajouter, bearer
 from test_centre_plusieurs_serveurs import LARGEURS, ecran, expect, navigateur, relire, sans_debordement  # noqa: F401 -- fixtures
 
 banc = serveurs_dcs.banc
@@ -916,3 +921,344 @@ def test_une_relecture_en_echec_garde_le_reglage_envoye(banc, ecran):
     expect(menu).to_be_enabled()
     expect(menu).to_have_value("jamais")
     expect(pastille).to_have_text("Appliqué", ignore_case=True)
+
+
+# --- Lot « rr-v2.0.1+47 » : déposer un `.miz` sur le serveur, en supprimer un -------------
+
+CHANGER = TOUS + ",mission-supprimer,mission-deposer"
+LISTE = ["Foothold Caucasus", "Convoi de nuit", "Kobuleti CAS"]
+NEUVE = "CAP_Batumi_v2"
+
+
+def pret_a_changer(banc, monkeypatch, tmp_path, *noms, **plus):
+    """Un serveur dont l'agent sait déposer et supprimer, sa liste reçue (la première est en cours), un stockage neuf."""
+    monkeypatch.setattr(settings, "DEPOT_STORAGE_DIR", str(tmp_path / "depots"))
+    profil = banc.db.profils[int(ADMIN["id"])]        # relu après la réception d'un dépôt
+    profil.roles_snapshot, profil.archived_at = [], None
+    s = brancher(banc, "Alpha", instance(), annonces=CHANGER, **plus)
+    lister(banc, s.jeton, list(noms or LISTE), en_cours="m-1")
+    return s
+
+
+def fichier_miz(tmp_path, nom=f"{NEUVE}.miz", octets=None) -> str:
+    chemin = tmp_path / nom
+    with zipfile.ZipFile(chemin, "w") as archive:
+        archive.writestr("mission", "mission = {}")
+    if octets:
+        os.truncate(chemin, octets)
+    return str(chemin)
+
+
+def choisir_un_fichier(page, chemin):
+    with page.expect_file_chooser() as choix:
+        page.locator("#srv-deposer").click()
+    choix.value.set_files(chemin)
+
+
+def retenir_l_envoi(page) -> list:
+    """Les `POST` d'un dépôt sont retenus : la réponse se rend à la main."""
+    retenus = []
+    page.route(lambda u: urlsplit(u).path == CENTRE + "/missions",
+               lambda route: retenus.append(route) if route.request.method == "POST" else route.fallback())
+    return retenus
+
+
+def repondre_au_depot(banc, page, retenus, chemin) -> str:
+    """La vraie route reçoit le fichier ; rend l'identifiant de l'ordre posé."""
+    for _ in range(100):
+        if retenus:
+            break
+        page.wait_for_timeout(50)
+    route = retenus.pop(0)
+    url = urlsplit(route.request.url)
+    banc.horloge["t"] += timedelta(seconds=1)
+    r = banc.centre.post(f"{url.path}?{url.query}", content=Path(chemin).read_bytes())
+    route.fulfill(status=r.status_code, content_type="application/json", body=r.content)
+    assert r.status_code == 201, r.text
+    return r.json()["ordres"]["liste"][0]["id"]
+
+
+def au_doigt(page):
+    """Un écran tactile (`pointer: coarse`) : c'est là que la charte demande 44 px."""
+    page.context.new_cdp_session(page).send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+    assert page.evaluate("matchMedia('(pointer: coarse)').matches")
+
+
+def hauteurs_de_44(page, *selecteurs):
+    for selecteur in selecteurs:
+        assert page.locator(selecteur).bounding_box()["height"] >= 43.9, selecteur
+
+
+@LARGEURS
+def test_supprimer_sa_note_et_la_liste_du_bot(banc, ecran, largeur, monkeypatch, tmp_path):
+    s = pret_a_changer(banc, monkeypatch, tmp_path)
+    vu = ecran(largeur)
+    page = vu.page
+    envois = corps_envoyes(page)
+    ouvrir(page, largeur, s.id)
+    menu, charger, supprimer = page.locator("#srv-mission"), page.locator("#srv-charger"), page.locator("#srv-supprimer")
+    expect(supprimer).to_have_text("Supprimer", ignore_case=True)
+    expect(supprimer).to_be_disabled()                # sans choix
+    expect(page.locator("#srv-dep-aide")).to_have_text("100 Mo au plus. La mission s'ajoute à la liste, sans se charger.")
+    menu.select_option("m-2")
+    expect(supprimer).to_be_enabled()
+    gauche, droite = charger.bounding_box(), supprimer.bounding_box()
+    assert droite["x"] > gauche["x"] and abs(droite["y"] - gauche["y"]) < 1 and abs(droite["height"] - gauche["height"]) < 1
+    if largeur < 720:
+        assert abs(droite["width"] - gauche["width"]) < 1 and gauche["y"] > menu.bounding_box()["y"]
+
+    charger.click()
+    supprimer.click()                                 # une seule note à la fois
+    expect(note(page)).to_have_count(1)
+    expect(note(page).locator(".rr-confirm-titre")).to_have_text("Supprimer « Convoi de nuit » du serveur ?", ignore_case=True)
+    expect(note(page).locator(".rr-confirm-texte")).to_have_text(
+        "Elle quitte la liste. Le fichier va dans la corbeille du serveur, gardé 30 jours.")
+    expect(note(page)).to_have_class(re.compile(r"\bdanger\b"))
+    assert note(page).bounding_box()["y"] > menu.bounding_box()["y"]
+    supprimer.press("Escape")
+    expect(note(page)).to_have_count(0)
+    expect(supprimer).to_be_focused()
+    supprimer.click()
+    lister(banc, s.jeton, [LISTE[0], LISTE[2]], en_cours="m-1")      # la mission quitte la liste : la note se ferme
+    relire(page)
+    expect(note(page)).to_have_count(0)
+    expect(supprimer).to_be_disabled()
+
+    lister(banc, s.jeton, LISTE, en_cours="m-1")
+    relire(page)
+    expect(menu.locator("option")).to_have_count(4)  # la liste neuve est relue
+    menu.select_option("m-2")
+    supprimer.click()
+    note(page).locator('[data-act="agent-srv-confirmer"]').click()
+    expect(bande(page)).to_contain_text("Supprimer « Convoi de nuit » · En attente")
+    expect(page.locator("#srv-annuler-ordre")).to_have_count(0)      # une suppression ne s'annule pas
+    assert envois == [{"type": "mission-supprimer", "instance": CLE, "mission": "m-2"}]
+    expect(page.locator("#srv-deposer")).to_be_enabled()             # un dépôt n'occupe pas l'instance
+    [ordre] = canal(banc, s.jeton, annonces=CHANGER)
+    rendre(banc, s.jeton, ordre["id"], "fait", "mission supprimée")
+    relire(page)
+    dernier = page.locator(PANNEAU + " .srv-dernier")
+    expect(dernier).to_contain_text("Supprimer « Convoi de nuit »")
+    expect(dernier).to_contain_text("mission supprimée")
+
+    banc.horloge["t"] += timedelta(seconds=1)                        # DCSServerBot tient la liste
+    r = banc.client.post("/api/agent/missions", headers=bearer(s.jeton), json={
+        "format": 1, "instance": CLE, "en_cours": "m-1", "tronquee": False, "gestionnaire": "dcsserverbot",
+        "missions": [{"id": f"m-{n}", "nom": nom} for n, nom in enumerate(LISTE, 1)]})
+    assert r.status_code == 200, r.text
+    relire(page)
+    menu.select_option("m-3")
+    expect(supprimer).to_be_disabled()
+    expect(supprimer).to_have_attribute("aria-describedby", "srv-bot")
+    expect(page.locator("#srv-bot")).to_have_text("Liste gérée par DCSServerBot : supprimez la mission depuis le bot.")
+    expect(charger).to_be_enabled()
+    sans_debordement(page)
+
+
+def test_deposer_les_refus_avant_l_envoi_et_remplacer(banc, ecran, monkeypatch, tmp_path):
+    s = pret_a_changer(banc, monkeypatch, tmp_path)
+    vu = ecran(1280)
+    page = vu.page
+    ouvrir(page, 1280, s.id)
+    retenus = retenir_l_envoi(page)
+    aide, deposer = page.locator("#srv-dep-aide"), page.locator("#srv-deposer")
+    assert aide.bounding_box()["x"] > deposer.bounding_box()["x"] + deposer.bounding_box()["width"]   # l'aide à droite
+    for chemin, dit in (
+            (fichier_miz(tmp_path, "CON.miz"), "Nom de fichier refusé : 100 caractères au plus, finissant par .miz, "
+                                               'sans < > : " / \\ | ? *.'),
+            (fichier_miz(tmp_path, "mission.zip"), "Nom de fichier refusé"),
+            (fichier_miz(tmp_path, "gros.miz", 100 * 1024 * 1024 + 1), "Fichier de plus de 100 Mo."),
+            (fichier_miz(tmp_path, "FOOTHOLD caucasus.miz"),
+             "« FOOTHOLD caucasus.miz » est la mission en cours : elle ne se remplace pas.")):
+        choisir_un_fichier(page, chemin)
+        expect(aide).to_contain_text(dit)
+        expect(deposer).to_be_enabled()
+    assert retenus == [] and not [a for a in vu.appels if a.startswith(f"POST {CENTRE}/missions")]
+
+    chemin = fichier_miz(tmp_path, "Convoi de nuit.miz")
+    choisir_un_fichier(page, chemin)
+    expect(note(page).locator(".rr-confirm-titre")).to_have_text(
+        "« Convoi de nuit.miz » existe déjà sur le serveur.", ignore_case=True)
+    expect(note(page).locator(".rr-confirm-texte")).to_have_text(
+        "L'ancienne version ira dans la corbeille du serveur, gardée 30 jours.")
+    expect(note(page)).not_to_have_class(re.compile(r"\bdanger\b"))
+    expect(deposer).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(note(page)).to_have_count(0)
+    expect(deposer).to_be_focused()
+
+    choisir_un_fichier(page, chemin)
+    note(page).locator('[data-act="agent-srv-confirmer"]').click()
+    expect(page.locator(PANNEAU + ' [role="progressbar"]')).to_be_visible()
+    ordre = repondre_au_depot(banc, page, retenus, chemin)
+    expect(page.locator(PANNEAU + " .srv-dep-etape")).to_have_text("En attente du serveur")
+    [o] = canal(banc, s.jeton, annonces=CHANGER)
+    assert o["id"] == ordre and o["remplacer"] == "m-2" and o["nom"] == "Convoi de nuit.miz"
+
+    rendre(banc, s.jeton, ordre, "refuse", "place insuffisante")    # le détail de l'agent, à la place de l'aide
+    relire(page)
+    expect(aide).to_contain_text("Déposer « Convoi de nuit »")
+    expect(aide).to_contain_text("place insuffisante")
+    expect(deposer).to_be_enabled()
+    expect(page.locator(PANNEAU + " .srv-dernier")).to_have_count(1)  # « Dernier ordre » ne montre pas les dépôts
+    banc.horloge["t"] += timedelta(minutes=11)
+    etat(banc, s.jeton, instance())
+    relire(page)
+    expect(aide).to_contain_text("100 Mo au plus.")
+
+    page.unroute_all()
+    page.route("**/api/command/agent/missions?*", lambda route: route.abort() if route.request.method == "POST"
+               else route.fulfill(status=404, body=""))
+    choisir_un_fichier(page, fichier_miz(tmp_path))
+    expect(aide).to_have_text("Dépôt interrompu.")
+    expect(deposer).to_be_enabled()
+
+
+@LARGEURS
+def test_le_depot_en_cours_puis_la_mission_choisie(banc, ecran, largeur, monkeypatch, tmp_path):
+    s = pret_a_changer(banc, monkeypatch, tmp_path)
+    vu = ecran(largeur)
+    page = vu.page
+    ouvrir(page, largeur, s.id)
+    retenus = retenir_l_envoi(page)
+    chemin = fichier_miz(tmp_path)
+    barre, etape_dite = page.locator(PANNEAU + ' [role="progressbar"]'), page.locator(PANNEAU + " .srv-dep-etape")
+    menu = page.locator("#srv-mission")
+
+    choisir_un_fichier(page, chemin)
+    expect(page.locator(PANNEAU + " .srv-dep-cours")).to_contain_text(f"{NEUVE}.miz · ")
+    expect(barre).to_have_attribute("aria-valuenow", re.compile(r"^\d+$"))
+    expect(page.locator("#srv-deposer")).to_have_count(0)
+    expect(etape_dite).to_have_attribute("aria-live", "polite")
+    avant = int(barre.get_attribute("aria-valuenow"))
+    relire(page)                                      # ni la relecture, ni un autre écran ne coupent l'envoi
+    page.evaluate("location.hash = '#centre/escadre'")
+    expect(page.locator("#view-cc-serveur")).to_be_hidden()
+    page.evaluate("location.hash = '#centre/serveur'")
+    expect(barre).to_be_visible()
+    assert int(barre.get_attribute("aria-valuenow")) >= avant and len(retenus) == 1
+    sans_debordement(page)
+
+    ordre = repondre_au_depot(banc, page, retenus, chemin)
+    expect(etape_dite).to_have_text("En attente du serveur")
+    expect(barre).to_have_attribute("aria-valuenow", "100")
+    canal(banc, s.jeton, annonces=CHANGER)
+    etape(banc, ordre, "telechargement")
+    relire(page)
+    expect(etape_dite).to_have_text("Téléchargement par le serveur")
+    rendre(banc, s.jeton, ordre, "fait", "mission ajoutée")
+    relire(page)
+    expect(page.locator("#srv-dep-aide")).to_have_text(re.compile(rf"^{NEUVE} déposée à \d\d:\d\d, prête à charger\.$"))
+    expect(menu).to_have_value("")                    # la liste n'est pas encore arrivée
+    lister(banc, s.jeton, [*LISTE, NEUVE], en_cours="m-1")
+    relire(page)
+    expect(menu).to_have_value("m-4")
+    expect(page.locator("#srv-charger")).to_be_enabled()
+
+    chemin = fichier_miz(tmp_path, "Autre.miz")      # choisir autre chose entre-temps : la déposée ne s'impose pas
+    choisir_un_fichier(page, chemin)
+    ordre = repondre_au_depot(banc, page, retenus, chemin)
+    menu.select_option("m-3")
+    canal(banc, s.jeton, annonces=CHANGER)
+    rendre(banc, s.jeton, ordre, "fait", "mission ajoutée")
+    lister(banc, s.jeton, [*LISTE, NEUVE, "Autre"], en_cours="m-1")
+    relire(page)
+    expect(page.locator("#srv-dep-aide")).to_contain_text("Autre déposée à ")
+    expect(menu.locator("option")).to_have_count(6)
+    expect(menu).to_have_value("m-3")
+
+    autre = ecran(largeur).page                       # pour tous, mais le menu ne bouge que là où l'on a déposé
+    ouvrir(autre, largeur, s.id)
+    expect(autre.locator("#srv-dep-aide")).to_contain_text("Autre déposée à ")
+    expect(autre.locator("#srv-mission")).to_have_value("")
+
+
+def test_qui_voit_quoi(banc, ecran, monkeypatch, tmp_path):
+    s = pret_a_changer(banc, monkeypatch, tmp_path)
+    ecran_du_pilote = ecran(390, pilote=True).page    # pilote sans les missions : l'écran d'avant
+    ouvrir(ecran_du_pilote, 390, s.id)
+    assert actifs(ecran_du_pilote) == ["Pause", "Relancer", "Arrêter"]
+    expect(ecran_du_pilote.locator("#srv-charger")).to_have_count(1)
+    expect(ecran_du_pilote.locator("#srv-supprimer, #srv-deposer, .srv-depot, #srv-bot")).to_have_count(0)
+
+    async def non(db, user):
+        return False
+
+    async def oui(db, user):
+        return True
+
+    page = ecran(390, pilote=True).page
+    monkeypatch.setattr(centre_api, "peut_piloter_agent", non)       # un chef d'escadrille : les missions seules
+    monkeypatch.setattr(centre_api, "peut_gerer_missions", oui)
+    page.reload()
+    ouvrir(page, 390, s.id)
+    expect(page.locator("#srv-supprimer, #srv-deposer")).to_have_count(2)
+    expect(page.locator("#srv-charger, #srv-pause-auto, #cc-srv-ordres, #cc-srv-diag")).to_have_count(0)
+    expect(page.locator(PANNEAU + ' [data-act="agent-srv-geste"]')).to_have_count(1)
+    poser_une_pause = {"type": "mission-pause", "instance": CLE, "attendue": MISSION, "attendue_depuis": DEPUIS,
+                       "preavis_s": 0, "langue": "fr"}
+    monkeypatch.setattr(centre_api, "peut_piloter_agent", oui)
+    assert banc.centre.post(f"{CENTRE}/ordres?serveur={s.id}", json=poser_une_pause).status_code == 201
+    monkeypatch.setattr(centre_api, "peut_piloter_agent", non)
+    relire(page)                                      # l'ordre d'un autre se voit, sans « Annuler l'ordre »
+    expect(bande(page)).to_contain_text("En attente")
+    expect(page.locator("#srv-annuler-ordre")).to_have_count(0)
+
+    moi = {"id": "333", "name": "Chef", "avatar_hash": None, "lang": "fr", "squadron": None,
+           "capabilities": ["agent.missions", "command.access"], "is_admin": False, "name_prefixes": [],
+           "wing": {"designation": "Ready Room", "tag": "Ready Room"}, "command_rank": None, "invite": None,
+           "fuseau": "Europe/Paris", "tuiles_partagees": "", "escadrilles_amies": []}
+    page.route("**/api/me", lambda route: route.fulfill(json=moi))
+    page.reload()
+    expect(page.locator('#view-cc-serveur .srv-inst')).to_be_visible()
+    expect(page.locator('button[data-cc-nav="serveur"]')).not_to_have_attribute("hidden", "")
+
+    for pilotage, annonces, attendu in (("1", TOUS, "Déposer et supprimer : agent RRA-V1.13.0 ou plus requis."),
+                                        ("0", CHANGER, None)):
+        canal(banc, s.jeton, pilotage, annonces)
+        page.reload()
+        ouvrir(page, 390, s.id)
+        if attendu:
+            expect(page.locator(PANNEAU + " .srv-depot")).to_have_text(attendu)
+        else:
+            expect(page.locator(PANNEAU + " > .cc-note")).to_contain_text("case décochée")
+            expect(page.locator(PANNEAU + " .srv-depot")).to_have_count(0)
+        expect(page.locator("#srv-supprimer, #srv-deposer")).to_have_count(0)
+
+
+def test_a_360_px_dans_les_deux_langues_sans_debordement(banc, ecran, monkeypatch, tmp_path):
+    long = "x" * 96
+    s = pret_a_changer(banc, monkeypatch, tmp_path, "Foothold Caucasus", long)
+    vu = ecran(360)
+    page = vu.page
+    retenus = retenir_l_envoi(page)
+    au_doigt(page)
+    ouvrir(page, 360, s.id)
+    chemin = fichier_miz(tmp_path, long + ".miz")
+
+    def large():
+        sans_debordement(page)
+        trop = page.evaluate("""() => Array.from(document.querySelectorAll('#view-cc-serveur .srv-p *'))
+            .filter(e => e.getClientRects().length && !e.closest('select') && e.getBoundingClientRect().right > 360.5)
+            .map(e => e.className)""")
+        assert trop == []
+
+    for langue in ("fr", "en"):
+        page.locator(f'.lang-toggle button[data-lang="{langue}"]').first.dispatch_event("click")
+        page.locator("#srv-mission").select_option("m-2")
+        large()
+        page.locator("#srv-supprimer").click()
+        large()
+        hauteurs_de_44(page, "#srv-charger", "#srv-supprimer", "#srv-deposer", '.srv-p [data-act="agent-srv-confirmer"]',
+                       '.srv-p [data-act="agent-srv-annuler"]')
+        page.locator('.srv-p [data-act="agent-srv-annuler"]').click()
+        choisir_un_fichier(page, chemin)              # « existe déjà »
+        large()
+        hauteurs_de_44(page, '.srv-p [data-act="agent-srv-confirmer"]')
+        page.locator('.srv-p [data-act="agent-srv-annuler"]').click()
+    deposer, aide = page.locator("#srv-deposer").bounding_box(), page.locator("#srv-dep-aide").bounding_box()
+    assert aide["y"] >= deposer["y"] + deposer["height"]              # dessous au téléphone
+    choisir_un_fichier(page, chemin)
+    page.locator('.srv-p [data-act="agent-srv-confirmer"]').click()
+    expect(page.locator(PANNEAU + ' [role="progressbar"]')).to_be_visible()
+    large()
