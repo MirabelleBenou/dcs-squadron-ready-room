@@ -1948,6 +1948,25 @@ const I18N = {
     cc_srv_d_regle_non_ecrite:"Réglage non écrit",
     cc_srv_d_regle_inconnue:"Règle inconnue",
     cc_srv_d_remplace:"Remplacé par un choix plus récent",
+    cc_srv_d_ajoutee:"Mission ajoutée",
+    cc_srv_d_remplacee:"Mission remplacée",
+    cc_srv_d_supprimee:"Mission supprimée",
+    cc_srv_d_retiree:"Retirée de la liste, fichier gardé",
+    cc_srv_d_existe:"Cette mission existe déjà sur le serveur",
+    cc_srv_d_en_cours:"C'est la mission en cours",
+    cc_srv_d_depart:"Mission de départ du serveur : elle ne se supprime pas",
+    cc_srv_d_nom:"Nom de fichier refusé",
+    cc_srv_d_fichier:"Fichier refusé",
+    cc_srv_d_place:"Place insuffisante sur le serveur",
+    cc_srv_d_dossier:"Dossier Missions non pris en charge",
+    cc_srv_d_bot_liste:"Liste gérée par DCSServerBot",
+    cc_srv_d_bot_mission:"Mission gérée par DCSServerBot",
+    cc_srv_d_reglages:"Réglages du serveur illisibles",
+    cc_srv_d_non_recu:"Fichier non reçu par le serveur",
+    cc_srv_d_non_ecrit:"Fichier non écrit sur le serveur",
+    cc_srv_d_tenu:"Fichier tenu par DCS",
+    cc_srv_d_depot:"Un dépôt est déjà en cours sur cette instance",
+    cc_srv_d_pas_mission:"Ce fichier n'est pas une mission DCS (.miz)",
     // rr-v1.3.0+60 : l'onglet « Serveur DCS » (titre de page : cc_agent_title), ses quatre boîtes et leurs résumés repliés.
     nav_cc_serveur:"Serveur",
     cc_agent_jeton_titre:"Jeton de l'agent",
@@ -4033,6 +4052,25 @@ const I18N = {
     cc_srv_d_regle_non_ecrite:"Setting not written",
     cc_srv_d_regle_inconnue:"Unknown rule",
     cc_srv_d_remplace:"Replaced by a newer choice",
+    cc_srv_d_ajoutee:"Mission added",
+    cc_srv_d_remplacee:"Mission replaced",
+    cc_srv_d_supprimee:"Mission deleted",
+    cc_srv_d_retiree:"Removed from the list, file kept",
+    cc_srv_d_existe:"This mission is already on the server",
+    cc_srv_d_en_cours:"It is the current mission",
+    cc_srv_d_depart:"The server's starting mission: it cannot be deleted",
+    cc_srv_d_nom:"File name refused",
+    cc_srv_d_fichier:"File refused",
+    cc_srv_d_place:"Not enough space on the server",
+    cc_srv_d_dossier:"Missions folder not supported",
+    cc_srv_d_bot_liste:"List managed by DCSServerBot",
+    cc_srv_d_bot_mission:"Mission managed by DCSServerBot",
+    cc_srv_d_reglages:"Server settings unreadable",
+    cc_srv_d_non_recu:"File not received by the server",
+    cc_srv_d_non_ecrit:"File not written on the server",
+    cc_srv_d_tenu:"File held by DCS",
+    cc_srv_d_depot:"An upload is already in progress on this instance",
+    cc_srv_d_pas_mission:"This file is not a DCS mission (.miz)",
     // rr-v1.3.0+60: the "DCS server" tab (page title: cc_agent_title), its four boxes and their folded summaries.
     nav_cc_serveur:"Server",
     cc_agent_jeton_titre:"Agent token",
@@ -22911,6 +22949,18 @@ const COMMAND_SRV_DETAILS = new Map([
   // Lot « La pause automatique ». « canal ferme » : un agent d'avant la 1.12.0 le rend encore.
   ["réglage pris", "cc_srv_d_regle_prise"], ["réglage non écrit", "cc_srv_d_regle_non_ecrite"],
   ["règle inconnue", "cc_srv_d_regle_inconnue"], ["remplacé", "cc_srv_d_remplace"], ["canal ferme", "cc_srv_d_tard"],
+  // Lot « rr-v2.0.1+47 » : déposer et supprimer une mission.
+  ["mission ajoutée", "cc_srv_d_ajoutee"], ["mission remplacée", "cc_srv_d_remplacee"],
+  ["mission supprimée", "cc_srv_d_supprimee"], ["retirée de la liste, fichier gardé", "cc_srv_d_retiree"],
+  ["existe déjà", "cc_srv_d_existe"], ["cette mission existe déjà sur le serveur", "cc_srv_d_existe"],
+  ["mission en cours", "cc_srv_d_en_cours"], ["mission de départ du serveur", "cc_srv_d_depart"],
+  ["nom refusé", "cc_srv_d_nom"], ["nom de fichier refusé", "cc_srv_d_nom"], ["fichier refusé", "cc_srv_d_fichier"],
+  ["place insuffisante", "cc_srv_d_place"], ["dossier missions non pris en charge", "cc_srv_d_dossier"],
+  ["liste gérée par dcsserverbot", "cc_srv_d_bot_liste"], ["mission gérée par dcsserverbot", "cc_srv_d_bot_mission"],
+  ["réglages du serveur illisibles", "cc_srv_d_reglages"], ["fichier non reçu", "cc_srv_d_non_recu"],
+  ["fichier non écrit", "cc_srv_d_non_ecrit"], ["fichier tenu par dcs", "cc_srv_d_tenu"],
+  ["un dépôt est déjà en cours sur cette instance", "cc_srv_d_depot"], ["fichier de plus de 100 mio", "cc_srv_m_trop_gros"],
+  ["le fichier n'est pas une mission dcs (.miz)", "cc_srv_d_pas_mission"],
 ]);
 let commandSrvChoix = null;           // {serveur, cle, auto} : la fiche choisie, tant que l'écran vit (`auto` : prise d'office)
 let commandSrvNote = null;            // la note ouverte : {type, serveur, cle, mission, nom, attendue, depuis, tourne, preavis, err, occupe}
@@ -22930,7 +22980,7 @@ let commandSrvGeneration = 0;         // un `etat` demandé avant la réponse du
 const COMMAND_SRV_TAILLE_MAX = 100 * 1024 * 1024;
 const COMMAND_SRV_DIT_DEPOT = 10 * 60 * 1000;     // l'issue d'un dépôt se dit 10 min
 let commandSrvEnvois = new Map();       // serveur et `cle` -> {nom, octets, pct} : l'envoi de ce navigateur, hors de l'écran (`pct` nul : parti)
-let commandSrvDepotRefus = new Map();   // serveur et `cle` -> texte : le refus d'avant l'envoi, ou de l'envoi
+let commandSrvDepotRefus = new Map();   // serveur et `cle` -> {texte, envoi} : le refus d'avant l'envoi, ou celui de l'envoi
 let commandSrvDeposes = new Map();      // serveur et `cle` -> {id, nom} : le dépôt parti de cet onglet, à choisir au menu une fois fait
 let commandSrvFichierPour = null;       // {serveur, cle} : l'instance pour laquelle le choix d'un fichier est ouvert
 
@@ -23201,7 +23251,7 @@ function commandSrvDepotRecent(v){
 // Ce qui se dit à côté du bouton : le refus de l'écran ou de l'envoi, l'issue du dernier dépôt, sinon l'aide.
 function commandSrvDepotDitHtml(v){
   const refus = commandSrvDepotRefus.get(commandSrvIdent(v.s.id, v.i.cle));
-  if(refus) return `<p class="cc-hint srv-dep-refus" id="srv-dep-aide" role="alert">${escapeHtml(refus)}</p>`;
+  if(refus) return `<p class="cc-hint srv-dep-refus" id="srv-dep-aide" role="alert">${escapeHtml(refus.texte)}</p>`;
   const x = commandSrvDepotRecent(v);
   if(x && x.etat === "fait"){
     const texte = escFill(t("cc_srv_m_deposee"), {mission: commandSrvSansMiz(x.mission || ""), heure: fmtLocalTime(x.rendu_le)});
@@ -23221,7 +23271,11 @@ function commandSrvDepotHtml(v, decrit){
   if(!commandSrvGere()) return "";
   if(!commandSrvSait(commandAgentServeur(v.s.id))) return `<p class="cc-hint srv-depot">${escapeHtml(t("cc_srv_m_agent"))}</p>`;
   const ident = commandSrvIdent(v.s.id, v.i.cle), d = v.i.depot_ordre;
-  if(d) commandSrvDepotRefus.delete(ident);
+  const refus = commandSrvDepotRefus.get(ident);
+  if(d && refus){   // un dépôt prend la place du refus : celui d'un envoi ne se perd pas, le message bref le dit
+    commandSrvDepotRefus.delete(ident);
+    if(refus.envoi) showToast(refus.texte, "erreur");
+  }
   const cours = commandSrvEnvois.get(ident) || d;
   if(cours){
     return `<div class="srv-depot srv-dep-cours"><span>${escapeHtml(uiJoin([cours.nom, fmtOctets(cours.octets)]))}</span>` +
@@ -23559,7 +23613,7 @@ function commandSrvFichier(champ){
     : fichier.size > COMMAND_SRV_TAILLE_MAX ? t("cc_srv_m_trop_gros")
     : deja.some(m => commandSrvEstCourante(v, m.id)) ? escFill(t("cc_srv_m_en_cours"), {nom: fichier.name}) : "";
   if(refus){
-    commandSrvDepotRefus.set(ident, refus);
+    commandSrvDepotRefus.set(ident, {texte: refus, envoi: false});
     commandSrvDessiner();
     commandSrvReprendre(["srv-deposer", "srv-etat"]);
     return;
@@ -23594,10 +23648,14 @@ function commandSrvDeposer(v, fichier, remplacer){
   const refuser = texte => {
     commandSrvEnvois.delete(ident);
     commandSrvDeposes.delete(ident);
-    commandSrvDepotRefus.set(ident, texte);
+    commandSrvDepotRefus.set(ident, {texte, envoi: true});
     commandSrvDessiner();
-    const meme = !!commandSrvChoix && commandSrvChoix.serveur === serveur && commandSrvChoix.cle === cle;
-    if(!commandSrvAffiche() || !meme) showToast(texte, "erreur");
+    // Autre instance, autre écran : il ne se lit pas à sa place. Un dépôt montré l'a déjà effacé en le disant.
+    const lu = $$("#view-cc-serveur .srv-dep-refus").some(e => {
+      const p = e.closest(".srv-p");
+      return e.getClientRects().length && Number(p.dataset.serveur) === serveur && p.dataset.cle === cle;
+    });
+    if(!lu && commandSrvDepotRefus.has(ident)) showToast(texte, "erreur");
   };
   const xhr = new XMLHttpRequest();
   xhr.open("POST", commandAgentUrl("/api/command/agent/missions", serveur) + "&instance=" + encodeURIComponent(cle) +

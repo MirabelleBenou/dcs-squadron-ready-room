@@ -347,6 +347,14 @@ def _meme_mission(nom_de_la_liste: str, fichier: str) -> bool:
     return nom_compare(nom_de_la_liste) == nom_compare(fichier[: -len(".miz")])
 
 
+def _est_en_cours(vue: dict, liste: AgentMissions | None, mission: str) -> bool:
+    """`commandSrvEstCourante` du Centre, ce que ni la suppression ni le remplacement ne touchent : la mission que la liste
+    dit en cours et, l'instance en cours ou en pause, celle du dernier « Charger » fait que l'état relu ne dit pas encore."""
+    if liste is not None and mission == liste.en_cours:
+        return True
+    return vue["etat"] in ("en-cours", "en-pause") and mission == vue.get("mission_chargee")
+
+
 async def preparer_le_depot(
     db: AsyncSession, jeton: AgentJeton | None, *, instance, nom: str, remplacer: str | None, maintenant: datetime
 ) -> dict:
@@ -365,7 +373,7 @@ async def preparer_le_depot(
         if any(_meme_mission(m["nom"], nom) for m in missions):
             raise _refus(409, "Cette mission existe déjà sur le serveur.")
     else:
-        if liste is not None and remplacer == liste.en_cours:
+        if _est_en_cours(vue, liste, remplacer):
             raise _refus(409, "Mission en cours.")
         if not any(m["id"] == remplacer and _meme_mission(m["nom"], nom) for m in missions):
             raise _refus(409, "Mission introuvable.")
@@ -384,7 +392,7 @@ async def preparer_la_suppression(
     trouvee = next((m for m in liste.missions if m["id"] == mission), None) if liste else None
     if trouvee is None:
         raise _refus(409, "Mission introuvable.")
-    if mission == liste.en_cours:
+    if _est_en_cours(vue, liste, mission):
         raise _refus(409, "Mission en cours.")
     if liste.gestionnaire == GESTIONNAIRE_BOT:
         raise _refus(409, "Liste gérée par DCSServerBot.")

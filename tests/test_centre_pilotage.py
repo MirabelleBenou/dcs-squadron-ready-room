@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import pytest
 
 import test_agent_serveurs as serveurs_dcs
+from app import agent_missions
 from app.command import api as centre_api
 from app.config import settings
 from app.models import AgentOrdre
@@ -1039,7 +1040,7 @@ def test_supprimer_sa_note_et_la_liste_du_bot(banc, ecran, largeur, monkeypatch,
     relire(page)
     dernier = page.locator(PANNEAU + " .srv-dernier")
     expect(dernier).to_contain_text("Supprimer « Convoi de nuit »")
-    expect(dernier).to_contain_text("mission supprimée")
+    expect(dernier).to_contain_text("Mission supprimée")
 
     banc.horloge["t"] += timedelta(seconds=1)                        # DCSServerBot tient la liste
     r = banc.client.post("/api/agent/missions", headers=bearer(s.jeton), json={
@@ -1098,7 +1099,7 @@ def test_deposer_les_refus_avant_l_envoi_et_remplacer(banc, ecran, monkeypatch, 
     rendre(banc, s.jeton, ordre, "refuse", "place insuffisante")    # le détail de l'agent, à la place de l'aide
     relire(page)
     expect(aide).to_contain_text("Déposer « Convoi de nuit »")
-    expect(aide).to_contain_text("place insuffisante")
+    expect(aide).to_contain_text("Place insuffisante sur le serveur")
     expect(deposer).to_be_enabled()
     expect(page.locator(PANNEAU + " .srv-dernier")).to_have_count(1)  # « Dernier ordre » ne montre pas les dépôts
     banc.horloge["t"] += timedelta(minutes=11)
@@ -1117,8 +1118,11 @@ def test_deposer_les_refus_avant_l_envoi_et_remplacer(banc, ecran, monkeypatch, 
 @LARGEURS
 def test_le_depot_en_cours_puis_la_mission_choisie(banc, ecran, largeur, monkeypatch, tmp_path):
     s = pret_a_changer(banc, monkeypatch, tmp_path)
+    etat(banc, s.jeton, instance(), instance(cle="DCS.server2"))
     vu = ecran(largeur)
     page = vu.page
+    page.evaluate("""() => { const envoyer = XMLHttpRequest.prototype.send;      // pour mener la barre à la main
+        XMLHttpRequest.prototype.send = function(c){ window.envoiRetenu = this; return envoyer.call(this, c); }; }""")
     ouvrir(page, largeur, s.id)
     retenus = retenir_l_envoi(page)
     chemin = fichier_miz(tmp_path)
@@ -1131,13 +1135,26 @@ def test_le_depot_en_cours_puis_la_mission_choisie(banc, ecran, largeur, monkeyp
     expect(page.locator("#srv-deposer")).to_have_count(0)
     expect(page.locator("#srv-etat")).to_be_focused()  # le bouton parti, le focus reste dans le panneau
     expect(etape_dite).to_have_attribute("aria-live", "polite")
-    avant = int(barre.get_attribute("aria-valuenow"))
-    relire(page)                                      # ni la relecture, ni un autre écran ne coupent l'envoi
+    page.evaluate("""() => envoiRetenu.upload.dispatchEvent(
+        new ProgressEvent('progress', {lengthComputable: true, loaded: 42, total: 100}))""")
+
+    def a_42():
+        expect(barre).to_have_attribute("aria-valuenow", "42")
+        expect(page.locator(PANNEAU + " .srv-dep-pct")).to_have_text("Envoi, 42 %")
+
+    a_42()
+    relire(page)                                      # ni la relecture, ni une autre instance, ni un autre écran
+    a_42()
+    autre_instance = fiche(page, s.id, "DCS.server2")
+    autre_instance.click()
+    expect(barre).to_have_count(0)
+    fiche(page, s.id).click()
+    a_42()
     page.evaluate("location.hash = '#centre/escadre'")
     expect(page.locator("#view-cc-serveur")).to_be_hidden()
     page.evaluate("location.hash = '#centre/serveur'")
-    expect(barre).to_be_visible()
-    assert int(barre.get_attribute("aria-valuenow")) >= avant and len(retenus) == 1
+    a_42()
+    assert len(retenus) == 1
     sans_debordement(page)
 
     ordre = repondre_au_depot(banc, page, retenus, chemin)
@@ -1263,3 +1280,107 @@ def test_a_360_px_dans_les_deux_langues_sans_debordement(banc, ecran, monkeypatc
     page.locator('.srv-p [data-act="agent-srv-confirmer"]').click()
     expect(page.locator(PANNEAU + ' [role="progressbar"]')).to_be_visible()
     large()
+
+
+def test_le_refus_d_un_envoi_ne_se_perd_pas(banc, ecran, monkeypatch, tmp_path):
+    """Lu sous le bouton ; sinon (un autre dépôt y est montré, autre instance, autre écran) le message bref le dit."""
+    s = pret_a_changer(banc, monkeypatch, tmp_path)
+    etat(banc, s.jeton, instance(), instance(cle="DCS.server2"))
+    page = ecran(1280).page
+    ouvrir(page, 1280, s.id)
+    retenus = retenir_l_envoi(page)
+    chemin = fichier_miz(tmp_path)
+    toast, aide = page.locator("#toast"), page.locator("#srv-dep-aide")
+    occupe, existe = "Un dépôt est déjà en cours sur cette instance", "Cette mission existe déjà sur le serveur"
+
+    def envoyer():
+        choisir_un_fichier(page, chemin)
+        expect(page.locator(PANNEAU + ' [role="progressbar"]')).to_be_visible()
+        for _ in range(100):
+            if retenus:
+                return
+            page.wait_for_timeout(50)
+
+    def un_autre_depose() -> str:
+        banc.horloge["t"] += timedelta(seconds=1)
+        autre = Path(fichier_miz(tmp_path, "Le sien.miz")).read_bytes()
+        r = banc.centre.post(f"{CENTRE}/missions?instance={CLE}&nom=Le+sien.miz", content=autre)
+        assert r.status_code == 201, r.text
+        return r.json()["ordres"]["liste"][0]["id"]
+
+    def refuser():
+        route = retenus.pop(0)
+        url = urlsplit(route.request.url)
+        r = banc.centre.post(f"{url.path}?{url.query}", content=Path(chemin).read_bytes())
+        assert r.status_code == 409, r.text
+        route.fulfill(status=409, content_type="application/json", body=r.content)
+
+    def finir(ordre):
+        canal(banc, s.jeton, annonces=CHANGER)
+        rendre(banc, s.jeton, ordre, "fait", "mission ajoutée")
+        relire(page)
+        toast.click()
+        expect(toast).not_to_have_class(re.compile(r"\bshow\b"))
+
+    envoyer()                                   # l'écran sait déjà le dépôt de l'autre quand le refus arrive
+    ordre = un_autre_depose()
+    relire(page)
+    refuser()
+    expect(toast).to_have_text(occupe)
+    expect(toast).to_have_class(re.compile(r"\berreur\b"))
+    expect(page.locator(PANNEAU + " .srv-dep-cours")).to_contain_text("Le sien.miz")
+    finir(ordre)
+
+    envoyer()                                   # il ne le sait pas encore : lu sous le bouton, puis redit
+    ordre = un_autre_depose()
+    refuser()
+    expect(aide).to_have_text(occupe)
+    expect(toast).not_to_have_class(re.compile(r"\bshow\b"))
+    relire(page)
+    expect(page.locator(PANNEAU + " .srv-dep-cours")).to_contain_text("Le sien.miz")
+    expect(toast).to_have_text(occupe)
+    finir(ordre)
+
+    for partir, revenir in (
+            (lambda: fiche(page, s.id, "DCS.server2").click(), lambda: fiche(page, s.id).click()),
+            (lambda: page.evaluate("location.hash = '#centre/escadre'"),
+             lambda: page.evaluate("location.hash = '#centre/serveur'"))):
+        lister(banc, s.jeton, LISTE, en_cours="m-1")
+        relire(page)
+        envoyer()
+        partir()
+        lister(banc, s.jeton, [*LISTE, NEUVE], en_cours="m-1")      # la mission est arrivée par un autre chemin
+        refuser()
+        expect(toast).to_have_text(existe)
+        revenir()
+        expect(aide).to_have_text(existe)
+        toast.click()
+
+
+NOMS_A_COMPARER = [
+    "mission.miz", "Mission.MIZ", "FOOTHOLD Caucasus.Miz", "Été à Kobuleti.miz", "E\u0301te\u0301 a\u0300 Kobuleti.miz",
+    "ÉTÉ.miz", "ΟΔΟΣ.miz", "İstanbul.miz", "STRAẞE.miz",
+    ".miz", "a.miz", "a.mi", "a" * 96 + ".miz", "a" * 97 + ".miz", "e\u0301" * 48 + ".miz", "e\u0301" * 48 + "a.miz",
+    "\U0001d538" * 96 + ".miz", "\U0001d538" * 97 + ".miz",
+    "CON.miz", "con.autre.miz", "Prn.miz", "AUX.MIZ", "nul.miz", "NUL  .miz", "CONIN$.miz", "conout$.miz", "COM0.miz",
+    "com¹.miz", "LPT9.miz", "lpt³ .miz", "CONSOLE.miz", "COM10.miz", "nul_1.miz",
+    *(f"a{c}b.miz" for c in '<>:"/\\|?*'), "a\tb.miz", "a\x00b.miz", "a\x7fb.miz", "a\x9fb.miz", "a\nb.miz",
+    "mission.zip", "mission.miz ", "mission.miz.", " espace.miz", "Été 'à' (1) & #2.MiZ",
+]
+
+
+def test_les_noms_ont_le_meme_verdict_a_l_ecran_et_a_l_app(navigateur):
+    """`commandSrvNomAdmis` et `commandSrvNomCompare`, prises telles quelles dans `app.js`."""
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    admis = re.search(r"(?ms)^function commandSrvNomAdmis\(nom\)\{.*?^\}", js).group(0)
+    compare = re.search(r"(?m)^function commandSrvNomCompare\(nom\)\{.*\}$", js).group(0)
+    page = navigateur.new_page()
+    try:
+        a_l_ecran = page.evaluate(
+            f"noms => {{ {admis}\n{compare}\nreturn noms.map(n => [commandSrvNomAdmis(n), commandSrvNomCompare(n)]); }}",
+            NOMS_A_COMPARER)
+    finally:
+        page.close()
+    ici = [[agent_missions.nom_de_fichier_admis(n), agent_missions.nom_compare(n)] for n in NOMS_A_COMPARER]
+    assert dict(zip(NOMS_A_COMPARER, a_l_ecran)) == dict(zip(NOMS_A_COMPARER, ici))
+    assert {v for v, _ in ici} == {True, False}

@@ -13,7 +13,7 @@ import io
 import logging
 import sys
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,9 +22,11 @@ from starlette.requests import ClientDisconnect, Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import agent, agent_missions, agent_ordres, api, auth, defense, depots
+from app import agent, agent_missions, agent_ordres, api, auth, defense, depots, discord_rsvp
+from app.capabilities import require_command_access
 from app.command import api as centre
 from app.config import settings
+from app.main import app
 from app.models import RoleCapability, SquadronMembership
 from test_agent_etat import corps as corps_etat, envoyer as envoyer_etat, instance
 from test_agent_missions import appeler, banc, corps, envoyer, mission  # noqa: F401 -- `banc` est la fixture
@@ -220,6 +222,20 @@ def test_les_huit_personnes_contre_les_gestes(banc):
     assert r.status_code == 201 and {o["type"] for o in r.json()["ordres"]["liste"]} == {"mission-deposer"}
 
 
+def test_un_chef_sans_acces_au_centre_est_refuse(banc):
+    """Le droit de changer les missions n'ouvre pas le Centre : la porte du routeur reste devant les quatre routes."""
+    donner_un_jeton(banc.db)
+    personne(banc, "chef")
+    app.dependency_overrides.pop(require_command_access)      # le banc la contourne : ici, la vraie
+    demandes = (lambda: banc.centre.get(CENTRE), lambda: banc.centre.get(MISSIONS + "?instance=" + CLE),
+                lambda: deposer(banc), lambda: supprimer(banc))
+    for demande in demandes:
+        assert refus(demande()) == (403, "Centre de Commandement — accès réservé.")
+    assert banc.db.ordres == [] and fichiers() == []
+    banc.acteur["user"] = {**banc.acteur["user"], "roles": [PORTE]}      # le même, avec l'accès au Centre
+    assert all(demande().status_code != 403 for demande in demandes)
+
+
 # --- 2 · les ordres ---------------------------------------------------------------------------------------------------------
 
 
@@ -348,6 +364,20 @@ def test_les_refus_de_la_suppression(banc):
     assert banc.db.ordres == []
     # Le bot n'empêche ni de déposer ni de remplacer.
     assert deposer(banc, nom="Convoi de nuit.miz", remplacer="m-2").status_code == 201
+
+
+def test_apres_un_charger_fait_la_mission_chargee_est_en_cours(banc):
+    """Tant que l'état relu ne la dit pas : ni suppression ni remplacement, pas plus que de celle que la liste dit."""
+    jeton = pret(banc)
+    assert charger(banc).status_code == 201
+    appeler(banc, jeton)
+    banc.horloge["t"] += SEC
+    assert rendre(banc, jeton, banc.db.ordres[0].id, {"statut": "fait", "detail": "mission chargée"}).status_code == 200
+    for ident, nom in (("m-2", "Convoi de nuit"), ("m-1", "Foothold Caucasus")):
+        assert refus(supprimer(banc, ident)) == (409, "Mission en cours."), ident
+        assert refus(deposer(banc, nom=nom + ".miz", remplacer=ident)) == (409, "Mission en cours."), ident
+    assert len(banc.db.ordres) == 1 and fichiers() == []
+    assert supprimer(banc, "m-3").status_code == 201
 
 
 def test_les_refus_du_depot(banc):
@@ -580,6 +610,47 @@ def test_l_effacement_et_la_purge_des_depots(banc, monkeypatch):
     o.etat, o.remis_le = "remis", T0
     o.emis_le = T0 - timedelta(hours=24)
     asyncio.run(agent_missions.effacer_les_fichiers(banc.db))
+    assert fichiers() == []
+
+
+def test_retirer_un_serveur_efface_le_fichier_qu_il_attendait(banc):
+    pret(banc)
+    assert deposer(banc).status_code == 201 and len(fichiers()) == 1
+    assert banc.centre.delete(CENTRE + "/serveurs/1").status_code == 204
+    assert fichiers() == []
+
+
+def test_le_passage_quotidien_efface_les_fichiers_que_rien_n_attend(banc, monkeypatch):
+    class _Fin(BaseException):
+        pass
+
+    class _Session:
+        async def __aenter__(self):
+            return banc.db
+
+        async def __aexit__(self, *_a):
+            return False
+
+    async def rien(*_a):
+        return None
+
+    echeances = iter([datetime(2000, 1, 1, tzinfo=timezone.utc)])
+
+    def echeance(_maintenant):
+        for e in echeances:
+            return e
+        raise _Fin
+
+    monkeypatch.setattr(discord_rsvp, "prochaine_echeance", echeance)
+    monkeypatch.setattr(discord_rsvp, "AsyncSessionLocal", _Session)
+    monkeypatch.setattr(discord_rsvp, "reconcile_discord_surface", rien)
+    monkeypatch.setattr(discord_rsvp, "purger_depots", rien)
+    monkeypatch.setattr(discord_rsvp, "purger_photos", lambda: 0)
+    dossier = Path(settings.DEPOT_STORAGE_DIR) / "_serveur"
+    dossier.mkdir(parents=True)
+    (dossier / "orphelin.miz").write_bytes(b"x")
+    with pytest.raises(_Fin):
+        asyncio.run(discord_rsvp.boucle_quotidienne())
     assert fichiers() == []
 
 
