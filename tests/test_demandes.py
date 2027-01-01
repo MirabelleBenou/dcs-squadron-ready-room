@@ -786,3 +786,154 @@ def test_un_role_gere_par_une_integration_se_dit(monkeypatch):
     monkeypatch.setattr(command_api, "_DISCORD_ROLES_CACHE", {"roles": None, "fetched_at": 0.0})
     assert asyncio.run(command_api.get_discord_roles())["roles"] == [
         {"id": "2", "name": "Bot", "gere": True}, {"id": "1", "name": "Pilote", "gere": False}]
+
+
+# --- Après relecture : un rôle déjà donné, le droit relu, la clôture, le nom --------------------
+
+
+MUET = "Discord ne répond pas. Réessaie dans un instant."
+
+
+def _edite(donnees) -> tuple:
+    """Ce qui change au message cliqué : le texte, et les boutons (`None` : ils restent)."""
+    return donnees["content"], donnees.get("components")
+
+
+def _ref(m, uid, demande, reponse="refusee"):
+    return rejoindre.put_demande(
+        demande.id, rejoindre.ReponsePayload(reponse=reponse), user={"id": str(uid), "name": "x"}, db=m.base)
+
+
+def test_refuser_un_role_deja_porte_la_demande_finit_acceptee(m):
+    d = m.demande()
+    m.discord.membre(PILOTE, [R_ALPHA, R_BRAVO])
+    rendu = m.mp(d, "ref", CHEF)
+    assert (d.statut, d.repondue_par) == ("acceptee", CHEF) and m.discord.roles_ecrits() == []
+    assert rendu["embeds"][0]["description"] == "Acceptée par Viper." and rendu["components"] == []
+    assert {x["champ"]: x["apres"] for x in m.base.journal[-1].lignes}["reponse"] == "acceptee"
+    assert m.base.ouvertes_de(PILOTE) == [(1, "member"), (BRAVO, "member")] and len(m.discord.modifies()) == 2
+    (reponse,) = m.discord.recus(PILOTE)
+    assert reponse["content"].startswith("Ta demande pour **BRAVO-22** est acceptée.")
+    # Au Centre : la demande a déjà sa réponse.
+    m.discord.membre(PILOTE, [R_ALPHA])
+    seconde = m.demande()
+    m.discord.membre(PILOTE, [R_ALPHA, R_BRAVO])
+    assert _refus_http(_ref(m, CHEF, seconde)) == (409, {"code": "traitee"})
+    m.finir()
+    assert seconde.statut == "acceptee" and m.discord.roles_ecrits() == []
+
+
+def test_annuler_un_role_deja_porte_la_demande_finit_acceptee(m):
+    d = m.demande()
+    m.discord.membre(PILOTE, [R_ALPHA, R_BRAVO])
+    donnees, suites = m.clic("an")
+    m.finir(suites)
+    assert donnees == {"content": "Tu es déjà dans **BRAVO-22**.", "components": []}
+    assert (d.statut, d.repondue_par) == ("acceptee", PILOTE) and m.discord.roles_ecrits() == []
+    assert [j["embeds"][0]["description"] for _c, j in m.discord.modifies()] == [
+        "Acceptée par Nomad.", "Accepted by Nomad."]
+    assert m.discord.recus(PILOTE) == [] and m.base.journal == []
+    assert m.base.ouvertes_de(PILOTE) == [(1, "member"), (BRAVO, "member")]
+
+
+def test_refuser_et_annuler_discord_muet_rien_ne_change(m):
+    d = m.demande()
+    m.discord.pannes = {("GET", f"/members/{PILOTE}"): None}
+    assert _edite(m.mp(d, "ref", CHEF)) == (MUET, None)
+    assert _refus_http(_ref(m, CHEF, d)) == (503, {"code": "discord_injoignable"})
+    assert m.clic("an")[0] == {"content": MUET}   # le bouton reste
+    assert d.statut == "attente" and m.base.journal == [] and m.discord.modifies() == []
+
+
+def test_une_erreur_apres_le_role_ecrit_ne_le_dit_pas_refuse(m, monkeypatch, caplog):
+    d = m.demande()
+
+    async def en_echec(*a, **kw):
+        raise RuntimeError("base coupée")
+
+    with monkeypatch.context() as panne:
+        panne.setattr(demandes, "_conclure", en_echec)
+        rendu = m.mp(d, "acc", CHEF)
+    assert _edite(rendu) == (MUET, None)
+    assert d.statut == "attente" and m.discord.roles_ecrits() == [_role_donne(m)]
+    assert "le rôle a pu l'être" in caplog.text
+    with monkeypatch.context() as panne:   # la réponse de secours du message privé
+        panne.setattr(demandes, "_repondre_mp", en_echec)
+        assert _edite(m.mp(d, "acc", CHEF)) == (MUET, None)
+    m.mp(d, "ref", ADJOINT)
+    assert d.statut == "acceptee" and len(m.discord.roles_ecrits()) == 1
+
+
+@pytest.mark.parametrize("qui", [PORTEUR, CHEF])
+def test_qui_perd_son_role_pendant_les_lectures_ne_repond_plus(m, monkeypatch, qui):
+    if qui == PORTEUR:
+        m.base.memberships.clear()
+        m.delegue()
+        m.porteur()
+    d = m.demande()
+
+    async def pendant(method, path, **kw):
+        reponse = await m.discord(method, path, **kw)
+        if method == "GET" and path.endswith(f"/members/{PILOTE}"):
+            m.discord.membre(qui, [])
+        return reponse
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", pendant)
+    for action in ("acc", "ref"):
+        m.discord.membre(qui, [R_OFF if qui == PORTEUR else R_BRAVO])
+        rendu = m.mp(d, action, qui)
+        assert _edite(rendu) == ("Tu ne peux pas répondre à cette demande.", []), action
+    assert d.statut == "attente" and m.discord.roles_ecrits() == [] and m.base.journal == []
+
+
+def test_une_cloture_pendant_l_ecriture_ne_s_annonce_pas(m, monkeypatch):
+    d = m.demande()
+    annonces = []
+
+    async def pendant(method, path, **kw):
+        reponse = await m.discord(method, path, **kw)
+        if method == "PUT":
+            await rejoindre.put_entree(BRAVO, rejoindre.EntreePayload(entree="fermee"), user=ADMIN, db=m.base)
+            annonces.append(asyncio.ensure_future(m.lancees.pop(0)))   # l'annonce de clôture part aussitôt
+            for _ in range(20):
+                await asyncio.sleep(0)
+        return reponse
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", pendant)
+    m.mp(d, "acc", CHEF)
+    assert d.statut == "acceptee" and len(annonces) == 1
+    assert [j["content"] for j in m.discord.recus(PILOTE)] == [
+        "Ta demande pour **BRAVO-22** est acceptée. Ton rôle Discord est donné."]
+    assert [j["embeds"][0]["description"] for _c, j in m.discord.modifies()] == [
+        "Acceptée par Viper.", "Accepted by Viper."]
+
+
+def test_une_lecture_en_echec_avant_la_demande_n_en_ecrit_aucune(m, monkeypatch):
+    async def en_echec(db):
+        raise RuntimeError("base coupée")
+
+    monkeypatch.setattr(rejoindre, "_escadrilles", en_echec)
+    with pytest.raises(RuntimeError):
+        m.clic()
+    assert m.base.demandes == {} and m.discord.mp == []
+
+
+def test_un_nom_ne_fait_pas_de_lien(m):
+    d = m.demande()
+    d.nom, lien = "[ici](https://exemple.test)", "\\[ici\\](https://exemple.test)"
+    demande = demandes.message_demande(d, "BRAVO-22", ["[A]"], None, "fr", True)["embeds"][0]
+    assert demande["title"].startswith(lien) and demande["description"] == "Déjà dans : \\[A\\]"
+    d.statut, d.repondue_par = "acceptee", CHEF
+    assert demandes.message_clos(d, "BRAVO-22", d.nom, "fr")["embeds"][0]["description"] == f"Acceptée par {lien}."
+    d.statut = "close"
+    assert demandes.message_clos(d, "BRAVO-22", None, "fr")["embeds"][0]["description"].startswith(
+        f"Demande close : {lien} n'est plus")
+
+
+def test_refuser_un_membre_parti_la_demande_se_clot(m):
+    d = m.demande()
+    del m.discord.membres[PILOTE]
+    rendu = m.mp(d, "ref", CHEF)
+    assert (d.statut, d.repondue_par) == ("close", CHEF) and m.base.journal == []
+    assert rendu["embeds"][0]["description"].startswith("Demande close : Nomad n'est plus membre")
+    assert m.discord.recus(PILOTE) == []

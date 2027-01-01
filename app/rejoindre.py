@@ -2,9 +2,10 @@
 
 Une escadrille ouverte (`squadron.entree_discord`) se rejoint et se quitte depuis Discord. `libre` : le bot donne ou
 retire son rôle. `validation` : le clic fait une demande, et le rôle n'est donné qu'à son acceptation
-(`app/demandes.py`) ; la quitter se fait sans validation. Après l'écriture d'un rôle, puis l'App applique les rôles que Discord dit alors du membre (`squadron.appliquer_roles`). Trois portes :
-les boutons d'un message publié par un administrateur, le panneau éphémère, et la commande `/readyroom`
-(`connexion_secours`), dont la réponse reçoit le panneau.
+(`app/demandes.py`) ; la quitter se fait sans validation. Après l'écriture d'un rôle, l'App applique les rôles que
+Discord dit alors du membre (`squadron.appliquer_roles`). Trois portes : les boutons d'un message publié par un
+administrateur, le panneau éphémère, et la commande `/readyroom` (`connexion_secours`), dont la réponse reçoit le
+panneau.
 
 - `refus(...)` : pure, LA garde. L'écran, l'ouverture, le message et chaque clic passent par elle.
 - Les clics (`clic`, préfixe `rj:v1:`, aiguillé par `discord_rsvp`) : Discord a sa réponse sous 3 s (différée), le
@@ -568,6 +569,8 @@ async def _demander(
     t = langue.textes(lang)
     user = membre.get("user") or {}
     nom = membre.get("nick") or user.get("global_name") or user.get("username") or str(uid)
+    # Ce que l'envoi doit savoir se lit avant la demande : rien ne se lit entre son `commit` et l'ajout à `suites`.
+    deja = _dedans(await _escadrilles(db), roles)
     issue = await demandes.creer(db, uid, sid, role, nom, lang)
     if issue.cle == "rj_fermee":
         return _Issue(t["rj_fermee"])
@@ -575,8 +578,6 @@ async def _demander(
     if issue.demande is None:   # déjà en attente, ou trop tôt : la phrase, rien de plus
         return _Issue(texte, roles, rangees=[])
     if suites is not None:
-        deja = _dedans(await _escadrilles(db), roles)
-        await db.commit()
         suites.append(partial(demandes.prevenir, issue.demande, deja, membre.get("joined_at")))
     annuler = {"type": 2, "style": 2, "label": t["rj_annuler"], "custom_id": f"{PREFIXE}an:{sid}"}
     return _Issue(texte, roles, rangees=[{"type": 1, "components": [annuler]}])
@@ -631,6 +632,8 @@ async def _repondre(
     elif action in ("an", "annuler"):
         issue = _Issue(await demandes.annuler(db, uid, sid, lang, suites))
     if action == "an":   # le bouton sous la réponse du bouton public : la phrase seule
+        if issue.texte == t["rj_indispo"]:
+            return {"content": issue.texte}   # rien n'a changé : le bouton reste
         return {"content": issue.texte, "components": []}
     if issue is not None and issue.roles is not None:
         roles = issue.roles

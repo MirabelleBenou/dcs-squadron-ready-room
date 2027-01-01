@@ -7,7 +7,10 @@ délégué que la base connaît. Ils répondent là, ou au Centre (chef, adjoint
 - `trancher` : LA seule fonction qui répond à une demande, pour le message privé et pour le Centre, sous le verrou de
   la personne qui demande ; demander et annuler prennent le même. La première réponse vaut.
 - L'écriture du rôle est celle de `rejoindre.ecrire_role` : il n'y en a pas d'autre. Rien du `custom_id` n'est cru :
-  la demande, l'escadrille, la garde et le droit de qui répond se relisent.
+  la demande, l'escadrille, la garde et le droit de qui répond se relisent, ce droit aussi sur Discord (sauf pour un
+  administrateur).
+- Un rôle déjà donné ne se dit jamais refusé ni annulé : refuser et annuler relisent d'abord qui demande ; s'il porte
+  le rôle de l'escadrille, la demande finit `acceptee`, sans aucune écriture de rôle.
 - Aucune connexion à la base n'est tenue pendant un appel à Discord.
 
 Ce module et `app.rejoindre` s'importent l'un l'autre : aucun des deux ne lit l'autre au chargement."""
@@ -59,6 +62,15 @@ async def _de(db: AsyncSession, uid: int) -> list[DemandeEscadrille]:
         select(DemandeEscadrille).where(DemandeEscadrille.profile_id == uid)
         .execution_options(populate_existing=True)
     )).scalars().all())
+
+
+def _esc_nom(texte: str) -> str:
+    """Un nom ne fait pas de lien : le Markdown s'échappe, et les crochets."""
+    return rejoindre._esc(texte).replace("[", "\\[").replace("]", "\\]")
+
+
+def _porte(sq: Squadron, roles: set) -> bool:
+    return bool(sq.discord_role_id) and str(sq.discord_role_id) in roles
 
 
 async def _noms(db: AsyncSession, ids: list) -> dict[int, str]:
@@ -177,13 +189,37 @@ async def creer(db: AsyncSession, uid: int, sid: int, role: str, nom: str, lang:
 
 
 async def annuler(db: AsyncSession, uid: int, sid: int, lang: str, suites: Optional[list] = None) -> str:
-    """Annule la demande en attente de la personne elle-même pour cette escadrille. Rend la phrase."""
+    """Annule la demande en attente de la personne elle-même pour cette escadrille. Rend la phrase. Son membre se relit
+    d'abord sur Discord : s'il porte déjà le rôle, la demande finit acceptée."""
     t = langue.textes(lang)
     async with squadron_module.verrou_personne(uid):
         sq = await db.get(Squadron, sid)
         if sq is None:
             return t["rj_fermee"]
         nom = rejoindre._esc(sq.designation)
+        attentes = [d.id for d in await _de(db, uid) if d.squadron_id == sid and d.statut == "attente"]
+        if not attentes:
+            await db.commit()
+            return t["rj_sans_demande"].format(e=nom)
+        await db.commit()
+        etat, membre = await _membre(uid)
+        if etat == "muet":
+            return t["rj_indispo"]
+        demande = await _relue(db, attentes[0])
+        sq = await db.get(Squadron, sid, populate_existing=True)
+        if demande is None or demande.statut != "attente" or sq is None:
+            await db.commit()
+            return t["rj_sans_demande"].format(e=nom)
+        roles = _roles(membre) if etat == "ok" else set()
+        if _porte(sq, roles):
+            # Pas de ligne au journal : c'est un geste d'annulation, et qui demande n'a souvent pas encore de fiche.
+            demande_id = demande.id
+            if not await _conclure(db, demande, "acceptee", uid, sq.designation, consigne=False):
+                return t["rj_sans_demande"].format(e=nom)
+            roles = await _appliquer(db, uid) or roles
+            if suites is not None:
+                suites.append(partial(annoncer, [demande_id], "acceptee", roles, dire=False))
+            return t["rj_deja"].format(e=nom)
         annulees = list((await db.execute(
             update(DemandeEscadrille)
             .where(
@@ -224,7 +260,7 @@ def annoncer_cloture(ids: list[int]) -> None:
 
 
 def _titre(t: dict[str, str], demande: DemandeEscadrille, designation: str) -> str:
-    return t["rj_mp_titre"].format(nom=rejoindre._esc(demande.nom), e=rejoindre._esc(designation))[:256]
+    return t["rj_mp_titre"].format(nom=_esc_nom(demande.nom), e=rejoindre._esc(designation))[:256]
 
 
 def _embed(titre: str, description: str, pied: Optional[str] = None) -> dict:
@@ -243,7 +279,7 @@ def message_demande(
     pour un chef ou un adjoint seulement. Pur."""
     t = langue.textes(lang)
     lignes = [
-        t["rj_mp_deja"].format(liste=", ".join(rejoindre._esc(d) for d in deja)) if deja else t["rj_mp_aucune"]
+        t["rj_mp_deja"].format(liste=", ".join(_esc_nom(d) for d in deja)) if deja else t["rj_mp_aucune"]
     ]
     try:
         arrivee = datetime.fromisoformat(depuis) if depuis else None
@@ -267,7 +303,7 @@ def message_demande(
 def message_clos(demande: DemandeEscadrille, designation: str, par: Optional[str], lang: str) -> dict:
     """Le même message une fois la demande sortie de l'attente : le titre, la réponse, plus de bouton. Pur."""
     t = langue.textes(lang)
-    nom_de_qui = rejoindre._esc(par or "?")
+    nom_de_qui = _esc_nom(par or "?")
     if demande.statut == "acceptee":
         ligne = t["rj_mp_acceptee"].format(par=nom_de_qui)
     elif demande.statut == "refusee":
@@ -277,7 +313,7 @@ def message_clos(demande: DemandeEscadrille, designation: str, par: Optional[str
     elif demande.repondue_par is None:   # close : l'escadrille a quitté `validation`
         ligne = t["rj_mp_close"]
     else:                                # close au moment de répondre : la personne n'est plus là
-        ligne = t["rj_mp_partie"].format(nom=rejoindre._esc(demande.nom))
+        ligne = t["rj_mp_partie"].format(nom=_esc_nom(demande.nom))
     return {
         "content": "",
         "embeds": [_embed(_titre(t, demande, designation), ligne)],
@@ -326,6 +362,16 @@ async def _refermer(
             )
 
 
+async def _nom_de_qui(db: AsyncSession, demande: DemandeEscadrille) -> Optional[str]:
+    """Le nom de qui a répondu. La personne elle-même (à l'annulation) n'a souvent pas de fiche : son nom de demande."""
+    par_id = demande.repondue_par
+    if par_id is None:
+        return None
+    if par_id == demande.profile_id:
+        return demande.nom
+    return (await _noms(db, [par_id])).get(par_id)
+
+
 async def _prevenir(db: AsyncSession, demande_id: int, deja: list[str], depuis: Optional[str]) -> None:
     demande = await _relue(db, demande_id)
     if demande is None or demande.statut != "attente":
@@ -366,8 +412,7 @@ async def _prevenir(db: AsyncSession, demande_id: int, deja: list[str], depuis: 
         if statut != "attente":
             demande = await _relue(db, demande_id)
             if demande is not None:
-                par = (await _noms(db, [demande.repondue_par] if demande.repondue_par else []))
-                await _refermer(db, demande, designation, par.get(demande.repondue_par), [entree])
+                await _refermer(db, demande, designation, await _nom_de_qui(db, demande), [entree])
             return
 
 
@@ -380,18 +425,26 @@ async def prevenir(demande_id: int, deja: list[str], depuis: Optional[str]) -> N
         logger.exception("Demande d'entrée : envoi aux destinataires en échec (demande %s)", demande_id)
 
 
-async def _annoncer_une(db: AsyncSession, demande_id: int, statut: str, roles: Optional[set]) -> None:
+async def _annoncer_une(db: AsyncSession, demande_id: int, statut: str, roles: Optional[set], dire: bool) -> None:
     demande = await _relue(db, demande_id)
+    if demande is None:
+        return
+    demandeur = demande.profile_id
+    await db.commit()
+    # Une clôture tombée pendant une acceptation attend sa fin : devenue acceptée, elle ne s'annonce pas. Le verrou
+    # se rend avant les appels à Discord.
+    async with squadron_module.verrou_personne(demandeur):
+        demande = await _relue(db, demande_id)
+        await db.commit()
     if demande is None or demande.statut != statut:
         return
     sq = await db.get(Squadron, demande.squadron_id)
     if sq is None:
         return
     designation, uid, lang, par_id = sq.designation, demande.profile_id, demande.langue, demande.repondue_par
-    par = (await _noms(db, [par_id] if par_id else [])).get(par_id)
-    await _refermer(db, demande, designation, par, list(demande.messages or []))
+    await _refermer(db, demande, designation, await _nom_de_qui(db, demande), list(demande.messages or []))
     # Annulée par la personne, ou partie du serveur : elle n'a rien à apprendre.
-    if statut == "annulee" or (statut == "close" and par_id is not None):
+    if not dire or statut == "annulee" or (statut == "close" and par_id is not None):
         return
     t = langue.textes(lang)
     cle = {"acceptee": "rj_rep_oui", "refusee": "rj_rep_non", "close": "rj_rep_close"}[statut]
@@ -402,13 +455,13 @@ async def _annoncer_une(db: AsyncSession, demande_id: int, statut: str, roles: O
     await _envoyer_mp(uid, corps)
 
 
-async def annoncer(ids: list[int], statut: str, roles: Optional[set] = None) -> None:
-    """Après la sortie de l'attente : les messages envoyés se referment et la personne l'apprend. Un échec ne change
-    pas la réponse. Ne lève jamais."""
+async def annoncer(ids: list[int], statut: str, roles: Optional[set] = None, dire: bool = True) -> None:
+    """Après la sortie de l'attente : les messages envoyés se referment et la personne l'apprend (`dire`). Un échec ne
+    change pas la réponse. Ne lève jamais."""
     for demande_id in ids:
         try:
             async with rejoindre.AsyncSessionLocal() as db:
-                await _annoncer_une(db, demande_id, statut, roles)
+                await _annoncer_une(db, demande_id, statut, roles, dire)
         except Exception:
             logger.exception("Demande d'entrée : annonce de la réponse en échec (demande %s)", demande_id)
 
@@ -419,7 +472,8 @@ async def annoncer(ids: list[int], statut: str, roles: Optional[set] = None) -> 
 @dataclass
 class Verdict:
     """`fait` · `traitee` (déjà répondue) · `partie` (plus sur le serveur : close) · `pas_droit` · `introuvable` ·
-    `indispo` (Discord se tait) · `echec` (Discord refuse d'écrire) · `garde` (`motif` : le code de `refus`).
+    `indispo` (Discord se tait) · `echec` (Discord refuse d'écrire) · `garde` (`motif` : le code de `refus`) ·
+    `porte` (un refus demandé, mais la personne porte déjà le rôle : la demande finit acceptée).
     `roles` : ceux de la personne qui demande, quand elle est acceptée."""
 
     code: str
@@ -447,17 +501,38 @@ async def _membre(uid: int) -> tuple[str, Optional[dict]]:
     return "muet", None
 
 
+def _roles(membre: dict) -> set[str]:
+    return {str(r) for r in membre["roles"]}
+
+
+async def _roles_du_repondant(repondant: int) -> tuple[Optional[str], set[str]]:
+    """Le droit de qui répond se lit sur Discord juste avant d'écrire, sauf pour un administrateur. Rend (le code du
+    refus ou `None`, ses rôles)."""
+    if is_admin({"id": str(repondant)}):
+        return None, set()
+    etat, membre = await _membre(repondant)
+    if etat == "muet":
+        return "indispo", set()
+    if etat == "parti":
+        return "pas_droit", set()
+    return None, _roles(membre)
+
+
 async def _droit_en_base(
     db: AsyncSession, demande: DemandeEscadrille, repondant: int, recu: bool, roles_repondant: set,
 ) -> bool:
-    """Administrateur, chef ou adjoint de l'escadrille ; ou qui a reçu CETTE demande et porte encore le rôle délégué
-    du moment (`roles_repondant`, relus sur Discord). Personne ne répond à sa propre demande, sauf un
-    administrateur."""
+    """Administrateur ; chef ou adjoint de l'escadrille qui porte encore son rôle ; ou qui a reçu CETTE demande et
+    porte encore le rôle délégué du moment (`roles_repondant`, relus sur Discord). Personne ne répond à sa propre
+    demande, sauf un administrateur."""
     user = {"id": str(repondant)}
-    if repondant == demande.profile_id and not is_admin(user):
+    if is_admin(user):
+        return True
+    if repondant == demande.profile_id:
         return False
     if await can_admin_squadron(db, user, demande.squadron_id):
-        return True
+        sq = await db.get(Squadron, demande.squadron_id, populate_existing=True)
+        if sq is not None and _porte(sq, roles_repondant):
+            return True
     if not recu:
         return False
     delegue = await _delegue_en_droit(db)
@@ -466,7 +541,7 @@ async def _droit_en_base(
 
 async def _conclure(
     db: AsyncSession, demande: DemandeEscadrille, statut: str, repondant: int, designation: str,
-    depuis: tuple = ("attente",),
+    depuis: tuple = ("attente",), consigne: bool = True,
 ) -> bool:
     """Sort la demande de l'attente. Une réponse s'écrit au journal du Centre ; une clôture, non."""
     nom, demande_id = demande.nom, demande.id
@@ -477,7 +552,7 @@ async def _conclure(
         .returning(DemandeEscadrille.id)
         .execution_options(synchronize_session=False)
     )).scalars().first()
-    if ecrite is not None and statut != "close":
+    if ecrite is not None and statut != "close" and consigne:
         journal.consigner(
             db, {"id": repondant}, "squadron.demande", objet=designation,
             lignes=journal.ecarts({}, {"demandeur": nom, "reponse": statut}),
@@ -486,8 +561,22 @@ async def _conclure(
     return ecrite is not None
 
 
-async def _accepter(db: AsyncSession, demande: DemandeEscadrille, repondant: int, recu: bool,
-                    roles_repondant: set) -> Verdict:
+async def _appliquer(db: AsyncSession, demandeur: int) -> Optional[set[str]]:
+    """L'App applique ce que Discord dit du membre. `None` : à faire par l'appel, demandé ici."""
+    from app import appel
+
+    try:
+        relus = await rejoindre._relire_et_appliquer(db, demandeur)
+    except Exception:
+        logger.exception("Demande d'entrée : application des rôles en échec pour le membre %s", demandeur)
+        await db.rollback()
+        relus = None
+    if relus is None:
+        appel.demander_appel("escadrilles")
+    return relus
+
+
+async def _accepter(db: AsyncSession, demande: DemandeEscadrille, repondant: int, recu: bool) -> Verdict:
     """Sous le verrou de la personne qui demande."""
     demande_id, sid, demandeur = demande.id, demande.squadron_id, demande.profile_id
     await db.commit()
@@ -506,6 +595,9 @@ async def _accepter(db: AsyncSession, demande: DemandeEscadrille, repondant: int
     etat, membre = await _membre(demandeur)
     if etat == "muet":
         return Verdict("indispo")
+    code, siens = await _roles_du_repondant(repondant)
+    if code is not None:
+        return Verdict(code)
 
     # Juste avant d'écrire, ce que la base dit maintenant : la demande, le droit, l'escadrille, la garde.
     demande = await _relue(db, demande_id)
@@ -513,7 +605,7 @@ async def _accepter(db: AsyncSession, demande: DemandeEscadrille, repondant: int
         return Verdict("introuvable")
     if demande.statut != "attente":
         return Verdict("traitee")
-    if not await _droit_en_base(db, demande, repondant, recu, roles_repondant):
+    if not await _droit_en_base(db, demande, repondant, recu, siens):
         return Verdict("pas_droit")
     sq = await db.get(Squadron, sid, populate_existing=True)
     if sq is None or sq.entree_discord != "validation":
@@ -529,30 +621,63 @@ async def _accepter(db: AsyncSession, demande: DemandeEscadrille, repondant: int
     if motif is not None:
         return Verdict("garde", motif)
 
-    roles = {str(r) for r in membre["roles"]}
+    roles = _roles(membre)
     await db.commit()
-    if role not in roles:
-        echec = await rejoindre.ecrire_role("PUT", demandeur, role, f"Ready Room : {designation}, demande acceptée")
-        if echec is not None:
-            return Verdict("echec" if echec == "rj_echec" else "indispo")
-        roles = roles | {role}
-    # Le rôle est donné : une clôture arrivée pendant l'écriture ne le défait pas.
-    demande = await _relue(db, demande_id)
-    if demande is None or not await _conclure(
-        db, demande, "acceptee", repondant, designation, depuis=("attente", "close"),
-    ):
-        return Verdict("traitee")
-    from app import appel
-
     try:
-        relus = await rejoindre._relire_et_appliquer(db, demandeur)
+        if role not in roles:
+            echec = await rejoindre.ecrire_role(
+                "PUT", demandeur, role, f"Ready Room : {designation}, demande acceptée",
+            )
+            if echec is not None:
+                return Verdict("echec" if echec == "rj_echec" else "indispo")
+            roles = roles | {role}
+        # Le rôle est donné : une clôture arrivée pendant l'écriture ne le défait pas.
+        demande = await _relue(db, demande_id)
+        if demande is None or not await _conclure(
+            db, demande, "acceptee", repondant, designation, depuis=("attente", "close"),
+        ):
+            return Verdict("traitee")
     except Exception:
-        logger.exception("Demande d'entrée : rôle écrit, application en échec pour le membre %s", demandeur)
+        # Le rôle a pu être écrit : ne pas le dire refusé. La demande reste à répondre.
+        logger.exception("Demande d'entrée : réponse non écrite, le rôle a pu l'être (demande %s)", demande_id)
         await db.rollback()
-        relus = None
-    if relus is None:
-        appel.demander_appel("escadrilles")
-    return Verdict("fait", roles=relus or roles)
+        return Verdict("indispo")
+    return Verdict("fait", roles=await _appliquer(db, demandeur) or roles)
+
+
+async def _refuser(db: AsyncSession, demande: DemandeEscadrille, repondant: int, recu: bool) -> Verdict:
+    """Sous le verrou de la personne qui demande. Son membre se relit d'abord : un rôle déjà porté ne se dit pas
+    refusé, la demande finit acceptée, sans écriture de rôle."""
+    demande_id, sid, demandeur = demande.id, demande.squadron_id, demande.profile_id
+    await db.commit()
+    etat, membre = await _membre(demandeur)
+    if etat == "muet":
+        return Verdict("indispo")
+    code, siens = await _roles_du_repondant(repondant)
+    if code is not None:
+        return Verdict(code)
+    demande = await _relue(db, demande_id)
+    if demande is None:
+        return Verdict("introuvable")
+    if demande.statut != "attente":
+        return Verdict("traitee")
+    if not await _droit_en_base(db, demande, repondant, recu, siens):
+        return Verdict("pas_droit")
+    sq = await db.get(Squadron, sid, populate_existing=True)
+    if sq is None:
+        return Verdict("introuvable")
+    if etat == "parti":
+        if not await _conclure(db, demande, "close", repondant, sq.designation):
+            return Verdict("traitee")
+        return Verdict("partie")
+    roles = _roles(membre)
+    if _porte(sq, roles):
+        if not await _conclure(db, demande, "acceptee", repondant, sq.designation):
+            return Verdict("traitee")
+        return Verdict("porte", roles=await _appliquer(db, demandeur) or roles)
+    if not await _conclure(db, demande, "refusee", repondant, sq.designation):
+        return Verdict("traitee")
+    return Verdict("fait")
 
 
 async def trancher(db: AsyncSession, demande_id: int, reponse: str, repondant: int, mp: bool) -> Verdict:
@@ -568,30 +693,18 @@ async def trancher(db: AsyncSession, demande_id: int, reponse: str, repondant: i
         if demande is None:
             return Verdict("introuvable")
         recu = mp and any(str(m.get("a")) == str(repondant) for m in demande.messages or [])
+        admin = is_admin({"id": str(repondant)})
         chef = await can_admin_squadron(db, {"id": str(repondant)}, demande.squadron_id)
         if demande.statut != "attente":
             return Verdict("traitee" if chef or recu else "pas_droit")
-        roles_repondant: set = set()
-        if not chef and recu and await _delegue_en_droit(db) is not None:
-            await db.commit()
-            etat, membre = await _membre(repondant)
-            if etat == "muet":
-                return Verdict("indispo")
-            if etat == "ok":
-                roles_repondant = {str(r) for r in membre["roles"]}
-            demande = await _relue(db, demande_id)
-            if demande is None or demande.statut != "attente":
-                return Verdict("traitee")
-        if not await _droit_en_base(db, demande, repondant, recu, roles_repondant):
+        # Qui n'a aucun droit selon la base ne fait rien lire sur Discord.
+        if not admin and (
+            repondant == demandeur or not (chef or (recu and await _delegue_en_droit(db) is not None))
+        ):
             return Verdict("pas_droit")
         if reponse == "acceptee":
-            return await _accepter(db, demande, repondant, recu, roles_repondant)
-        sq = await db.get(Squadron, demande.squadron_id)
-        if sq is None:
-            return Verdict("introuvable")
-        if not await _conclure(db, demande, "refusee", repondant, sq.designation):
-            return Verdict("traitee")
-        return Verdict("fait")
+            return await _accepter(db, demande, repondant, recu)
+        return await _refuser(db, demande, repondant, recu)
 
 
 async def _repondre_mp(
@@ -600,15 +713,15 @@ async def _repondre_mp(
     """La modification du message privé cliqué."""
     t = langue.textes(lang)
     verdict = await trancher(db, demande_id, reponse, uid, mp=True)
-    if verdict.code in ("fait", "traitee", "partie"):
+    if verdict.code in ("fait", "traitee", "partie", "porte"):
         demande = await _relue(db, demande_id)
         sq = None if demande is None else await db.get(Squadron, demande.squadron_id)
         if demande is not None and sq is not None and demande.statut != "attente":
             if verdict.code != "traitee":
                 suites.append(partial(annoncer, [demande_id], demande.statut, verdict.roles))
-            par = (await _noms(db, [demande.repondue_par] if demande.repondue_par else []))
+            par = await _nom_de_qui(db, demande)
             langues = await _langues(db, [uid])
-            donnees = message_clos(demande, sq.designation, par.get(demande.repondue_par), langues[uid])
+            donnees = message_clos(demande, sq.designation, par, langues[uid])
             await db.commit()
             return donnees
     if verdict.code in ("pas_droit", "introuvable"):
@@ -627,7 +740,8 @@ async def travail_mp(jeton: str, demande_id: int, reponse: str, user: dict, lang
                 donnees = await _repondre_mp(db, demande_id, reponse, int(user["id"]), lang, suites)
         except Exception:
             logger.exception("Demande d'entrée : réponse en message privé en échec (demande %s)", demande_id)
-            donnees = {"content": langue.textes(lang)["rj_echec"]}
+            # Le rôle a pu être écrit : ne pas le dire refusé.
+            donnees = {"content": langue.textes(lang)["rj_indispo"]}
         await rejoindre._editer(jeton, donnees)
     except Exception:
         logger.exception("Demande d'entrée : message privé non édité")
@@ -652,6 +766,9 @@ async def trancher_centre(db: AsyncSession, demande_id: int, reponse: str, user:
     if verdict.code == "partie":
         taches.lancer(annoncer([demande_id], "close"))
         return "partie"
+    if verdict.code == "porte":   # le rôle était déjà donné : la demande a sa réponse, acceptée
+        taches.lancer(annoncer([demande_id], "acceptee", verdict.roles))
+        return "traitee"
     if verdict.code == "garde":
         return verdict.motif
     return {
