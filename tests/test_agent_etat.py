@@ -376,7 +376,8 @@ def test_le_centre_rend_la_cle_etat(banc):
     banc.db.capacites = {(ROLE_PILOTE_AGENT, "agent.pilot")}
     banc.acteur["user"] = {"id": "333", "name": "Hunter", "roles": [ROLE_PILOTE_AGENT]}
     r = banc.centre.get(CENTRE)
-    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs", "rapports"}
+    assert r.status_code == 200 and set(r.json()) == {
+        "ordres", "etat", "serveurs", "rapports", "peut_piloter", "peut_gerer_missions"}      # lot « rr-v2.0.1+47 »
     assert r.json()["etat"]["serveurs"][0]["comptes"]["joueurs"] == 7
     # Sans le droit : 403, comme avant.
     banc.acteur["user"] = {"id": "444", "name": "Odin", "roles": ["800000000000000009"]}

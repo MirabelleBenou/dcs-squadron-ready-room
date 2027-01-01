@@ -28,6 +28,7 @@ NOM_MAX = 100               # le nom d'une mission, coupé au-delà
 TEXTE_PREAVIS_MAX = 200
 PREAVIS = (0, 60, 300)      # secondes
 ECART_DEPUIS = agent_etat.ECART_DEPUIS
+GESTIONNAIRE_BOT = "dcsserverbot"      # lot « rr-v2.0.1+47 » : ce bot tient la liste des missions du serveur
 
 _FORME_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
@@ -61,8 +62,9 @@ def _identifiant(valeur) -> bool:
 
 
 def valider(corps) -> dict:
-    """Le corps du contrat, normalisé : `{"instance", "en_cours", "tronquee", "missions"}` ; `agent_etat.CorpsRefuse`
-    sinon. Une clé inconnue s'ignore."""
+    """Le corps du contrat, normalisé : `{"instance", "en_cours", "tronquee", "missions", "gestionnaire"}` ;
+    `agent_etat.CorpsRefuse` sinon. Une clé inconnue s'ignore. Lot « rr-v2.0.1+47 » : `gestionnaire` vaut `dcsserverbot`,
+    ou nul pour toute autre valeur, sans refus."""
     refus = agent_etat.CorpsRefuse
     if not isinstance(corps, dict):
         raise refus("Corps illisible.")
@@ -94,7 +96,11 @@ def valider(corps) -> dict:
         raise refus("Mission en cours refusée.")
     if en_cours not in vues:        # absent de la liste envoyée
         en_cours = None
-    return {"instance": instance, "en_cours": en_cours, "tronquee": tronquee, "missions": missions}
+    gestionnaire = GESTIONNAIRE_BOT if corps.get("gestionnaire") == GESTIONNAIRE_BOT else None
+    return {
+        "instance": instance, "en_cours": en_cours, "tronquee": tronquee, "missions": missions,
+        "gestionnaire": gestionnaire,
+    }
 
 
 # --- La liste des missions : la base ----------------------------------------------------------------------------------------
@@ -123,7 +129,7 @@ async def ecrire(db: AsyncSession, jeton_id: int, donnees: dict, maintenant: dat
     if actif is None:
         return False
     ancienne = await lire(db, jeton_id, donnees["instance"])
-    contenu = {cle: donnees[cle] for cle in ("en_cours", "tronquee", "missions")}
+    contenu = {cle: donnees[cle] for cle in ("en_cours", "tronquee", "missions", "gestionnaire")}
     change_le = maintenant
     if ancienne is not None and all(getattr(ancienne, cle) == valeur for cle, valeur in contenu.items()):
         change_le = ancienne.change_le
@@ -332,8 +338,8 @@ async def objet_de_l_ordre(db: AsyncSession, serveur: AgentServeur, type_: str, 
 
 
 async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, AgentJeton], maintenant: datetime) -> dict:
-    """Ajoute à chaque instance de la vue `etat` (`agent_etat.vue`) `missions` (`{"n", "change_le"}`, nul sans liste ou
-    quand le serveur ne se pilote pas), `ordre`, l'ordre actif parmi les cinq qui agissent (nul sinon), et
+    """Ajoute à chaque instance de la vue `etat` (`agent_etat.vue`) `missions` (`{"n", "change_le", "gestionnaire"}`, nul
+    sans liste ou quand le serveur ne se pilote pas), `ordre`, l'ordre actif parmi les cinq qui agissent (nul sinon), et
     `pause_auto_ordre`, le `pause-auto` actif le plus récent (`{"id", "regle", "remis_le"}`, nul sinon). `jetons` : le jeton
     actif de chaque serveur. Une requête pour les listes, une pour les ordres, quel que soit le nombre d'instances."""
     pilotes = [j.id for j in jetons.values() if j.pilotage_serveur is True]
@@ -352,9 +358,10 @@ async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, Agent
         jeton = jetons.get(serveur["id"])
         for instance in serveur["instances"]:
             liste = listes.get((jeton.id, instance["cle"])) if jeton is not None else None
-            instance["missions"] = (
-                {"n": len(liste.missions), "change_le": agent_ordres._iso(liste.change_le)} if liste else None
-            )
+            instance["missions"] = None if not liste else {
+                "n": len(liste.missions), "change_le": agent_ordres._iso(liste.change_le),
+                "gestionnaire": liste.gestionnaire,      # lot « rr-v2.0.1+47 »
+            }
             o = ordres.get((serveur["id"], instance["cle"]))
             instance["ordre"] = None if o is None else {
                 "id": o.id,

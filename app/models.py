@@ -688,18 +688,21 @@ class AgentOrdre(Base):
     le préavis, l'ordre qu'une annulation vise et l'`etape` qu'annonce l'agent (`preavis` ou `chargement`) tant que l'ordre
     est `remis`. Un ordre de mission expire au bout de 2 min.
     Lot « La pause automatique » (migration 0074) : le type `pause-auto`, l'instance visée et `regle` (`dcs`, `jamais`,
-    `sans-joueur` ou `chargement` ; nulle pour les autres ordres) ; il expire aussi au bout de 2 min."""
+    `sans-joueur` ou `chargement` ; nulle pour les autres ordres) ; il expire aussi au bout de 2 min.
+    Lot « rr-v2.0.1+47 » (migration 0078) : les types `mission-deposer` et `mission-supprimer`, l'étape `telechargement`, et
+    pour un dépôt seul `octets`, `sha256` et `remplacer` (l'identifiant de la mission remplacée, nul sans remplacement)."""
 
     __tablename__ = "agent_ordre"
     __table_args__ = (
         CheckConstraint(
             "type IN ('rrlog', 'agent-maj', 'agent-version', 'diagnostic', 'mission-charger', 'mission-relancer', "
-            "'mission-pause', 'mission-reprendre', 'mission-arreter', 'mission-annuler', 'pause-auto')",
+            "'mission-pause', 'mission-reprendre', 'mission-arreter', 'mission-annuler', 'pause-auto', 'mission-deposer', "
+            "'mission-supprimer')",
             name="ck_agent_ordre_type",
         ),
         CheckConstraint("regle IN ('dcs', 'jamais', 'sans-joueur', 'chargement')", name="ck_agent_ordre_regle"),
         CheckConstraint("preavis_s IN (0, 60, 300)", name="ck_agent_ordre_preavis_s"),
-        CheckConstraint("etape IN ('preavis', 'chargement')", name="ck_agent_ordre_etape"),
+        CheckConstraint("etape IN ('preavis', 'chargement', 'telechargement')", name="ck_agent_ordre_etape"),
         CheckConstraint("etat IN ('pose', 'remis', 'fait', 'refuse', 'echec')", name="ck_agent_ordre_etat"),
         CheckConstraint("source IN ('centre', 'discord')", name="ck_agent_ordre_source"),
         Index("ix_agent_ordre_emis_le", "emis_le"),
@@ -730,6 +733,10 @@ class AgentOrdre(Base):
     etape: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # Lot « La pause automatique » : la règle que porte un `pause-auto`.
     regle: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Lot « rr-v2.0.1+47 » : le fichier d'un `mission-deposer`, et la mission qu'il remplace.
+    octets: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    remplacer: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AgentMissions(Base):
@@ -737,7 +744,8 @@ class AgentMissions(Base):
     que l'agent l'envoie à `POST /api/agent/missions` : une ligne par jeton et par instance, la dernière liste, jamais
     d'historique. `recu_le` : le dernier envoi ; `change_le` : le dernier envoi qui a changé le contenu ; `en_cours` :
     l'identifiant de la mission chargée ; `tronquee` : la liste du serveur est plus longue ; `missions` : `[{"id", "nom"}]`,
-    jamais un chemin. Les listes appartiennent au jeton, comme l'état."""
+    jamais un chemin. Les listes appartiennent au jeton, comme l'état. Lot « rr-v2.0.1+47 » : `gestionnaire`,
+    `dcsserverbot` quand ce bot tient la liste, nul sinon."""
 
     __tablename__ = "agent_missions"
 
@@ -750,6 +758,7 @@ class AgentMissions(Base):
     en_cours: Mapped[str | None] = mapped_column(String(64), nullable=True)
     tronquee: Mapped[bool] = mapped_column(Boolean, nullable=False)
     missions: Mapped[list] = mapped_column(JSONB, nullable=False)
+    gestionnaire: Mapped[str | None] = mapped_column(String(32), nullable=True)      # lot « rr-v2.0.1+47 »
 
 
 class AgentRapport(Base):

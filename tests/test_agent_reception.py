@@ -46,6 +46,7 @@ from app.defense import plafond_du_corps
 from app.main import app
 from app.models import (
     AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee, CommandJournal, Profile,
+    SquadronMembership,
 )
 from test_agent_ordres import lire_les_serveurs, serveur_dcs
 
@@ -199,6 +200,8 @@ class FausseBase:
         if entite is AgentEtat:                 # lot « L'état du serveur DCS » : `GET /agent` lit l'état : ici, aucun
             return _Resultat([])
         if entite is AgentRapport:              # lot « Le diagnostic de l'agent » : `GET /agent` lit les rapports : aucun
+            return _Resultat([])
+        if entite is SquadronMembership:        # lot « rr-v2.0.1+47 » : ni chef ni adjoint ici
             return _Resultat([])
         assert entite is AgentRrlog
         empreintes = [v for v in params.values() if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)]
@@ -646,11 +649,13 @@ def test_centre_admin_seul(banc):
                                 ("DELETE", "/api/command/agent/jeton")):
             r = c.request(methode, chemin)
             assert r.status_code == 403 and r.json() == {"detail": "Réservé à l'administrateur."}, (acteur["name"], methode)
-    # Avant toute lecture en base, et rien d'écrit.
-    assert not banc.db.tables and not banc.db.journal and not banc.db.jetons and banc.db.commits == 0
+    # Avant toute lecture en base, et rien d'écrit. Lot « rr-v2.0.1+47 » : `GET /agent` s'ouvre aussi au chef et à
+    # l'adjoint d'une escadrille : leur seule lecture est celle-là.
+    assert banc.db.tables <= {"squadron_membership"} and not banc.db.journal and not banc.db.jetons and banc.db.commits == 0
 
     en_tant_que(banc, ADMIN)
     assert c.get("/api/command/agent").json() == {
+        "peut_piloter": True, "peut_gerer_missions": True,      # lot « rr-v2.0.1+47 »
         "recus": [],
         "ordres": {"liste": []},     # lot « Les ordres à l'agent » ; le jeton, l'écoute et la version se lisent par serveur
         "battleground": None,      # lot « Le calque Battleground » : `null`, le réglage est éteint
@@ -665,7 +670,8 @@ def test_centre_admin_seul(banc):
             recu_le=base + timedelta(hours=i), jeton_id=1, mission=f"M{i}", theatre="SYRIA", date_mission="1985-06-14",
             etat="en_attente"))
     etat = c.get("/api/command/agent").json()
-    assert set(etat) == {"recus", "battleground", "ordres", "etat", "serveurs", "rapports"}   # `rapports` : « Le diagnostic »
+    assert set(etat) == {"recus", "battleground", "ordres", "etat", "serveurs", "rapports",   # `rapports` : « Le diagnostic »
+                         "peut_piloter", "peut_gerer_missions"}      # lot « rr-v2.0.1+47 »
     [s] = etat["serveurs"]
     assert set(s["jeton"]) == {"emis_le", "emis_par", "dernier_envoi_le"}
     assert s["jeton"]["emis_par"] == {"id": ADMIN["id"], "nom": "Kestrel"} and s["jeton"]["dernier_envoi_le"] is None

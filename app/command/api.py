@@ -56,6 +56,7 @@ from app.capabilities import (
     can_delete_campaigns,
     can_manage_campaigns,
     is_admin,
+    peut_gerer_missions,
     peut_piloter_agent,
 )
 from app.config import settings
@@ -3712,10 +3713,17 @@ async def get_agent(
 
     Lot « Piloter les missions : le socle » : chaque élément de `serveurs` porte aussi `pilotage_serveur` et `ordres_missions`
     (les types de mission que son jeton actif annonce), pour l'un comme pour l'autre ; chaque instance de `etat` porte
-    `cle`, `depuis`, `pilotable`, `missions` et `ordre` (`agent_missions.completer_l_etat`)."""
+    `cle`, `depuis`, `pilotable`, `missions` et `ordre` (`agent_missions.completer_l_etat`).
+
+    Lot « rr-v2.0.1+47 » : ouverte aussi à qui change les missions (`peut_gerer_missions`). Tous reçoivent `peut_piloter` et
+    `peut_gerer_missions` ; qui ne pilote pas reçoit `etat`, `serveurs` et les seuls ordres de dépôt et de suppression,
+    sans `rapports`."""
     admin = is_admin(user)
-    if not admin and not await peut_piloter_agent(db, user):
+    pilote = await peut_piloter_agent(db, user)
+    gere = await peut_gerer_missions(db, user)
+    if not pilote and not gere:
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+    droits = {"peut_piloter": pilote, "peut_gerer_missions": gere}
     tous, du_jeton = await agent_mod.annuaire(db)
     vivants = [s for s in tous if s.retire_le is None]
     actifs = {j.serveur_id: j for j in await agent_mod._jetons_actifs(db)}
@@ -3725,10 +3733,12 @@ async def get_agent(
         db, await agent_etat.vue(db, agent_ordres._maintenant()), actifs, maintenant
     )
     if not admin:
-        return {
-            "ordres": await agent_ordres.vue_centre(db, maintenant, tous),
+        vue = {
+            **droits,
+            "ordres": await agent_ordres.vue_centre(
+                db, maintenant, tous, types=None if pilote else agent_ordres.TYPES_CHANGER
+            ),
             "etat": etat,
-            "rapports": await agent_rapport.vue(db, vivants),
             "serveurs": [
                 {
                     "id": s.id, "nom": s.nom, "jeton_actif": s.id in actifs,
@@ -3740,6 +3750,9 @@ async def get_agent(
                 for s in vivants
             ],
         }
+        if pilote:
+            vue["rapports"] = await agent_rapport.vue(db, vivants)
+        return vue
     serveurs = []
     for s in vivants:
         actif = actifs.get(s.id)
@@ -3768,6 +3781,7 @@ async def get_agent(
             (await db.execute(select(DebriefSession.id).where(DebriefSession.id.in_(ids_sessions)))).scalars().all()
         )
     return {
+        **droits,
         # Lot « Le calque Battleground » : `null` quand le réglage est éteint ; sinon ce que dit la ligne unique du
         # dernier calque reçu (`recu_le` à `null` sans ligne).
         "battleground": await _agent_battleground(db),
@@ -3962,9 +3976,9 @@ async def get_agent_missions(
     db: AsyncSession = Depends(get_db),
 ):
     """Lot « Piloter les missions : le socle » -- la liste des missions d'une instance, hors de `GET /agent` (relu toutes les
-    10 s) : `change_le` y dit quand la relire. 403 sans le droit « Piloter l'agent » ; 404 « Liste inconnue. » sans liste,
-    sans jeton actif, ou quand le serveur ne se pilote pas."""
-    if not await peut_piloter_agent(db, user):
+    10 s) : `change_le` y dit quand la relire. 403 sans le droit « Piloter l'agent » ni celui de changer les missions (lot
+    « rr-v2.0.1+47 ») ; 404 « Liste inconnue. » sans liste, sans jeton actif, ou quand le serveur ne se pilote pas."""
+    if not (await peut_piloter_agent(db, user) or await peut_gerer_missions(db, user)):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     cible = await _serveur_vise(db, serveur)
     jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None

@@ -42,7 +42,7 @@ from app.db import get_db
 from app.main import app
 from app.models import (
     AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentRapport, AgentRrlog, AgentServeur, AgentVersionDesignee,
-    CommandJournal, Profile, RoleCapability,
+    CommandJournal, Profile, RoleCapability, SquadronMembership,
 )
 
 CANAL = "/api/agent/ordres"
@@ -103,6 +103,7 @@ class FausseBase:
         self.serveurs: list = []        # lot « Plusieurs serveurs DCS » : les lignes d'`agent_serveur`
         self.jetons: list = []
         self.capacites: set = set()      # rr-v1.3.0+61 : `role_capabilities`, `(role_id, capacité)`
+        self.appartenances: list = []    # lot « rr-v2.0.1+47 » : `(profil, rang, close, statut de l'escadrille)`
         self.ordres: list = []
         self.etats: list = []            # lot « L'état du serveur DCS » : les lignes d'`agent_etat`
         self.missions: list = []         # lot « Piloter les missions : le socle » : les lignes d'`agent_missions`
@@ -243,6 +244,13 @@ class FausseBase:
             if "role_id_1" not in p:     # la porte de l'application (`_app_access_role_ids`) : tous les rôles d'une capacité
                 return _Resultat([r for r, c in sorted(self.capacites) if c == p["capability_1"]])
             return _Resultat([(r,) for r, c in sorted(self.capacites) if c == p["capability_1"] and r in p["role_id_1"]])
+        if entite is SquadronMembership:     # lot « rr-v2.0.1+47 » : le chef ou l'adjoint d'une escadrille active
+            p = instruction.compile().params
+            if "role_1" not in p:            # les autres lectures des appartenances : aucune
+                return _Resultat([])
+            rangs = p["role_1"] if isinstance(p["role_1"], list) else [p["role_1"]]
+            return _Resultat([1 for profil, rang, close, statut in self.appartenances
+                              if profil == p["profile_id_1"] and rang in rangs and not close and statut == p["status_1"]])
         assert entite is AgentOrdre
         p = instruction.compile().params
         if "rendu_le_1" in p:   # lot « La pause automatique » : les ordres faits de ces serveurs, depuis le dernier état
@@ -262,8 +270,9 @@ class FausseBase:
                     if o.type in p["type_1"] and o.etat in p["etat_1"]
                     and p.get("serveur_id_1", o.serveur_id) == o.serveur_id]
             return _Resultat(sorted(vifs, key=lambda o: (o.emis_le, o.id)))
-        # la liste du Centre : les plus récents d'abord
-        return _Resultat(sorted(self.ordres, key=lambda o: (o.emis_le, o.id), reverse=True)[:p["param_1"]])
+        # la liste du Centre : les plus récents d'abord (lot « rr-v2.0.1+47 » : des seuls types demandés)
+        vus = [o for o in self.ordres if "type_1" not in p or o.type in p["type_1"]]
+        return _Resultat(sorted(vus, key=lambda o: (o.emis_le, o.id), reverse=True)[:p["param_1"]])
 
 
 @pytest.fixture
@@ -789,7 +798,8 @@ def test_centre_pilote_pose_et_lit(banc):
     # `GET` : les clés `ordres` (la liste), `etat` (lot « L'état du serveur DCS ») et
     # `serveurs` (lot « Plusieurs serveurs DCS » : sans jeton ni mise à jour).
     r = banc.centre.get(CENTRE)
-    assert r.status_code == 200 and set(r.json()) == {"ordres", "etat", "serveurs", "rapports"}
+    assert r.status_code == 200 and set(r.json()) == {
+        "ordres", "etat", "serveurs", "rapports", "peut_piloter", "peut_gerer_missions"}      # lot « rr-v2.0.1+47 »
     assert r.json()["serveurs"] == [{"id": 1, "nom": "Serveur DCS", "jeton_actif": True, "a_l_ecoute": False, "ecoute_le": None,
                                      "passage": None, "diagnostic": False,
                                      "pilotage_serveur": None, "ordres_missions": []}]   # lot « Piloter les missions »
@@ -800,7 +810,8 @@ def test_centre_pilote_pose_et_lit(banc):
     # Un administrateur : la lecture complète, le jeton et la version par serveur.
     banc.acteur["user"] = ADMIN
     r = banc.centre.get(CENTRE)
-    assert set(r.json()) == {"serveurs", "ordres", "etat", "recus", "battleground", "rapports"}   # « Le diagnostic »
+    assert set(r.json()) == {"serveurs", "ordres", "etat", "recus", "battleground", "rapports",   # « Le diagnostic »
+                             "peut_piloter", "peut_gerer_missions"}      # lot « rr-v2.0.1+47 »
     [s] = r.json()["serveurs"]
     assert s["jeton"] is None and "maj" in s
 

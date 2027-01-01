@@ -1020,7 +1020,7 @@ def test_le_centre_voit_le_pilotage(banc, user):
     assert (serveur()["pilotage_serveur"], serveur()["ordres_missions"]) == (True, list(agent_ordres.TYPES_BREFS))
     i = instances_vues(banc)[CLE]
     assert (i["cle"], i["depuis"], i["pilotable"], i["missions"], i["ordre"]) == (
-        CLE, VUE_DEPUIS.isoformat(), True, {"n": 2, "change_le": T0.isoformat()}, None)
+        CLE, VUE_DEPUIS.isoformat(), True, {"n": 2, "change_le": T0.isoformat(), "gestionnaire": None}, None)
     assert instances_vues(banc)["DCS.server2"]["missions"] is None          # aucune liste
     o = reussi(banc, "mission-charger", mission="m-2", preavis_s=300)
     attendu = {"id": o.id, "type": "mission-charger", "etape": None, "mission": "Syrie {mission} {x}", "preavis_s": 300,

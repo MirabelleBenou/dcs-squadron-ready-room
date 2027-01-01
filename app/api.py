@@ -20,6 +20,7 @@ from app.capabilities import (
     has_capability,
     has_command_access,
     is_admin,
+    peut_gerer_missions,
     require_command_access,
     require_debrief_access,
 )
@@ -146,6 +147,9 @@ async def read_me(
         capabilities.append("debrief.access")
     if is_admin(user) and "agent.pilot" not in capabilities:   # rr-v1.3.0+61 : même patron que `debrief.access`
         capabilities.append("agent.pilot")
+    # Lot « rr-v2.0.1+47 » : « agent.missions » se calcule (administrateur, chef ou adjoint), comme « event.create ».
+    if await peut_gerer_missions(db, user):
+        capabilities.append("agent.missions")
     if await has_command_access(db, user) and "command.access" not in capabilities:
         capabilities.append("command.access")
     # Lot 3.4, §6 : « les administrateurs les ont toujours, en dur » --

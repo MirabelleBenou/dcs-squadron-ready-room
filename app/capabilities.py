@@ -35,6 +35,10 @@ OPEN_CAPABILITIES: set[str] = set()
 # (les trois boutons de l'onglet Serveur DCS et `/dcs` sur Discord). Un administrateur de la Ready Room l'a toujours.
 AGENT_PILOT = "agent.pilot"
 
+# Lot « rr-v2.0.1+47 » : déposer une mission sur le serveur DCS, en supprimer une. Ce droit ne s'accorde pas à un rôle : il se
+# calcule (`peut_gerer_missions`) et `GET /api/me` le dit sous ce nom.
+AGENT_MISSIONS = "agent.missions"
+
 
 def is_admin(user: dict) -> bool:
     """Compte listé dans ADMIN_IDS (.env)."""
@@ -69,6 +73,33 @@ async def peut_piloter_agent(db: AsyncSession, user: dict) -> bool:
     if is_admin(user):
         return True
     return await has_capability(db, user.get("roles", []), AGENT_PILOT)
+
+
+async def dirige_une_escadrille(db: AsyncSession, user: dict) -> bool:
+    """Lot « rr-v2.0.1+47 » : ce compte est chef (`leader`) ou adjoint (`deputy`) d'une escadrille active, quelle qu'elle
+    soit, par une appartenance ouverte. La requête de `depots._est_responsable`, sortie pour servir aux deux."""
+    ligne = await db.execute(
+        select(SquadronMembership.id)
+        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
+        .where(
+            SquadronMembership.profile_id == int(user["id"]),
+            SquadronMembership.role.in_(("leader", "deputy")),
+            SquadronMembership.ended_at.is_(None),
+            Squadron.status == "actif",
+        )
+        .limit(1)
+    )
+    return ligne.first() is not None
+
+
+async def peut_gerer_missions(db: AsyncSession, user: dict) -> bool:
+    """Lot « rr-v2.0.1+47 » : qui change les missions du serveur DCS (déposer, supprimer) -- un administrateur de la Ready
+    Room, ou le chef ou l'adjoint d'une escadrille active. Jamais un invité. « Piloter l'agent » ne le donne pas."""
+    if est_invite(user):
+        return False
+    if is_admin(user):
+        return True
+    return await dirige_une_escadrille(db, user)
 
 
 async def _amis_role_ids(db: AsyncSession) -> set[str]:

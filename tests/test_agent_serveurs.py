@@ -707,7 +707,8 @@ def test_pilote_ni_jeton_ni_maj(banc):
     deux(banc)
     banc.acteur["user"] = PILOTE
     lu = etat(banc)
-    assert set(lu) == {"ordres", "etat", "serveurs", "rapports"}   # `rapports` : lot « Le diagnostic de l'agent »
+    assert set(lu) == {"ordres", "etat", "serveurs", "rapports",   # `rapports` : lot « Le diagnostic de l'agent »
+                       "peut_piloter", "peut_gerer_missions"}      # lot « rr-v2.0.1+47 »
     assert [set(s) for s in lu["serveurs"]] == [{
         "id", "nom", "jeton_actif", "a_l_ecoute", "ecoute_le", "passage", "diagnostic",
         "pilotage_serveur", "ordres_missions"}] * 2                  # lot « Piloter les missions »

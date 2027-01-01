@@ -53,6 +53,11 @@ TYPES_MISSION = (*TYPES_AGIR, TYPE_ANNULER)
 # Lot « La pause automatique » : le réglage qu'un ordre donne à une instance. Il n'agit pas sur la mission : il n'occupe pas
 # l'instance, n'a pas d'étape et ne s'annule pas.
 TYPE_PAUSE_AUTO = "pause-auto"
+# Lot « rr-v2.0.1+47 » : les deux ordres qui changent les missions du serveur. Leur droit n'est pas « Piloter l'agent »
+# (`capabilities.peut_gerer_missions`).
+TYPE_DEPOSER = "mission-deposer"
+TYPE_SUPPRIMER = "mission-supprimer"
+TYPES_CHANGER = (TYPE_DEPOSER, TYPE_SUPPRIMER)
 REGLES_PAUSE = ("dcs", "jamais", "sans-joueur", "chargement")
 TYPES_BREFS = (*TYPES_MISSION, TYPE_PAUSE_AUTO)     # 2 min, remise sous le verrou, refusés quand le jeton part
 TYPES_LUS = (*TYPES_AGIR, TYPE_PAUSE_AUTO)          # rendus `fait`, ils se lisent avant le relevé suivant
@@ -451,15 +456,16 @@ def ecoute(jeton: AgentJeton | None, maintenant: datetime) -> dict:
     return {"a_l_ecoute": passage == "ecoute", "ecoute_le": _iso(appel), "passage": passage}
 
 
-async def vue_centre(db: AsyncSession, maintenant: datetime, serveurs: list) -> dict:
+async def vue_centre(db: AsyncSession, maintenant: datetime, serveurs: list, types: tuple | None = None) -> dict:
     """La clé `ordres` de `GET /api/command/agent` et la réponse de la pose d'un ordre : `liste` (les `LISTE` ordres les plus
     récents, tous serveurs, du plus récent au plus ancien, chacun à son état affiché et avec le nom de son serveur, lu dans
     `serveurs` -- retirés compris). Lot « Plusieurs serveurs DCS : l'écran » : l'écoute et le jeton actif se lisent sur
-    chaque élément de `serveurs`."""
+    chaque élément de `serveurs`. `types` (lot « rr-v2.0.1+47 ») : les seuls types à lire, pour qui ne pilote pas."""
     noms = {s.id: {"id": s.id, "nom": s.nom} for s in serveurs}
-    liste = (
-        await db.execute(select(AgentOrdre).order_by(AgentOrdre.emis_le.desc(), AgentOrdre.id.desc()).limit(LISTE))
-    ).scalars().all()
+    requete = select(AgentOrdre).order_by(AgentOrdre.emis_le.desc(), AgentOrdre.id.desc()).limit(LISTE)
+    if types is not None:
+        requete = requete.where(AgentOrdre.type.in_(types))
+    liste = (await db.execute(requete)).scalars().all()
     return {
         "liste": [
             {

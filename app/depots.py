@@ -78,7 +78,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import defense, discord_droits, taches
 from app.auth import entrant_sans_role, get_current_user, has_app_access
-from app.capabilities import can_edit_event, est_invite
+from app.capabilities import can_edit_event, dirige_une_escadrille, est_invite
 from app.config import settings
 from app.crests import CrestTooLarge, read_bounded
 from app.db import get_db
@@ -270,18 +270,7 @@ async def _est_responsable(db: AsyncSession, user: dict, event: Event) -> bool:
         return False
     if await can_edit_event(db, user, event.created_by):
         return True
-    ligne = await db.execute(
-        select(SquadronMembership.id)
-        .join(Squadron, Squadron.id == SquadronMembership.squadron_id)
-        .where(
-            SquadronMembership.profile_id == int(user["id"]),
-            SquadronMembership.role.in_(("leader", "deputy")),
-            SquadronMembership.ended_at.is_(None),
-            Squadron.status == "actif",
-        )
-        .limit(1)
-    )
-    return ligne.first() is not None
+    return await dirige_une_escadrille(db, user)      # lot « rr-v2.0.1+47 » : la requête, commune au droit des missions
 
 
 async def _depot_ou_404(db: AsyncSession, depot_id: UUID, frais: bool = False) -> Depot:
