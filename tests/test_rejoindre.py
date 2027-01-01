@@ -830,3 +830,26 @@ def test_la_description_tient_dans_l_embed_au_plafond(monde):
     assert len(rejoindre.payload_message(toutes, "fr")["embeds"][0]["description"]) <= 4096
     toutes[0].aircraft = ["Mi-24P"] * 12
     assert len(rejoindre._appareils(toutes[0])) == 60 and rejoindre._appareils(toutes[0]).endswith("…")
+
+
+def test_le_flux_temps_reel_ferme_sa_session_avant_le_premier_octet():
+    from app import realtime
+
+    suite = []
+
+    class Session:
+        async def close(self):
+            suite.append("fermee")
+
+    class Requete:
+        async def is_disconnected(self):
+            return bool(suite[1:])
+
+    async def lire():
+        reponse = await realtime.stream(Requete(), user={"id": 1}, db=Session())
+        realtime.broker.publish({"type": "essai"})
+        async for _octets in reponse.body_iterator:
+            suite.append("octet")
+
+    asyncio.run(lire())
+    assert suite == ["fermee", "octet"] and realtime.broker.subscriber_count == 0

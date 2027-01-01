@@ -19,8 +19,10 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
+from app.db import get_db
 
 # Taille max de la file par client. Au-delà, on droppe le message le plus
 # ancien (drop-oldest) plutôt que de laisser la mémoire croître sans borne
@@ -93,11 +95,18 @@ router = APIRouter()
 
 
 @router.get("/stream")
-async def stream(request: Request, user: dict = Depends(get_current_user)):
+async def stream(
+    request: Request, user: dict = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
     """`GET /api/stream` — SSE. Protégé par la session applicative (comme
     toutes les autres routes `/api/*`). La dépendance `get_current_user` lit la
     base à l'ouverture du flux ; ensuite le flux ne relit ni la base ni les
-    droits tant qu'il reste ouvert."""
+    droits tant qu'il reste ouvert.
+
+    La session de cette lecture (la même, par le cache de dépendances de la requête) se ferme AVANT que le flux
+    parte : une dépendance à `yield` ne se ferme qu'après la réponse, et chaque onglet ouvert garderait sinon une
+    connexion à la base."""
+    await db.close()
     queue = broker.subscribe()
 
     async def event_generator():
