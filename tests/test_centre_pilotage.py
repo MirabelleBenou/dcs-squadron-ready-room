@@ -1129,6 +1129,7 @@ def test_le_depot_en_cours_puis_la_mission_choisie(banc, ecran, largeur, monkeyp
     expect(page.locator(PANNEAU + " .srv-dep-cours")).to_contain_text(f"{NEUVE}.miz · ")
     expect(barre).to_have_attribute("aria-valuenow", re.compile(r"^\d+$"))
     expect(page.locator("#srv-deposer")).to_have_count(0)
+    expect(page.locator("#srv-etat")).to_be_focused()  # le bouton parti, le focus reste dans le panneau
     expect(etape_dite).to_have_attribute("aria-live", "polite")
     avant = int(barre.get_attribute("aria-valuenow"))
     relire(page)                                      # ni la relecture, ni un autre écran ne coupent l'envoi

@@ -23637,6 +23637,7 @@ function commandSrvDeposer(v, fichier, remplacer){
   };
   xhr.send(fichier);
   commandSrvDessiner();
+  commandSrvReprendre(["srv-etat"]);     // le bouton a laissé la place au dépôt en cours
 }
 
 function commandSrvCorps(type, i, attendue, depuis, preavis){
@@ -23672,7 +23673,6 @@ function commandSrvClic(b){
     if(n.type === "mission-deposer"){   // « Remplacer » : la note se ferme, l'envoi prend la place du bouton
       commandSrvNote = null;
       commandSrvDeposer(v, n.fichier, n.mission);
-      commandSrvReprendre(["srv-etat"]);
       return;
     }
     if(n.type === "mission-supprimer"){

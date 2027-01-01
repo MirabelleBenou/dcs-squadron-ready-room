@@ -15,7 +15,7 @@ what goes to other services.
 - **Guests** see read-only, thirty days at most without an extension
   ([§8.6](08-first-settings.md#guests-and-rescue-link)).
 - **The backup sign-in link** opens a session once, within 24 hours; the `/readyroom` link, five minutes.
-- **The DCS server's agent** gets in only with its token, and can only upload its files, its status, the server's mission list and its diagnostic reports. If the box “Control the server from the Ready Room” is ticked in the agent, administrators and the **Agent control** roles can pause, restart or stop a mission, and load one from the server's list, never another file.
+- **The DCS server's agent** gets in only with its token, and can only upload its files, its status, the server's mission list and its diagnostic reports. If the box “Control the server from the Ready Room” is ticked in the agent, administrators and the **Agent control** roles can pause, restart or stop a mission, and load one from the server's list, never another file. Administrators, squadron leaders and their deputies can also upload a mission there (.miz, 100 MB at most) or remove one; the agent checks the file, replaces only when asked, and keeps what goes for 30 days.
 
 ## 14.2 · Secrets and their rotation { #secrets }
 
