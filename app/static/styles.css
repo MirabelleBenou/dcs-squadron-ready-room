@@ -3028,6 +3028,7 @@ html[data-layout="compact"] #modal-atterrissage .att-axe span:nth-child(even){di
 /* Lot « Rejoindre une escadrille depuis Discord » : cibles de 44 px à tous les paliers ; « À mettre à jour ». */
 #screen-app[data-module="command"] #cc-rj :is(.cc-set,.btn){min-height:44px;}
 #screen-app[data-module="command"] #cc-rj .sqn-status.perime{color:var(--accent-tx,var(--accent));}
+#screen-app[data-module="command"] #cc-rj .cc-row{align-items:flex-end;margin-bottom:var(--sp-12);}
 /* Lot « rr-escadrille-creer-libelles » : un libellé au-dessus de chaque champ de « Créer une escadrille ». */
 #screen-app[data-module="command"] .cc-champ{display:inline-flex;flex-direction:column;gap:var(--sp-4);min-width:0;}
 #screen-app[data-module="command"] .cc-champ-l{font-family:var(--font-label);font-size:var(--fs-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--text-mute);}

@@ -50,6 +50,8 @@ PREFIXE = "rj:v1:"
 CLE_MESSAGE = "_rejoindre_discord"
 PLAFOND = 24  # escadrilles ouvertes : 25 boutons au plus sur un message, dont « Mes escadrilles »
 CHOIX_MAX = 25  # choix d'un menu de Discord
+APPAREILS_MAX = 60  # caractères de la liste d'appareils d'une escadrille
+DESCRIPTION_MAX = 4096  # la description d'un embed de Discord
 REQUETE_INVALIDE = "Requête invalide."
 
 # --- Les permissions de Discord ----------------------------------------------
@@ -100,11 +102,12 @@ CAPACITES_ADMISES = frozenset({"app.access", "debrief.access", "event.create"})
 
 def refus(
     *, statut: str, role_id: Optional[str], amie: bool, capacites: set[str],
-    serveur: Optional[dict] = None, rang_du_bot: Optional[int] = None,
+    serveur: Optional[dict] = None, rang_du_bot: Optional[int] = None, salons: Optional[list] = None,
 ) -> Optional[str]:
     """Le premier motif qui ferme une escadrille à Discord, ou `None`. Pure.
 
-    `serveur` : l'objet de `GET /guilds/{g}` ; `rang_du_bot` : la position du plus haut rôle du bot. Sans
+    `serveur` : l'objet de `GET /guilds/{g}` ; `rang_du_bot` : la position du plus haut rôle du bot ; `salons` :
+    ceux de `GET /guilds/{g}/channels`, dont les accords faits au rôle comptent comme les siens. Sans
     `serveur` (Discord ne répond pas), seuls les motifs lus en base se disent : un appelant qui ÉCRIT passe
     toujours un serveur relu."""
     if statut != "actif":
@@ -124,6 +127,12 @@ def refus(
         de_tous = discord_droits._entier((roles.get(str(serveur.get("id"))) or {}).get("permissions"))
         if discord_droits._entier(role.get("permissions")) & ~de_tous & ~ORDINAIRES:
             return "droits_discord"
+        for salon in salons or []:
+            for accord in salon.get("permission_overwrites") or []:
+                if discord_droits._entier(accord.get("type")) != 0 or str(accord.get("id")) != str(role_id):
+                    continue
+                if discord_droits._entier(accord.get("allow")) & ~de_tous & ~ORDINAIRES:
+                    return "droits_salon"
     if set(capacites) - CAPACITES_ADMISES:
         return "droits_centre"
     if role is not None and discord_droits._entier(role.get("position")) >= (rang_du_bot or 0):
@@ -137,6 +146,7 @@ class _Discord:
 
     serveur: dict
     bot: dict
+    salons: list
 
     @property
     def rang(self) -> int:
@@ -153,15 +163,18 @@ async def _lire_objet(chemin: str) -> dict:
 
 
 async def _lire_discord(frais: bool = False) -> Optional[_Discord]:
-    """Le serveur et le membre du bot ; `None` si Discord ne répond pas. `frais` : sans le cache de 60 s -- tout ce
+    """Le serveur, le membre du bot et les salons ; `None` si Discord ne répond pas. `frais` : sans le cache de 60 s -- tout ce
     qui précède l'écriture d'un rôle."""
     try:
         if not frais:
-            return _Discord(await discord_droits._serveur(), await discord_droits._membre_du_bot())
+            return _Discord(
+                await discord_droits._serveur(), await discord_droits._membre_du_bot(), await discord_droits._salons(),
+            )
         guilde = settings.DISCORD_GUILD_ID
         serveur = await _lire_objet(f"/guilds/{guilde}")
         bot = await _lire_objet(f"/guilds/{guilde}/members/{await discord_droits._identifiant_du_bot()}")
-        return _Discord(serveur, bot)
+        salons = discord_droits._corps(await discord_droits._lire(f"/guilds/{guilde}/channels"), list)
+        return _Discord(serveur, bot, salons)
     except discord_droits.DiscordIndisponible:
         return None
 
@@ -191,6 +204,7 @@ def _refus_de(sq: Squadron, capacites: dict[str, set[str]], discord: Optional[_D
     return refus(
         statut=sq.status, role_id=role_id, amie=bool(sq.amie), capacites=capacites.get(role_id, set()),
         serveur=discord.serveur if discord else None, rang_du_bot=discord.rang if discord else None,
+        salons=discord.salons if discord else None,
     )
 
 
@@ -210,8 +224,11 @@ def _esc(texte: str) -> str:
     return _esc_md(texte)
 
 
-def _appareils(sq: Squadron) -> str:
-    return ", ".join(sq.aircraft or [])
+def _appareils(sq: Squadron, limite: int = APPAREILS_MAX) -> str:
+    liste = ", ".join(sq.aircraft or [])
+    if len(liste) <= limite:
+        return liste
+    return liste[:limite - 1].rstrip(" ,") + "…" if limite else ""
 
 
 def payload_message(ouvertes: list[Squadron], lang: str) -> dict:
@@ -219,19 +236,27 @@ def payload_message(ouvertes: list[Squadron], lang: str) -> dict:
     from app.discord_rsvp import _EMBED_COLOR
 
     t = langue.textes(lang)
-    lignes = []
-    boutons = []
-    for sq in ouvertes[:PLAFOND]:
-        titre = f"**{_esc(sq.designation)}**"
-        if _appareils(sq):
-            titre += f" · {_esc(_appareils(sq))}"
-        lignes.append(f"{titre}\n-# {t['rj_libre']}")
-        boutons.append({"type": 2, "style": 1, "label": sq.designation[:80], "custom_id": f"{PREFIXE}j:{sq.id}"})
+    boutons = [
+        {"type": 2, "style": 1, "label": sq.designation[:80], "custom_id": f"{PREFIXE}j:{sq.id}"}
+        for sq in ouvertes[:PLAFOND]
+    ]
+    # L'échappement peut doubler une liste : au plafond, elle se coupe plus court, puis disparaît.
+    for limite in (APPAREILS_MAX, APPAREILS_MAX // 2, 0):
+        lignes = []
+        for sq in ouvertes[:PLAFOND]:
+            titre = f"**{_esc(sq.designation)}**"
+            appareils = _appareils(sq, limite)
+            if appareils:
+                titre += f" · {_esc(appareils)}"
+            lignes.append(f"{titre}\n-# {t['rj_libre']}")
+        description = "\n\n".join([t["rj_intro"], *lignes])
+        if len(description) <= DESCRIPTION_MAX:
+            break
     boutons.append({"type": 2, "style": 2, "label": t["rj_mes"], "custom_id": f"{PREFIXE}mes"})
     return {
         "embeds": [{
             "title": t["rj_titre"],
-            "description": "\n\n".join([t["rj_intro"], *lignes]),
+            "description": description[:DESCRIPTION_MAX],
             "color": _EMBED_COLOR,
         }],
         "components": [{"type": 1, "components": boutons[i:i + 5]} for i in range(0, len(boutons), 5)],
@@ -402,8 +427,16 @@ async def _geste(db: AsyncSession, uid: int, sid: int, sens: str, confirme: bool
             cle = "rj_chef" if rang.role == "leader" else "rj_adjoint"
             return _Issue(t[cle].format(e=nom), roles, a_confirmer=rang.role)
 
-        from app import discord_rsvp
+        from app import appel, discord_rsvp
 
+        # Juste avant d'écrire, ce que la base dit maintenant : l'escadrille, son rôle, les capacités. La garde se
+        # rejoue sur le serveur déjà lu ; entre elle et l'écriture, le seul `commit`.
+        sq = await db.get(Squadron, sid, populate_existing=True)
+        if (
+            sq is None or sq.entree_discord != "libre" or str(sq.discord_role_id) != role
+            or _refus_de(sq, await _capacites(db), discord) is not None
+        ):
+            return _Issue(t["rj_fermee"])
         await db.commit()
         reponse = await discord_rsvp._bot_request(
             "PUT" if sens == "rejoindre" else "DELETE",
@@ -412,14 +445,21 @@ async def _geste(db: AsyncSession, uid: int, sid: int, sens: str, confirme: bool
         )
         # Sans réponse, le rôle a pu être écrit : l'appel en cours ne doit pas appliquer ce qu'il a lu avant.
         squadron_module.noter_ecriture_role(uid)
-        if reponse is None:
-            return _Issue(t["rj_indispo"])
-        if not 200 <= reponse.status_code < 300:
+        statut = None if reponse is None else reponse.status_code
+        if statut is None or not 200 <= statut < 300:
             logger.warning(
-                "Rejoindre depuis Discord : %s du rôle %s refusé par Discord (status=%s) pour le membre %s",
-                "don" if sens == "rejoindre" else "retrait", role, reponse.status_code, uid,
+                "Rejoindre depuis Discord : %s du rôle %s non confirmé par Discord (status=%s) pour le membre %s",
+                "don" if sens == "rejoindre" else "retrait", role, statut, uid,
             )
-            return _Issue(t["rj_echec"])
+            if statut is not None and statut < 500:
+                return _Issue(t["rj_echec"])
+            # Sans réponse, ou en 5xx, le rôle a pu changer : le membre le dit.
+            membre = await _lire_membre(uid)
+            if membre is None:
+                appel.demander_appel("escadrilles")
+                return _Issue(t["rj_indispo"])
+            if (role in {str(r) for r in membre["roles"]}) != (sens == "rejoindre"):
+                return _Issue(t["rj_indispo"])
 
         fait = "rj_dedans" if sens == "rejoindre" else "rj_sorti"
         attendus = roles | {role} if sens == "rejoindre" else roles - {role}
@@ -433,8 +473,6 @@ async def _geste(db: AsyncSession, uid: int, sid: int, sens: str, confirme: bool
             await db.rollback()
             relus = None
         if relus is None:
-            from app import appel
-
             appel.demander_appel("escadrilles")
             return _Issue(t[fait + "_retard"].format(e=nom), attendus)
         return _Issue(t[fait].format(e=nom), relus)
@@ -455,6 +493,7 @@ async def _passe_la_porte(db: AsyncSession, uid: int, roles: set[str], pending: 
 async def _contenu_du_panneau(db: AsyncSession, roles: set[str], lang: str) -> Optional[tuple[str, list[dict]]]:
     """`None` quand le panneau ne se calcule pas : le résultat d'un geste se dit quand même."""
     try:
+        await db.commit()  # aucune connexion tenue pendant la lecture de Discord
         discord = await _lire_discord()
         if discord is None:
             return None
@@ -486,10 +525,14 @@ async def _repondre(db: AsyncSession, action: str, sid: Optional[int], member: d
         return {"content": issue.texte, "components": [_bouton_ouvrir(lang)] if ouvre else []}
 
     if issue is not None and issue.a_confirmer:
-        return {"content": issue.texte, "components": [{"type": 1, "components": [
+        choix = {"type": 1, "components": [
             {"type": 2, "style": 4, "label": t["rj_quitter"], "custom_id": f"{PREFIXE}ok:{sid}"},
             {"type": 2, "style": 2, "label": t["rj_rester"], "custom_id": f"{PREFIXE}non"},
-        ]}]}
+        ]}
+        entree = _entree_de_readyroom(message)
+        if entree:
+            return {"content": f"{t['cmd_lien']}\n\n{issue.texte}", "components": [*entree, choix]}
+        return {"content": issue.texte, "components": [choix]}
 
     # Le panneau se redessine, le résultat en tête ; le lien d'entrée de `/readyroom` reste au-dessus de lui.
     rendu = await _contenu_du_panneau(db, roles, lang)
@@ -509,15 +552,22 @@ async def _repondre(db: AsyncSession, action: str, sid: Optional[int], member: d
     return {"content": "\n\n".join(parties), "components": rangees[:5]}
 
 
-async def _editer(jeton: str, donnees: dict) -> Optional[int]:
-    """Édite la réponse d'une interaction par son jeton ; le statut de Discord, ou `None`."""
+async def _editer(jeton: str, donnees: dict) -> None:
+    """Édite la réponse d'une interaction par son jeton. Un 404 (la réponse n'est pas encore posée chez Discord) se
+    réessaie une fois ; tout échec laisse une ligne au journal, sans le jeton."""
     from app.discord_rsvp import _bot_request
 
-    reponse = await _bot_request(
-        "PATCH", f"/webhooks/{settings.DISCORD_CLIENT_ID}/{jeton}/messages/@original",
-        json_body={**donnees, "allowed_mentions": {"parse": []}},
-    )
-    return None if reponse is None else reponse.status_code
+    for essai in (1, 2):
+        reponse = await _bot_request(
+            "PATCH", f"/webhooks/{settings.DISCORD_CLIENT_ID}/{jeton}/messages/@original",
+            json_body={**donnees, "allowed_mentions": {"parse": []}},
+        )
+        statut = None if reponse is None else reponse.status_code
+        if statut != 404 or essai == 2:
+            break
+        await asyncio.sleep(1)
+    if statut is None or not 200 <= statut < 300:
+        logger.warning("Rejoindre depuis Discord : réponse d'un clic non éditée (status=%s)", statut)
 
 
 async def _travail(jeton: str, action: str, sid: Optional[int], member: dict, message, lang: str) -> None:
@@ -581,6 +631,7 @@ async def _completer_readyroom(jeton: str, roles: set[str], lang: str, contenu: 
             )).first()
             if libre is None:
                 return
+            await db.commit()  # aucune connexion tenue pendant la lecture de Discord
             discord = await _lire_discord()
             squadrons = await _escadrilles(db)
             ouvertes = _ouvertes(squadrons, await _capacites(db), discord)
@@ -588,9 +639,7 @@ async def _completer_readyroom(jeton: str, roles: set[str], lang: str, contenu: 
                 return
             texte, rangees = panneau(squadrons, ouvertes, roles, lang)
         donnees = {"content": f"{contenu}\n\n{texte}", "components": (composants + rangees)[:5]}
-        if await _editer(jeton, donnees) == 404:  # la réponse n'est pas encore posée chez Discord
-            await asyncio.sleep(1)
-            await _editer(jeton, donnees)
+        await _editer(jeton, donnees)
     except Exception:
         logger.exception("Rejoindre depuis Discord : panneau de /readyroom en échec")
 
@@ -639,11 +688,11 @@ def _erreur(code: str, statut: int = 409) -> HTTPException:
     return HTTPException(status_code=statut, detail={"code": code})
 
 
-async def _salons_ecrivables(discord: _Discord) -> list[dict]:
-    """Les salons texte où le bot peut voir, écrire et poser un embed. Lève `DiscordIndisponible`."""
+def _salons_ecrivables(discord: _Discord) -> list[dict]:
+    """Les salons texte où le bot peut voir, écrire et poser un embed."""
     besoin = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS
     salons = [
-        s for s in await discord_droits._salons()
+        s for s in discord.salons
         if s.get("type") == 0 and discord_droits.permissions(discord.serveur, discord.bot, s) & besoin == besoin
     ]
     salons.sort(key=lambda s: (discord_droits._entier(s.get("position")), str(s.get("id"))))
@@ -666,13 +715,9 @@ async def get_rejoindre(user: dict = Depends(get_current_user), db: AsyncSession
     """L'état du réglage. Discord muet n'est jamais un 5xx : `discord: "injoignable"`, et ce qui se lit chez lui
     vaut `null`."""
     _admin_seul(user)
+    await db.commit()  # aucune connexion tenue pendant la lecture de Discord
     discord = await _lire_discord() if settings.bot_token_present else None
-    salons: list[dict] = []
-    if discord is not None:
-        try:
-            salons = await _salons_ecrivables(discord)
-        except discord_droits.DiscordIndisponible:
-            discord = None
+    salons = _salons_ecrivables(discord) if discord is not None else []
     squadrons = await _escadrilles(db)
     capacites = await _capacites(db)
     ouvert = await acces_serveur_ouvert(db)
@@ -729,24 +774,29 @@ async def put_entree(
         sq = await db.get(Squadron, squadron_id)
         if sq is None:
             raise HTTPException(status_code=404, detail="Escadrille introuvable.")
+        if sq.entree_discord != payload.entree and payload.entree == "libre":
+            if not _bot_pret():
+                raise _erreur("pas_pret")
+            await db.commit()  # aucune connexion tenue pendant la lecture de Discord
+            discord = await _lire_discord(frais=True)
+            if discord is None:
+                raise _erreur("discord_injoignable", 503)
+            if not discord.gerer_roles:
+                raise _erreur("droit")
+            # La ligne se relit et se verrouille : la garde juge ce qui va être ouvert.
+            sq = await db.get(Squadron, squadron_id, with_for_update=True, populate_existing=True)
+            if sq is None:
+                raise HTTPException(status_code=404, detail="Escadrille introuvable.")
+            motif = _refus_de(sq, await _capacites(db), discord)
+            if motif is not None:
+                raise _erreur(motif)
+            libres = (await db.execute(
+                select(Squadron.id).where(Squadron.entree_discord == "libre")
+            )).all()
+            if sq.entree_discord != "libre" and len(libres) >= PLAFOND:
+                raise _erreur("plafond")
         avant = sq.entree_discord
         if avant != payload.entree:
-            if payload.entree == "libre":
-                if not _bot_pret():
-                    raise _erreur("pas_pret")
-                discord = await _lire_discord(frais=True)
-                if discord is None:
-                    raise _erreur("discord_injoignable", 503)
-                if not discord.gerer_roles:
-                    raise _erreur("droit")
-                motif = _refus_de(sq, await _capacites(db), discord)
-                if motif is not None:
-                    raise _erreur(motif)
-                libres = (await db.execute(
-                    select(Squadron.id).where(Squadron.entree_discord == "libre")
-                )).all()
-                if len(libres) >= PLAFOND:
-                    raise _erreur("plafond")
             sq.entree_discord = payload.entree
             journal.consigner(
                 db, user, "squadron.entree", objet=sq.designation,
@@ -770,6 +820,7 @@ async def put_message(
     async with _verrou():
         if not _bot_pret():
             raise _erreur("pas_pret")
+        await db.commit()  # aucune connexion tenue pendant un appel à Discord, ici et plus bas
         discord = await _lire_discord(frais=True)
         if discord is None:
             raise _erreur("discord_injoignable", 503)
@@ -777,15 +828,13 @@ async def put_message(
         ouvertes = _ouvertes(squadrons, await _capacites(db), discord)
         if not ouvertes:
             raise _erreur("aucune")
-        try:
-            salons = {s["id"]: s["nom"] for s in await _salons_ecrivables(discord)}
-        except discord_droits.DiscordIndisponible:
-            raise _erreur("discord_injoignable", 503)
+        salons = {s["id"]: s["nom"] for s in _salons_ecrivables(discord)}
         if payload.salon not in salons:
             raise _erreur("salon")
 
         message = payload_message(ouvertes, settings.digest_locale)
         ancien = await _lire_message(db)
+        await db.commit()
         identifiant = None
         if ancien is not None and ancien["salon"] == payload.salon:
             reponse = await _bot_request(
@@ -803,7 +852,10 @@ async def put_message(
                 raise _erreur("discord_injoignable", 503)
             if not 200 <= reponse.status_code < 300:
                 raise _erreur("envoi")
-            identifiant = str(reponse.json()["id"])
+            try:
+                identifiant = str(reponse.json()["id"])
+            except (ValueError, KeyError, TypeError):  # 2xx illisible, ou sans `id`
+                raise _erreur("envoi")
 
         valeur = json.dumps({"salon": payload.salon, "message": identifiant, "empreinte": empreinte(message)})
         poser = {"valeur": valeur, "maj_le": func.now(), "maj_par": int(user["id"])}
@@ -830,6 +882,7 @@ async def delete_message(user: dict = Depends(get_current_user), db: AsyncSessio
 
     async with _verrou():
         ligne = await _lire_message(db)
+        await db.commit()
         if ligne is not None:
             reponse = await _bot_request("DELETE", f"/channels/{ligne['salon']}/messages/{ligne['message']}")
             if reponse is None:

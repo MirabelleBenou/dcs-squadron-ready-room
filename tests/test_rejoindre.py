@@ -519,6 +519,12 @@ def test_readyroom_ajoute_le_panneau_au_meme_message(monde, monkeypatch):
     redessine = _clic(base, "rejoindre", 1, message=patchs[0])
     assert redessine["components"][0] == REPONSE["data"]["components"][0]
     assert redessine["content"].startswith("Ton lien d'entrée dans la Ready Room")
+    # Le chef averti depuis ce message garde le lien d'entrée au-dessus de « Quitter » et « Rester ».
+    base.membre(PILOTE, 2, role="leader")
+    discord.membre(PILOTE, [R_ALPHA, R_BRAVO])
+    averti = _clic(base, "quitter", 2, message=patchs[0])
+    assert averti["components"][0] == REPONSE["data"]["components"][0] and len(averti["components"]) == 2
+    assert averti["content"].startswith("Ton lien d'entrée") and "perds ce rang" in averti["content"]
 
 
 async def _rien():
@@ -615,6 +621,8 @@ def test_publier_refuse(monde):
     assert _refus_http(_publier(base, "33")) == (409, {"code": "salon"})
     discord.pannes[("POST", "/channels/")] = 403
     assert _refus_http(_publier(base, "11")) == (409, {"code": "envoi"})
+    discord.pannes[("POST", "/channels/")] = 200   # 2xx sans `id`
+    assert _refus_http(_publier(base, "11")) == (409, {"code": "envoi"})
     for sq in base.squadrons.values():
         sq.entree_discord = "fermee"
     assert _refus_http(_publier(base, "11")) == (409, {"code": "aucune"})
@@ -683,3 +691,142 @@ def test_deux_actives_se_tait_quand_une_escadrille_est_libre():
     db = _Capture()
     asyncio.run(effectif.deux_actives(db))
     assert "NOT (EXISTS" in db.sql and "entree_discord" in db.sql and "libre" in db.params.values()
+
+
+# --- Addendum 1 -------------------------------------------------------------------------
+
+
+def test_deux_gestes_concurrents_dont_l_ecriture_attend(monde, monkeypatch):
+    base, discord, _d, _t = monde
+
+    async def lente(method, path, **kw):
+        if method == "PUT":
+            await asyncio.sleep(0.02)
+        return await discord(method, path, **kw)
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", lente)
+
+    async def deux_fois():
+        return await asyncio.gather(*(
+            rejoindre._repondre(base, "j", 1, _membre(), None, "fr") for _ in range(2)
+        ))
+
+    premier, second = asyncio.run(deux_fois())
+    assert len(discord.ecritures()) == 1 and base.ouvertes_de(PILOTE) == [(1, "member")]
+    assert premier["content"].startswith("Te voilà dans") and second["content"].startswith("Tu es déjà dans")
+
+
+@pytest.mark.parametrize("change", ["fermee", "sommeil"])
+def test_escadrille_fermee_pendant_les_lectures_de_discord(monde, monkeypatch, change):
+    base, discord, _d, _t = monde
+
+    async def pendant(method, path, **kw):
+        reponse = await discord(method, path, **kw)
+        if path.endswith(f"/members/{PILOTE}"):
+            if change == "fermee":
+                base.squadrons[1].entree_discord = "fermee"
+            else:
+                base.squadrons[1].status = "sommeil"
+        return reponse
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", pendant)
+    assert _clic(base, "j", 1)["content"] == "Cette escadrille n'est pas ouverte."
+    assert discord.ecritures() == [] and base.ouvertes_de(PILOTE) == []
+
+
+@pytest.mark.parametrize("sens", ["rejoindre", "quitter"])
+def test_ecriture_appliquee_mais_sans_reponse(monde, monkeypatch, sens):
+    base, discord, demandes, _t = monde
+    if sens == "quitter":
+        discord.membre(PILOTE, [R_ALPHA])
+        base.profil(PILOTE, "Chef", escadrille="ALPHA-11", roles=[R_ALPHA])
+        base.membre(PILOTE, 1, role="leader")
+
+    async def muette(method, path, **kw):
+        reponse = await discord(method, path, **kw)
+        return None if method != "GET" else reponse
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", muette)
+    donnees = _clic(base, "j" if sens == "rejoindre" else "ok", 1)
+    assert demandes == []
+    if sens == "rejoindre":
+        assert donnees["content"].startswith("Te voilà dans") and base.ouvertes_de(PILOTE) == [(1, "member")]
+    else:
+        assert donnees["content"].startswith("Tu as quitté")
+        assert base.memberships[0].ended_at is not None and base.memberships[0].role == "member"
+        assert [j.action for j in base.journal] == ["squadron.leader"]
+
+
+@pytest.mark.parametrize("statut", [403, 404])
+def test_quitter_refuse_par_discord(monde, statut):
+    base, discord, demandes, _t = monde
+    discord.membre(PILOTE, [R_ALPHA])
+    base.profil(PILOTE, "Chef", escadrille="ALPHA-11", roles=[R_ALPHA])
+    base.membre(PILOTE, 1, role="leader")
+    discord.pannes[("DELETE", "/roles/")] = statut
+    donnees = _clic(base, "ok", 1)
+    assert donnees["content"].startswith("Discord a refusé.")
+    assert base.ouvertes_de(PILOTE) == [(1, "leader")] and base.journal == [] and demandes == []
+
+
+def test_ecriture_sans_reponse_et_relecture_en_404(monde, monkeypatch):
+    base, discord, demandes, _t = monde
+
+    async def perdu(method, path, **kw):
+        if method == "PUT":
+            discord.pannes[("GET", f"/members/{PILOTE}")] = 404
+            return httpx.Response(502)
+        return await discord(method, path, **kw)
+
+    monkeypatch.setattr(discord_rsvp, "_bot_request", perdu)
+    assert _clic(base, "j", 1)["content"].startswith("Discord ne répond pas.")
+    assert demandes == ["escadrilles"] and base.ouvertes_de(PILOTE) == []
+
+
+def test_garde_droits_accordes_par_un_salon(monde):
+    base, discord, _d, _t = monde
+
+    def salon(type_, cible, allow):
+        return [{"permission_overwrites": [{"type": type_, "id": cible, "allow": str(allow), "deny": "0"}]}]
+
+    gerer_messages = 1 << 13
+    assert _garde(salons=salon(0, R_ALPHA, gerer_messages)) == "droits_salon"
+    assert _garde(salons=salon(0, R_ALPHA, rejoindre.ORDINAIRES)) is None
+    assert _garde(salons=salon(0, R_BRAVO, gerer_messages)) is None       # un autre rôle
+    assert _garde(salons=salon(1, R_ALPHA, gerer_messages)) is None       # un membre
+    assert _garde(salons=salon(0, R_ALPHA, gerer_messages), de_tous=gerer_messages) is None
+    assert _garde(salons=salon(0, R_ALPHA, gerer_messages), permissions="8") == "droits_discord"
+    # Un clic lit les salons frais, le cache de 60 s chaud.
+    asyncio.run(discord_droits._salons())
+    discord.salons[0]["permission_overwrites"] = salon(0, R_ALPHA, gerer_messages)[0]["permission_overwrites"]
+    assert _clic(base, "j", 1)["content"] == "Cette escadrille n'est pas ouverte."
+    assert discord.ecritures() == []
+
+
+def test_edition_en_404_reessayee_puis_notee(monde, monkeypatch, caplog):
+    base, discord, _d, lancees = monde
+    discord.pannes[("PATCH", "@original")] = 404
+    attentes, dormir = [], asyncio.sleep
+
+    async def sans_attendre(secondes):
+        if secondes:
+            attentes.append(secondes)
+        await dormir(0)
+
+    asyncio.run(rejoindre.clic(base, _interaction("rj:v1:mes", token="jeton-secret")))
+    monkeypatch.setattr(rejoindre.asyncio, "sleep", sans_attendre)
+    asyncio.run(lancees.pop())
+    assert [m for m, _c in discord.ecritures()] == ["PATCH", "PATCH"] and attentes == [1]
+    assert "non éditée (status=404)" in caplog.text and "jeton-secret" not in caplog.text
+
+
+def test_la_description_tient_dans_l_embed_au_plafond(monde):
+    base, _discord, _d, _t = monde
+    for n in range(3, 27):
+        base.escadrille(n, f"{'_' * 22}{n:02d}", f"9{n:017d}")
+        base.squadrons[n].aircraft = ["_" * 40] * 8
+    toutes = sorted(base.squadrons.values(), key=lambda s: s.id)[2:]
+    assert len(toutes) == rejoindre.PLAFOND
+    assert len(rejoindre.payload_message(toutes, "fr")["embeds"][0]["description"]) <= 4096
+    toutes[0].aircraft = ["Mi-24P"] * 12
+    assert len(rejoindre._appareils(toutes[0])) == 60 and rejoindre._appareils(toutes[0]).endswith("…")

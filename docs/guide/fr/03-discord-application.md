@@ -93,7 +93,7 @@ Facultatif : la permission **Manage Roles** (« Gérer les rôles ») ne sert qu
 invitant le bot, ou à un bot déjà invité, ouvrez le lien ci-dessous avec `permissions=268553216`. Sur votre serveur, le
 rôle du bot doit être placé **au-dessus** des rôles des escadrilles. Si le serveur exige la double authentification, le
 propriétaire de l'application doit l'avoir activée. Attention : **un rôle qui ouvre des salons privés les ouvre à qui
-le prend**.
+le prend**. Un rôle qui porte une permission sensible, sur le serveur ou dans un salon, ne s'ouvre pas.
 
 ![Générateur d'URL OAuth2 : les portées](../images/discord-url-generator-scopes-fr.png)
 

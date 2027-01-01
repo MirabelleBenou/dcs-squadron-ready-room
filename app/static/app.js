@@ -457,6 +457,7 @@ const I18N = {
     cc_rj_r_role_absent:"Son rôle n'existe plus sur le serveur Discord.",
     cc_rj_r_role_gere:"Son rôle est géré par une intégration Discord.",
     cc_rj_r_droits_discord:"Son rôle donne des droits Discord sensibles : il ne se prend pas depuis Discord.",
+    cc_rj_r_droits_salon:"Son rôle donne des droits Discord sensibles dans un salon : il ne se prend pas depuis Discord.",
     cc_rj_r_droits_centre:"Son rôle donne des droits du Centre : il ne se prend pas depuis Discord.",
     cc_rj_r_trop_haut:"Son rôle est au-dessus de celui du bot. Sur Discord, montez le rôle du bot.",
     cc_rj_s_app:"Ce rôle ouvre aussi la Ready Room.",
@@ -2489,6 +2490,7 @@ const I18N = {
     cc_rj_r_role_absent:"Its role no longer exists on the Discord server.",
     cc_rj_r_role_gere:"Its role is managed by a Discord integration.",
     cc_rj_r_droits_discord:"Its role grants sensitive Discord permissions: it cannot be taken from Discord.",
+    cc_rj_r_droits_salon:"Its role grants sensitive Discord permissions in a channel: it cannot be taken from Discord.",
     cc_rj_r_droits_centre:"Its role grants Command Center rights: it cannot be taken from Discord.",
     cc_rj_r_trop_haut:"Its role is above the bot's role. On Discord, move the bot's role up.",
     cc_rj_s_app:"This role also opens the Ready Room.",
@@ -18070,6 +18072,7 @@ let ccRjJeton = 0;               // écarte une lecture devenue périmée
 const CC_RJ_REFUS = {
   sommeil: "cc_rj_r_sommeil", sans_role: "cc_rj_r_sans_role", amie: "cc_rj_r_amie",
   role_absent: "cc_rj_r_role_absent", role_gere: "cc_rj_r_role_gere", droits_discord: "cc_rj_r_droits_discord",
+  droits_salon: "cc_rj_r_droits_salon",
   droits_centre: "cc_rj_r_droits_centre", trop_haut: "cc_rj_r_trop_haut",
 };
 const CC_RJ_SAVOIR = {
@@ -18187,6 +18190,7 @@ async function ccRjEntree(id, entree){
     await apiFetch(`/api/command/squadrons/${id}/entree`, {
       method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({entree}),
     });
+    sq.entree = entree;   // le choix ne revient pas à l'ancienne valeur pendant la relecture
     ccRjAnnoncer(`${sq.designation}${deuxPoints()}${t(entree === "libre" ? "cc_rj_libre" : "cc_rj_fermee")}`);
   } catch(e){
     ccRjErreur = {id, texte: ccRjTexteErreur(e)};
@@ -18235,6 +18239,8 @@ async function ccRjRetirer(){
     note.enCours = false;
     note.erreur = ccRjTexteErreur(e);
     ccRjDessiner();
+    const encore = $('#cc-rj [data-act="rj-ret-ok"]');
+    if(encore) encore.focus({preventScroll: true});
     return;
   }
   await ccRjCharger();
