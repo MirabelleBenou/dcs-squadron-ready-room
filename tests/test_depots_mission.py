@@ -15,13 +15,18 @@ petites archives fabriquées ici. Aucun identifiant réel.
 8. `test_droit_ou_evenement_perdu_pendant_l_envoi` ;
 9. `test_aucune_connexion_tenue` -- ni pendant l'envoi, ni pendant le téléchargement ;
 10. `test_purge` -- échue, sans ligne, gardée ; les `.json.gz` inchangés ;
-11. `test_nom_hostile`.
+11. `test_nom_hostile` ;
+12. `test_table_trop_grosse` -- la table d'une archive au-delà de la borne, en zip simple et en ZIP64 : 422, sans
+    l'ouvrir ;
+13. `test_acces_perdu_pendant_l_envoi` et `test_fiche_archivee_pendant_l_envoi` : 401 ;
+14. `test_un_refuse_n_ecrit_rien` -- le corps d'un non-responsable ne se lit pas.
 """
 from __future__ import annotations
 
 import asyncio
 import io
 import json
+import struct
 import sys
 import uuid
 import zipfile
@@ -36,17 +41,18 @@ import pytest
 from starlette.requests import ClientDisconnect, Request
 from starlette.testclient import TestClient
 
+import app.auth as auth
 import app.defense as defense
 import app.depots as depots
 from app.auth import get_current_user
 from app.db import get_db
 from app.main import app
-from app.models import Profile
+from app.models import Profile, RoleCapability
 from test_acces_invite import INVITE
 from test_depots import (
     ABSENT, ADJOINT, ADJOINT_CLOS, ADMIN, AUJOURDHUI, CHEF, CHEF_INACTIF, CREATEUR, MAYBE, MEMBRE_ESC, NOMS, OCC, P1, P2,
-    SANS, _Base, _deposer, _fichiers, _lire, _lister, _liste, _monde, _refus, _remplacer, _retirer,
-    _temporaires, _travail,
+    SANS, _Base, _Resultat, _deposer, _fichiers, _lire, _lister, _liste, _monde, _params, _refus, _remplacer,
+    _retirer, _temporaires, _travail,
 )
 from test_socle_defense import _session_membre
 
@@ -54,6 +60,7 @@ RESPONSABLES_SEULS = "Réservé aux responsables de la mission"
 PAS_UNE_MISSION = "Le fichier n'est pas une mission DCS (.miz)"
 INCONNU = (404, "Dépôt introuvable")
 TROP = "Fichier de plus de 100 Mio"
+R_ACCES = "910000000000000001"   # le rôle qui ouvre l'App, factice
 
 
 def _miz(texte: str = "mission = {}", entree: str = "mission", compression=zipfile.ZIP_DEFLATED) -> bytes:
@@ -67,7 +74,8 @@ def _miz(texte: str = "mission = {}", entree: str = "mission", compression=zipfi
 
 class _BaseMission(_Base):
     """La base de `test_depots.py`, qui note aussi si une connexion est empruntée, comme une session SQLAlchemy : prise
-    à la première lecture, rendue au `commit`, au `rollback` ou au `close`. Les profils portent leurs rôles."""
+    à la première lecture, rendue au `commit`, au `rollback` ou au `close`. Les profils portent le rôle qui ouvre l'App
+    (sauf ceux de `sans_acces`), leurs autres rôles, et sont archivés pour ceux de `archives`."""
 
     emprunt = False
     refuse = False
@@ -76,11 +84,16 @@ class _BaseMission(_Base):
         self.emprunt = True
         if modele is Profile:
             nom, global_name = NOMS[str(cle)]
-            return SimpleNamespace(username=nom, global_name=global_name, roles_snapshot=self.roles.get(cle, []))
+            porte = [] if cle in self.sans_acces else [R_ACCES]
+            return SimpleNamespace(username=nom, global_name=global_name, roles_snapshot=porte + self.roles.get(cle, []),
+                                   archived_at=AUJOURDHUI if cle in self.archives else None)
         return await super().get(modele, cle, **kw)
 
     async def execute(self, stmt):
         self.emprunt = True
+        entite = getattr(stmt, "column_descriptions", [{}])[0].get("entity")
+        if entite is RoleCapability and _params(stmt)["capability_1"] != "event.edit_any":
+            return _Resultat([])   # le rôle de la porte ne porte aucune autre capacité (`planif.ami`, évènement privé)
         return await super().execute(stmt)
 
     async def commit(self):
@@ -107,7 +120,8 @@ def _monde_mission(monkeypatch, tmp_path, **options):
         monkeypatch.setitem(NOMS, user["id"], (nom.lower(), nom))
     base, evenement, signaux, annulees = _monde(monkeypatch, tmp_path, createur=CREATEUR, **options)
     base.__class__ = _BaseMission
-    base.roles = {}
+    base.roles, base.sans_acces, base.archives = {}, set(), set()
+    monkeypatch.setattr(auth, "_app_access_cache", {R_ACCES})
     base.appartient(CHEF, "leader")
     base.appartient(ADJOINT, "deputy")
     base.appartient(CHEF_INACTIF, "leader", statut="sommeil")
@@ -512,3 +526,78 @@ def test_nom_hostile(monkeypatch, tmp_path, nom, attendu):
     assert entete.startswith(debut)
     code = entete[len(debut):]
     assert code.isascii() and not set(code) & set(' ";\'\r\n/\\') and unquote(code) == attendu
+
+
+# --- La table de l'archive ----------------------------------------------------------------------
+
+
+def test_table_trop_grosse(monkeypatch, tmp_path):
+    base, ev, _, _ = _monde_mission(monkeypatch, tmp_path)
+    simple = _miz()
+    with monkeypatch.context() as m:   # une fin d'archive ZIP64, sans les 65 536 entrées qui l'imposeraient
+        m.setattr(zipfile, "ZIP_FILECOUNT_LIMIT", 0)
+        zip64 = _miz()
+    assert b"PK\x06\x06" in zip64 and b"PK\x06\x06" not in simple
+    # La taille de la table, au champ de l'enregistrement de fin classique ; en ZIP64 ce champ ment ensuite (zéro),
+    # seul l'enregistrement ZIP64, que `ZipFile` utilise, dit vrai.
+    tables = [struct.unpack("<I", corps[-10:-6])[0] for corps in (simple, zip64)]
+    zip64 = zip64[:-10] + struct.pack("<I", 0) + zip64[-6:]
+    ouvertes: list = []
+    for corps, table in zip((simple, zip64), tables):
+        monkeypatch.setattr(depots, "TABLE_MISSION_MAX", table)   # à la borne : reçue
+        statut, rendu = _remettre(base, ev, CHEF, corps)
+        assert statut in (200, 201)
+        monkeypatch.setattr(depots, "TABLE_MISSION_MAX", table - 1)
+        with monkeypatch.context() as m:
+            m.setattr(zipfile, "ZipFile", lambda *a, **k: ouvertes.append(a))
+            _refus(lambda: _remettre(base, ev, CHEF, corps), 422, PAS_UNE_MISSION)
+        assert ouvertes == [] and _temporaires(tmp_path) == []
+        assert (tmp_path / "depots" / f"{rendu['id']}.miz").read_bytes() == corps
+
+
+# --- L'accès, relu après la réception -----------------------------------------------------------
+
+
+def _refuse_apres_envoi(base, ev, signaux, tmp_path, perd):
+    """Le chef a déjà une mission ; `perd()` au milieu du second envoi : 401, la première intacte, aucun temporaire."""
+    premiere = _miz("mission = {1}")
+    statut, rendu = _remettre(base, ev, CHEF, premiere)
+    assert statut == 201
+    signaux.clear()
+    corps = _miz("mission = {2}")
+    requete = _requete_jouee([corps[:20], corps[20:]], pendant=lambda rang: rang and perd())
+    _refus(lambda: _poster(base, ev, CHEF, requete), 401, "Accès retiré")
+    assert (tmp_path / "depots" / f"{rendu['id']}.miz").read_bytes() == premiere
+    assert base.depots[uuid.UUID(rendu["id"])].sha256 == rendu["sha256"] and len(base.depots) == 1
+    assert signaux == [] and _temporaires(tmp_path) == []
+
+
+def test_acces_perdu_pendant_l_envoi(monkeypatch, tmp_path):
+    base, ev, signaux, annulees = _monde_mission(monkeypatch, tmp_path)
+
+    def perd():
+        base.sans_acces.add(int(CHEF["id"]))
+        annulees.add((ev.id, OCC))   # l'accès se relit avant l'occurrence : 401, et non 404
+
+    _refuse_apres_envoi(base, ev, signaux, tmp_path, perd)
+
+
+def test_fiche_archivee_pendant_l_envoi(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde_mission(monkeypatch, tmp_path)
+    # Sans le rôle de la porte, il n'entre que par l'ouverture à tout le serveur, fermée à une fiche archivée.
+    monkeypatch.setattr(auth, "_acces_serveur_cache", True)
+    base.sans_acces.add(int(CHEF["id"]))
+    _refuse_apres_envoi(base, ev, signaux, tmp_path, lambda: base.archives.add(int(CHEF["id"])))
+
+
+def test_un_refuse_n_ecrit_rien(monkeypatch, tmp_path):
+    base, ev, signaux, _ = _monde_mission(monkeypatch, tmp_path)
+
+    def lu(_rang):
+        raise AssertionError("le corps d'un refusé ne se lit pas")
+
+    for user in (P1, SANS):   # un présent, un non-inscrit
+        requete = _requete_jouee([_miz()], pendant=lu)
+        _refus(lambda: _poster(base, ev, user, requete), 403, RESPONSABLES_SEULS)
+    assert base.depots == {} and signaux == []
+    assert [p for p in (tmp_path / "depots").rglob("*")] == []

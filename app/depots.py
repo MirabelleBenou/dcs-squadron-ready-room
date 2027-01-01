@@ -32,7 +32,8 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
   **Lu par les seuls responsables** (`_est_responsable`, inscrits ou non) : pour tout autre, une mission n'existe pas
   (la liste ne la montre pas, les routes de son identifiant rendent le 404 d'un dépôt inconnu), sauf le retrait par son
   déposant. 100 Mio au plus ; le corps s'écrit par morceaux dans `_tmp/`, sans connexion à la base pendant la
-  réception ; le fichier se garde tel quel, sans gzip, dans `<id>.miz`, et se lit en pièce jointe, du disque.
+  réception, après quoi l'accès à l'App, l'occurrence et le droit se relisent ; une archive dont la table dépasse
+  8 Mio ne s'ouvre pas ; le fichier se garde tel quel, sans gzip, dans `<id>.miz`, et se lit en pièce jointe, du disque.
 
 Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt, ou, s'il
 est responsable, celui de n'importe qui. Les responsables (`_est_responsable`) : le créateur de l'évènement, qui peut
@@ -76,7 +77,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import defense, discord_droits, taches
-from app.auth import entrant_sans_role, get_current_user
+from app.auth import entrant_sans_role, get_current_user, has_app_access
 from app.capabilities import can_edit_event, est_invite
 from app.config import settings
 from app.crests import CrestTooLarge, read_bounded
@@ -119,6 +120,8 @@ _SUFFIXE_MISSION = ".miz"
 _SUFFIXES = (_SUFFIXE, _SUFFIXE_MISSION)
 # Le corps d'une mission s'écrit par paquets d'au plus cette taille (plus un morceau reçu).
 _TAMPON_MISSION = 1024 * 1024
+# La table d'une archive se lit entière en mémoire à son ouverture : au-delà de cette taille, elle ne s'ouvre pas.
+TABLE_MISSION_MAX = 8 * 1024 * 1024
 # Un temporaire de `_tmp/` plus vieux que cela est un reste (processus tombé en route) : la purge l'efface.
 AGE_TEMPORAIRE_S = 24 * 3600
 
@@ -574,12 +577,20 @@ async def _recevoir_mission(request: Request) -> tuple[Path, int, str]:
 
 def _controler_miz(chemin: Path) -> None:
     """Une mission DCS : une archive zip qui s'ouvre et porte une entrée `mission` à sa racine. La table de l'archive
-    suffit : rien n'est extrait, décompressé ni exécuté."""
+    suffit : rien n'est extrait, décompressé ni exécuté. `ZipFile` la lit entière à l'ouverture, et des millions
+    d'entrées vides tiennent sous le plafond du fichier : sa taille se lit d'abord, dans l'enregistrement de fin que
+    `ZipFile` utilisera, ZIP64 compris (`_EndRecData`, sa propre lecture) ; au-delà de `TABLE_MISSION_MAX`, il n'est
+    pas appelé."""
     try:
-        with zipfile.ZipFile(chemin) as archive:
-            archive.getinfo("mission")
+        with open(chemin, "rb") as fichier:
+            fin = zipfile._EndRecData(fichier)
+        if fin is not None and fin[zipfile._ECD_SIZE] <= TABLE_MISSION_MAX:
+            with zipfile.ZipFile(chemin) as archive:
+                archive.getinfo("mission")
+            return
     except Exception:   # quoi que la table d'un fichier abîmé lève, ce n'est pas une mission
-        raise HTTPException(status_code=422, detail="Le fichier n'est pas une mission DCS (.miz)")
+        pass
+    raise HTTPException(status_code=422, detail="Le fichier n'est pas une mission DCS (.miz)")
 
 
 async def _exiger_responsable(db: AsyncSession, user: dict, event: Event) -> None:
@@ -591,8 +602,8 @@ async def _deposer_mission(
     request: Request, db: AsyncSession, user: dict, event: Event, occ_date: date, nom: str,
 ) -> JSONResponse:
     """Lot « Préparer dans Mission Generator » : le dépôt d'une mission, après les deux 404 de l'occurrence. Le droit,
-    puis le nom ; la session est rendue ; le corps se reçoit et se contrôle ; l'occurrence et le droit se relisent avant
-    la ligne ; le fichier est renommé après le commit."""
+    puis le nom ; la session est rendue ; le corps se reçoit et se contrôle ; l'accès à l'App, l'occurrence et le droit
+    se relisent avant la ligne ; le fichier est renommé après le commit."""
     await _exiger_responsable(db, user, event)
     nom = nom.strip()
     if not nom or len(nom) > NOM_MAX:
@@ -604,9 +615,13 @@ async def _deposer_mission(
     try:
         await asyncio.to_thread(_controler_miz, tmp)
         async with _verrou(event_id, occ_date, profile_id):
-            # L'envoi a pu durer : les rôles du profil se relisent, puis l'occurrence et le droit.
+            # L'envoi a pu durer : les rôles du profil se relisent, puis l'accès à l'App (la règle de
+            # `get_current_user`, fiche archivée comprise), l'occurrence et le droit.
             profil = await db.get(Profile, profile_id, populate_existing=True)
-            relu = {**user, "roles": list((profil and profil.roles_snapshot) or [])}
+            relu = {**user, "roles": list((profil and profil.roles_snapshot) or []),
+                    "archive": profil is None or profil.archived_at is not None}
+            if not await has_app_access(db, relu):
+                raise HTTPException(status_code=401, detail="Accès retiré")
             event, _occ = await _occurrence_ou_404(db, relu, event_id, occ_date)
             await _exiger_responsable(db, relu, event)
             depot_id, creee = await _enregistrer(
