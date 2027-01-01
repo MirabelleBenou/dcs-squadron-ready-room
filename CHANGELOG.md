@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Upload a mission to the DCS server, or delete one**
+- From an instance's panel, administrators, squadron leaders and their deputies upload a .miz (100 MB at most) to the DCS server: it joins the server's list without loading. A mission of the same name is replaced only once confirmed.
+- They can also delete a mission from the list. What is replaced or deleted stays 30 days in a bin on the server. The current mission cannot be deleted or replaced.
+- The DCS Server tab opens to squadron leaders and their deputies who have access to the Command Center; they see the status and the missions, not the other controls. The agent must be RRA-V1.13.0 or later, with its "Control the server" box ticked.
+
 **Prepare a mission in Mission Generator**
 - From the sheet of a DCS event, those in charge of the mission (who created the event, squadron leaders and their deputies, administrators) open Mission Generator with the title, the map, the length and the sign-ups already filled in.
 - They can hand in the mission from Mission Generator: the .miz is kept with the event, 100 MB at most, for 30 days after the mission. Only those in charge see it, download it or remove it.
