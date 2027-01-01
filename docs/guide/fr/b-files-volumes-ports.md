@@ -21,7 +21,7 @@ Dans `/opt/readyroom` ([§4.1](04-get-the-ready-room.md#folder)), à côté du c
 | `readyroom_pgdata` | la base : membres, escadrilles, planning, rapports, réglages | **oui** | les sauvegardes de la Ready Room (`.dump`) |
 | `readyroom_crests` | les écussons des escadrilles et l'emblème de l'escadre | **oui** | les sauvegardes de la Ready Room (`_ecussons.tar.gz`) |
 | `readyroom_debrief_raw` | les dépôts bruts du module Escadre et les fichiers de l'agent | **oui** : rien ne garantit qu'ils existent ailleurs | l'archive du [§11.2](11-backup-and-restore.md#raw-deposits) |
-| `readyroom_depots` | les travaux Mission Plan partagés aux missions, et les photos des points du Route Planner | non : un travail s'efface 30 jours après la mission, et chaque pilote garde son fichier ; une photo s'efface après 180 jours sans être ouverte | — |
+| `readyroom_depots` | les travaux Mission Plan partagés aux missions, les missions (.miz) remises aux responsables (100 Mo au plus chacune), et les photos des points du Route Planner | non : un travail ou une mission s'efface 30 jours après la mission, et chaque pilote garde son fichier ; une photo s'efface après 180 jours sans être ouverte | — |
 | `readyroom_caddy_data` | option A : les certificats de Caddy | non : Caddy les redemande | — |
 | `readyroom_caddy_config` | option A : la configuration de Caddy | non : Caddy la réécrit | — |
 

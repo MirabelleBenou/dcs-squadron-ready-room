@@ -14,6 +14,10 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Prepare a mission in Mission Generator**
+- From the sheet of a DCS event, those in charge of the mission (who created the event, squadron leaders and their deputies, administrators) open Mission Generator with the title, the map, the length and the sign-ups already filled in.
+- They can hand in the mission from Mission Generator: the .miz is kept with the event, 100 MB at most, for 30 days after the mission. Only those in charge see it, download it or remove it.
+
 **Join a squadron from Discord**
 - Command Center, Squadrons: open a squadron and members take its Discord role themselves, from a message posted by the bot or with `/readyroom`. They can join several squadrons and leave one at any time. Off by default.
 - Needs the "Manage Roles" permission for the bot, with its role above the squadrons' roles. A role that carries sensitive Discord permissions or Command Center rights cannot be opened.
