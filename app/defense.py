@@ -18,7 +18,7 @@ import os
 import re
 import sys
 from collections.abc import Iterable
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
@@ -247,6 +247,9 @@ PLAFOND_CALQUE = 1_048_576  # 1 Mio
 PLAFOND_IMAGE = 8_388_608  # 8 Mio
 # Lot « Le dépôt par occurrence » : le fichier de travail qu'un inscrit donne à une mission (10 Mio).
 PLAFOND_DEPOT_TRAVAIL = 10 * 1024 * 1024
+# Lot « Préparer dans Mission Generator » : le `.miz` qu'un responsable remet à une mission (100 Mio), au seul
+# `POST …/depots?kind=mission`.
+PLAFOND_DEPOT_MISSION = 100 * 1024 * 1024
 # Lot « Les photos des points » : le JPEG brut qu'un membre joint à un point (`POST /api/photos`, chemin exact) : 2 Mio.
 PLAFOND_PHOTO = 2_097_152  # 2 Mio
 _CHEMIN_PHOTOS = "/api/photos"
@@ -276,7 +279,17 @@ _MOTIF_REMPLACER_DEPOT = re.compile(r"/api/depots/[0-9a-fA-F-]{32,36}")
 _METHODES_SANS_CORPS = ("GET", "HEAD", "OPTIONS")
 
 
-def plafond_du_corps(chemin: str) -> int:
+def depot_de_mission(methode: str, chemin: str, requete: bytes) -> bool:
+    """Lot « Préparer dans Mission Generator » : la requête est-elle le dépôt d'une mission ? `POST` sur le chemin
+    exact du dépôt, et `kind` présent une seule fois avec la valeur exacte `mission`. La requête se lit comme
+    Starlette la lit (`parse_qsl`, valeurs vides gardées) : la garde et la route voient le même `kind`."""
+    if methode != "POST" or not _MOTIF_DEPOT_TRAVAIL.fullmatch(chemin):
+        return False
+    paires = parse_qsl(requete.decode("latin-1"), keep_blank_values=True)
+    return [valeur for cle, valeur in paires if cle == "kind"] == ["mission"]
+
+
+def plafond_du_corps(chemin: str, methode: str = "", requete: bytes = b"") -> int:
     """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 1 Mio à celle de son calque Battleground,
     8 Mio à celle de ses images (`/api/agent/battleground/images`, chemin exact),
     64 Kio au résultat d'un ordre (préfixe `/api/agent/ordres/`, lot « Les ordres à l'agent ») et à l'état du serveur DCS
@@ -285,7 +298,11 @@ def plafond_du_corps(chemin: str) -> int:
     64 Kio à la liste des missions d'une instance (`/api/agent/missions`, chemin exact),
     2 Mio à l'envoi d'une photo (`/api/photos`, chemin exact),
     10 Mio au dépôt d'un travail à une occurrence (un motif : l'évènement et la date varient) et à son remplacement
-    (`/api/depots/<uuid>`), 8 Mio ailleurs."""
+    (`/api/depots/<uuid>`), 8 Mio ailleurs.
+    Lot « Préparer dans Mission Generator » : 100 Mio au seul dépôt d'une mission (`depot_de_mission`, qui demande la
+    méthode et la requête ; sans elles, le plafond du chemin)."""
+    if depot_de_mission(methode, chemin, requete):
+        return PLAFOND_DEPOT_MISSION
     if chemin == _CHEMIN_AGENT:
         return PLAFOND_AGENT
     if chemin == _CHEMIN_CALQUE:
@@ -342,11 +359,14 @@ class GardeDuCorps:
             await self.app(scope, receive, send)
             return
         chemin = scope["path"]
-        plafond = plafond_du_corps(chemin)
+        requete = scope.get("query_string", b"")
+        plafond = plafond_du_corps(chemin, scope["method"], requete)
+        # Lot « Préparer dans Mission Generator » : le dépôt d'une mission dit son plafond, la garde décidant avant la route.
+        refus = "Fichier de plus de 100 Mio" if depot_de_mission(scope["method"], chemin, requete) else None
         annonce = Headers(scope=scope).get("content-length")
         # Addendum 4 (C) : `re.fullmatch`, pas `isdigit()` (qui admet « ² » et lèverait une erreur).
         if annonce is not None and re.fullmatch(r"[0-9]+", annonce.strip()) and int(annonce) > plafond:
-            await self._trop_gros()(scope, receive, send)
+            await self._trop_gros(refus)(scope, receive, send)
             return
         if not chemin_machine(chemin) and "id" not in (scope.get("session") or {}):
             await JSONResponse({"detail": "Non authentifié"}, status_code=401)(scope, receive, send)
@@ -381,11 +401,11 @@ class GardeDuCorps:
             if not depasse:
                 raise
         if depasse and not reponse_envoyee:
-            await self._trop_gros()(scope, receive, send)
+            await self._trop_gros(refus)(scope, receive, send)
 
     @staticmethod
-    def _trop_gros() -> JSONResponse:
-        return JSONResponse({"detail": "Requête trop volumineuse."}, status_code=413)
+    def _trop_gros(detail: str | None = None) -> JSONResponse:
+        return JSONResponse({"detail": detail or "Requête trop volumineuse."}, status_code=413)
 
 
 # --- R9 : la compression --------------------------------------------------------

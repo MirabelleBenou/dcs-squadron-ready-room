@@ -401,7 +401,7 @@ def _deposer(base, ev, user, corps, kind="travail", nom="Sortie du soir", occ=OC
 
 
 def _liste(base, ev, user, occ=OCC) -> dict:
-    """La réponse entière de la liste : `depots` et `lecteur`."""
+    """La réponse entière de la liste : `depots`, `lecteur` et `responsable`."""
     return asyncio.run(depots.lister_depots(ev.id, occ, user, base))
 
 
@@ -1111,7 +1111,8 @@ def test_responsable_liste_sans_ouvrir(monkeypatch, tmp_path):
 
     # Un administrateur non inscrit : la liste en 200, `lecteur` faux, il retire tout, rien n'est à lui, jamais le contenu.
     rendu = _liste(base, ev, ADMIN)
-    assert set(rendu) == {"depots", "lecteur"} and rendu["lecteur"] is False
+    assert set(rendu) == {"depots", "lecteur", "responsable"} and rendu["lecteur"] is False
+    assert rendu["responsable"] is True   # lot « Préparer dans Mission Generator »
     assert [d["id"] for d in rendu["depots"]] == [d2["id"], d1["id"]]
     assert [d["peut_retirer"] for d in rendu["depots"]] == [True, True]
     assert [d["mien"] for d in rendu["depots"]] == [False, False]

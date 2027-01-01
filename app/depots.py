@@ -27,6 +27,13 @@ Quatre routes, montées sous `/api` à côté de celles des évènements (`app/a
   `/missions/miennes`. Le corps commence par `%PDF-` (422 sinon), rien d'autre n'en est lu ; la lecture le rend en
   `application/pdf` sous son nom ; « Poster sur Discord » le joint au message, au lieu d'un lien.
 
+- lot « Préparer dans Mission Generator » : un `kind` de plus, `mission`, le `.miz` qu'un responsable remet à
+  l'évènement. **Un par responsable et par occurrence**, hors du plafond des 30 et des comptes de `/missions/miennes`.
+  **Lu par les seuls responsables** (`_est_responsable`, inscrits ou non) : pour tout autre, une mission n'existe pas
+  (la liste ne la montre pas, les routes de son identifiant rendent le 404 d'un dépôt inconnu), sauf le retrait par son
+  déposant. 100 Mio au plus ; le corps s'écrit par morceaux dans `_tmp/`, sans connexion à la base pendant la
+  réception ; le fichier se garde tel quel, sans gzip, dans `<id>.miz`, et se lit en pièce jointe, du disque.
+
 Qui : LIT un inscrit `present` ou `maybe` à l'occurrence ; DÉPOSE un `present` ; RETIRE son propre dépôt, ou, s'il
 est responsable, celui de n'importe qui. Les responsables (`_est_responsable`) : le créateur de l'évènement, qui peut
 modifier tout évènement, le chef ou l'adjoint d'une escadrille active, un administrateur -- jamais un invité. Un
@@ -54,6 +61,7 @@ import re
 import time
 import unicodedata
 import uuid
+import zipfile
 import zlib
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -61,13 +69,13 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import discord_droits, taches
+from app import defense, discord_droits, taches
 from app.auth import entrant_sans_role, get_current_user
 from app.capabilities import can_edit_event, est_invite
 from app.config import settings
@@ -89,11 +97,13 @@ FORMAT_PAQUET_V1 = "dcs-flight-package-v1"
 FORMAT_PAQUET_V2 = "dcs-flight-package-v2"
 FORMAT_CALQUE = "dcs-layers-v1"
 FORMAT_BRIEFING = "pdf"
+FORMAT_MISSION = "miz"
 FORMATS = {
     "travail": (FORMAT_TRAVAIL,),
     "paquet": (FORMAT_PAQUET_V1, FORMAT_PAQUET_V2),
     "calque": (FORMAT_CALQUE,),
     "briefing": (FORMAT_BRIEFING,),
+    "mission": (FORMAT_MISSION,),
 }
 # Les `kind` dont un pilote dépose autant qu'il veut (une ligne neuve à chaque dépôt), sous un plafond par occurrence.
 KINDS_MULTIPLES = ("paquet", "calque")
@@ -103,6 +113,12 @@ NOM_MAX = 120
 JOURS_DE_GARDE = 30
 
 _SUFFIXE = ".json.gz"
+# Lot « Préparer dans Mission Generator » : une mission se garde telle quelle, sous son propre suffixe. L'effacement, la
+# liste des fichiers et la purge connaissent les deux.
+_SUFFIXE_MISSION = ".miz"
+_SUFFIXES = (_SUFFIXE, _SUFFIXE_MISSION)
+# Le corps d'une mission s'écrit par paquets d'au plus cette taille (plus un morceau reçu).
+_TAMPON_MISSION = 1024 * 1024
 # Un temporaire de `_tmp/` plus vieux que cela est un reste (processus tombé en route) : la purge l'efface.
 AGE_TEMPORAIRE_S = 24 * 3600
 
@@ -125,24 +141,29 @@ def _depot_dir() -> Path:
     return d
 
 
-def _chemin(depot_id: UUID) -> Path:
-    return _depot_dir() / f"{depot_id}{_SUFFIXE}"
+def _chemin(depot_id: UUID, suffixe: str = _SUFFIXE) -> Path:
+    return _depot_dir() / f"{depot_id}{suffixe}"
+
+
+def _temp_neuf() -> Path:
+    """Un nom de temporaire propre à cette écriture, dans `_tmp/` : deux dépôts concurrents ne se marchent pas dessus.
+    Rien n'est lisible tant que `_finaliser` ne l'a pas renommé."""
+    tmp_dir = _depot_dir() / "_tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    return tmp_dir / f"{uuid.uuid4().hex}.tmp"
 
 
 def _ecrire_temp(compresse: bytes) -> Path:
-    """Les octets compressés dans `_tmp/`, sous un nom propre à cette écriture : deux dépôts concurrents
-    ne se marchent pas dessus. Rien n'est lisible tant que `_finaliser` ne l'a pas renommé."""
-    tmp_dir = _depot_dir() / "_tmp"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    tmp = tmp_dir / f"{uuid.uuid4().hex}.tmp"
+    """Les octets compressés dans `_tmp/`."""
+    tmp = _temp_neuf()
     tmp.write_bytes(compresse)
     return tmp
 
 
-def _finaliser(tmp: Path, depot_id: UUID) -> None:
+def _finaliser(tmp: Path, depot_id: UUID, suffixe: str = _SUFFIXE) -> None:
     """Le renommage atomique (même volume), APRÈS le commit en base : un échec du commit ne laisse
     qu'un temporaire, jamais un fichier sans sa ligne."""
-    os.replace(tmp, _chemin(depot_id))
+    os.replace(tmp, _chemin(depot_id, suffixe))
 
 
 def _lire_fichier(depot_id: UUID) -> tuple[bytes, str] | None:
@@ -168,27 +189,39 @@ def _lire_fichier(depot_id: UUID) -> tuple[bytes, str] | None:
 _HORS_NOM_DE_FICHIER = '/\\:*?"<>|'
 
 
-def _nom_pdf(nom: str) -> str:
-    """Le nom de fichier d'un briefing, à la lecture comme sur Discord : les caractères de contrôle et
+def _nom_de_fichier(nom: str, defaut: str, extension: str) -> str:
+    """Un nom de fichier sûr : les caractères de contrôle et
     `/ \\ : * ? " < > |` deviennent `_`, les espaces et les points de fin tombent, un nom vide devient
-    `briefing`, et `.pdf` s'ajoute s'il n'y est pas déjà (sans tenir compte de la casse)."""
+    `defaut`, et `extension` s'ajoute si elle n'y est pas déjà (sans tenir compte de la casse)."""
     propre = "".join(
         "_" if c in _HORS_NOM_DE_FICHIER or unicodedata.category(c) == "Cc" else c for c in nom
     )
     while propre and (propre[-1] == "." or propre[-1].isspace()):
         propre = propre[:-1]
-    propre = propre or "briefing"
-    return propre if propre.lower().endswith(".pdf") else f"{propre}.pdf"
+    propre = propre or defaut
+    return propre if propre.lower().endswith(extension) else f"{propre}{extension}"
+
+
+def _nom_pdf(nom: str) -> str:
+    """Le nom de fichier d'un briefing, à la lecture comme sur Discord."""
+    return _nom_de_fichier(nom, "briefing", ".pdf")
+
+
+def _nom_miz(nom: str) -> str:
+    """Lot « Préparer dans Mission Generator » : le nom de fichier d'une mission à la lecture."""
+    return _nom_de_fichier(nom, "mission", ".miz")
 
 
 def _effacer_fichier(depot_id: UUID) -> bool:
-    """Efface le fichier d'un dépôt ; faux quand il ne s'efface pas (un fichier déjà absent compte
-    pour effacé)."""
-    try:
-        _chemin(depot_id).unlink(missing_ok=True)
-        return True
-    except OSError:
-        return False
+    """Efface le fichier d'un dépôt, sous l'un ou l'autre suffixe ; faux quand il ne s'efface pas (un fichier déjà
+    absent compte pour effacé)."""
+    efface = True
+    for suffixe in _SUFFIXES:
+        try:
+            _chemin(depot_id, suffixe).unlink(missing_ok=True)
+        except OSError:
+            efface = False
+    return efface
 
 
 # --- Les gardes -----------------------------------------------------------------------------
@@ -256,6 +289,17 @@ async def _depot_ou_404(db: AsyncSession, depot_id: UUID, frais: bool = False) -
     return depot
 
 
+async def _mission_cachee(db: AsyncSession, user: dict, depot: Depot) -> None:
+    """Lot « Préparer dans Mission Generator » : pour qui n'est pas responsable, une mission n'existe pas : le 404 d'un
+    identifiant inconnu. À jouer avant tout autre contrôle (les 404 de l'occurrence compris), pour qu'aucune réponse ne
+    la distingue. Sans effet sur les autres `kind`."""
+    if depot.kind != "mission":
+        return
+    event = await db.get(Event, depot.event_id)
+    if event is None or not await _est_responsable(db, user, event):
+        raise HTTPException(status_code=404, detail="Dépôt introuvable")
+
+
 # --- GET : la liste -------------------------------------------------------------------------
 
 
@@ -268,12 +312,11 @@ async def lister_depots(
 ):
     event, _occ = await _occurrence_ou_404(db, user, event_id, occ_date)
     lecteur = await _etat_de(db, user, event_id, occ_date) in ("present", "maybe")
-    # Ni lecteur ni responsable : 403. Un inscrit qui ne voit que ses travaux ne lit aucun droit de plus.
-    responsable = None
-    if not lecteur:
-        responsable = await _est_responsable(db, user, event)
-        if not responsable:
-            raise HTTPException(status_code=403, detail="Réservé aux inscrits de la mission")
+    # Lot « Préparer dans Mission Generator » : le droit se calcule pour tout lecteur (il décide de ce qui se montre des
+    # missions, et le front en tire le bouton). Ni lecteur ni responsable : 403.
+    responsable = await _est_responsable(db, user, event)
+    if not lecteur and not responsable:
+        raise HTTPException(status_code=403, detail="Réservé aux inscrits de la mission")
     lignes = await db.execute(
         select(Depot, Profile.username, Profile.global_name)
         .join(Profile, Profile.id == Depot.profile_id)
@@ -281,9 +324,8 @@ async def lister_depots(
         .order_by(Depot.updated_at.desc(), Depot.id)
     )
     moi = int(user["id"])
-    lignes = lignes.all()
-    if responsable is None and any(depot.profile_id != moi for depot, _u, _g in lignes):
-        responsable = await _est_responsable(db, user, event)
+    # Une mission ne se montre qu'aux responsables, la leur comprise : ni ligne, ni nom, ni compte pour un autre.
+    lignes = [ligne for ligne in lignes.all() if responsable or ligne[0].kind != "mission"]
     return {
         "depots": [
             {
@@ -297,11 +339,12 @@ async def lister_depots(
                 "taille": depot.taille,
                 "sha256": depot.sha256,
                 "mien": depot.profile_id == moi,
-                "peut_retirer": depot.profile_id == moi or bool(responsable),
+                "peut_retirer": depot.profile_id == moi or responsable,
             }
             for depot, username, global_name in lignes
         ],
         "lecteur": lecteur,
+        "responsable": responsable,
     }
 
 
@@ -327,7 +370,10 @@ async def lire_depot(
     db: AsyncSession = Depends(get_db),
 ):
     depot = await _depot_ou_404(db, depot_id)
+    await _mission_cachee(db, user, depot)
     await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
+    if depot.kind == "mission":   # un responsable, inscrit ou non
+        return await _lire_mission(db, depot)
     await _exiger_lecteur(db, user, depot.event_id, depot.occ_date)
     etag = f'"{depot.sha256}"'
     entetes = {"ETag": etag, "Cache-Control": "private, no-cache"}
@@ -349,6 +395,33 @@ async def lire_depot(
         )
         return Response(content=octets, media_type="application/pdf", headers=entetes)
     return Response(content=octets, media_type="application/json", headers=entetes)
+
+
+async def _lire_mission(db: AsyncSession, depot: Depot) -> Response:
+    """Lot « Préparer dans Mission Generator » : la mission part du disque par morceaux, en pièce jointe, sans cache ni
+    `304`. La session est rendue avant que la réponse parte : un téléchargement lent ne tient aucune connexion."""
+    depot_id, nom = depot.id, depot.nom
+    await db.close()
+    chemin = _chemin(depot_id, _SUFFIXE_MISSION)
+    try:
+        etat = await asyncio.to_thread(chemin.stat)
+    except FileNotFoundError:
+        logger.warning("Dépôt : la ligne existe, son fichier manque")
+        raise HTTPException(status_code=404, detail="Dépôt introuvable")
+    except OSError:
+        logger.warning("Dépôt : son fichier ne se lit pas")
+        raise HTTPException(status_code=404, detail="Dépôt introuvable")
+    return FileResponse(
+        chemin,
+        media_type="application/octet-stream",
+        stat_result=etat,
+        headers={
+            # Le nom s'encode en entier : aucun nom ne peut casser l'en-tête.
+            "Content-Disposition":
+                f"attachment; filename=\"mission.miz\"; filename*=UTF-8''{quote(_nom_miz(nom), safe='')}",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 # --- POST : le dépôt ------------------------------------------------------------------------
@@ -469,6 +542,84 @@ async def _ajouter(
     return depot.id
 
 
+def _ecrire_et_hacher(fichier, empreinte, octets) -> None:
+    """Hors de la boucle d'évènements : un paquet du corps, écrit et compté dans l'empreinte."""
+    fichier.write(octets)
+    empreinte.update(octets)
+
+
+async def _recevoir_mission(request: Request) -> tuple[Path, int, str]:
+    """Lot « Préparer dans Mission Generator » : le corps, écrit par paquets dans un temporaire, jamais tenu entier en
+    mémoire. Rend (temporaire, taille, sha256) ; au moindre échec (client parti, plafond), le temporaire s'efface."""
+    tmp = await asyncio.to_thread(_temp_neuf)
+    empreinte = hashlib.sha256()
+    taille = 0
+    try:
+        with open(tmp, "wb") as fichier:
+            tampon = bytearray()
+            async for morceau in request.stream():
+                taille += len(morceau)
+                if taille > defense.PLAFOND_DEPOT_MISSION:
+                    raise HTTPException(status_code=413, detail="Fichier de plus de 100 Mio")
+                tampon += morceau
+                if len(tampon) >= _TAMPON_MISSION:
+                    await asyncio.to_thread(_ecrire_et_hacher, fichier, empreinte, tampon)
+                    tampon = bytearray()
+            await asyncio.to_thread(_ecrire_et_hacher, fichier, empreinte, tampon)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return tmp, taille, empreinte.hexdigest()
+
+
+def _controler_miz(chemin: Path) -> None:
+    """Une mission DCS : une archive zip qui s'ouvre et porte une entrée `mission` à sa racine. La table de l'archive
+    suffit : rien n'est extrait, décompressé ni exécuté."""
+    try:
+        with zipfile.ZipFile(chemin) as archive:
+            archive.getinfo("mission")
+    except Exception:   # quoi que la table d'un fichier abîmé lève, ce n'est pas une mission
+        raise HTTPException(status_code=422, detail="Le fichier n'est pas une mission DCS (.miz)")
+
+
+async def _exiger_responsable(db: AsyncSession, user: dict, event: Event) -> None:
+    if not await _est_responsable(db, user, event):
+        raise HTTPException(status_code=403, detail="Réservé aux responsables de la mission")
+
+
+async def _deposer_mission(
+    request: Request, db: AsyncSession, user: dict, event: Event, occ_date: date, nom: str,
+) -> JSONResponse:
+    """Lot « Préparer dans Mission Generator » : le dépôt d'une mission, après les deux 404 de l'occurrence. Le droit,
+    puis le nom ; la session est rendue ; le corps se reçoit et se contrôle ; l'occurrence et le droit se relisent avant
+    la ligne ; le fichier est renommé après le commit."""
+    await _exiger_responsable(db, user, event)
+    nom = nom.strip()
+    if not nom or len(nom) > NOM_MAX:
+        raise HTTPException(status_code=422, detail=f"Le nom doit faire de 1 à {NOM_MAX} caractères")
+    event_id, profile_id = event.id, int(user["id"])
+    # Aucune connexion à la base n'est tenue pendant la réception.
+    await db.close()
+    tmp, taille, sha256 = await _recevoir_mission(request)
+    try:
+        await asyncio.to_thread(_controler_miz, tmp)
+        async with _verrou(event_id, occ_date, profile_id):
+            # L'envoi a pu durer : les rôles du profil se relisent, puis l'occurrence et le droit.
+            profil = await db.get(Profile, profile_id, populate_existing=True)
+            relu = {**user, "roles": list((profil and profil.roles_snapshot) or [])}
+            event, _occ = await _occurrence_ou_404(db, relu, event_id, occ_date)
+            await _exiger_responsable(db, relu, event)
+            depot_id, creee = await _enregistrer(
+                db, event_id, occ_date, profile_id, "mission", nom, FORMAT_MISSION, taille, sha256
+            )
+            await asyncio.to_thread(_finaliser, tmp, depot_id, _SUFFIXE_MISSION)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    publish_invalidate("depots", str(event_id), occ_date.isoformat())
+    return JSONResponse({"id": str(depot_id), "sha256": sha256}, status_code=201 if creee else 200)
+
+
 @router.post("/events/{event_id}/occurrences/{occ_date}/depots")
 async def deposer(
     request: Request,
@@ -479,7 +630,9 @@ async def deposer(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await _occurrence_ou_404(db, user, event_id, occ_date)
+    event, _occ = await _occurrence_ou_404(db, user, event_id, occ_date)
+    if kind == "mission":   # ses droits et sa réception sont les siens : être présent n'est ni requis ni suffisant
+        return await _deposer_mission(request, db, user, event, occ_date, nom)
     if await _etat_de(db, user, event_id, occ_date) != "present":
         raise HTTPException(status_code=403, detail="Réservé aux présents de la mission")
     if kind not in FORMATS:
@@ -533,7 +686,10 @@ async def remplacer_depot(
     dépôt (tout `kind`) : même `id`, mêmes contrôles du corps qu'au dépôt selon le `kind` du dépôt, `nom` facultatif
     (absent : le nom gardé). Ni un responsable ni un administrateur ne remplacent le dépôt d'un autre."""
     depot = await _depot_ou_404(db, depot_id)
+    await _mission_cachee(db, user, depot)
     await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
+    if depot.kind == "mission":
+        raise HTTPException(status_code=422, detail="Une mission se remplace par un nouveau dépôt")
     if depot.profile_id != int(user["id"]):
         raise HTTPException(status_code=403, detail="Réservé au déposant")
     if await _etat_de(db, user, depot.event_id, depot.occ_date) != "present":
@@ -583,6 +739,10 @@ async def retirer_depot(
     db: AsyncSession = Depends(get_db),
 ):
     depot = await _depot_ou_404(db, depot_id)
+    # Lot « Préparer dans Mission Generator » : son déposant retire toujours sa mission ; pour tout autre non-responsable,
+    # elle n'existe pas.
+    if depot.profile_id != int(user["id"]):
+        await _mission_cachee(db, user, depot)
     event, _occ = await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
     # Le déposant, ou un responsable de la mission (lot « Supprimer un partage »).
     if depot.profile_id != int(user["id"]) and not await _est_responsable(db, user, event):
@@ -721,6 +881,7 @@ async def _exiger_deposant(db: AsyncSession, user: dict, depot_id: UUID) -> tupl
     """L'ordre de `retirer_depot` : le dépôt, les deux 404 de l'occurrence, puis le déposant (403, le même texte,
     même pour un administrateur). Rend (dépôt, évènement, occurrence)."""
     depot = await _depot_ou_404(db, depot_id)
+    await _mission_cachee(db, user, depot)
     event, occ = await _occurrence_ou_404(db, user, depot.event_id, depot.occ_date)
     if depot.profile_id != int(user["id"]):
         raise HTTPException(status_code=403, detail="Réservé à celui qui a déposé ce travail")
@@ -986,13 +1147,15 @@ async def mes_missions(
 
 
 def _fichiers_des_depots() -> list[tuple[UUID, Path]]:
-    """Les fichiers `<uuid>.json.gz` du répertoire ; `_tmp/` et tout ce qui n'a pas ce nom sont ignorés."""
+    """Les fichiers `<uuid>.json.gz` et `<uuid>.miz` du répertoire ; `_tmp/` et tout ce qui n'a pas ce nom sont
+    ignorés."""
     trouves = []
     for chemin in _depot_dir().iterdir():
-        if not chemin.is_file() or not chemin.name.endswith(_SUFFIXE):
+        suffixe = next((s for s in _SUFFIXES if chemin.name.endswith(s)), None)
+        if suffixe is None or not chemin.is_file():
             continue
         try:
-            trouves.append((UUID(chemin.name[: -len(_SUFFIXE)]), chemin))
+            trouves.append((UUID(chemin.name[: -len(suffixe)]), chemin))
         except ValueError:
             continue
     return trouves

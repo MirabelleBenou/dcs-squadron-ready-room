@@ -1015,16 +1015,19 @@ class Depot(Base):
     jamais en base. `kind` : la nature du dépôt (`travail`, le fichier de travail de Mission Plan ;
     lot « Le partage de Mission Map, côté serveur » (rr-v1.2.0+17, migration 0061) : `paquet`, un paquet de vol, et
     `calque`, un jeu de calques, plusieurs par pilote ; lot « Le briefing PDF d'un évènement », migration 0072 :
-    `briefing`, le PDF du Briefing Generator, un par pilote) ; `nom` : le nom que le déposant
+    `briefing`, le PDF du Briefing Generator, un par pilote ; lot « Préparer dans Mission Generator », migration 0077 :
+    `mission`, le `.miz` qu'un responsable remet à l'évènement, lu par les seuls responsables, un par responsable) ;
+    `nom` : le nom que le déposant
     donne à son travail ; `format` : l'identifiant de format lu dans le fichier ; `taille` : les
     octets reçus ; `sha256` : leur empreinte. Un seul `travail` par pilote et par occurrence
-    (`ux_depot_travail_pilote`), un seul `briefing` de même (`ux_depot_briefing_pilote`) ; autant de `paquet` et de
+    (`ux_depot_travail_pilote`), un seul `briefing` de même (`ux_depot_briefing_pilote`), une seule `mission`
+    (`ux_depot_mission_pilote`) ; autant de `paquet` et de
     `calque` que le plafond de l'occurrence en admet. La ligne tombe avec l'évènement (`ON DELETE CASCADE`) ; son
     fichier, que la cascade ne voit pas, est effacé par la purge quotidienne."""
 
     __tablename__ = "depot"
     __table_args__ = (
-        CheckConstraint("kind IN ('travail', 'paquet', 'calque', 'briefing')", name="ck_depot_kind"),
+        CheckConstraint("kind IN ('travail', 'paquet', 'calque', 'briefing', 'mission')", name="ck_depot_kind"),
         Index("ix_depot_event_occ", "event_id", "occ_date"),
         Index(
             "ux_depot_travail_pilote",
@@ -1041,6 +1044,14 @@ class Depot(Base):
             "profile_id",
             unique=True,
             postgresql_where=text("kind = 'briefing'"),
+        ),
+        Index(
+            "ux_depot_mission_pilote",
+            "event_id",
+            "occ_date",
+            "profile_id",
+            unique=True,
+            postgresql_where=text("kind = 'mission'"),
         ),
     )
 
