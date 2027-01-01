@@ -10,9 +10,12 @@ Aucun nom de mission dans les logs. L'heure est celle de `agent_ordres._maintena
 """
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
+from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select
@@ -20,6 +23,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent_etat, agent_ordres, langue
+from app.config import settings
 from app.models import AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentServeur
 
 FORMAT = 1
@@ -31,6 +35,7 @@ ECART_DEPUIS = agent_etat.ECART_DEPUIS
 GESTIONNAIRE_BOT = "dcsserverbot"      # lot « rr-v2.0.1+47 » : ce bot tient la liste des missions du serveur
 
 _FORME_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+logger = logging.getLogger(__name__)
 
 # Les états de l'instance qui se prêtent à chaque ordre.
 _ETATS_PERMIS = {
@@ -39,6 +44,9 @@ _ETATS_PERMIS = {
     "mission-arreter": ("en-cours", "en-pause"),
     "mission-pause": ("en-cours",),
     "mission-reprendre": ("en-pause",),
+    # Lot « rr-v2.0.1+47 » : les mêmes états que pour charger.
+    "mission-deposer": ("en-cours", "en-pause", "mission-arretee"),
+    "mission-supprimer": ("en-cours", "en-pause", "mission-arretee"),
 }
 _SANS_PREAVIS = ("mission-pause", "mission-reprendre")
 # La clé de `langue.TEXTES` du préavis de chaque ordre qui peut en porter un.
@@ -249,13 +257,10 @@ async def preparer_la_regle(
     return {"instance": vue["cle"], "instance_nom": (vue.get("nom") or vue["cle"])[:NOM_MAX], "regle": regle}
 
 
-async def preparer(
-    db: AsyncSession, jeton: AgentJeton | None, type_: str, *, instance, mission, attendue,
-    attendue_depuis: datetime | None, preavis_s: int, demandee, maintenant: datetime,
-) -> dict:
-    """Vérifie, dans l'ordre, qu'un des cinq ordres qui agissent peut se poser (le premier refus arrête), et rend les
-    colonnes à écrire : elles viennent de l'App (dernier état, liste des missions), jamais du corps. L'appelant tient
-    `verrouiller_emission`."""
+async def _instance_prete(db: AsyncSession, jeton: AgentJeton | None, type_: str, instance, maintenant: datetime) -> dict:
+    """Les refus communs à tout ordre qui porte sur les missions d'une instance, dans l'ordre : jeton, pilotage, type
+    annoncé, serveur joignable, instance connue, instance prête, ordre en cours (sauf pour un dépôt, qui n'occupe pas
+    l'instance), état. Rend l'instance telle que l'écran la lit. L'appelant tient `verrouiller_emission`."""
     verifier_le_jeton(jeton, type_)
     etat, vue = await _instance_recue(db, jeton, instance, maintenant)
     # Lot « La pause automatique » : la même lecture que l'écran, ordres faits compris.
@@ -264,11 +269,27 @@ async def preparer(
     vue, _ = agent_etat.apres_les_ordres(vue, faits, recu_le, agent_ordres._aware(etat.vu_le))
     if vue.get("pilotable") is not True:
         raise _refus(409, "Instance pas prête : attend la prochaine mission.")
-    actifs = await agent_ordres.actifs_de_mission(db, maintenant, jeton.serveur_id)
-    if any(o.instance == vue["cle"] and o.type in agent_ordres.TYPES_AGIR for o in actifs):
-        raise _refus(409, "Un ordre est déjà en cours sur cette instance.")
+    if type_ != agent_ordres.TYPE_DEPOSER:
+        actifs = await agent_ordres.actifs_de_mission(db, maintenant, jeton.serveur_id)
+        if any(o.instance == vue["cle"] and o.type in agent_ordres.TYPES_OCCUPANTS for o in actifs):
+            raise _refus(409, "Un ordre est déjà en cours sur cette instance.")
     if vue["etat"] not in _ETATS_PERMIS[type_]:
         raise _refus(409, "Impossible dans l'état actuel de l'instance.")
+    return vue
+
+
+def _nom_d_instance(vue: dict) -> str:
+    return (vue.get("nom") or vue["cle"])[:NOM_MAX]
+
+
+async def preparer(
+    db: AsyncSession, jeton: AgentJeton | None, type_: str, *, instance, mission, attendue,
+    attendue_depuis: datetime | None, preavis_s: int, demandee, maintenant: datetime,
+) -> dict:
+    """Vérifie, dans l'ordre, qu'un des cinq ordres qui agissent peut se poser (le premier refus arrête), et rend les
+    colonnes à écrire : elles viennent de l'App (dernier état, liste des missions), jamais du corps. L'appelant tient
+    `verrouiller_emission`."""
+    vue = await _instance_prete(db, jeton, type_, instance, maintenant)
     en_cours, depuis = vue.get("mission"), vue.get("depuis")
     depuis = datetime.fromisoformat(depuis) if en_cours is not None and depuis is not None else None
     if attendue != en_cours or (
@@ -283,7 +304,7 @@ async def preparer(
             raise _refus(409, "Mission introuvable.")
     return {
         "instance": vue["cle"],
-        "instance_nom": (vue.get("nom") or vue["cle"])[:NOM_MAX],
+        "instance_nom": _nom_d_instance(vue),
         "mission": mission if type_ == "mission-charger" else None,
         "mission_nom": mission_nom,
         "attendue": en_cours,
@@ -291,6 +312,120 @@ async def preparer(
         "preavis_s": preavis_s,
         "preavis_texte": texte_du_preavis(type_, preavis_s, demandee, mission_nom),
     }
+
+
+# --- Déposer et supprimer -----------------------------------------------------------------------------------------------------
+# Lot « rr-v2.0.1+47 » : changer les missions du serveur. Le nom d'un fichier déposé ne se réécrit jamais : admis tel quel,
+# ou refusé. L'App garde le fichier (`DEPOT_STORAGE_DIR/_serveur/<id de l'ordre>.miz`) le temps que l'agent le prenne.
+
+NOM_FICHIER_MIN = 5
+_INTERDITS = re.compile(r'[<>:"/\\|?*]')
+_RESERVES = re.compile(r"(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[0-9¹²³]) *(\.|\Z)", re.IGNORECASE)
+DOSSIER_FICHIERS = "_serveur"
+FICHIER_GARDE = timedelta(hours=24)
+
+
+def nom_de_fichier_admis(nom: str) -> bool:
+    """5 à 100 caractères, fini par `.miz` (casse libre), sans caractère de contrôle ni `< > : " / \\ | ? *`, et pas un nom
+    réservé de Windows."""
+    return (
+        NOM_FICHIER_MIN <= len(nom) <= NOM_MAX
+        and nom.lower().endswith(".miz")
+        and not _INTERDITS.search(nom)
+        and not any(unicodedata.category(c) in ("Cc", "Cs") for c in nom)
+        and not _RESERVES.match(nom)
+    )
+
+
+def nom_compare(nom: str) -> str:
+    """La forme sous laquelle deux noms de mission se comparent : NFC, sans la casse. `commandSrvNomCompare` du Centre."""
+    return unicodedata.normalize("NFC", nom).lower()
+
+
+def _meme_mission(nom_de_la_liste: str, fichier: str) -> bool:
+    """L'agent envoie ses noms sans `.miz` : l'extension du fichier déposé se retire avant de comparer."""
+    return nom_compare(nom_de_la_liste) == nom_compare(fichier[: -len(".miz")])
+
+
+async def preparer_le_depot(
+    db: AsyncSession, jeton: AgentJeton | None, *, instance, nom: str, remplacer: str | None, maintenant: datetime
+) -> dict:
+    """Vérifie, dans l'ordre, qu'un dépôt du fichier `nom` peut se poser, et rend les colonnes à écrire (ni la taille ni le
+    sha256, que donne la réception). Un seul dépôt actif par instance. L'appelant tient `verrouiller_emission` quand il
+    écrit."""
+    vue = await _instance_prete(db, jeton, agent_ordres.TYPE_DEPOSER, instance, maintenant)
+    actifs = await agent_ordres.actifs_de_mission(
+        db, maintenant, jeton.serveur_id, types=(agent_ordres.TYPE_DEPOSER,)
+    )
+    if any(o.instance == vue["cle"] for o in actifs):
+        raise _refus(409, "Un dépôt est déjà en cours sur cette instance.")
+    liste = await lire(db, jeton.id, vue["cle"])
+    missions = liste.missions if liste else []
+    if remplacer is None:
+        if any(_meme_mission(m["nom"], nom) for m in missions):
+            raise _refus(409, "Cette mission existe déjà sur le serveur.")
+    else:
+        if liste is not None and remplacer == liste.en_cours:
+            raise _refus(409, "Mission en cours.")
+        if not any(m["id"] == remplacer and _meme_mission(m["nom"], nom) for m in missions):
+            raise _refus(409, "Mission introuvable.")
+    return {
+        "instance": vue["cle"], "instance_nom": _nom_d_instance(vue), "mission_nom": nom, "remplacer": remplacer,
+    }
+
+
+async def preparer_la_suppression(
+    db: AsyncSession, jeton: AgentJeton | None, *, instance, mission, maintenant: datetime
+) -> dict:
+    """Vérifie, dans l'ordre, qu'un `mission-supprimer` peut se poser, et rend les colonnes à écrire. L'appelant tient
+    `verrouiller_emission`."""
+    vue = await _instance_prete(db, jeton, agent_ordres.TYPE_SUPPRIMER, instance, maintenant)
+    liste = await lire(db, jeton.id, vue["cle"])
+    trouvee = next((m for m in liste.missions if m["id"] == mission), None) if liste else None
+    if trouvee is None:
+        raise _refus(409, "Mission introuvable.")
+    if mission == liste.en_cours:
+        raise _refus(409, "Mission en cours.")
+    if liste.gestionnaire == GESTIONNAIRE_BOT:
+        raise _refus(409, "Liste gérée par DCSServerBot.")
+    return {"instance": vue["cle"], "instance_nom": _nom_d_instance(vue), "mission": mission, "mission_nom": trouvee["nom"]}
+
+
+def chemin_du_fichier(ordre_id: str) -> Path:
+    """Le fichier d'un dépôt, sous un dossier que la purge des dépôts ne lit pas."""
+    return Path(settings.DEPOT_STORAGE_DIR) / DOSSIER_FICHIERS / f"{ordre_id}.miz"
+
+
+def _fichiers_poses() -> list[Path]:
+    dossier = Path(settings.DEPOT_STORAGE_DIR) / DOSSIER_FICHIERS
+    return [f for f in dossier.iterdir() if f.is_file()] if dossier.is_dir() else []
+
+
+async def effacer_les_fichiers(db: AsyncSession) -> None:
+    """La seule fonction qui efface un fichier de dépôt : ne reste que celui d'un ordre actif de moins de 24 h. Appelée
+    après le résultat d'un ordre, à chaque dépôt, quand un jeton est révoqué ou remplacé, et au passage quotidien. Sous
+    `verrouiller_emission`, que prend aussi le dépôt pour poser son fichier et son ordre : jamais le fichier d'un ordre pas
+    encore validé. Sans fichier, la base n'est pas lue ; avec, la transaction se clôt ici. Jamais fatale."""
+    try:
+        fichiers = await asyncio.to_thread(_fichiers_poses)
+        if not fichiers:
+            return
+        from app.agent import verrouiller_emission      # local : `app.agent` importe ce module
+
+        await verrouiller_emission(db)
+        maintenant = agent_ordres._maintenant()
+        actifs = await agent_ordres.actifs_de_mission(db, maintenant, types=(agent_ordres.TYPE_DEPOSER,))
+        gardes = {
+            chemin_du_fichier(o.id).name for o in actifs
+            if maintenant - agent_ordres._aware(o.emis_le) < FICHIER_GARDE
+        }
+        for fichier in fichiers:
+            if fichier.name not in gardes:
+                fichier.unlink(missing_ok=True)
+        await db.commit()
+    except Exception:
+        logger.exception("Effacement des fichiers de dépôt : erreur non bloquante")
+        await db.rollback()
 
 
 async def annuler(
@@ -339,7 +474,8 @@ async def objet_de_l_ordre(db: AsyncSession, serveur: AgentServeur, type_: str, 
 
 async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, AgentJeton], maintenant: datetime) -> dict:
     """Ajoute à chaque instance de la vue `etat` (`agent_etat.vue`) `missions` (`{"n", "change_le", "gestionnaire"}`, nul
-    sans liste ou quand le serveur ne se pilote pas), `ordre`, l'ordre actif parmi les cinq qui agissent (nul sinon), et
+    sans liste ou quand le serveur ne se pilote pas), `ordre`, l'ordre actif parmi ceux qui occupent l'instance (les cinq qui
+    agissent et, lot « rr-v2.0.1+47 », la suppression ; nul sinon), `depot_ordre`, le dépôt actif (nul sinon), et
     `pause_auto_ordre`, le `pause-auto` actif le plus récent (`{"id", "regle", "remis_le"}`, nul sinon). `jetons` : le jeton
     actif de chaque serveur. Une requête pour les listes, une pour les ordres, quel que soit le nombre d'instances."""
     pilotes = [j.id for j in jetons.values() if j.pilotage_serveur is True]
@@ -350,10 +486,11 @@ async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, Agent
         ).scalars().all()
     }
     actifs = await agent_ordres.actifs_de_mission(db, maintenant, types=agent_ordres.TYPES_BREFS)
+    depots = {(o.serveur_id, o.instance): o for o in actifs if o.type == agent_ordres.TYPE_DEPOSER}
     regles = {(o.serveur_id, o.instance): o for o in actifs if o.type == agent_ordres.TYPE_PAUSE_AUTO}
     annules = {o.annule for o in actifs if o.type == agent_ordres.TYPE_ANNULER}
     # Du plus ancien au plus récent : le dernier l'emporte.
-    ordres = {(o.serveur_id, o.instance): o for o in actifs if o.type in agent_ordres.TYPES_AGIR}
+    ordres = {(o.serveur_id, o.instance): o for o in actifs if o.type in agent_ordres.TYPES_OCCUPANTS}
     for serveur in etat["serveurs"]:
         jeton = jetons.get(serveur["id"])
         for instance in serveur["instances"]:
@@ -372,6 +509,16 @@ async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, Agent
                 "emis_le": agent_ordres._iso(o.emis_le),
                 "remis_le": agent_ordres._iso(o.remis_le),
                 "annulation": o.id in annules,
+            }
+            d = depots.get((serveur["id"], instance["cle"]))      # lot « rr-v2.0.1+47 »
+            instance["depot_ordre"] = None if d is None else {
+                "id": d.id,
+                "nom": d.mission_nom,
+                "octets": d.octets,
+                "remplace": d.remplacer is not None,
+                "etape": d.etape,
+                "emis_le": agent_ordres._iso(d.emis_le),
+                "remis_le": agent_ordres._iso(d.remis_le),
             }
             r = regles.get((serveur["id"], instance["cle"]))
             instance["pause_auto_ordre"] = None if r is None else {

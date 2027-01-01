@@ -129,7 +129,8 @@ def test_commande_dcs_et_enregistrement(monkeypatch):
     # Discord ne pose ni le diagnostic, ni les ordres de mission, ni (avant : il le posait) `agent-version`.
     # Lot « La pause automatique » : ni le réglage de la pause, qui se règle au Centre.
     assert set(agent_discord.SOUS_COMMANDES.values()) == (
-        set(agent_ordres.TYPES) - {"diagnostic", "agent-version", "pause-auto"} - set(agent_ordres.TYPES_MISSION))
+        set(agent_ordres.TYPES) - {"diagnostic", "agent-version", "pause-auto"} - set(agent_ordres.TYPES_MISSION)
+        - {agent_ordres.TYPE_DEPOSER})      # lot « rr-v2.0.1+47 » : Discord ne dépose pas
     assert [o["description"] for o in c["options"]] == [
         "DCS server status", "Control the server's missions", "Send .rrlog files", "Check for updates",
         "Agent version, by instance"]      # avant : "Read the agent version"

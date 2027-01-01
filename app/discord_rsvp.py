@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent_discord, agent_discord_missions, connexion_secours, discord_etat, discord_notify, rejoindre, taches
 from app import squadron as squadron_module
+from app.agent_missions import effacer_les_fichiers
 from app.auth import _app_access_role_ids, acces_serveur_ouvert
 from app.capabilities import has_capability
 from app.config import settings
@@ -1058,6 +1059,12 @@ async def boucle_quotidienne() -> None:
                 await purger_depots(db, datetime.now(fuseau_reference()).date())
         except Exception:
             logger.exception("Purge des dépôts : erreur non bloquante")
+        # Lot « rr-v2.0.1+47 » : les fichiers des dépôts au serveur DCS que plus aucun ordre actif n'attend.
+        try:
+            async with AsyncSessionLocal() as db:
+                await effacer_les_fichiers(db)
+        except Exception:
+            logger.exception("Fichiers des dépôts au serveur : erreur non bloquante")
         # Lot « Les photos des points » : la purge des photos que personne n'a ouvertes, son propre `try`.
         try:
             await asyncio.to_thread(purger_photos)

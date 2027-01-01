@@ -1449,3 +1449,16 @@ def test_apres_charger_le_menu_propose_l_ancienne_et_plus_la_neuve(banc):
     [apres] = menus(commande(banc.db))
     libelles_apres = [o["label"] for o in apres["options"]]
     assert neuve["nom"] not in libelles_apres and MISSION in libelles_apres
+
+
+def test_une_suppression_en_cours_se_voit_sans_annulation(banc):
+    """Lot « rr-v2.0.1+47 » : une suppression occupe l'instance -- le panneau la montre, sans « Annuler l'ordre »."""
+    une_instance(banc)
+    banc.db.ordres.append(AgentOrdre(
+        id="3f1c0b1e-0000-4000-8000-000000000047", serveur_id=1, type="mission-supprimer", etat="pose", emis_le=T0,
+        par_id=ADMIN["id"], par_nom="Kestrel", source="centre", instance="DCS.server1",
+        instance_nom="Campagne Caucase", mission="m-2", mission_nom="Kobuleti CAS"))
+    rep = commande(banc.db)
+    assert lignes(rep) == ["**Campagne Caucase**", "Suppression : en attente de l'agent."]
+    assert libelles(rep) == ["Actualiser"] and menus(rep) == []
+    assert lignes(commande(banc.db, locale="en-US"))[1].startswith("Deletion")

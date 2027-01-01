@@ -525,7 +525,8 @@ def test_un_jeton_qui_part_refuse_les_ordres_de_mission_poses(banc, geste, detai
     banc.horloge["t"] = T0 + SEC
     avant = agent_ordres.generation_rendu()
     nouveau = geste_sur_le_jeton(banc, geste)
-    assert [(o.etat, o.rendu_le, o.detail) for o in missions] == [("refuse", T0 + SEC, detail)] * 6
+    assert [(o.etat, o.rendu_le, o.detail) for o in missions] == [
+        ("refuse", T0 + SEC, detail)] * len(agent_ordres.TYPES_MISSION)
     assert agent_ordres.generation_rendu() == avant + 1
     assert (remis.etat, remis.rendu_le, remis.detail) == ("remis", None, None)
     assert [o.etat for o in autres] == ["pose"] * 4 and ailleurs.etat == "pose"

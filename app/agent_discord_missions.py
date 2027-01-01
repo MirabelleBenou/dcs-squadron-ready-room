@@ -235,9 +235,10 @@ async def _lire(db: AsyncSession) -> _Monde:
 
 
 async def _ordre_actif(db: AsyncSession, monde: _Monde, serveur_id: int, cle: str) -> AgentOrdre | None:
-    """L'ordre actif de l'instance, parmi les cinq qui agissent ; le plus récent l'emporte."""
+    """L'ordre actif de l'instance, parmi ceux qui l'occupent (les cinq qui agissent et, lot « rr-v2.0.1+47 », la
+    suppression) ; le plus récent l'emporte."""
     actifs = await agent_ordres.actifs_de_mission(db, monde.maintenant, serveur_id)
-    ordres = [o for o in actifs if o.type in agent_ordres.TYPES_AGIR and o.instance == cle]
+    ordres = [o for o in actifs if o.type in agent_ordres.TYPES_OCCUPANTS and o.instance == cle]
     return ordres[-1] if ordres else None
 
 
@@ -340,7 +341,8 @@ async def _vue_ordre(
     empreinte = _empreinte(ordre.instance)
     boutons = []
     if (
-        not _barre(jeton) and not annulation
+        ordre.type != agent_ordres.TYPE_SUPPRIMER       # lot « rr-v2.0.1+47 » : elle ne s'annule pas
+        and not _barre(jeton) and not annulation
         and (ordre.remis_le is None or (ordre.preavis_s and ordre.etape != "chargement"))
         and (ordre.remis_le is None or agent_ordres.annonce(jeton, agent_ordres.TYPE_ANNULER))
     ):

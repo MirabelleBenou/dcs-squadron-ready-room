@@ -64,7 +64,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1257,7 +1257,57 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
             await _noter_le_resultat_de_maj(db, jeton_id, detail, ordre.remis_le, maintenant)
     await db.commit()
     agent_ordres.signaler_rendu()   # rr-v1.3.0+61 : le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
+    await agent_missions.effacer_les_fichiers(db)   # lot « rr-v2.0.1+47 » : le fichier d'un dépôt rendu
     return JSONResponse({"ok": True})
+
+
+# --- Le fichier d'un dépôt ----------------------------------------------------------------
+# Lot « rr-v2.0.1+47 » : le `.miz` d'un `mission-deposer`, que l'agent lit jusqu'à en rendre le résultat.
+
+_PAQUET_FICHIER = 1_048_576      # les octets lus d'un coup
+
+
+@router.get("/missions/fichiers/{id}")
+async def donner_le_fichier(request: Request, db: AsyncSession = Depends(get_db)):
+    """Le fichier d'un `mission-deposer` actif du serveur de ce jeton, autant de fois qu'il est demandé jusqu'au résultat.
+    `401` sans jeton accepté ; `404` pour un ordre inconnu, d'un autre serveur, d'un autre type, clos, ou sans fichier.
+    `200` : `application/octet-stream`, `Content-Length` exact, `Cache-Control: no-store`, ni redirection ni compression. La
+    connexion à la base est rendue avant que les octets partent ; le fichier, ouvert ici, se lit jusqu'au bout même effacé
+    entre-temps."""
+    jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
+    if jeton_id is None:
+        return _refus_jeton()
+    serveur_id = await _serveur_du_jeton(db, jeton_id)
+    if serveur_id is None:
+        return _refus_jeton()
+    ordre_id = request.path_params["id"]
+    ordre = None
+    if re.fullmatch(r"[A-Za-z0-9-]{1,64}", ordre_id):      # un identifiant hors forme est inconnu, sans requête
+        ordre = await agent_ordres.ordre_du_serveur(db, ordre_id, serveur_id)
+    if (
+        ordre is None or ordre.type != agent_ordres.TYPE_DEPOSER
+        or agent_ordres.etat_affiche(ordre, agent_ordres._maintenant()) not in ("pose", "remis")
+    ):
+        return _refus(404, "Fichier introuvable.")
+    chemin = agent_missions.chemin_du_fichier(ordre_id)
+    try:
+        fichier = await asyncio.to_thread(open, chemin, "rb")
+    except FileNotFoundError:
+        return _refus(404, "Fichier introuvable.")
+    taille = os.fstat(fichier.fileno()).st_size
+    await db.close()
+
+    async def _octets():
+        try:
+            while paquet := await asyncio.to_thread(fichier.read, _PAQUET_FICHIER):
+                yield paquet
+        finally:
+            fichier.close()
+
+    return StreamingResponse(
+        _octets(), media_type="application/octet-stream",
+        headers={"Content-Length": str(taille), "Cache-Control": "no-store"},
+    )
 
 
 # --- L'état du serveur DCS --------------------------------------------------------------

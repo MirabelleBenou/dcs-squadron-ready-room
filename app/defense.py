@@ -253,6 +253,9 @@ PLAFOND_DEPOT_MISSION = 100 * 1024 * 1024
 # Lot « Les photos des points » : le JPEG brut qu'un membre joint à un point (`POST /api/photos`, chemin exact) : 2 Mio.
 PLAFOND_PHOTO = 2_097_152  # 2 Mio
 _CHEMIN_PHOTOS = "/api/photos"
+# Lot « rr-v2.0.1+47 » : le `.miz` qu'on dépose sur le serveur DCS (`POST /api/command/agent/missions`, chemin exact) : le
+# corps est le fichier, au plafond du dépôt d'une mission.
+_CHEMIN_MISSION_SERVEUR = "/api/command/agent/missions"
 _CHEMIN_DEPOT_DEBRIEF = "/api/debrief/upload"
 _CHEMIN_AGENT = "/api/agent/rrlog"
 _CHEMIN_CALQUE = "/api/agent/battleground"
@@ -289,6 +292,11 @@ def depot_de_mission(methode: str, chemin: str, requete: bytes) -> bool:
     return [valeur for cle, valeur in paires if cle == "kind"] == ["mission"]
 
 
+def depot_au_serveur(methode: str, chemin: str) -> bool:
+    """Lot « rr-v2.0.1+47 » : la requête est-elle le dépôt d'une mission sur le serveur DCS ? `POST`, chemin exact."""
+    return methode == "POST" and chemin == _CHEMIN_MISSION_SERVEUR
+
+
 def plafond_du_corps(chemin: str, methode: str = "", requete: bytes = b"") -> int:
     """256 Mio au dépôt du Débrief, 32 Mio à la route de l'agent, 1 Mio à celle de son calque Battleground,
     8 Mio à celle de ses images (`/api/agent/battleground/images`, chemin exact),
@@ -300,8 +308,9 @@ def plafond_du_corps(chemin: str, methode: str = "", requete: bytes = b"") -> in
     10 Mio au dépôt d'un travail à une occurrence (un motif : l'évènement et la date varient) et à son remplacement
     (`/api/depots/<uuid>`), 8 Mio ailleurs.
     Lot « Préparer dans Mission Generator » : 100 Mio au seul dépôt d'une mission (`depot_de_mission`, qui demande la
-    méthode et la requête ; sans elles, le plafond du chemin)."""
-    if depot_de_mission(methode, chemin, requete):
+    méthode et la requête ; sans elles, le plafond du chemin). Lot « rr-v2.0.1+47 » : 100 Mio aussi au seul `POST` d'une
+    mission sur le serveur DCS (`depot_au_serveur`)."""
+    if depot_de_mission(methode, chemin, requete) or depot_au_serveur(methode, chemin):
         return PLAFOND_DEPOT_MISSION
     if chemin == _CHEMIN_AGENT:
         return PLAFOND_AGENT
@@ -362,7 +371,8 @@ class GardeDuCorps:
         requete = scope.get("query_string", b"")
         plafond = plafond_du_corps(chemin, scope["method"], requete)
         # Lot « Préparer dans Mission Generator » : le dépôt d'une mission dit son plafond, la garde décidant avant la route.
-        refus = "Fichier de plus de 100 Mio" if depot_de_mission(scope["method"], chemin, requete) else None
+        mission = depot_de_mission(scope["method"], chemin, requete) or depot_au_serveur(scope["method"], chemin)
+        refus = "Fichier de plus de 100 Mio" if mission else None
         annonce = Headers(scope=scope).get("content-length")
         # Addendum 4 (C) : `re.fullmatch`, pas `isdigit()` (qui admet « ² » et lèverait une erreur).
         if annonce is not None and re.fullmatch(r"[0-9]+", annonce.strip()) and int(annonce) > plafond:

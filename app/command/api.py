@@ -55,6 +55,7 @@ from app.capabilities import (
     can_admin_squadron,
     can_delete_campaigns,
     can_manage_campaigns,
+    has_command_access,
     is_admin,
     peut_gerer_missions,
     peut_piloter_agent,
@@ -73,6 +74,7 @@ from app.debrief_models import (
     DebriefUnitCategory,
     ReferentielArme,
 )
+from app.depots import _controler_miz, _recevoir_mission      # lot « rr-v2.0.1+47 » : la réception d'une mission, réemployée
 from app.discord_rsvp import _bot_request
 from app.events import (
     _build_name_strip_regex,
@@ -3851,6 +3853,7 @@ async def post_agent_jeton(
     await db.commit()
     if refuses:
         agent_ordres.signaler_rendu()     # après le commit, comme un résultat rendu
+    await agent_missions.effacer_les_fichiers(db)    # lot « rr-v2.0.1+47 »
     return {"jeton": clair, "emis_le": maintenant.isoformat()}
 
 
@@ -3887,11 +3890,19 @@ async def post_agent_ordre(
     `annule` : encore `pose`, l'App l'annule seule, sans rien poser (`agent_missions.annuler`).
 
     Lot « La pause automatique » : `pause-auto` (`agent_missions.preparer_la_regle`) ne s'ajoute pas à un choix encore en
-    attente, il le remplace."""
-    if not await peut_piloter_agent(db, user):
+    attente, il le remplace.
+
+    Lot « rr-v2.0.1+47 » : `mission-supprimer` (`agent_missions.preparer_la_suppression`) demande le droit de changer les
+    missions, non « Piloter l'agent » ; `mission-deposer` ne se pose pas ici, mais avec son fichier
+    (`POST /command/agent/missions`)."""
+    supprime = payload.type == agent_ordres.TYPE_SUPPRIMER
+    droit = peut_gerer_missions if supprime else peut_piloter_agent
+    if not await droit(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
-    if payload.type not in agent_ordres.TYPES:
+    if payload.type not in agent_ordres.TYPES or payload.type == agent_ordres.TYPE_DEPOSER:
         raise HTTPException(status_code=422, detail="Ordre inconnu.")
+    # Lu avant le verrou : la réponse de qui ne pilote pas se réduit aux deux types qui changent les missions.
+    types = None if not supprime or await peut_piloter_agent(db, user) else agent_ordres.TYPES_CHANGER
     # Lot « Plusieurs serveurs DCS » : sous le verrou des gestes sur les serveurs, aucun ordre ne naît sur un serveur
     # qu'on retire.
     await agent_mod.verrouiller_emission(db)
@@ -3926,6 +3937,10 @@ async def post_agent_ordre(
                 attendue_depuis=attendue_depuis, preavis_s=preavis_s, demandee=payload.langue,
                 maintenant=agent_ordres._maintenant(),
             )
+        if supprime:
+            mission = await agent_missions.preparer_la_suppression(
+                db, jeton, instance=payload.instance, mission=payload.mission, maintenant=agent_ordres._maintenant()
+            )
         if regle_pause:
             mission = await agent_missions.preparer_la_regle(
                 db, jeton, instance=payload.instance, regle=regle, maintenant=agent_ordres._maintenant()
@@ -3942,7 +3957,7 @@ async def post_agent_ordre(
     )
     await db.commit()
     agent_ordres.signaler()
-    return await _ordres_du_centre(db)
+    return await _ordres_du_centre(db, types)
 
 
 async def _nom_de_l_auteur(db: AsyncSession, user: dict) -> str:
@@ -3962,10 +3977,11 @@ async def _consigner_l_ordre(
     journal.consigner(db, user, "agent.ordre.pose", objet=objet, toujours=True)
 
 
-async def _ordres_du_centre(db: AsyncSession) -> dict:
-    """La réponse de la pose d'un ordre : la clé `ordres` à jour."""
+async def _ordres_du_centre(db: AsyncSession, types: tuple | None = None) -> dict:
+    """La réponse de la pose d'un ordre : la clé `ordres` à jour (`types`, lot « rr-v2.0.1+47 » : les seuls types que lit
+    qui ne pilote pas)."""
     tous, _ = await agent_mod.annuaire(db)
-    return {"ordres": await agent_ordres.vue_centre(db, agent_ordres._maintenant(), tous)}
+    return {"ordres": await agent_ordres.vue_centre(db, agent_ordres._maintenant(), tous, types=types)}
 
 
 @router.get("/agent/missions")
@@ -3998,6 +4014,89 @@ async def get_agent_missions(
         },
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+# --- Le dépôt d'une mission sur le serveur DCS -------------------------------------------------------------------------------
+# Lot « rr-v2.0.1+47 » : le corps de la requête est le `.miz`, que la Ready Room garde le temps que l'agent le prenne.
+
+
+async def _refus_du_depot(
+    db: AsyncSession, serveur: int | None, instance: str | None, nom: str, remplacer: str | None
+) -> tuple[AgentServeur, dict]:
+    """Tous les refus d'un dépôt autres que le droit et le nom : le serveur visé et les colonnes de l'ordre à poser."""
+    cible = await _serveur_vise(db, serveur)
+    jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
+    mission = await agent_missions.preparer_le_depot(
+        db, jeton, instance=instance, nom=nom, remplacer=remplacer, maintenant=agent_ordres._maintenant()
+    )
+    return cible, mission
+
+
+async def _relire_l_auteur(db: AsyncSession, user: dict) -> dict:
+    """Après un envoi qui a pu durer : les rôles du profil se relisent, puis l'accès à l'application (`401`), au Centre et
+    le droit de changer les missions (`403`)."""
+    profil = await db.get(Profile, int(user["id"]), populate_existing=True)
+    relu = {**user, "roles": list((profil and profil.roles_snapshot) or []),
+            "archive": profil is None or profil.archived_at is not None}
+    if not await has_app_access(db, relu):
+        raise HTTPException(status_code=401, detail="Accès retiré")
+    if not (await has_command_access(db, relu) and await peut_gerer_missions(db, relu)):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+    return relu
+
+
+def _poser_le_fichier(temporaire: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporaire.replace(destination)
+
+
+@router.post("/agent/missions", status_code=201)
+async def post_agent_mission(
+    request: Request,
+    serveur: Optional[int] = Query(None),
+    instance: Optional[str] = Query(None),
+    nom: Optional[str] = Query(None),
+    remplacer: Optional[str] = Query(None),
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Dépose un `.miz` (le corps) et pose l'ordre `mission-deposer` ; `201`, la réponse de la pose d'un ordre.
+
+    Dans cet ordre : le droit (`403`) ; le nom (`422`) ; les refus de la pose (`409`, `404`), avant de lire le corps ; la
+    session rendue ; la réception par morceaux dans un temporaire (100 Mio au plus, `413`) ; le contrôle de l'archive
+    (`422`) ; puis, sous `verrouiller_emission`, le droit et les refus relus, l'ordre, son fichier, le journal et le
+    commit. Un échec à n'importe quel pas ne laisse ni fichier ni ordre."""
+    if not await peut_gerer_missions(db, user):
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
+    if nom is None or not agent_missions.nom_de_fichier_admis(nom):
+        raise HTTPException(status_code=422, detail="Nom de fichier refusé.")
+    await _refus_du_depot(db, serveur, instance, nom, remplacer)
+    await agent_missions.effacer_les_fichiers(db)
+    # Aucune connexion à la base n'est tenue pendant la réception.
+    await db.close()
+    temporaire, taille, sha256 = await _recevoir_mission(request)
+    pose = None
+    try:
+        await asyncio.to_thread(_controler_miz, temporaire)
+        await agent_mod.verrouiller_emission(db)
+        relu = await _relire_l_auteur(db, user)
+        types = None if await peut_piloter_agent(db, relu) else agent_ordres.TYPES_CHANGER
+        cible, mission = await _refus_du_depot(db, serveur, instance, nom, remplacer)
+        ordre = await agent_ordres.poser(
+            db, agent_ordres.TYPE_DEPOSER, serveur_id=cible.id, par_id=str(user["id"]),
+            par_nom=await _nom_de_l_auteur(db, user), source="centre", octets=taille, sha256=sha256, **mission
+        )
+        pose = agent_missions.chemin_du_fichier(ordre.id)
+        await asyncio.to_thread(_poser_le_fichier, temporaire, pose)
+        await _consigner_l_ordre(db, user, cible, ordre.type, mission["instance_nom"], mission["mission_nom"], sha256)
+        await db.commit()
+    except BaseException:
+        temporaire.unlink(missing_ok=True)
+        if pose is not None:
+            pose.unlink(missing_ok=True)
+        raise
+    agent_ordres.signaler()
+    return await _ordres_du_centre(db, types)
 
 
 @router.get("/agent/rapports/{id}")
@@ -4045,6 +4144,7 @@ async def delete_agent_jeton(
     await db.commit()
     if refuses:
         agent_ordres.signaler_rendu()     # après le commit, comme un résultat rendu
+    await agent_missions.effacer_les_fichiers(db)    # lot « rr-v2.0.1+47 »
     return Response(status_code=204)
 
 
@@ -4391,6 +4491,7 @@ async def delete_agent_serveur(
     journal.consigner(db, user, "agent.serveur.retire", objet=serveur.nom, toujours=True)
     await db.commit()
     agent_ordres.signaler_rendu()   # le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
+    await agent_missions.effacer_les_fichiers(db)    # lot « rr-v2.0.1+47 »
     if len(vivants) == 2:       # lot « Plusieurs serveurs DCS : Discord » : de deux à un, `/rr-agent` perd son option
         connexion_secours.lancer_redeclaration_agent()
     return Response(status_code=204)

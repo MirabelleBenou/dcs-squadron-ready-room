@@ -134,7 +134,7 @@ class FausseBase:
                 raise AssertionError(type(objet))
         self.ajoutes = []
 
-    async def get(self, modele, cle):
+    async def get(self, modele, cle, **_):      # lot « rr-v2.0.1+47 » : un profil se relit (`populate_existing`)
         assert modele is Profile
         return self.profils.get(cle)
 
@@ -148,6 +148,9 @@ class FausseBase:
     async def rollback(self):
         self.ajoutes = []
         self.rollbacks += 1
+
+    async def close(self):       # lot « rr-v2.0.1+47 » : la session rendue avant qu'un fichier parte ou arrive
+        self.ajoutes = []
 
     async def execute(self, instruction, parametres=None):
         if isinstance(instruction, TextClause):     # le verrou des gestes sur les serveurs
@@ -173,11 +176,15 @@ class FausseBase:
         assert instruction.table.name == "agent_ordre"
         sql = str(instruction.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
         if " SET etape=" in sql:        # `en-cours` : l'étape d'un ordre de mission `remis`
+            # Les types admis : la liste liée (le `CASE` du téléchargement lie lui aussi un type, en texte).
+            types = next(v for c, v in p.items() if c.startswith("type_") and isinstance(v, list))
             touches = [o for o in self.ordres
                        if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]
-                       and o.type in p["type_1"]]
+                       and o.type in types]
             for o in touches:
-                if "SET etape=CASE" in sql:
+                if "'telechargement'" in sql:      # lot « rr-v2.0.1+47 » : sur un dépôt seul
+                    o.etape = "telechargement" if o.type == "mission-deposer" else o.etape
+                elif "SET etape=CASE" in sql:
                     o.etape = "chargement" if o.etape == "chargement" else "preavis"
                 elif "SET etape='chargement'" in sql:
                     o.etape = "chargement"

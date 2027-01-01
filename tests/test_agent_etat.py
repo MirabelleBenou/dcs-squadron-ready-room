@@ -319,6 +319,7 @@ def test_vue_comptes_durees_et_ordre(banc):
     # `pause_auto`, `pause_auto_ordre`, `deduit` : « La pause automatique »
     assert set(s["instances"][0]) == {
         "nom", "etat", "mission", "joueurs", "duree_s", "cause", "cle", "depuis", "pilotable", "missions", "ordre",
+        "depot_ordre",      # lot « rr-v2.0.1+47 »
         "pause_auto", "pause_auto_ordre", "deduit", "mission_chargee"}
     # 9 min 59 s : OK ; 10 min : injoignable, les durées s'arrêtent au dernier signe.
     banc.horloge["t"] = T0 + 10 * MIN - SEC

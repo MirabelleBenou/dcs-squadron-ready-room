@@ -34,6 +34,8 @@ from app.models import AgentJeton, AgentOrdre
 EXPIRE_APRES = timedelta(minutes=15)
 EXPIRE_MISSION_APRES = timedelta(minutes=2)      # un ordre de mission, annulation comprise
 SANS_REPONSE_APRES = timedelta(minutes=10)
+# Lot « rr-v2.0.1+47 » : un dépôt coupé reprend de zéro au passage suivant de l'agent : il a plus de temps.
+SANS_REPONSE_DEPOT = timedelta(minutes=20)
 ECOUTE = timedelta(seconds=60)
 # L'attente du canal, en secondes : celle que l'agent obtient sans la demander, la plus longue qu'il puisse demander, et le
 # plafond tenu pour de bon -- sous la coupure d'une requête muette par le Tailscale Funnel (~20 s) : l'agent rappelle (`204`).
@@ -49,7 +51,6 @@ VERSION_MAX = 32    # la version rendue, tronquée au-delà
 # Lot « Piloter les missions : le socle » : les cinq ordres qui agissent sur une instance, et celui qui en annule un.
 TYPES_AGIR = ("mission-charger", "mission-relancer", "mission-pause", "mission-reprendre", "mission-arreter")
 TYPE_ANNULER = "mission-annuler"
-TYPES_MISSION = (*TYPES_AGIR, TYPE_ANNULER)
 # Lot « La pause automatique » : le réglage qu'un ordre donne à une instance. Il n'agit pas sur la mission : il n'occupe pas
 # l'instance, n'a pas d'étape et ne s'annule pas.
 TYPE_PAUSE_AUTO = "pause-auto"
@@ -58,13 +59,18 @@ TYPE_PAUSE_AUTO = "pause-auto"
 TYPE_DEPOSER = "mission-deposer"
 TYPE_SUPPRIMER = "mission-supprimer"
 TYPES_CHANGER = (TYPE_DEPOSER, TYPE_SUPPRIMER)
+# Lot « rr-v2.0.1+47 » : la suppression occupe l'instance comme les cinq qui agissent ; elle n'a ni préavis ni annulation et
+# ne change pas la mission jouée, elle n'est donc pas de `TYPES_AGIR`. Le dépôt n'occupe pas l'instance.
+TYPES_OCCUPANTS = (*TYPES_AGIR, TYPE_SUPPRIMER)
+TYPES_MISSION = (*TYPES_OCCUPANTS, TYPE_ANNULER)
 REGLES_PAUSE = ("dcs", "jamais", "sans-joueur", "chargement")
-TYPES_BREFS = (*TYPES_MISSION, TYPE_PAUSE_AUTO)     # 2 min, remise sous le verrou, refusés quand le jeton part
+TYPES_BREFS = (*TYPES_MISSION, TYPE_PAUSE_AUTO, TYPE_DEPOSER)     # 2 min, remise sous le verrou, refusés quand le jeton part
 TYPES_LUS = (*TYPES_AGIR, TYPE_PAUSE_AUTO)          # rendus `fait`, ils se lisent avant le relevé suivant
-TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic", *TYPES_MISSION, TYPE_PAUSE_AUTO)
+TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic", *TYPES_MISSION, TYPE_PAUSE_AUTO, TYPE_DEPOSER)
 STATUTS_RENDUS = ("fait", "refuse", "echec")
 STATUT_EN_COURS = "en-cours"      # pour un ordre de mission : DCS l'a pris, le résultat suivra
-ETAPES = ("preavis", "chargement")
+ETAPE_TELECHARGEMENT = "telechargement"      # lot « rr-v2.0.1+47 » : d'un dépôt seul
+ETAPES = ("preavis", "chargement", ETAPE_TELECHARGEMENT)
 
 
 def _maintenant() -> datetime:
@@ -89,15 +95,17 @@ def expire_apres(type: str) -> timedelta:
 
 def etat_affiche(ordre, maintenant: datetime) -> str:
     """L'état qu'on montre : `pose` depuis 15 min ou plus (2 min pour un ordre de mission) devient `expire` ; `remis`, sans
-    résultat, depuis 10 min ou plus (plus le préavis de l'ordre) devient `sans_reponse` ; tout autre état est celui de la
-    ligne. Pure : rien ne s'écrit en base."""
+    résultat, depuis 10 min ou plus (plus le préavis de l'ordre ; 20 min pour un dépôt) devient `sans_reponse` ; tout autre
+    état est celui de la ligne. Pure : rien ne s'écrit en base."""
     if ordre.etat == "pose" and maintenant - _aware(ordre.emis_le) >= expire_apres(ordre.type):
         return "expire"
     if (
         ordre.etat == "remis"
         and ordre.rendu_le is None
         and ordre.remis_le is not None
-        and maintenant - _aware(ordre.remis_le) >= SANS_REPONSE_APRES + timedelta(seconds=ordre.preavis_s or 0)
+        and maintenant - _aware(ordre.remis_le) >= (
+            SANS_REPONSE_DEPOT if ordre.type == TYPE_DEPOSER else SANS_REPONSE_APRES
+        ) + timedelta(seconds=ordre.preavis_s or 0)
     ):
         return "sans_reponse"
     return ordre.etat
@@ -270,12 +278,21 @@ async def rendre(
 def pour_l_agent(ordre: AgentOrdre) -> dict:
     """Ce que le canal remet d'un ordre. Un ordre d'aujourd'hui : ses trois clés, rien d'autre. Un des cinq ordres qui
     agissent y ajoute l'instance, la mission attendue et le préavis (et `mission` pour charger) ; une annulation,
-    l'instance et l'ordre visé ; `pause-auto`, l'instance et la règle."""
+    l'instance et l'ordre visé ; `pause-auto`, l'instance et la règle. Lot « rr-v2.0.1+47 » : une suppression, l'instance
+    et la mission ; un dépôt, l'instance, le nom du fichier, sa taille, son sha256 et la mission remplacée (nulle sans
+    remplacement)."""
     remis = {"id": ordre.id, "type": ordre.type, "emis": _iso(ordre.emis_le)}
     if ordre.type == TYPE_PAUSE_AUTO:
         remis |= {"instance": ordre.instance, "regle": ordre.regle}
     elif ordre.type == TYPE_ANNULER:
         remis |= {"instance": ordre.instance, "annule": ordre.annule}
+    elif ordre.type == TYPE_SUPPRIMER:
+        remis |= {"instance": ordre.instance, "mission": ordre.mission}
+    elif ordre.type == TYPE_DEPOSER:
+        remis |= {
+            "instance": ordre.instance, "nom": ordre.mission_nom, "octets": ordre.octets, "sha256": ordre.sha256,
+            "remplacer": ordre.remplacer,
+        }
     elif ordre.type in TYPES_AGIR:
         remis["instance"] = ordre.instance
         if ordre.type == "mission-charger":
@@ -290,17 +307,20 @@ def pour_l_agent(ordre: AgentOrdre) -> dict:
 
 
 def etape_dite(detail: str | None) -> str | None:
-    """L'étape que dit le `detail` d'un `en-cours` (« préavis » ou « chargement »), accents et casse ignorés ; `None` pour
-    tout autre texte."""
+    """L'étape que dit le `detail` d'un `en-cours` (« préavis », « chargement » ou « téléchargement »), accents et casse
+    ignorés ; `None` pour tout autre texte."""
     nu = "".join(c for c in unicodedata.normalize("NFKD", detail or "") if not unicodedata.combining(c)).casefold().strip()
     return nu if nu in ETAPES else None
 
 
 async def avancer(db: AsyncSession, ordre_id: str, etape: str | None, *, serveur_id: int) -> bool:
-    """`en-cours` sur un ordre de mission `remis` et non rendu de ce serveur : note l'étape (aucune si `etape` est nulle ;
-    `chargement` ne revient jamais à `preavis`), l'ordre reste `remis`. Faux quand l'ordre n'est pas de ceux-là."""
+    """`en-cours` sur un ordre de mission ou un dépôt `remis` et non rendu de ce serveur : note l'étape (aucune si `etape`
+    est nulle ; `chargement` ne revient jamais à `preavis` ; `telechargement` ne se note que sur un dépôt), l'ordre reste
+    `remis`. Faux quand l'ordre n'est pas de ceux-là."""
     if etape is None:
         valeur = AgentOrdre.etape
+    elif etape == ETAPE_TELECHARGEMENT:
+        valeur = case((AgentOrdre.type == TYPE_DEPOSER, ETAPE_TELECHARGEMENT), else_=AgentOrdre.etape)
     elif etape == "preavis":
         valeur = case((AgentOrdre.etape == "chargement", "chargement"), else_="preavis")
     else:
@@ -310,7 +330,7 @@ async def avancer(db: AsyncSession, ordre_id: str, etape: str | None, *, serveur
             update(AgentOrdre)
             .where(
                 AgentOrdre.id == ordre_id, AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "remis",
-                AgentOrdre.type.in_(TYPES_MISSION),
+                AgentOrdre.type.in_((*TYPES_MISSION, TYPE_DEPOSER)),
             )
             .values(etape=valeur)
             .returning(AgentOrdre.id)
