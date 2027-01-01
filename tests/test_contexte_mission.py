@@ -8,6 +8,7 @@
 3. `test_peut_deposer_et_mon_travail` -- présent, « peut-être », non inscrit ;
 4. `test_les_quatorze_cartes_ont_leur_identifiant` -- la table du contrat ; sans carte, `null` ;
 5. `test_autant_de_requetes_pour_deux_inscrits_que_pour_vingt`.
+6. `test_peut_deposer_mission` -- lot « Préparer dans Mission Generator » : vrai pour un responsable, inscrit ou non.
 """
 from __future__ import annotations
 
@@ -93,6 +94,7 @@ class _Base:
         self.appartenances = list(appartenances)
         self.travaux = list(travaux)
         self.annulations: dict = {}
+        self.chefs: set = set()
         self.requetes = 0
 
     async def get(self, modele, cle, **_kw):
@@ -108,7 +110,9 @@ class _Base:
         if entite is OccurrenceOverride:
             ligne = self.annulations.get(params["occ_date_1"])
             return _Resultat([ligne] if ligne else [])
-        if entite is RoleCapability:   # `planif.ami` : les évènements privés sont cachés à ce rôle
+        if entite is RoleCapability:   # `planif.ami` : les évènements privés sont cachés à ce rôle ; `event.edit_any`
+            if params["capability_1"] == "event.edit_any":   # un responsable de la mission
+                return _Resultat([])
             assert params["capability_1"] == "planif.ami", params
             return _Resultat(["x"] if R_AMI in params["role_id_1"] else [])
         if entite is Presence:
@@ -129,6 +133,8 @@ class _Base:
         if entite is SquadronMembership:
             sql = str(stmt.compile(dialect=postgresql.dialect()))
             assert "ended_at IS NULL" in sql, sql
+            if noms == ["id"]:   # `_est_responsable` : chef ou adjoint d'une escadrille active
+                return _Resultat(["x"] if params["profile_id_1"] in self.chefs else [])
             voulus = params["profile_id_1"]
             return _Resultat((p, s) for p, s in self.appartenances if p in voulus)
         assert entite is Depot, noms
@@ -201,6 +207,7 @@ def test_le_format_est_fige(monkeypatch):
         ],
         "mon_travail": {"id": str(TRAVAIL_ID), "nom": "Sortie du soir", "le": "2027-01-02T18:12:00+00:00"},
         "peut_deposer": True,
+        "peut_deposer_mission": True,
     }
     reponse = _appeler(base, _membre(MOI))
     assert reponse.status_code == 200, reponse.text
@@ -252,6 +259,16 @@ def test_peut_deposer_et_mon_travail(monkeypatch):
         assert lu["peut_deposer"] is depose, qui
         assert (lu["mon_travail"] or {}).get("id") == travail, qui
         assert [p["moi"] for p in lu["inscrits"]] == [qui == MOI, qui == BUSE]
+
+
+def test_peut_deposer_mission(monkeypatch):
+    monkeypatch.setattr(settings, "ADMIN_IDS", str(AIGLE))
+    base = _Base(_evenement(), reponses=[(BUSE, "present", "Buse", [], None)])   # l'évènement est créé par `MOI`
+    base.chefs = {MILAN}
+    for qui, attendu in ((MOI, True), (AIGLE, True), (MILAN, True), (BUSE, False), (NON_INSCRIT, False)):
+        lu = _appeler(base, _membre(qui)).json()
+        assert lu["peut_deposer_mission"] is attendu, qui
+        assert list(lu)[-1] == "peut_deposer_mission"
 
 
 def test_les_quatorze_cartes_ont_leur_identifiant(monkeypatch):

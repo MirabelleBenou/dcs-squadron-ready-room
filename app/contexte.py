@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.capabilities import est_invite
 from app.db import get_db
-from app.depots import _occurrence_ou_404
+from app.depots import _est_responsable, _occurrence_ou_404
 from app.events import _build_name_strip_regex, _callsign, trier_roster
 from app.models import Depot, Presence, Profile, Squadron, SquadronMembership
 from app.schemas import THEATRES_DCS
@@ -144,6 +144,9 @@ async def lire_contexte(
                 "le": travail.updated_at.isoformat(),
             },
             "peut_deposer": any(int(p["profile_id"]) == moi for p in roster["present"]),
+            # Lot « Préparer dans Mission Generator » : vrai pour un responsable, inscrit ou non ; Mission Generator en
+            # tire la remise de la mission.
+            "peut_deposer_mission": await _est_responsable(db, user, event),
         },
         headers={"Cache-Control": "no-store"},
     )
