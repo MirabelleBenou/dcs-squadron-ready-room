@@ -94,9 +94,11 @@ and the record of who served in it; the Command Centre journal keeps the deletio
 members have left, after the roll call that follows putting it to sleep. Nicknames that still carry its identifier are
 no longer shortened.
 
-**Join from Discord** (optional): under the table, open a squadron (**Open**) and publish the bot's message: members
-take and give back its role themselves, with its buttons or with `/readyroom`. The bot needs the **Manage Roles**
-permission, with its role above the squadron roles ([§3.5](03-discord-application.md#invite-bot)).
+**Join from Discord** (optional): under the table, open a squadron (**Open** or **On approval by the leader or deputy**)
+and publish the bot's message. Members take and give back the role of an open squadron with its buttons or with
+`/readyroom`. On approval, the request goes to the leader and the deputy; when there is neither, to the Discord role
+chosen under the table. A leader with private messages turned off answers in the Center. The bot needs the **Manage
+Roles** permission, with its role above the squadron roles ([§3.5](03-discord-application.md#invite-bot)).
 
 ## 8.4 · The roll call { #roll-call }
 

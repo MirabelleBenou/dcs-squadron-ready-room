@@ -91,6 +91,9 @@ GET	/api/command/rejoindre	401	403	403	403	403	403	403	403	403	L
 PUT	/api/command/squadrons/{squadron_id}/entree	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rejoindre/message	401	403	403	403	403	403	403	403	403	E
 DELETE	/api/command/rejoindre/message	401	403	403	403	403	403	403	403	403	E
+PUT	/api/command/rejoindre/delegue	401	403	403	403	403	403	403	403	403	E
+GET	/api/command/rejoindre/demandes	401	403	403	403	403	403	403	L	L	L
+PUT	/api/command/rejoindre/demandes/{demande_id}	401	403	403	403	403	403	403	E	E	E
 PUT	/api/command/rights/debrief-access	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/agent-pilot	401	403	403	403	403	403	403	403	403	E
 PUT	/api/command/rights/relances	401	403	403	403	403	403	403	403	403	E

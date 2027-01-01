@@ -92,7 +92,7 @@ bot gives and removes the role of an open squadron. To grant it when inviting th
 the link below with `permissions=268553216`. On your server, the bot's role must sit **above** the squadron roles. If
 the server requires two-factor authentication, the application's owner must have it enabled. Beware: **a role that opens
 private channels opens them to whoever takes it**. A role that carries a sensitive permission, on the server or in a channel, cannot
-be opened.
+be opened. A bot's automatic role cannot be a squadron's role: Discord gives it to no one else.
 
 ![URL Generator: the scopes](../images/discord-url-generator-scopes-fr.png)
 

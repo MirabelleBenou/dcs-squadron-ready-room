@@ -17,6 +17,8 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 **Join a squadron from Discord**
 - Command Center, Squadrons: open a squadron and members take its Discord role themselves, from a message posted by the bot or with `/readyroom`. They can join several squadrons and leave one at any time. Off by default.
 - Needs the "Manage Roles" permission for the bot, with its role above the squadrons' roles. A role that carries sensitive Discord permissions or Command Center rights cannot be opened.
+- A squadron can also be open "on approval": the leader and the deputy get each request as a private message with Accept and Decline, and see them in the Command Center. Without a leader or deputy, requests go to a Discord role you choose.
+- The role lists now mark roles managed by a Discord integration, such as a bot's own role.
 
 **Many tabs open at once**
 - The app stopped answering when about fifteen tabs were open at the same time, all users together. Fixed.

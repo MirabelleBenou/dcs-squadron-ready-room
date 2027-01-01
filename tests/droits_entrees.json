@@ -101,6 +101,16 @@
    "salon": "1"
   }
  },
+ "PUT /api/command/rejoindre/delegue": {
+  "json": {
+   "role": null
+  }
+ },
+ "PUT /api/command/rejoindre/demandes/{demande_id}": {
+  "json": {
+   "reponse": "acceptee"
+  }
+ },
  "POST /api/command/campaigns": {
   "json": {}
  },
