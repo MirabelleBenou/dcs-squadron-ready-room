@@ -647,7 +647,7 @@ def test_lire_le_reglage(monde):
     base.capacites |= {(R_ALPHA, "app.access"), (R_ALPHA, "event.create"), (R_BRAVO, "command.access")}
     base.squadrons[1].reserve = True
     lu = lire()
-    assert lu["bot"] == {"pret": True, "discord": "ok", "gerer_roles": True}
+    assert lu["bot"] == {"pret": True, "discord": "ok", "gerer_roles": True, "nom": None, "roles": [R_BOT]}
     assert lu["salons"] == [{"id": "11", "nom": "annonces"}, {"id": "22", "nom": "general"}]
     assert lu["message"] == {"etat": "aucun", "salon": None}
     assert [(e["refus"], e["savoir"]) for e in lu["escadrilles"]] == [
@@ -659,7 +659,8 @@ def test_lire_le_reglage(monde):
     discord_droits.vider_cache()
     discord.pannes[("GET", "/")] = None
     lu = lire()   # jamais un 5xx
-    assert lu["bot"] == {"pret": True, "discord": "injoignable", "gerer_roles": None} and lu["salons"] == []
+    assert lu["bot"] == {"pret": True, "discord": "injoignable", "gerer_roles": None, "nom": None, "roles": None}
+    assert lu["salons"] == []
     assert [e["refus"] for e in lu["escadrilles"]] == [None, "droits_centre"]
 
 

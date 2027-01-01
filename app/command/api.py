@@ -36,7 +36,7 @@ import uuid
 
 from app import agent as agent_mod
 from app import agent_etat, agent_missions, agent_ordres, agent_rapport, agent_versions
-from app import appel, connexion_secours, crests, discord_etat, effectif, relances, reglages, sauvegardes, sauvegardes_auto
+from app import appel, connexion_secours, crests, demandes, discord_etat, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     CLE_ACCES_SERVEUR,
     _app_access_role_ids,
@@ -1026,10 +1026,14 @@ async def update_squadron(
         squadron.nickname = new_nickname
     if "discord_role_id" in fields:
         squadron.discord_role_id = new_role_id
+    demandes_closes: list[int] = []
     if "amie" in fields:
         squadron.amie = amie_voulue
         if amie_voulue:
+            sur_validation = squadron.entree_discord == "validation"
             squadron.entree_discord = "fermee"  # lot « Rejoindre une escadrille depuis Discord »
+            if sur_validation:   # lot « Sur validation du chef ou adjoint » : ses demandes se closent avec elle
+                demandes_closes = await demandes.clore(db, squadron_id)
     if "reserve" in fields:
         squadron.reserve = reserve_voulue
     if "aircraft" in fields:
@@ -1102,6 +1106,7 @@ async def update_squadron(
             status_code=409,
             detail="Ce rôle Discord rattache déjà une escadrille active.",
         )
+    demandes.annoncer_cloture(demandes_closes)
     await db.refresh(squadron)
     for pid in membres_ouverts:
         # La règle existante ferme l'appartenance et pose `escadrille_amie_id` (R1094 ⑤).
@@ -1221,9 +1226,13 @@ async def sleep_squadron(
 
     squadron.status = "sommeil"
     squadron.discord_role_id = None
+    sur_validation = squadron.entree_discord == "validation"
     squadron.entree_discord = "fermee"  # lot « Rejoindre une escadrille depuis Discord »
+    # Lot « Sur validation du chef ou adjoint » : ses demandes en attente se closent avec elle.
+    demandes_closes = await demandes.clore(db, squadron_id) if sur_validation else []
     journal.consigner(db, user, "squadron.sleep", objet=squadron.designation, toujours=True)
     await db.commit()
+    demandes.annoncer_cloture(demandes_closes)
     await db.refresh(squadron)
     # Lot « rr-appel-apres-config » : endormir change l'effectif -- après le commit.
     appel.demander_appel("escadrilles")
@@ -1658,7 +1667,8 @@ _DISCORD_ROLES_TTL_SECONDS = 300
 
 @router.get("/discord-roles")
 async def get_discord_roles():
-    """Rôles du serveur Discord, triés par nom (§7.1). Réemploi du client
+    """Rôles du serveur Discord, triés par nom (§7.1). `gere` : le rôle est géré par une intégration (le `managed`
+    de Discord). Réemploi du client
     bot existant (`_bot_request`, app/discord_rsvp.py:241-269), qui porte
     déjà le retry 429 et NE PROPAGE JAMAIS d'exception. Cache en mémoire de
     processus, 5 minutes, avec conservation de la DERNIÈRE VALEUR BONNE :
@@ -1682,7 +1692,7 @@ async def get_discord_roles():
         if isinstance(raw, list):
             roles = sorted(
                 (
-                    {"id": str(r.get("id")), "name": str(r.get("name"))}
+                    {"id": str(r.get("id")), "name": str(r.get("name")), "gere": bool(r.get("managed"))}
                     for r in raw
                     if str(r.get("id")) != str(settings.DISCORD_GUILD_ID)
                 ),

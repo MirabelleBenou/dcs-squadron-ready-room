@@ -154,7 +154,7 @@ async def deux_actives(db: AsyncSession) -> set[int]:
     signale (`GET /command/members`, `deux_actives`). Une requête.
 
     Lot « Rejoindre une escadrille depuis Discord » : dès qu'une escadrille est ouverte à Discord
-    (`entree_discord = 'libre'`), l'escadre admet plusieurs actives -- plus rien à signaler."""
+    (`entree_discord` : `libre` ou `validation`), l'escadre admet plusieurs actives -- plus rien à signaler."""
     autre = aliased(Squadron)
     return set((await db.execute(
         select(SquadronMembership.profile_id)
@@ -163,7 +163,9 @@ async def deux_actives(db: AsyncSession) -> set[int]:
             SquadronMembership.ended_at.is_(None),
             Squadron.status == "actif",
             Squadron.reserve.is_(False),
-            ~select(autre.id).where(autre.entree_discord == "libre").exists(),
+            ~select(autre.id).where(
+                or_(autre.entree_discord == "libre", autre.entree_discord == "validation")
+            ).exists(),
         )
         .group_by(SquadronMembership.profile_id)
         .having(func.count() >= 2)

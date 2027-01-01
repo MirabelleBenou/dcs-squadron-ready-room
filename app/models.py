@@ -343,7 +343,7 @@ class Squadron(Base):
                 "discord_role_id IS NOT NULL AND status = 'actif'"
             ),
         ),
-        CheckConstraint("entree_discord IN ('fermee', 'libre')", name="ck_squadron_entree_discord"),
+        CheckConstraint("entree_discord IN ('fermee', 'libre', 'validation')", name="ck_squadron_entree_discord"),
     )
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
@@ -380,8 +380,48 @@ class Squadron(Base):
     )
     # Lot « Rejoindre une escadrille depuis Discord » (migration 0075) : `libre`, chacun prend et rend
     # lui-même son rôle depuis Discord (`app/rejoindre.py`) ; `fermee`, rien ne s'y prend.
+    # Second lot (migration 0076) : `validation`, le rôle n'est donné qu'à l'acceptation d'une demande
+    # (`app/demandes.py`).
     entree_discord: Mapped[str] = mapped_column(
         Text, nullable=False, default="fermee", server_default="fermee"
+    )
+
+
+class DemandeEscadrille(Base):
+    """Lot « Sur validation du chef ou adjoint » (migration 0076) : une demande d'entrée dans une escadrille
+    `validation`, faite depuis Discord (`app/demandes.py`). `profile_id` est l'identifiant Discord de qui demande,
+    sans clé étrangère : cette personne n'a souvent pas de fiche, et une demande n'en crée pas. `nom` est son nom
+    sur le serveur au moment de la demande ; `messages`, les messages privés envoyés
+    (`{"a", "salon", "message"}`). Au plus une demande en attente par personne et par escadrille (index partiel).
+    `repondue_le` date toute sortie de l'attente ; `repondue_par` est nul quand personne n'a répondu (annulée par
+    la personne, ou close parce que l'escadrille a changé d'entrée)."""
+
+    __tablename__ = "demande_escadrille"
+    __table_args__ = (
+        CheckConstraint(
+            "statut IN ('attente', 'acceptee', 'refusee', 'annulee', 'close')", name="ck_demande_escadrille_statut"
+        ),
+        Index(
+            "ux_demande_escadrille_attente", "profile_id", "squadron_id", unique=True,
+            postgresql_where=text("statut = 'attente'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    profile_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    nom: Mapped[str] = mapped_column(Text, nullable=False)
+    langue: Mapped[str] = mapped_column(Text, nullable=False)
+    squadron_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("squadron.id", ondelete="CASCADE"), nullable=False
+    )
+    statut: Mapped[str] = mapped_column(Text, nullable=False)
+    demandee_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    repondue_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    repondue_par: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    messages: Mapped[list] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False, default=list
     )
 
 
