@@ -500,6 +500,9 @@ def test_me_tuiles_partagees(monkeypatch):
         def all(self):
             return []
 
+        def first(self):
+            return None
+
     class _FauxDb:
         async def execute(self, *args, **kw):
             return _Resultat()
