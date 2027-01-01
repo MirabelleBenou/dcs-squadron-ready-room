@@ -76,7 +76,8 @@ def ecran(navigateur):
     `depots` à `None` : la liste est refusée, 403) ; `.refus` fait refuser le prochain `PUT` ; `.ecritures` les note."""
     contextes, erreurs = [], []
 
-    def ouvrir(occurrence, depots=(), *, lecteur=True, admin=False, largeur=390, hauteur=844, langue="fr"):
+    def ouvrir(occurrence, depots=(), *, lecteur=True, admin=False, largeur=390, hauteur=844, langue="fr",
+               responsable=False):
         moi = {"id": MOI, "name": "Kestrel", "avatar_hash": None, "lang": langue, "squadron": None,
                "capabilities": [], "is_admin": admin, "name_prefixes": [], "command_rank": None, "invite": None,
                "wing": {"designation": "Ready Room", "full_name": None, "period": None, "sigle": None,
@@ -87,7 +88,7 @@ def ecran(navigateur):
                  "/api/referentiels/libelles": {"types": {}, "armes": {}}, "/api/events": [],
                  "/api/hebdo": {"current_week": semaine, "next_week": semaine, "members": []}}
         vu = SimpleNamespace(occurrence=occurrence, depots=None if depots is None else list(depots), refus=False,
-                             ecritures=[])
+                             ecritures=[], retraits=[])
 
         def repondre(route):
             requete = route.request
@@ -111,7 +112,11 @@ def ecran(navigateur):
             if chemin == FICHE + "/depots":
                 if vu.depots is None:
                     return rendre({"detail": "Réservé aux inscrits."}, 403)
-                return rendre({"depots": vu.depots, "lecteur": lecteur})
+                return rendre({"depots": vu.depots, "lecteur": lecteur, "responsable": responsable})
+            if chemin.startswith("/api/depots/") and requete.method == "DELETE":
+                vu.retraits.append(chemin)
+                vu.depots = [d for d in vu.depots if not chemin.endswith("/" + d["id"])]
+                return route.fulfill(status=204, body="")
             if chemin == "/api/presences" and requete.method == "PUT":
                 vu.ecritures.append(json.loads(requete.post_data))
                 if vu.refus:
@@ -429,3 +434,116 @@ def test_preparer_suit_la_fiche_et_garde_le_focus(ecran):
     expect(bouton).to_have_count(0)
     expect(page.locator("#modal-depots-section")).to_be_hidden()
 
+
+
+# --- Lot « Préparer dans Mission Generator » -----------------------------------------------------
+
+# 3,4 Mo, remise le 5 janvier à 21 h 41, heure de l'escadre.
+MISSION = {"id": "d9", "kind": "mission", "nom": "fichier-9", "par": {"profile_id": AUTRE, "nom": "Raven"},
+           "le": "2027-01-05T20:41:00+00:00", "taille": 3_565_158, "mien": False, "peut_retirer": True}
+GENERATEUR = '#modal-depots-section [data-outil="Mission Generator"]'
+
+
+def test_mission_qui_la_voit(ecran):
+    # Un responsable : le second bouton, la section ; sans mission remise, le bouton seul.
+    vu = ecran(_occurrence("present"), [MISSION, TRAVAIL], responsable=True)
+    expect(vu.page.locator(GENERATEUR)).to_have_count(1)
+    expect(vu.page.locator("#depots-missions .depots-ligne")).to_have_count(1)
+    vu = ecran(_occurrence("present"), [TRAVAIL], responsable=True)
+    expect(vu.page.locator(GENERATEUR)).to_have_count(1)
+    assert vu.page.locator("#depots-missions").count() == 0
+    # Un responsable non inscrit : le bouton, la section, et « Télécharger ».
+    vu = ecran(_occurrence(None), [MISSION], lecteur=False, responsable=True)
+    expect(vu.page.locator("#depots-missions .depots-actions a")).to_have_text("Télécharger")
+    assert vu.page.locator("#modal-depots-section > section").evaluate_all("l => l.map(x => x.id)") == [
+        "depots-preparer", "depots-missions"]
+    # Un inscrit qui n'est pas responsable : ni bouton ni section, une ligne reçue par erreur comprise.
+    vu = ecran(_occurrence("present"), [MISSION, TRAVAIL])
+    expect(vu.page.locator("#depots-liste")).to_be_visible()
+    assert vu.page.locator(GENERATEUR).count() == 0 and vu.page.locator("#depots-missions").count() == 0
+    assert "Mission de" not in vu.page.locator("#modal-depots-section").text_content()
+    # Une autre plateforme : pas de bouton, la mission remise reste.
+    autre = {**_occurrence("present"), "game_label": "IL-2 GB"}
+    vu = ecran(autre, [MISSION], responsable=True)
+    expect(vu.page.locator("#depots-missions")).to_be_visible()
+    assert vu.page.locator(BOUTON).count() == 0
+
+
+def test_mission_la_place_et_la_rangee(ecran):
+    for langue, textes in (
+        ("fr", ("Préparer dans Mission Generator", "Mission (.miz)", "Visible des seuls responsables de la mission.",
+                "Mission de Raven", "05 janv. 2027 à 21:41 · 3,4\u00a0Mo", "Télécharger",
+                "Télécharger la mission de Raven", "Autres actions sur la mission de Raven")),
+        ("en", ("Prepare in Mission Generator", "Mission (.miz)", "Only those in charge of the mission can see it.",
+                "Raven's mission", "05 Jan 2027 at 21:41 · 3.4\u00a0MB", "Download",
+                "Download Raven's mission", "More actions on Raven's mission")),
+    ):
+        vu = ecran(_occurrence("present"), [MISSION, BRIEFING, TRAVAIL], responsable=True, langue=langue)
+        page = vu.page
+        generateur, section = page.locator(GENERATEUR), page.locator("#depots-missions")
+        expect(generateur).to_have_text(textes[0])
+        assert generateur.get_attribute("href") == f"/outils/mission-generator/?event={EVENEMENT}&occ={JOUR}"
+        assert (generateur.get_attribute("target"), generateur.get_attribute("rel"), generateur.get_attribute("class")
+                ) == ("_blank", "noopener noreferrer", "btn")
+        assert [s[0] for s in sections(page)] == [
+            "modal-rsvp-section", "modal-desc", "modal-creator", "depots-preparer", "depots-missions",
+            "depots-briefings", "depots-liste", "modal-roster-section"]
+        assert section.locator(".modal-section-title").text_content() == textes[1]
+        assert section.locator('[data-i18n="depots_mission_note"]').text_content() == textes[2]
+        assert section.locator(".depots-nom").text_content() == textes[3]
+        assert section.locator(".depots-ligne .depots-quand").text_content() == textes[4]
+        lien = section.locator(".depots-actions a")
+        assert (lien.text_content(), lien.get_attribute("aria-label")) == (textes[5], textes[6])
+        assert lien.get_attribute("href") == "/api/depots/d9" and lien.get_attribute("target") is None
+        assert lien.get_attribute("class") == "btn btn-sm"
+        assert section.locator(".depots-plus > summary").get_attribute("aria-label") == textes[7]
+        # Les deux boutons l'un sous l'autre au téléphone ; la colonne du ⋯ commune aux trois sections.
+        plan, gen = page.locator(BOUTON).nth(0).bounding_box(), generateur.bounding_box()
+        assert gen["y"] >= plan["y"] + plan["height"] and gen["width"] == pytest.approx(plan["width"], abs=1)
+        assert len({droit for droit, _ in ouvrirs(page)}) == 1
+    # Sur un écran large, le second bouton est à droite du premier.
+    page = ecran(_occurrence("present"), [MISSION], responsable=True, largeur=1157, hauteur=800).page
+    plan, gen = page.locator(BOUTON).nth(0).bounding_box(), page.locator(GENERATEUR).bounding_box()
+    assert gen["y"] == pytest.approx(plan["y"], abs=1) and gen["x"] >= plan["x"] + plan["width"]
+
+
+def test_mission_retirer(ecran):
+    for langue, titre, texte, message in (
+        ("fr", "Retirer cette mission\u00a0?", "Les responsables ne pourront plus la télécharger.", "Mission retirée"),
+        ("en", "Remove this mission?", "Those in charge will no longer be able to download it.", "Mission removed"),
+    ):
+        # Sans droit de retirer, pas de ⋯.
+        vu = ecran(_occurrence("present"), [{**MISSION, "peut_retirer": False}], responsable=True, langue=langue)
+        assert vu.page.locator("#depots-missions .depots-plus").count() == 0
+        vu = ecran(_occurrence("present"), [MISSION], responsable=True, langue=langue)
+        page = vu.page
+        page.locator("#depots-missions .depots-plus > summary").click()
+        entree = page.locator("[data-depot-retirer]")
+        assert entree.get_attribute("aria-label") == (
+            "Retirer la mission de Raven" if langue == "fr" else "Remove Raven's mission")
+        entree.click()
+        expect(page.locator(".rr-confirm-titre")).to_have_text(titre)
+        expect(page.locator(".rr-confirm")).to_contain_text(texte)
+        page.locator(".rr-confirm .btn").last.click()
+        expect(page.locator(".toast")).to_contain_text(message)
+        expect(page.locator("#depots-missions")).to_have_count(0)
+        assert vu.retraits == ["/api/depots/d9"]
+
+
+def test_mission_focus_et_cibles_a_360_px(ecran):
+    long = {**MISSION, "par": {"profile_id": AUTRE, "nom": "Archibald-Maximilien de la Tour du Faucon Pelerin"}}
+    for langue in ("fr", "en"):
+        vu = ecran(_occurrence("present"), [long, TRAVAIL], responsable=True, largeur=360, hauteur=740, langue=langue)
+        page = vu.page
+        assert page.evaluate("""() => [...document.querySelectorAll(
+                '#modal-overlay .modal-body :is(a, button, summary)')]
+            .filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5)
+            .map(e => e.className + ':' + e.textContent.trim())""") == []
+        assert page.locator("#modal-overlay .modal-body").evaluate("e => e.scrollWidth - e.clientWidth") <= 0
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+        # Le focus du bouton tient au redessin.
+        page.locator(GENERATEUR).focus()
+        vu.depots = [long, BRIEFING, TRAVAIL]
+        _signal(page, "depots")
+        expect(page.locator("#depots-briefings")).to_be_visible()
+        assert page.evaluate("document.activeElement.dataset.outil") == "Mission Generator"

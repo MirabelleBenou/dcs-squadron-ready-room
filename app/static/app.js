@@ -727,6 +727,17 @@ const I18N = {
     depots_retire_briefing:"Briefing retiré",
     depots_prevenir_texte_briefing:"Le bot poste le PDF en pièce jointe\u00a0: tout le salon peut l'ouvrir, inscrit ou non.",
     depots_prevenir_aucun_salon_briefing:"Aucun salon où le bot peut joindre un fichier et que vous voyez. Il lui faut la permission « Joindre des fichiers ».",
+    // Lot « Préparer dans Mission Generator » : la section « Mission (.miz) » de la fiche, pour les responsables.
+    depots_mission_titre:"Mission (.miz)",
+    depots_mission_note:"Visible des seuls responsables de la mission.",
+    depots_mission_de:"Mission de {nom}",
+    depots_mission_telecharger:"Télécharger",
+    depots_mission_telecharger_de:"Télécharger la mission de {nom}",
+    depots_plus_mission:"Autres actions sur la mission de {nom}",
+    depots_retirer_mission:"Retirer la mission de {nom}",
+    depots_retirer_titre_mission:"Retirer cette mission\u00a0?",
+    depots_retirer_texte_mission:"Les responsables ne pourront plus la télécharger.",
+    depots_retire_mission:"Mission retirée",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"Sans ACMI",
@@ -2790,6 +2801,16 @@ const I18N = {
     depots_retire_briefing:"Briefing removed",
     depots_prevenir_texte_briefing:"The bot posts the PDF as an attachment: anyone in the channel can open it, signed up or not.",
     depots_prevenir_aucun_salon_briefing:"No channel where the bot can attach a file and that you can see. It needs the \"Attach Files\" permission.",
+    depots_mission_titre:"Mission (.miz)",
+    depots_mission_note:"Only those in charge of the mission can see it.",
+    depots_mission_de:"{nom}'s mission",
+    depots_mission_telecharger:"Download",
+    depots_mission_telecharger_de:"Download {nom}'s mission",
+    depots_plus_mission:"More actions on {nom}'s mission",
+    depots_retirer_mission:"Remove {nom}'s mission",
+    depots_retirer_titre_mission:"Remove this mission?",
+    depots_retirer_texte_mission:"Those in charge will no longer be able to download it.",
+    depots_retire_mission:"Mission removed",
     meta_kills:"kills",
     acmi_on:"ACMI",
     acmi_off:"No ACMI",
@@ -6853,15 +6874,17 @@ function ficheSoireeRendre(occ){
    Les noms, les dates et les tailles viennent du serveur ; le contenu d'un travail ne passe jamais par cet écran :
    « Ouvrir dans Mission Plan » est un lien, Mission Plan le lit lui-même.
    Lot « Le briefing PDF d'un évènement » : deux sections, « Briefing » puis « Fichiers partagés », chacune avec son titre,
-   et chacune absente quand elle n'a rien à montrer ; le PDF d'un briefing s'ouvre par un lien, dans un nouvel onglet. */
-let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, preparer:false, seq:0, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
+   et chacune absente quand elle n'a rien à montrer ; le PDF d'un briefing s'ouvre par un lien, dans un nouvel onglet.
+   Lot « Préparer dans Mission Generator » : pour un responsable (`responsable` de la liste), un second bouton et la section
+   « Mission (.miz) » avant « Briefing » ; « Télécharger » est un lien, le serveur rend le fichier en pièce jointe. */
+let depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, responsable:false, preparer:false, seq:0, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
 
 function depotsCacher(){
   $("#modal-depots-section").classList.add("hidden");
   $("#modal-depots-section").innerHTML = "";
 }
 function depotsNeuf(){
-  depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, preparer:false, seq:depotsFiche.seq + 1, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
+  depotsFiche = {cle:null, etat:null, liste:null, lecteur:false, responsable:false, preparer:false, seq:depotsFiche.seq + 1, aRedessiner:false, paquets:0, calques:0, eventId:null, occDate:null, adminOuvert:false};
   depotsCacher();
 }
 /* Lot « Préparer dans Mission Plan » : « Préparer dans {outil} », une section sans titre en tête de la zone, avant
@@ -6888,8 +6911,9 @@ function depotsDessiner(liste){
   const briefings = liste.filter(d=>d.kind === "briefing");
   const travaux = liste.filter(d=>d.kind === "travail");
   const cartes = (ME && ME.is_admin === true) ? liste.filter(d=>d.kind === "paquet" || d.kind === "calque") : [];
+  const missions = depotsFiche.responsable ? liste.filter(d=>d.kind === "mission") : [];   // jamais pour un autre
   const preparer = depotsPreparable(currentModalOccurrence);
-  if(!preparer && !briefings.length && !travaux.length && !cartes.length && !depotsFiche.lecteur){ depotsFiche.preparer = false; depotsCacher(); return; }
+  if(!preparer && !missions.length && !briefings.length && !travaux.length && !cartes.length && !depotsFiche.lecteur){ depotsFiche.preparer = false; depotsCacher(); return; }
   if(rrConfirmCourante && $("#modal-depots-section").querySelector(".rr-confirm")){ depotsFiche.aRedessiner = true; return; }
   depotsFiche.aRedessiner = false;
   // Un menu ⋯ ouvert le reste au redessin (un signal du temps réel), et le focus revient à son ⋯ s'il était dedans.
@@ -6949,15 +6973,28 @@ function depotsDessiner(liste){
       + menu(d.id, escFill(t("depots_plus_carte"), {nom: d.nom}), [retirer(d, escFill(t("depots_retirer_" + d.kind), {nom: d.nom}))].filter(Boolean))
       + `</div>`;
   };
+  // Lot « Préparer dans Mission Generator » : la rangée d'une mission, au même gabarit ; la taille ne se coupe pas de son
+  // unité, et « Télécharger » reste dans l'onglet (le fichier arrive en pièce jointe).
+  const ligneMission = d=>{
+    const nom = callsign(d.par.nom);
+    return `<div class="depots-ligne">`
+      + `<strong class="depots-nom">${escapeHtml(escFill(t("depots_mission_de"), {nom}))}</strong>`
+      + `<div class="muted depots-quand">${escapeHtml(quand(d) + " · " + fmtTailleDepot(d.taille).replace(" ", "\u00a0"))}</div>`
+      + `<div class="roster-avatars depots-actions">`
+      + `<a class="btn btn-sm" href="/api/depots/${encodeURIComponent(d.id)}" aria-label="${escapeAttr(escFill(t("depots_mission_telecharger_de"), {nom}))}">${escapeHtml(t("depots_mission_telecharger"))}</a>`
+      + `</div>`
+      + menu(d.id, escFill(t("depots_plus_mission"), {nom}), [retirer(d, escFill(t("depots_retirer_mission"), {nom}))].filter(Boolean))
+      + `</div>`;
+  };
   const vueAdmin = cartes.length
     ? `<details class="depots-admin"${depotsFiche.adminOuvert ? " open" : ""}>`
       + `<summary>${escapeHtml(escFill(t("depots_admin_titre"), {n: cartes.length}))}</summary>`
       + `<div class="depots-admin-corps${cartes.some(d=> d.peut_retirer) ? " depots-bloc-menu" : ""}">`
       + `${cartes.map(ligneCarte).join("")}</div></details>`
     : "";
-  // La colonne du ⋯ est réservée pour les deux sections à la fois dès qu'un briefing ou un travail en a un : les
-  // « Ouvrir » sont alignés. La liste repliable de l'administrateur réserve la sienne sur son propre corps.
-  zone.classList.toggle("depots-bloc-menu", briefings.concat(travaux).some(d=> d.peut_retirer || d.mien));
+  // La colonne du ⋯ est réservée pour les trois sections à la fois dès qu'une mission, un briefing ou un travail en a
+  // un : les actions sont alignées. La liste repliable de l'administrateur réserve la sienne sur son propre corps.
+  zone.classList.toggle("depots-bloc-menu", missions.some(d=> d.peut_retirer) || briefings.concat(travaux).some(d=> d.peut_retirer || d.mien));
   // Une section sans contenu n'existe pas, son titre non plus.
   const section = (cle, id, contenu)=> contenu
     ? `<section class="fiche-section" id="${id}"><div class="modal-section-title" data-i18n="${cle}">${escapeHtml(t(cle))}</div>${contenu}</section>`
@@ -6965,7 +7002,10 @@ function depotsDessiner(liste){
   // L'`occ_date` part telle quelle ; un nouvel onglet : la fiche reste ouverte.
   const boutonPreparer = (outil, page)=> `<a class="btn" data-outil="${escapeAttr(outil)}" href="/outils/${page}/?event=${encodeURIComponent(depotsFiche.eventId)}&amp;occ=${encodeURIComponent(depotsFiche.occDate)}" target="_blank" rel="noopener noreferrer">${escapeHtml(depotsLibellePreparer(outil))}</a>`;
   depotsFiche.preparer = preparer;
-  zone.innerHTML = (preparer ? `<section class="fiche-section fiche-preparer" id="depots-preparer">${boutonPreparer("Mission Plan", "mission-plan")}</section>` : "")
+  zone.innerHTML = (preparer ? `<section class="fiche-section fiche-preparer" id="depots-preparer">${boutonPreparer("Mission Plan", "mission-plan")}${depotsFiche.responsable ? boutonPreparer("Mission Generator", "mission-generator") : ""}</section>` : "")
+    + section("depots_mission_titre", "depots-missions", missions.length
+        ? `<div class="muted depots-quand" data-i18n="depots_mission_note">${escapeHtml(t("depots_mission_note"))}</div>${missions.map(ligneMission).join("")}`
+        : "")
     + section("depots_section_briefing", "depots-briefings", briefings.map(ligneBriefing).join(""))
     + section("depots_titre", "depots-liste", (depotsFiche.lecteur ? carte : "") + travaux.map(ligne).join("") + vueAdmin);
   const vue = zone.querySelector(".depots-admin");
@@ -7016,15 +7056,16 @@ async function depotsCharger(eventId, occDate){
   if(depotsFiche.seq !== seq) return;   // une autre fiche, fermée, ou une lecture plus récente
   depotsFiche.eventId = eventId; depotsFiche.occDate = occDate;
   depotsFiche.lecteur = !!(rep && rep.lecteur);   // faux : un responsable non inscrit, qui ne peut pas ouvrir le travail
+  depotsFiche.responsable = !!(rep && rep.responsable);
   // Lot « Le partage de Mission Map, côté serveur » : la liste du serveur porte aussi les paquets et les calques de Mission Map.
   // Lot « Mission Map dans la Ready Room » : les paquets et les calques sont comptés pour la ligne « Carte de la mission ».
   // Lot « La fiche liste aussi les paquets et les calques » : la fiche montre les trois types connus (`travail`, `paquet`,
   // `calque`), dans l'ordre du serveur ; un `kind` inconnu ne se dessine pas. Lot « Le briefing PDF d'un évènement » :
-  // et le `briefing`, dans sa section.
+  // et le `briefing`, dans sa section. Lot « Préparer dans Mission Generator » : et la `mission`, dans la sienne.
   const tous = (rep && rep.depots) || [];
   depotsFiche.paquets = tous.filter(d=>d.kind === "paquet").length;
   depotsFiche.calques = tous.filter(d=>d.kind === "calque").length;
-  depotsDessiner(tous.filter(d=>d.kind === "briefing" || d.kind === "travail" || d.kind === "paquet" || d.kind === "calque"));
+  depotsDessiner(tous.filter(d=>d.kind === "mission" || d.kind === "briefing" || d.kind === "travail" || d.kind === "paquet" || d.kind === "calque"));
 }
 function depotsRendre(occ, reponse){
   const cle = occKey(occ.event_id, occ.occ_date);
@@ -7047,7 +7088,7 @@ async function depotsRetirer(bouton){
   const confirme = await rrConfirmer({
     ancre: bouton.closest(".depots-ligne").querySelector(".roster-avatars"), geste,
     titre: t("depots_retirer_titre" + suffixe),
-    texte: escapeHtml(t(carte ? "depots_retirer_texte_carte" : "depots_retirer_texte")),
+    texte: escapeHtml(t(carte ? "depots_retirer_texte_carte" : kind === "mission" ? "depots_retirer_texte_mission" : "depots_retirer_texte")),
     libelle: t("depots_retirer"), danger: true,
     action: async ()=>{ await apiFetch(`/api/depots/${encodeURIComponent(bouton.dataset.depotRetirer)}`, {method:"DELETE"}); }
   });
