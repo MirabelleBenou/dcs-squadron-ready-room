@@ -69,7 +69,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_etat, agent_missions, agent_ordres, agent_rapport, taches
+from app import agent_etat, agent_machine, agent_missions, agent_ordres, agent_rapport, taches
 from app.config import settings
 from app.db import AsyncSessionLocal, get_db
 from app.debrief import engine as debrief_engine
@@ -1211,7 +1211,8 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
     statut inconnu ou un corps illisible ; `detail` (chaîne ou nul) est nettoyé (sans `NUL`, rien d'inencodable) puis tronqué à 200 caractères, `version` (chaîne, nulle
     ou absente) à 32, jamais refusés pour leur longueur ; `404` quand l'ordre est inconnu, d'un autre serveur, jamais remis
     ou déjà rendu.
-    Un résultat arrivé après 10 min s'accepte. Rien au journal du Centre."""
+    Un résultat arrivé après 10 min s'accepte. Lot « rr-v2.0.1+48 » : seul le résultat d'un `machine-arreter` va au
+    journal du Centre ; cet ordre a aussi les étapes « fermeture de DCS » et « envoi des .rrlog »."""
     jeton_id = await _jeton_accepte(db, request.headers.get("authorization"))
     if jeton_id is None:
         return _refus_jeton()
@@ -1255,6 +1256,8 @@ async def rendre_un_ordre(request: Request, db: AsyncSession = Depends(get_db)):
         ordre = await agent_ordres.ordre_du_serveur(db, ordre_id, serveur_id)
         if ordre is not None and ordre.type == "agent-maj":
             await _noter_le_resultat_de_maj(db, jeton_id, detail, ordre.remis_le, maintenant)
+    # Lot « rr-v2.0.1+48 » : le résultat d'un arrêt de la machine se consigne, dans la même transaction.
+    await agent_machine.consigner_le_resultat(db, ordre_id, serveur_id)
     await db.commit()
     agent_ordres.signaler_rendu()   # rr-v1.3.0+61 : le suivi d'un ordre posé depuis Discord relit l'ordre, après le commit
     await agent_missions.effacer_les_fichiers(db)   # lot « rr-v2.0.1+47 » : le fichier d'un dépôt rendu

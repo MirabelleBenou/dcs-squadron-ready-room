@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from app import agent as agent_mod
-from app import agent_etat, agent_missions, agent_ordres, agent_rapport, agent_versions
+from app import agent_etat, agent_machine, agent_missions, agent_ordres, agent_rapport, agent_versions
 from app import appel, connexion_secours, crests, demandes, discord_etat, effectif, relances, reglages, sauvegardes, sauvegardes_auto
 from app.auth import (
     CLE_ACCES_SERVEUR,
@@ -3738,7 +3738,7 @@ async def get_agent(
         vue = {
             **droits,
             "ordres": await agent_ordres.vue_centre(
-                db, maintenant, tous, types=None if pilote else agent_ordres.TYPES_CHANGER
+                db, maintenant, tous, types=None if pilote else agent_ordres.TYPES_GERER
             ),
             "etat": etat,
             "serveurs": [
@@ -3870,6 +3870,7 @@ class OrdreAgentPayload(BaseModel):
     annule: Any = None
     langue: Any = None
     regle: Any = None      # lot « La pause automatique »
+    joueurs_vus: Any = None      # lot « rr-v2.0.1+48 »
 
 
 @router.post("/agent/ordres", status_code=201)
@@ -3894,15 +3895,20 @@ async def post_agent_ordre(
 
     Lot « rr-v2.0.1+47 » : `mission-supprimer` (`agent_missions.preparer_la_suppression`) demande le droit de changer les
     missions, non « Piloter l'agent » ; `mission-deposer` ne se pose pas ici, mais avec son fichier
-    (`POST /command/agent/missions`)."""
+    (`POST /command/agent/missions`).
+
+    Lot « rr-v2.0.1+48 » : `machine-arreter` (`agent_machine.preparer`) et `machine-annuler` (`agent_machine.annuler`)
+    demandent le même droit que changer les missions. Tant qu'un arrêt court, les autres ordres de ce serveur se
+    refusent."""
     supprime = payload.type == agent_ordres.TYPE_SUPPRIMER
-    droit = peut_gerer_missions if supprime else peut_piloter_agent
+    machine = payload.type in agent_ordres.TYPES_MACHINE      # lot « rr-v2.0.1+48 »
+    droit = peut_gerer_missions if supprime or machine else peut_piloter_agent
     if not await droit(db, user):
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur.")
     if payload.type not in agent_ordres.TYPES or payload.type == agent_ordres.TYPE_DEPOSER:
         raise HTTPException(status_code=422, detail="Ordre inconnu.")
-    # Lu avant le verrou : la réponse de qui ne pilote pas se réduit aux deux types qui changent les missions.
-    types = None if not supprime or await peut_piloter_agent(db, user) else agent_ordres.TYPES_CHANGER
+    # Lu avant le verrou : la réponse de qui ne pilote pas se réduit aux types que ce droit lui montre.
+    types = None if not (supprime or machine) or await peut_piloter_agent(db, user) else agent_ordres.TYPES_GERER
     # Lot « Plusieurs serveurs DCS » : sous le verrou des gestes sur les serveurs, aucun ordre ne naît sur un serveur
     # qu'on retire.
     await agent_mod.verrouiller_emission(db)
@@ -3913,10 +3919,24 @@ async def post_agent_ordre(
     regle_pause = payload.type == agent_ordres.TYPE_PAUSE_AUTO
     if regle_pause:       # lot « La pause automatique » : de même
         regle = agent_missions.lire_la_regle(payload.regle)
+    arrete = payload.type == agent_ordres.TYPE_ARRETER_MACHINE
+    if arrete:       # lot « rr-v2.0.1+48 » : de même
+        preavis_s = agent_machine.lire_le_preavis(payload.preavis_s)
+        joueurs_vus = agent_machine.lire_les_joueurs_vus(payload.joueurs_vus)
     cible = await _serveur_vise(db, serveur)
     jeton = await agent_mod.jeton_actif(db, cible.id) if cible is not None else None
     mission: dict = {}
-    if payload.type == agent_ordres.TYPE_ANNULER:
+    precisions: tuple = ()      # lot « rr-v2.0.1+48 » : ce que l'objet du journal ajoute au type
+    if payload.type == agent_ordres.TYPE_ANNULER_MACHINE:       # lot « rr-v2.0.1+48 »
+        _, mission = await agent_machine.annuler(
+            db, cible.id if cible is not None else None, jeton, payload.annule, agent_ordres._maintenant()
+        )
+        if mission is None:      # annulé par l'App seule : rien à poser
+            await _consigner_l_ordre(db, user, cible, payload.type)
+            await db.commit()
+            agent_ordres.signaler_rendu()
+            return await _ordres_du_centre(db, types)
+    elif payload.type == agent_ordres.TYPE_ANNULER:
         vise, mission = await agent_missions.annuler(
             db, cible.id if cible is not None else None, jeton, payload.annule, agent_ordres._maintenant()
         )
@@ -3931,6 +3951,16 @@ async def post_agent_ordre(
         # Lot « Le diagnostic de l'agent » : cet ordre dépend de ce que l'agent annonce.
         if payload.type == "diagnostic" and not agent_ordres.annonce(jeton, "diagnostic"):
             raise HTTPException(status_code=409, detail="L'agent de ce serveur ne sait pas envoyer de diagnostic.")
+        # Lot « rr-v2.0.1+48 » : les ordres d'entretien attendent la fin d'un arrêt ; les ordres de mission et
+        # `pause-auto` le vérifient avec leur instance.
+        if not (agit or supprime or regle_pause or arrete):
+            await agent_machine.refuser_si_arret(db, cible.id, agent_ordres._maintenant())
+        if arrete:
+            mission = await agent_machine.preparer(
+                db, jeton, preavis_s=preavis_s, joueurs_vus=joueurs_vus, demandee=payload.langue,
+                maintenant=agent_ordres._maintenant(),
+            )
+            precisions = agent_machine.precisions_du_journal(preavis_s, joueurs_vus)
         if agit:
             mission = await agent_missions.preparer(
                 db, jeton, payload.type, instance=payload.instance, mission=payload.mission, attendue=payload.attendue,
@@ -3953,7 +3983,8 @@ async def post_agent_ordre(
         source="centre", **mission
     )
     await _consigner_l_ordre(
-        db, user, cible, payload.type, mission.get("instance_nom"), mission.get("mission_nom"), mission.get("regle")
+        db, user, cible, payload.type, mission.get("instance_nom"), mission.get("mission_nom"), mission.get("regle"),
+        *precisions,
     )
     await db.commit()
     agent_ordres.signaler()
@@ -4097,7 +4128,7 @@ async def post_agent_mission(
         await asyncio.to_thread(_controler_miz, temporaire)
         await agent_mod.verrouiller_emission(db)
         relu = await _relire_l_auteur(db, user)
-        types = None if await peut_piloter_agent(db, relu) else agent_ordres.TYPES_CHANGER
+        types = None if await peut_piloter_agent(db, relu) else agent_ordres.TYPES_GERER
         cible, mission = await _refus_du_depot(db, serveur, instance, nom, remplacer)
         ordre = await agent_ordres.poser(
             db, agent_ordres.TYPE_DEPOSER, serveur_id=cible.id, par_id=str(user["id"]),
@@ -4226,8 +4257,10 @@ async def _demander_la_maj(
     """Lot « La version de l'agent, instance par instance » : « mettre à jour maintenant ». La demande prend l'heure du
     geste (une nouvelle demande la renouvelle) ; un ordre `agent-maj` se pose au nom de l'auteur, sauf si un autre attend
     encore l'agent ou si l'agent n'a jamais appelé le canal. Le journal garde la seule demande. Sous
-    `verrouiller_emission` ; sans commit : l'appelant le fait, puis `agent_ordres.signaler()`."""
+    `verrouiller_emission` ; sans commit : l'appelant le fait, puis `agent_ordres.signaler()`. Lot « rr-v2.0.1+48 » :
+    `409` pendant un arrêt de la machine, avant toute écriture."""
     maintenant = agent_ordres._maintenant()
+    await agent_machine.refuser_si_arret(db, cible.id, maintenant)
     jeton.maintenant_le = maintenant
     if jeton.ordres_appel_le is not None and "pose" not in await agent_versions.ordres_de_maj(db, cible.id, maintenant):
         await agent_ordres.poser(

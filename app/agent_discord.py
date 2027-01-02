@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import agent as agent_mod
-from app import agent_etat, agent_ordres, agent_versions, langue, taches
+from app import agent_etat, agent_machine, agent_ordres, agent_versions, langue, taches
 from app.auth import _app_access_role_ids
 from app.capabilities import AGENT_PILOT, has_capability
 from app.command import journal
@@ -500,6 +500,9 @@ async def _traiter(db: AsyncSession, body: dict) -> dict:
     nom = cible.nom if len(serveurs) > 1 else None
     if lecture:
         return await _version(db, cible, jeton_actif, nom, t)
+    # Lot « rr-v2.0.1+48 » : aucun ordre pendant un arrêt de la machine.
+    if await agent_machine.arret_en_cours(db, cible.id, agent_ordres._maintenant()) is not None:
+        return _ephemere(t["dcs_m_srv_p_machine_en_cours"] + ".")
 
     # Poser l'ordre ; le journal ne s'écrit que si un profil existe (`command_journal.par_id` référence `profiles`) : sans
     # profil, la trace reste dans la ligne de l'ordre (`par_id`, `par_nom`, `source='discord'`). Aucun profil n'est créé.

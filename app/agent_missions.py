@@ -22,7 +22,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent_etat, agent_ordres, langue
+from app import agent_etat, agent_machine, agent_ordres, langue
 from app.config import settings
 from app.models import AgentEtat, AgentJeton, AgentMissions, AgentOrdre, AgentServeur
 
@@ -54,6 +54,7 @@ _CLES_PREAVIS = {
     "mission-charger": "preavis_charger",
     "mission-relancer": "preavis_relancer",
     "mission-arreter": "preavis_arreter",
+    "machine-arreter": "preavis_eteindre",      # lot « rr-v2.0.1+48 »
 }
 
 
@@ -224,8 +225,10 @@ def verifier_le_jeton(jeton: AgentJeton | None, type_: str) -> None:
 
 async def _instance_recue(db: AsyncSession, jeton: AgentJeton, instance, maintenant: datetime) -> tuple[AgentEtat, dict]:
     """Le dernier état de ce jeton et l'instance qu'il porte sous cette `cle` ; `409` sans état ou injoignable, `404` sans
-    elle."""
+    elle. Lot « rr-v2.0.1+48 » : `409` d'abord pendant un arrêt de la machine, puis quand elle est éteinte."""
     etat = (await db.execute(select(AgentEtat).where(AgentEtat.jeton_id == jeton.id))).scalars().first()
+    await agent_machine.refuser_si_arret(db, jeton.serveur_id, maintenant)
+    await agent_machine.refuser_si_eteinte(db, jeton, etat)
     if etat is None or agent_etat.injoignable(etat, maintenant):
         raise _refus(409, "Serveur injoignable.")
     vue = next((i for i in etat.instances if i["cle"] == instance), None)
@@ -458,6 +461,7 @@ async def annuler(
         and vise.etape != "chargement"
     ):
         raise _refus(409, "Rien à annuler.")
+    await agent_machine.refuser_si_arret(db, serveur_id, maintenant)      # lot « rr-v2.0.1+48 »
     verifier_le_jeton(jeton, agent_ordres.TYPE_ANNULER)
     actifs = await agent_ordres.actifs_de_mission(db, maintenant, serveur_id)
     if any(o.type == agent_ordres.TYPE_ANNULER and o.annule == vise.id for o in actifs):
@@ -485,7 +489,9 @@ async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, Agent
     sans liste ou quand le serveur ne se pilote pas), `ordre`, l'ordre actif parmi ceux qui occupent l'instance (les cinq qui
     agissent et, lot « rr-v2.0.1+47 », la suppression ; nul sinon), `depot_ordre`, le dépôt actif (nul sinon), et
     `pause_auto_ordre`, le `pause-auto` actif le plus récent (`{"id", "regle", "remis_le"}`, nul sinon). `jetons` : le jeton
-    actif de chaque serveur. Une requête pour les listes, une pour les ordres, quel que soit le nombre d'instances."""
+    actif de chaque serveur. Une requête pour les listes, une pour les ordres, quel que soit le nombre d'instances.
+    Lot « rr-v2.0.1+48 » : chaque serveur reçoit aussi `machine_ordre` et `eteint` (`agent_machine.completer_l_etat`, une
+    requête de plus)."""
     pilotes = [j.id for j in jetons.values() if j.pilotage_serveur is True]
     listes = {
         (ligne.jeton_id, ligne.instance): ligne
@@ -532,4 +538,4 @@ async def completer_l_etat(db: AsyncSession, etat: dict, jetons: dict[int, Agent
             instance["pause_auto_ordre"] = None if r is None else {
                 "id": r.id, "regle": r.regle, "remis_le": agent_ordres._iso(r.remis_le),
             }
-    return etat
+    return await agent_machine.completer_l_etat(db, etat, jetons, actifs)      # lot « rr-v2.0.1+48 »

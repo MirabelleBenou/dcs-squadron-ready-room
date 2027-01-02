@@ -690,19 +690,21 @@ class AgentOrdre(Base):
     Lot « La pause automatique » (migration 0074) : le type `pause-auto`, l'instance visée et `regle` (`dcs`, `jamais`,
     `sans-joueur` ou `chargement` ; nulle pour les autres ordres) ; il expire aussi au bout de 2 min.
     Lot « rr-v2.0.1+47 » (migration 0078) : les types `mission-deposer` et `mission-supprimer`, l'étape `telechargement`, et
-    pour un dépôt seul `octets`, `sha256` et `remplacer` (l'identifiant de la mission remplacée, nul sans remplacement)."""
+    pour un dépôt seul `octets`, `sha256` et `remplacer` (l'identifiant de la mission remplacée, nul sans remplacement).
+    Lot « rr-v2.0.1+48 » (migration 0079) : les types `machine-arreter` et `machine-annuler`, les étapes `fermeture` et
+    `envoi`, et pour un arrêt de la machine `joueurs_vus` (le nombre de joueurs affiché à la confirmation)."""
 
     __tablename__ = "agent_ordre"
     __table_args__ = (
         CheckConstraint(
             "type IN ('rrlog', 'agent-maj', 'agent-version', 'diagnostic', 'mission-charger', 'mission-relancer', "
             "'mission-pause', 'mission-reprendre', 'mission-arreter', 'mission-annuler', 'pause-auto', 'mission-deposer', "
-            "'mission-supprimer')",
+            "'mission-supprimer', 'machine-arreter', 'machine-annuler')",
             name="ck_agent_ordre_type",
         ),
         CheckConstraint("regle IN ('dcs', 'jamais', 'sans-joueur', 'chargement')", name="ck_agent_ordre_regle"),
         CheckConstraint("preavis_s IN (0, 60, 300)", name="ck_agent_ordre_preavis_s"),
-        CheckConstraint("etape IN ('preavis', 'chargement', 'telechargement')", name="ck_agent_ordre_etape"),
+        CheckConstraint("etape IN ('preavis', 'chargement', 'telechargement', 'fermeture', 'envoi')", name="ck_agent_ordre_etape"),
         CheckConstraint("etat IN ('pose', 'remis', 'fait', 'refuse', 'echec')", name="ck_agent_ordre_etat"),
         CheckConstraint("source IN ('centre', 'discord')", name="ck_agent_ordre_source"),
         Index("ix_agent_ordre_emis_le", "emis_le"),
@@ -737,6 +739,8 @@ class AgentOrdre(Base):
     octets: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     remplacer: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Lot « rr-v2.0.1+48 » : les joueurs que la personne voyait en confirmant un `machine-arreter`.
+    joueurs_vus: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class AgentMissions(Base):

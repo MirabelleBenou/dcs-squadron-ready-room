@@ -205,6 +205,9 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_m_srv_p_injoignable": "Serveur injoignable.",
         "dcs_m_srv_p_pas_prete": "Instance pas prête : attend la prochaine mission.",
         "dcs_m_srv_p_annulation": "Annulation demandée",
+        # Lot « rr-v2.0.1+48 » : arrêter la machine du serveur DCS.
+        "dcs_m_srv_p_machine_en_cours": "Un arrêt de la machine est en cours",
+        "dcs_m_srv_p_machine_eteinte": "Machine éteinte",
         "dcs_m_srv_p_liste_attente": "Liste des missions non reçue.",
         "dcs_m_srv_p_liste_vide": "Aucune mission dans la liste du serveur.",
         "dcs_m_srv_p_liste_coupee": "Les 100 premières missions seulement.",
@@ -273,6 +276,7 @@ TEXTES: dict[str, dict[str, str]] = {
         "preavis_charger": "Changement de mission : {mission}.",
         "preavis_relancer": "La mission va redémarrer.",
         "preavis_arreter": "La mission va s'arrêter.",
+        "preavis_eteindre": "Le serveur va s'éteindre.",      # lot « rr-v2.0.1+48 »
     },
     "en": {
         "selecteur": "Language",
@@ -464,6 +468,9 @@ TEXTES: dict[str, dict[str, str]] = {
         "dcs_m_srv_p_injoignable": "Server unreachable.",
         "dcs_m_srv_p_pas_prete": "Instance not ready: waiting for the next mission.",
         "dcs_m_srv_p_annulation": "Cancellation requested",
+        # Lot « rr-v2.0.1+48 »
+        "dcs_m_srv_p_machine_en_cours": "The machine is being shut down",
+        "dcs_m_srv_p_machine_eteinte": "Machine shut down",
         "dcs_m_srv_p_liste_attente": "Mission list not received.",
         "dcs_m_srv_p_liste_vide": "No mission in the server's list.",
         "dcs_m_srv_p_liste_coupee": "First 100 missions only.",
@@ -532,6 +539,7 @@ TEXTES: dict[str, dict[str, str]] = {
         "preavis_charger": "Mission change: {mission}.",
         "preavis_relancer": "The mission is about to restart.",
         "preavis_arreter": "The mission is about to stop.",
+        "preavis_eteindre": "The server is about to shut down.",      # lot « rr-v2.0.1+48 »
     },
 }
 

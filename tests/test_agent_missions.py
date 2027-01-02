@@ -458,9 +458,13 @@ def test_sql_de_l_etape_chargement_ne_revient_jamais_a_preavis():
     for dite in ("preavis", "chargement", None):
         asyncio.run(agent_ordres.avancer(base, "a", dite, serveur_id=7))
     preavis, chargement, muet = (_sql(r) for r in base.requetes)
-    assert preavis.startswith("UPDATE agent_ordre SET etape=CASE WHEN (agent_ordre.etape = 'chargement') "
-                              "THEN 'chargement' ELSE 'preavis' END WHERE ")
-    assert chargement.startswith("UPDATE agent_ordre SET etape='chargement' WHERE ")
+    # Lot « rr-v2.0.1+48 » : `fermeture` et `envoi` ne reculent pas non plus, et `chargement` ne se note jamais sur un
+    # `machine-arreter`. Avant : « CASE WHEN (agent_ordre.etape = 'chargement') THEN 'chargement' ELSE 'preavis' END » et
+    # « SET etape='chargement' ».
+    assert preavis.startswith("UPDATE agent_ordre SET etape=CASE WHEN (agent_ordre.etape IN "
+                              "('chargement', 'fermeture', 'envoi')) THEN agent_ordre.etape ELSE 'preavis' END WHERE ")
+    assert chargement.startswith("UPDATE agent_ordre SET etape=CASE WHEN (agent_ordre.type = 'machine-arreter') "
+                                 "THEN agent_ordre.etape ELSE 'chargement' END WHERE ")
     assert muet.startswith("UPDATE agent_ordre SET etape=agent_ordre.etape WHERE ")
     for sql in (preavis, chargement, muet):
         assert "agent_ordre.id = 'a'" in sql and "agent_ordre.serveur_id = 7" in sql and "agent_ordre.etat = 'remis'" in sql

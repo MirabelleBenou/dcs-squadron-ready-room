@@ -292,8 +292,10 @@ def test_en_tete_du_canal(banc):
 def test_vue_comptes_durees_et_ordre(banc):
     assert vue(banc) == {"serveurs": []}                     # sans jeton actif
     jeton = donner_un_jeton(banc.db)
+    # Lot « rr-v2.0.1+48 » : le Centre ajoute `machine_ordre` et `eteint` à chaque serveur (avant : ces deux clés n'y
+    # étaient pas).
     assert vue(banc) == {"serveurs": [{"id": 1, "nom": "Serveur DCS", "etat": "non-transmis", "age_s": None, "vu_le": None,
-                                       "comptes": None, "instances": []}]}
+                                       "comptes": None, "instances": [], "machine_ordre": None, "eteint": None}]}
     # L'horloge de l'agent avance d'une heure : aucune durée ne change. Six instances, les comptes de la maquette.
     agent_t = T0 + timedelta(hours=1)
 

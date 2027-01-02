@@ -182,12 +182,17 @@ class FausseBase:
                        if o.id == p["id_1"] and o.serveur_id == p["serveur_id_1"] and o.etat == p["etat_1"]
                        and o.type in types]
             for o in touches:
+                arret = o.type == "machine-arreter"      # lot « rr-v2.0.1+48 »
                 if "'telechargement'" in sql:      # lot « rr-v2.0.1+47 » : sur un dépôt seul
                     o.etape = "telechargement" if o.type == "mission-deposer" else o.etape
-                elif "SET etape=CASE" in sql:
-                    o.etape = "chargement" if o.etape == "chargement" else "preavis"
-                elif "SET etape='chargement'" in sql:
-                    o.etape = "chargement"
+                elif "ELSE 'preavis'" in sql:
+                    o.etape = o.etape if o.etape in ("chargement", "fermeture", "envoi") else "preavis"
+                elif "ELSE 'chargement'" in sql:
+                    o.etape = o.etape if arret else "chargement"
+                elif "THEN 'fermeture'" in sql:
+                    o.etape = "fermeture" if arret and o.etape != "envoi" else o.etape
+                elif "THEN 'envoi'" in sql:
+                    o.etape = "envoi" if arret else o.etape
                 else:
                     assert "SET etape=agent_ordre.etape" in sql, sql
         elif "rendu_le" in p and "id_1" not in p:     # les `pose` du serveur, en bloc : tous (retrait) ou les missions (jeton)

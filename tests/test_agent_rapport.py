@@ -198,7 +198,8 @@ def test_ordre_diagnostic_refuse_sans_annonce(banc):
         "mission-supprimer",             # lot « rr-v2.0.1+47 » : la suppression occupe l'instance
         "mission-annuler",
         "pause-auto",                    # lot « La pause automatique » : le réglage
-        "mission-deposer")               # lot « rr-v2.0.1+47 » : le dépôt, en dernier
+        "mission-deposer",               # lot « rr-v2.0.1+47 » : le dépôt (avant : le dernier)
+        "machine-arreter", "machine-annuler")      # lot « rr-v2.0.1+48 » : la machine, en dernier
 
 
 # --- 4 · ce que lit le Centre ----------------------------------------------------------------------

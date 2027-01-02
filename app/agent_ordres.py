@@ -63,14 +63,28 @@ TYPES_CHANGER = (TYPE_DEPOSER, TYPE_SUPPRIMER)
 # ne change pas la mission jouée, elle n'est donc pas de `TYPES_AGIR`. Le dépôt n'occupe pas l'instance.
 TYPES_OCCUPANTS = (*TYPES_AGIR, TYPE_SUPPRIMER)
 TYPES_MISSION = (*TYPES_OCCUPANTS, TYPE_ANNULER)
+# Lot « rr-v2.0.1+48 » : arrêter la machine du serveur DCS, et annuler cet arrêt. Ils visent le serveur entier, sans
+# instance ; les règles sont dans `app.agent_machine`, leur droit est `capabilities.peut_gerer_missions`.
+TYPE_ARRETER_MACHINE = "machine-arreter"
+TYPE_ANNULER_MACHINE = "machine-annuler"
+TYPES_MACHINE = (TYPE_ARRETER_MACHINE, TYPE_ANNULER_MACHINE)
+# Ce que lit de la liste des ordres qui change les missions ou arrête la machine sans piloter l'agent.
+TYPES_GERER = (*TYPES_CHANGER, *TYPES_MACHINE)
 REGLES_PAUSE = ("dcs", "jamais", "sans-joueur", "chargement")
-TYPES_BREFS = (*TYPES_MISSION, TYPE_PAUSE_AUTO, TYPE_DEPOSER)     # 2 min, remise sous le verrou, refusés quand le jeton part
+TYPES_BREFS = (*TYPES_MISSION, TYPE_PAUSE_AUTO, TYPE_DEPOSER, *TYPES_MACHINE)     # 2 min, remise sous le verrou, refusés quand le jeton part
 TYPES_LUS = (*TYPES_AGIR, TYPE_PAUSE_AUTO)          # rendus `fait`, ils se lisent avant le relevé suivant
-TYPES = ("rrlog", "agent-maj", "agent-version", "diagnostic", *TYPES_MISSION, TYPE_PAUSE_AUTO, TYPE_DEPOSER)
+TYPES = (
+    "rrlog", "agent-maj", "agent-version", "diagnostic", *TYPES_MISSION, TYPE_PAUSE_AUTO, TYPE_DEPOSER, *TYPES_MACHINE,
+)
 STATUTS_RENDUS = ("fait", "refuse", "echec")
 STATUT_EN_COURS = "en-cours"      # pour un ordre de mission : DCS l'a pris, le résultat suivra
 ETAPE_TELECHARGEMENT = "telechargement"      # lot « rr-v2.0.1+47 » : d'un dépôt seul
-ETAPES = ("preavis", "chargement", ETAPE_TELECHARGEMENT)
+ETAPES = ("preavis", "chargement", ETAPE_TELECHARGEMENT, "fermeture", "envoi")
+# Ce que dit l'agent (sans accents, casse ignorée) -> l'étape gardée.
+_ETAPES_DITES = {
+    "preavis": "preavis", "chargement": "chargement", "telechargement": ETAPE_TELECHARGEMENT,
+    "fermeture de dcs": "fermeture", "envoi des .rrlog": "envoi",      # lot « rr-v2.0.1+48 » : de `machine-arreter`
+}
 
 
 def _maintenant() -> datetime:
@@ -280,12 +294,17 @@ def pour_l_agent(ordre: AgentOrdre) -> dict:
     agissent y ajoute l'instance, la mission attendue et le préavis (et `mission` pour charger) ; une annulation,
     l'instance et l'ordre visé ; `pause-auto`, l'instance et la règle. Lot « rr-v2.0.1+47 » : une suppression, l'instance
     et la mission ; un dépôt, l'instance, le nom du fichier, sa taille, son sha256 et la mission remplacée (nulle sans
-    remplacement)."""
+    remplacement). Lot « rr-v2.0.1+48 » : un arrêt de la machine, le préavis et les joueurs vus, sans instance ;
+    son annulation, l'ordre visé."""
     remis = {"id": ordre.id, "type": ordre.type, "emis": _iso(ordre.emis_le)}
     if ordre.type == TYPE_PAUSE_AUTO:
         remis |= {"instance": ordre.instance, "regle": ordre.regle}
     elif ordre.type == TYPE_ANNULER:
         remis |= {"instance": ordre.instance, "annule": ordre.annule}
+    elif ordre.type == TYPE_ARRETER_MACHINE:
+        remis |= {"preavis_s": ordre.preavis_s or 0, "preavis_texte": ordre.preavis_texte, "joueurs_vus": ordre.joueurs_vus}
+    elif ordre.type == TYPE_ANNULER_MACHINE:
+        remis |= {"annule": ordre.annule}
     elif ordre.type == TYPE_SUPPRIMER:
         remis |= {"instance": ordre.instance, "mission": ordre.mission}
     elif ordre.type == TYPE_DEPOSER:
@@ -307,30 +326,38 @@ def pour_l_agent(ordre: AgentOrdre) -> dict:
 
 
 def etape_dite(detail: str | None) -> str | None:
-    """L'étape que dit le `detail` d'un `en-cours` (« préavis », « chargement » ou « téléchargement »), accents et casse
-    ignorés ; `None` pour tout autre texte."""
+    """L'étape que dit le `detail` d'un `en-cours` (« préavis », « chargement », « téléchargement », « fermeture de DCS »
+    ou « envoi des .rrlog »), accents et casse ignorés ; `None` pour tout autre texte."""
     nu = "".join(c for c in unicodedata.normalize("NFKD", detail or "") if not unicodedata.combining(c)).casefold().strip()
-    return nu if nu in ETAPES else None
+    return _ETAPES_DITES.get(nu)
 
 
 async def avancer(db: AsyncSession, ordre_id: str, etape: str | None, *, serveur_id: int) -> bool:
-    """`en-cours` sur un ordre de mission ou un dépôt `remis` et non rendu de ce serveur : note l'étape (aucune si `etape`
-    est nulle ; `chargement` ne revient jamais à `preavis` ; `telechargement` ne se note que sur un dépôt), l'ordre reste
-    `remis`. Faux quand l'ordre n'est pas de ceux-là."""
+    """`en-cours` sur un ordre de mission, un dépôt ou un arrêt de la machine `remis` et non rendu de ce serveur : note
+    l'étape (aucune si `etape` est nulle), l'ordre reste `remis`. Une étape ne recule jamais (`chargement`, `fermeture` et
+    `envoi` ne reviennent pas à `preavis`, ni `envoi` à `fermeture`) ; `telechargement` ne se note que sur un dépôt,
+    `fermeture` et `envoi` que sur un `machine-arreter`, `chargement` jamais sur lui. Faux quand l'ordre n'est pas de
+    ceux-là."""
+    arret = AgentOrdre.type == TYPE_ARRETER_MACHINE
     if etape is None:
         valeur = AgentOrdre.etape
     elif etape == ETAPE_TELECHARGEMENT:
         valeur = case((AgentOrdre.type == TYPE_DEPOSER, ETAPE_TELECHARGEMENT), else_=AgentOrdre.etape)
     elif etape == "preavis":
-        valeur = case((AgentOrdre.etape == "chargement", "chargement"), else_="preavis")
+        valeur = case((AgentOrdre.etape.in_(("chargement", "fermeture", "envoi")), AgentOrdre.etape), else_="preavis")
+    elif etape == "fermeture":
+        valeur = case((and_(arret, or_(AgentOrdre.etape.is_(None), AgentOrdre.etape != "envoi")), "fermeture"),
+                      else_=AgentOrdre.etape)
+    elif etape == "envoi":
+        valeur = case((arret, "envoi"), else_=AgentOrdre.etape)
     else:
-        valeur = etape
+        valeur = case((arret, AgentOrdre.etape), else_=etape)
     lignes = (
         await db.execute(
             update(AgentOrdre)
             .where(
                 AgentOrdre.id == ordre_id, AgentOrdre.serveur_id == serveur_id, AgentOrdre.etat == "remis",
-                AgentOrdre.type.in_((*TYPES_MISSION, TYPE_DEPOSER)),
+                AgentOrdre.type.in_((*TYPES_MISSION, TYPE_DEPOSER, TYPE_ARRETER_MACHINE)),
             )
             .values(etape=valeur)
             .returning(AgentOrdre.id)

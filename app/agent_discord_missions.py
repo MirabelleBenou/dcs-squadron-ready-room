@@ -66,6 +66,9 @@ DETAILS = {
     "serveur injoignable": "dcs_m_srv_p_injoignable",
     "instance pas prête : attend la prochaine mission": "dcs_m_srv_p_pas_prete",
     "pas prêt : attend la prochaine mission": "dcs_m_srv_p_pas_prete",
+    # Lot « rr-v2.0.1+48 » : les refus d'une pose pendant un arrêt de la machine, ou quand elle est éteinte.
+    "un arrêt de la machine est en cours": "dcs_m_srv_p_machine_en_cours",
+    "machine éteinte": "dcs_m_srv_p_machine_eteinte",
     "aucun jeton actif": "dcs_m_agent_ordres_sans_jeton",
     "en pause": "dcs_m_srv_en_pause",
     "mission arrêtée": "dcs_m_srv_mission_arretee",
