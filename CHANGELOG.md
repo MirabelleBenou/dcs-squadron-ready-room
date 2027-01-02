@@ -198,6 +198,9 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 - Requires agent RRA-V1.8.0 or later, with "Send the server state to the Ready Room" ticked.
 - Pilot Manual: figure A-2 and section A-9 brought up to date.
 
+**DCS server: no more agent version reminders**
+- The DCS Server tab and the Discord bot no longer state which agent version a feature requires. When a feature is not available on a server, they say so.
+
 ## RR-V2.0.1 — 2026-12-20
 
 **The operations map: an impact stays where the weapon came down**
