@@ -120,10 +120,12 @@ async def preparer(
 
     agent_missions.verifier_le_jeton(jeton, agent_ordres.TYPE_ARRETER_MACHINE)
     etat = (await db.execute(select(AgentEtat).where(AgentEtat.jeton_id == jeton.id))).scalars().first()
+    # L'arrêt en cours se lit avant « éteinte » (comme `agent_missions._instance_recue`) : un résultat qui arrive entre les
+    # deux lectures se voit à la seconde.
+    await refuser_si_arret(db, jeton.serveur_id, maintenant)
     await refuser_si_eteinte(db, jeton, etat)
     if etat is None or agent_etat.injoignable(etat, maintenant):
         raise _refus(409, "Serveur injoignable.")
-    await refuser_si_arret(db, jeton.serveur_id, maintenant)
     occupants = await agent_ordres.actifs_de_mission(
         db, maintenant, jeton.serveur_id, types=(*agent_ordres.TYPES_OCCUPANTS, agent_ordres.TYPE_DEPOSER)
     )

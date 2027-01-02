@@ -22369,10 +22369,12 @@ function commandAgentMajBoiteHtml(x){
     .map(([v, cle]) => `<button type="button" data-act="agent-maj-mode" data-mode="${v}" aria-pressed="${m.mode_impose === v}"${grise ? " disabled" : ""}>${escapeHtml(t(cle))}</button>`).join("");
   const sert = m.situation === "a-lancer" || m.situation === "programmee" || (m.situation === "echec" && pilote_)
     || (m.situation === "en-cours" && m.delai === "heure");
-  const raison = !s ? "cc_av_mode_muet" : !s.pilotage ? "cc_av_non_pilote" : !d ? "cc_av_mode_attend" : "";
+  // Lot « rr-v2.0.1+48 » : pendant un arrêt de la machine de ce serveur, la demande immédiate est grisée, la raison dessous.
+  const arret = sert && !!(commandSrvServeur(id) || {}).machine_ordre;
+  const raison = arret ? "cc_srv_am_en_cours" : !s ? "cc_av_mode_muet" : !s.pilotage ? "cc_av_non_pilote" : !d ? "cc_av_mode_attend" : "";
   const mode = ligne("cc_av_maj", `<span class="av-seg" role="group" aria-label="${escapeAttr(titreMode)}">${modes}</span>` +
-    (sert ? `<button type="button" class="btn" data-act="agent-maj-maintenant"${occupe ? " disabled" : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button>` : "") +
-    (raison ? `<p class="av-d av-raison">${escapeHtml(t(raison))}</p>` : ""));
+    (sert ? `<button type="button" class="btn" data-act="agent-maj-maintenant"${occupe || arret ? " disabled" : ""}${arret ? ` aria-describedby="av-arret-${id}"` : ""}>${escapeHtml(t("cc_agent_maj_maintenant"))}</button>` : "") +
+    (raison ? `<p class="av-d av-raison"${arret ? ` id="av-arret-${id}"` : ""}>${escapeHtml(t(raison))}</p>` : ""));
   return `<div class="av">${encadre}${serveur}${liste}${commandAgentRefusHtml(propre.majErr)}${confirmation}${mode}` +
     `${commandAgentMajInstancesHtml(m)}${commandAgentMajPiedHtml(x, m, choisie !== designee)}</div>`;
 }
@@ -22604,7 +22606,7 @@ async function commandAgentOrdre(type){
   } catch(err){
     commandAgentOrdreOccupe = false;
     commandAgentGeneration++;
-    commandAgentDe(s.id).ordreErr = (err && err.message) || t("error_generic");
+    commandAgentDe(s.id).ordreErr = commandSrvDetail((err && err.message) || t("error_generic"));      // lot « rr-v2.0.1+48 »
     renderCommandServeur();
     return;
   }
@@ -23157,7 +23159,12 @@ function commandSrvAccorder(v){
   if(!n) return;
   if(n.type === "machine-arreter"){      // lot « rr-v2.0.1+48 » : elle ne tient à aucune fiche
     const s = commandSrvServeur(n.serveur);
-    if(!s || (!n.occupe && !n.err && !commandSrvArretPossible(s))) commandSrvNote = null;
+    // Un arrêt qui court ou une machine éteinte prennent sa place, même avec un refus : le message bref le dit alors.
+    const pris = !!s && !!(s.machine_ordre || s.eteint);
+    if(!s || (!n.occupe && (pris || (!n.err && !commandSrvArretPossible(s))))){
+      if(pris && n.err){ n.dit = true; showToast(n.err, "erreur"); }
+      commandSrvNote = null;
+    }
     return;
   }
   if(!v || v.s.id !== n.serveur || v.i.cle !== n.cle) commandSrvNote = null;
@@ -23541,8 +23548,9 @@ function commandSrvArretHtml(s){
   const x = commandSrvArretResultat(s);
   const dedans = n ? commandSrvArretNoteHtml(s) : s.machine_ordre ? commandSrvArretBandeHtml(s)
     : s.eteint ? commandSrvArretEteintHtml(s) : x ? commandSrvArretResultatHtml(x) : "";
-  // Offert, l'emplacement existe même vide : la note s'y pose sans que le reste du panneau bouge.
-  return dedans || commandSrvArretOffert(s)
+  // Pour qui gère les missions, l'emplacement de chaque serveur existe même vide : ce qui change chez l'un ne déplace rien
+  // chez l'autre, et la note ouverte reste en place.
+  return dedans || commandSrvGere()
     ? `<div class="srv-mach" id="srv-mach-${s.id}" data-serveur="${s.id}" tabindex="-1">${dedans}</div>` : "";
 }
 
@@ -23573,7 +23581,7 @@ async function commandSrvArretEnvoyer(serveur, corps, note){
   commandAgentRedessinerSiChange();
   commandSrvReprendre([note ? "srv-am-" + serveur : "srv-am-annuler-" + serveur, "srv-am-annuler-" + serveur, "srv-mach-" + serveur]);
   // Le refus reste dans la note ; sans elle, le message bref le dit.
-  if(refus !== null && (!note || commandSrvNote !== note || !commandSrvAffiche())) showToast(refus, "erreur");
+  if(refus !== null && !(note && note.dit) && (!note || commandSrvNote !== note || !commandSrvAffiche())) showToast(refus, "erreur");
   commandAgentSuivre(36);
   if(commandSrvAffiche()) commandSrvRelire(COMMAND_SRV_PERIODE);
 }
@@ -24031,16 +24039,20 @@ function commandSrvEcrire(zone, html){
 }
 
 // Lot « rr-v2.0.1+48 » : la note d'un arrêt ouverte dans la zone, seuls les éléments du panneau qui changent se réécrivent :
-// elle, son menu ouvert et son focus restent d'une relecture à l'autre. Faux : la zone se réécrit entière.
+// elle, son menu ouvert et son focus restent d'une relecture à l'autre. Un élément change s'il diffère de ce qui avait été
+// dessiné, non de la page. Faux : la zone se réécrit entière.
 function commandSrvRemplacerAutour(zone, html){
   if(!zone.querySelector(".srv-mach > .rr-confirm")) return false;
-  const neuf = document.createElement("template");
-  neuf.innerHTML = html;
-  const bloc = zone.firstElementChild, autre = neuf.content.firstElementChild;
-  if(!bloc || !autre || bloc.children.length !== autre.children.length) return false;
-  const nu = e => e.outerHTML.replace(COMMAND_SRV_VIFS, "");
-  const anciens = [...bloc.children];
-  [...autre.children].forEach((e, i) => { if(nu(anciens[i]) !== nu(e)) anciens[i].replaceWith(e.cloneNode(true)); });
+  const elements = source => {
+    const gabarit = document.createElement("template");
+    gabarit.innerHTML = source;
+    return [...(gabarit.content.firstElementChild?.children || [])];
+  };
+  const poses = [...(zone.firstElementChild?.children || [])];
+  const avant = elements(commandSrvDessines.get(zone) || ""), apres = elements(html.replace(COMMAND_SRV_VIFS, ""));
+  const neufs = elements(html);
+  if(!poses.length || poses.length !== avant.length || poses.length !== apres.length) return false;
+  apres.forEach((e, i) => { if(e.outerHTML !== avant[i].outerHTML) poses[i].replaceWith(neufs[i]); });
   commandSrvDaterEnPlace(zone, html);
   return true;
 }
@@ -24372,7 +24384,7 @@ async function commandAgentMajGeste(id, fn){
   try {
     rep = await fn();
   } catch(err){
-    refus = (err && err.message) || t("error_generic");
+    refus = commandSrvDetail((err && err.message) || t("error_generic"));      // lot « rr-v2.0.1+48 »
   }
   commandAgentMajOccupe = false;
   commandAgentGeneration++;

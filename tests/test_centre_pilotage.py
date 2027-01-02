@@ -20,6 +20,7 @@ from app import agent_missions
 from app.command import api as centre_api
 from app.config import settings
 from app.models import AgentJeton, AgentOrdre, AgentServeur
+from test_agent_versions import V11, annoncer, designer, releases  # noqa: F401 -- `releases` est une fixture
 from test_agent_serveurs import ADMIN, CENTRE, T0, ajouter, bearer
 from test_centre_plusieurs_serveurs import LARGEURS, ecran, expect, navigateur, relire, sans_debordement  # noqa: F401 -- fixtures
 
@@ -743,6 +744,7 @@ def test_la_pause_automatique(banc, ecran, largeur):
 
     choisir("chargement")
     expect(menu).to_have_value("chargement")
+    expect(pastille).to_have_text("Envoyé à l'agent", ignore_case=True)
     [ordre] = canal(banc, s.jeton, annonces=AVEC_PAUSE)
     rendre(banc, s.jeton, ordre["id"], "echec", "réglage non écrit")
     relire(page)
@@ -1542,7 +1544,8 @@ def test_arret_deux_serveurs_une_seule_note_et_qui_voit_quoi(banc, ecran, monkey
     sans = brancher(banc, "Charlie", instance())                      # son agent n'annonce pas l'arrêt
     page = ecran(1280).page
     expect(page.locator(".srv-grp #" + f"srv-am-{a.id}")).to_have_count(1)
-    expect(page.locator(f"#srv-am-{sans.id}, #srv-mach-{sans.id}")).to_have_count(0)
+    expect(page.locator(f"#srv-am-{sans.id}")).to_have_count(0)
+    expect(page.locator(f"#srv-mach-{sans.id}")).to_be_empty()
     n = page.locator(NOTE_ARRET)
     page.locator(f"#srv-am-{a.id}").click()
     page.locator(f"#srv-am-{b.id}").click()
@@ -1607,3 +1610,154 @@ def test_arret_a_360_px_dans_les_deux_langues(banc, ecran):
     relire(page)
     hauteurs_de_44(page, f"#srv-am-annuler-{s.id}")
     large()
+
+
+def test_arret_grise_mettre_a_jour_maintenant_du_serveur_qui_s_arrete(banc, releases, ecran):
+    a = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    b = brancher(banc, "Bravo", instance(), annonces=MACHINE)
+    for s in (a, b):
+        annoncer(banc, s, canal=False)
+        assert banc.centre.put(f"{CENTRE}/version?serveur={s.id}", json={"version": V11}).status_code == 200
+    page = ecran(1280).page
+    boite = lambda s: page.locator(f'#cc-srv-version .cc-agent-srv[data-serveur="{s.id}"]')
+    maintenant = lambda s: boite(s).locator('[data-act="agent-maj-maintenant"]')
+    expect(maintenant(a)).to_be_enabled()
+    ident = arreter_par_l_api(banc, a.id)
+    relire(page)
+    expect(maintenant(a)).to_be_disabled()
+    expect(maintenant(a)).to_have_attribute("aria-describedby", f"av-arret-{a.id}")
+    expect(boite(a).locator(".av-raison")).to_have_text("Arrêt de la machine en cours.")
+    expect(boite(a).locator(f"#av-arret-{a.id}")).to_have_count(1)
+    expect(boite(a).locator('[data-act="agent-maj-choix"]')).to_be_enabled()          # désigner sans demander reste permis
+    expect(maintenant(b)).to_be_enabled()
+    assert banc.centre.post(f"{CENTRE}/ordres?serveur={a.id}", json={"type": "machine-annuler", "annule": ident}).status_code == 201
+    relire(page)
+    expect(maintenant(a)).to_be_enabled()
+    expect(boite(a).locator(".av-raison")).to_have_count(0)
+
+
+def test_arret_les_deux_refus_des_boites_se_traduisent(banc, releases, ecran):
+    s = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    annoncer(banc, s, canal=False)
+    assert designer(banc).status_code == 200
+    vu = ecran(1280)
+    page = vu.page
+    page.locator('.lang-toggle button[data-lang="en"]').first.dispatch_event("click")
+    ordres, version = page.locator("#cc-srv-ordres .cc-note.deny"), page.locator("#cc-srv-version .cc-note.deny")
+    rrlog = page.locator('#cc-srv-ordres [data-act="agent-ordre"][data-type="rrlog"]')
+    for motif, dit in (("Un arrêt de la machine est en cours.", "The machine is being shut down."),
+                       ("Un motif inconnu.", "Un motif inconnu.")):
+        vu.refus[f"POST {CENTRE}/ordres"] = motif
+        rrlog.click()
+        expect(ordres).to_have_text(dit)
+        vu.refus[f"POST {CENTRE}/maintenant"] = motif
+        page.locator('#cc-srv-version [data-act="agent-maj-maintenant"]').click()
+        expect(version).to_have_text(dit)
+
+
+def test_arret_la_note_reste_en_place_quand_l_autre_serveur_change(banc, ecran):
+    a = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    b = brancher(banc, "Bravo", instance(), annonces=MACHINE)
+    page = ecran(1280).page
+    page.locator(f"#srv-am-{a.id}").click()
+    menu = page.locator(NOTE_ARRET + " #srv-preavis")
+    menu.select_option("60")
+    menu.focus()
+    page.evaluate(f"""() => {{ window.note = document.querySelector('{NOTE_ARRET}');
+                             window.menu = document.getElementById('srv-preavis'); }}""")
+
+    def intacte():
+        expect(menu).to_have_value("60")
+        expect(menu).to_be_focused()
+        assert page.evaluate(f"window.note === document.querySelector('{NOTE_ARRET}') "
+                             "&& window.menu === document.getElementById('srv-preavis')")
+
+    # L'agent de Bravo n'annonce plus l'arrêt : son bouton et son emplacement offert s'en vont.
+    canal(banc, b.jeton, annonces=TOUS)
+    relire(page)
+    expect(page.locator(f"#srv-am-{b.id}")).to_have_count(0)
+    intacte()
+    canal(banc, b.jeton, annonces=MACHINE)
+    relire(page)
+    expect(page.locator(f"#srv-am-{b.id}")).to_have_count(1)
+    intacte()
+    ident = arreter_par_l_api(banc, b.id)                                    # la bande de Bravo
+    relire(page)
+    expect(mach(page, b.id).locator(".cc-note")).to_contain_text("En attente")
+    intacte()
+    assert banc.centre.post(f"{CENTRE}/ordres?serveur={b.id}", json={"type": "machine-annuler", "annule": ident}).status_code == 201
+    etat(banc, b.jeton)                                                      # plus aucune instance
+    relire(page)
+    expect(page.locator("#cc-srv-inst .cc-state")).to_have_count(1)
+    intacte()
+
+
+def test_arret_un_refus_cede_la_place_a_la_bande_ou_a_l_extinction(banc, ecran):
+    s = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    vu = ecran(1280)
+    page = vu.page
+    bouton, n, toast = page.locator(f"#srv-am-{s.id}"), page.locator(NOTE_ARRET), page.locator("#toast")
+    confirmer = n.locator('[data-act="agent-srv-am-confirmer"]')
+    # Un autre a posé l'arrêt : le refus de la route se dit par le message bref, la bande prend la place de la note.
+    bouton.click()
+    ident = arreter_par_l_api(banc, s.id)
+    confirmer.click()
+    expect(n).to_have_count(0)
+    expect(mach(page, s.id).locator(".cc-note")).to_contain_text("Arrêter la machine · En attente")
+    expect(toast).to_have_text("Un arrêt de la machine est en cours.")
+    assert banc.centre.post(f"{CENTRE}/ordres", json={"type": "machine-annuler", "annule": ident}).status_code == 201
+    relire(page)
+    # Une note qui porte un autre refus, puis l'arrêt court : même sort, à la relecture.
+    for motif, ensuite in (("La mission a changé.", "arret"), ("Serveur injoignable.", "eteinte")):
+        bouton.click()
+        vu.refus[f"POST {CENTRE}/ordres"] = motif
+        confirmer.click()
+        expect(n.locator(".rr-confirm-err")).to_have_text(motif)
+        relire(page)
+        expect(n).to_have_count(1)                                     # sans arrêt ni extinction, elle reste
+        if ensuite == "arret":
+            ident = arreter_par_l_api(banc, s.id)
+        else:
+            for jeton in banc.db[AgentJeton]:
+                jeton.emis_le = T0 - timedelta(days=1)
+            ident = arreter_par_l_api(banc, s.id)
+            canal(banc, s.jeton, annonces=MACHINE)
+            for jeton in banc.db[AgentJeton]:
+                jeton.annonce_le = jeton.dernier_envoi_le = None
+            rendre(banc, s.jeton, ident, "fait", "arrêt de Windows demandé")
+        relire(page)
+        expect(n).to_have_count(0)
+        expect(toast).to_have_text(motif)
+        if ensuite == "arret":
+            expect(mach(page, s.id).locator(".cc-note")).to_contain_text("En attente")
+            assert banc.centre.post(f"{CENTRE}/ordres", json={"type": "machine-annuler", "annule": ident}).status_code == 201
+            relire(page)
+        else:
+            expect(mach(page, s.id).locator(".cc-note")).to_contain_text("Machine éteinte le ")
+
+
+def test_arret_sans_joueur_le_preavis_part_a_zero(banc, ecran):
+    s = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    page = ecran(1280).page
+    envois = corps_envoyes(page)
+    n = page.locator(NOTE_ARRET)
+    page.locator(f"#srv-am-{s.id}").click()
+    expect(n.locator("#srv-preavis")).to_have_value("300")
+    etat(banc, s.jeton, instance(joueurs=0))                              # les joueurs sont partis, note ouverte
+    relire(page)
+    expect(n.locator("#srv-preavis")).to_have_count(0)
+    n.locator('[data-act="agent-srv-am-confirmer"]').click()
+    expect(n).to_have_count(0)
+    assert envois == [{"type": "machine-arreter", "preavis_s": 0, "joueurs_vus": 0, "langue": "fr"}]
+
+
+def test_arret_la_note_ferme_une_note_de_jeton(banc, ecran):
+    s = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    page = ecran(1280).page
+    jeton = page.locator("#cc-srv-jeton .rr-confirm")
+    page.locator('#cc-srv-jeton [data-act="agent-remplacer"]').click()
+    expect(jeton).to_have_count(1)
+    page.locator(f"#srv-am-{s.id}").click()
+    expect(page.locator(NOTE_ARRET)).to_have_count(1)
+    expect(jeton).to_have_count(0)
+    expect(page.locator("#view-cc-serveur .rr-confirm")).to_have_count(1)

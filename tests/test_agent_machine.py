@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import agent, agent_discord, agent_etat, agent_ordres
+from app import agent, agent_discord, agent_etat, agent_machine, agent_ordres
 from app.models import AgentOrdre
 from test_agent_depot_missions import (  # noqa: F401 -- `_dossiers` est la fixture automatique du stockage
     GERENT, PERSONNES, _dossiers, charger, deposer, personne, pret, profil, refus, supprimer,
@@ -182,6 +182,31 @@ def test_le_preavis_et_les_joueurs_vus_se_refusent(banc):
     for vus in (None, -1, 1001, 2.0, "2", True):
         assert refus(arreter(banc, 60, vus)) == (422, "Nombre de joueurs refusé."), vus
     assert banc.db.ordres == [] and arreter(banc, 60, 1000).status_code == 201
+
+
+def test_un_resultat_entre_les_deux_lectures_ne_laisse_pas_poser_un_second_arret(banc, monkeypatch):
+    """L'arrêt en cours se lit avant « éteinte » : le premier arrêt rendu `fait` entre les deux n'en laisse pas passer un
+    second."""
+    jeton = pret(banc)
+    banc.db.jetons[0].emis_le = T0 - MIN
+    assert arreter(banc).status_code == 201
+    appeler(banc, jeton)
+    premier, lectures = ordre(banc), []
+
+    def suivie(vraie):
+        async def lire(*args):
+            try:
+                return await vraie(*args)
+            finally:
+                if not lectures:      # après la première des deux : le résultat de l'agent arrive
+                    premier.etat, premier.rendu_le = "fait", T0
+                lectures.append(vraie.__name__)
+        return lire
+
+    for nom in ("refuser_si_arret", "refuser_si_eteinte"):
+        monkeypatch.setattr(agent_machine, nom, suivie(getattr(agent_machine, nom)))
+    assert refus(arreter(banc)) == EN_COURS
+    assert premier.etat == "fait" and [o.type for o in banc.db.ordres] == ["machine-arreter"]
 
 
 def test_un_ordre_en_cours_refuse_l_arret(banc):
