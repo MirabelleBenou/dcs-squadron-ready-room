@@ -5076,7 +5076,7 @@ html[data-layout="compact"] .mag-url{min-height:44px;font-size:var(--fs-base);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-bande .v small{font-size:var(--fs-sm);font-weight:400;color:var(--text-dim);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-bande .v .sqn-status{font-size:var(--fs-md);font-weight:600;gap:var(--sp-8);line-height:1;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-bande .v .sqn-status::before{align-self:center;}
-#screen-app[data-module="command"] #view-cc-serveur .srv-bande .nom{font-size:var(--fs-base);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-bande .nom{font-size:var(--fs-base);white-space:normal;overflow-wrap:anywhere;}      /* lot « rr-v2.0.1+48 » : un nom long passe à la ligne */
 #screen-app[data-module="command"] #view-cc-serveur .srv-bande .z{color:var(--text-mute);font-weight:400;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-bande .v .k{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 html[data-layout="intermediate"] #screen-app[data-module="command"] #view-cc-serveur .cartouche{flex-wrap:wrap;}
@@ -5108,7 +5108,7 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .j{justify-self:end;text-align:right;font-family:var(--font-label);font-size:var(--fs-md);color:var(--ink);white-space:nowrap;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .m{grid-column:1/-1;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}
 #screen-app[data-module="command"] #view-cc-serveur .srv-f .d{justify-self:end;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text-dim);white-space:nowrap;}
-#screen-app[data-module="command"] #view-cc-serveur .srv-grp{display:flex;align-items:baseline;gap:var(--sp-12);background:var(--group-band);border-top:2px solid var(--border);padding:var(--sp-8);margin:var(--sp-16) 0 var(--sp-8);font-family:var(--font-title);font-weight:600;font-size:var(--fs-sm);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);}
+#screen-app[data-module="command"] #view-cc-serveur .srv-grp{display:flex;flex-wrap:wrap;overflow-wrap:anywhere;align-items:baseline;gap:var(--sp-12);background:var(--group-band);border-top:2px solid var(--border);padding:var(--sp-8);margin:var(--sp-16) 0 var(--sp-8);font-family:var(--font-title);font-weight:600;font-size:var(--fs-sm);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);}
 #screen-app[data-module="command"] #view-cc-serveur .srv-tete+.srv-grp{margin-top:0;}
 html[data-layout="intermediate"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:1fr 1fr;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-fiches{grid-template-columns:minmax(0,1fr);gap:var(--sp-8);}
@@ -5130,9 +5130,16 @@ html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur 
 #screen-app[data-module="command"] #view-cc-serveur :is(#srv-pause-auto,#srv-mission){min-height:44px;}
 #screen-app[data-module="command"] #view-cc-serveur #srv-mission{flex:1 1 0;min-width:0;}
 html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur :is(#srv-pause-auto,#srv-mission){flex:1 1 100%;min-width:0;}
-#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-charge+.rr-confirm{margin:var(--sp-8) 0;}
-#screen-app[data-module="command"] #view-cc-serveur .srv-p .rr-confirm{overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #view-cc-serveur :is(.srv-p,.srv-mach) .rr-confirm .cc-row,#screen-app[data-module="command"] #view-cc-serveur .srv-charge+.rr-confirm{margin:var(--sp-8) 0;}
+#screen-app[data-module="command"] #view-cc-serveur :is(.srv-p,.srv-mach) .rr-confirm{overflow-wrap:anywhere;}
 #screen-app[data-module="command"] #view-cc-serveur #cc-srv-inst-nom{overflow-wrap:anywhere;}
+/* Lot « rr-v2.0.1+48 » : « Arrêter la machine » à droite de la ligne du serveur (dessous au compact), puis, juste sous elle, la
+   note, la bande de l'ordre, la machine éteinte ou le dernier résultat. */
+#screen-app[data-module="command"] #view-cc-serveur .srv-am{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-4);letter-spacing:0;text-transform:none;font-weight:400;}
+html[data-layout="compact"] #screen-app[data-module="command"] #view-cc-serveur .srv-am{flex:1 0 100%;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-am>.cc-hint{margin:0;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-mach:not(:empty){margin:0 0 var(--sp-12);overflow-wrap:anywhere;}
+#screen-app[data-module="command"] #view-cc-serveur .srv-mach>.cc-note{margin-top:0;}
 /* Lot « rr-v2.0.1+47 » : « Déposer un .miz » sous un filet pointillé, son aide à droite (dessous au compact), puis le dépôt en
    cours ; au compact, « Charger » et « Supprimer » côte à côte sous le menu. */
 #screen-app[data-module="command"] #view-cc-serveur .srv-depot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-8) var(--sp-16);margin:var(--sp-8) 0 0;padding-top:var(--sp-12);border-top:1px dotted color-mix(in srgb,var(--ink) 36%,transparent);font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);overflow-wrap:anywhere;}

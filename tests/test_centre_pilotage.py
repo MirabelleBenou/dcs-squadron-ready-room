@@ -19,7 +19,7 @@ import test_agent_serveurs as serveurs_dcs
 from app import agent_missions
 from app.command import api as centre_api
 from app.config import settings
-from app.models import AgentOrdre
+from app.models import AgentJeton, AgentOrdre, AgentServeur
 from test_agent_serveurs import ADMIN, CENTRE, T0, ajouter, bearer
 from test_centre_plusieurs_serveurs import LARGEURS, ecran, expect, navigateur, relire, sans_debordement  # noqa: F401 -- fixtures
 
@@ -1384,3 +1384,226 @@ def test_les_noms_ont_le_meme_verdict_a_l_ecran_et_a_l_app(navigateur):
     ici = [[agent_missions.nom_de_fichier_admis(n), agent_missions.nom_compare(n)] for n in NOMS_A_COMPARER]
     assert dict(zip(NOMS_A_COMPARER, a_l_ecran)) == dict(zip(NOMS_A_COMPARER, ici))
     assert {v for v, _ in ici} == {True, False}
+
+
+# --- Lot « rr-v2.0.1+48 » : arrêter la machine du serveur DCS ------------------------------------------------------------------
+# Les six états de la maquette : avec des joueurs, sans joueur, pendant le préavis, après lui, éteinte, refusée.
+
+MACHINE = TOUS + ",machine-arreter,machine-annuler"
+NOTE_ARRET = "#cc-srv-inst .srv-mach > .rr-confirm"
+
+
+def mach(page, serveur):
+    return page.locator(f"#srv-mach-{serveur}")
+
+
+def arreter_par_l_api(banc, serveur, preavis=300, vus=7) -> str:
+    banc.horloge["t"] += timedelta(seconds=1)
+    r = banc.centre.post(f"{CENTRE}/ordres?serveur={serveur}",
+                         json={"type": "machine-arreter", "preavis_s": preavis, "joueurs_vus": vus, "langue": "fr"})
+    assert r.status_code == 201, r.text
+    return r.json()["ordres"]["liste"][0]["id"]
+
+
+def test_arret_la_note_le_preavis_et_la_relecture(banc, ecran):
+    """Avec des joueurs puis sans ; un joueur arrive note ouverte ; le choix, la note et le focus survivent à la relecture."""
+    s = brancher(banc, "Alpha", instance(joueurs=0), instance(cle="DCS.server2", joueurs=None), annonces=MACHINE)
+    vu = ecran(1280)
+    page = vu.page
+    envois = corps_envoyes(page)
+    bouton, n = page.locator(f"#srv-am-{s.id}"), page.locator(NOTE_ARRET)
+    expect(page.locator(".srv-tete #" + f"srv-am-{s.id}")).to_have_text("Arrêter la machine")
+    bouton.click()
+    expect(n.locator(".rr-confirm-titre")).to_have_text("Arrêter la machine « Alpha » ?")
+    expect(n.locator(".rr-confirm-texte")).to_contain_text("ferment sans enregistrer. Rallumage impossible")
+    expect(n.locator(".rr-confirm-texte")).to_contain_text("Aucun joueur connecté.")
+    expect(n.locator("#srv-preavis")).to_have_count(0)
+    expect(bouton).to_be_focused()
+    etat(banc, s.jeton, instance(joueurs=3), instance(cle="DCS.server2", joueurs=None))      # un joueur arrive
+    relire(page)
+    expect(n.locator(".rr-confirm-texte")).to_contain_text("3 joueurs connectés.")
+    menu = n.locator("#srv-preavis")
+    expect(menu).to_have_value("300")
+    assert menu.locator("option").all_inner_texts() == ["Aucun", "1 min", "5 min"]
+    menu.select_option("60")
+    menu.focus()
+    page.evaluate("window.menuArret = document.getElementById('srv-preavis')")
+    etat(banc, s.jeton, instance(joueurs=4, mission="Autre"), instance(cle="DCS.server2", joueurs=None))
+    relire(page)                                                          # le panneau change autour de la note
+    expect(page.locator("#cc-srv-inst .srv-f .m").first).to_have_text("Autre")
+    expect(n.locator(".rr-confirm-texte")).to_contain_text("4 joueurs connectés.")
+    expect(menu).to_have_value("60")
+    expect(menu).to_be_focused()
+    assert page.evaluate("window.menuArret === document.getElementById('srv-preavis')")      # le menu n'est pas réécrit
+    menu.press("Escape")
+    expect(n).to_have_count(0)
+    expect(bouton).to_be_focused()
+    bouton.click()
+    expect(menu).to_have_value("300")
+    vu.refus[f"POST {CENTRE}/ordres"] = "Un ordre est déjà en cours sur ce serveur."
+    n.locator('[data-act="agent-srv-am-confirmer"]').click()
+    expect(n.locator(".rr-confirm-err")).to_have_text("Un ordre est déjà en cours sur ce serveur.")
+    relire(page)
+    expect(n).to_have_count(1)
+    n.locator('[data-act="agent-srv-am-confirmer"]').click()
+    expect(n).to_have_count(0)
+    assert envois[-1] == {"type": "machine-arreter", "preavis_s": 300, "joueurs_vus": 4, "langue": "fr"}
+    expect(mach(page, s.id)).to_contain_text("Arrêter la machine · En attente")
+    expect(bouton).to_have_count(0)
+
+
+def test_arret_la_bande_l_annulation_et_les_commandes_grisees(banc, ecran):
+    s = brancher(banc, "Alpha", instance(pause_auto="dcs"), annonces=MACHINE)
+    lister(banc, s.jeton, ["Une", "Deux"], en_cours="m-1")
+    ident = arreter_par_l_api(banc, s.id)
+    canal(banc, s.jeton, annonces=MACHINE)
+    etape(banc, ident, "preavis")
+    vu = ecran(390)
+    page = vu.page
+    envois = corps_envoyes(page)
+    b = mach(page, s.id).locator(".cc-note")
+    expect(b.locator("span").first).to_have_text("Arrêter la machine · Préavis 5 min")
+    ouvrir(page, 390, s.id)
+    expect(page.locator("#srv-aide")).to_have_text("Arrêt de la machine en cours.")
+    for selecteur in ("#srv-g-pause", "#srv-g-relancer", "#srv-g-arreter", "#srv-charger", "#srv-mission", "#srv-pause-auto"):
+        expect(page.locator(selecteur)).to_be_disabled()
+    ordres = page.locator('#cc-srv-ordres [data-act="agent-ordre"]')
+    assert ordres.count() and all(not o.is_enabled() for o in ordres.all())
+    annuler = b.locator(f"#srv-am-annuler-{s.id}")
+    expect(annuler).to_have_text("Annuler l'ordre")
+    annuler.click()
+    expect(b).to_contain_text("Annulation demandée")
+    expect(annuler).to_have_count(0)
+    assert envois == [{"type": "machine-annuler", "annule": ident}]
+    for valeur, dit in (("fermeture", "Fermeture de DCS"), ("envoi", "Envoi des .rrlog")):
+        etape(banc, ident, valeur)
+        relire(page)
+        expect(b).to_contain_text("Arrêter la machine · " + dit)
+        expect(mach(page, s.id).locator("button")).to_have_count(0)
+    expect(page.locator("#cc-srv-ordres")).to_contain_text("Arrêter la machine")
+    expect(page.locator("#cc-srv-ordres")).to_contain_text("Annuler l'arrêt de la machine")
+
+
+def test_arret_la_machine_eteinte_et_le_dernier_resultat(banc, ecran):
+    s = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    vu = ecran(1280)
+    page = vu.page
+    bouton, dit = page.locator(f"#srv-am-{s.id}"), mach(page, s.id).locator(".cc-note")
+
+    def finir(statut, detail):
+        ident = arreter_par_l_api(banc, s.id)
+        canal(banc, s.jeton, annonces=MACHINE)
+        rendre(banc, s.jeton, ident, statut, detail)
+        relire(page)
+
+    for statut, detail, attendu, rouge in (
+        ("refuse", "droit d'éteindre absent", "Refusé : le compte de l'agent n'a pas le droit d'éteindre Windows.", True),
+        ("echec", "arrêt refusé par Windows", "Échec : Windows a refusé de s'éteindre. DCS est fermé.", True),
+        ("refuse", "des joueurs sont connectés", "Des joueurs sont connectés.", True),
+        ("refuse", "annulé", "Annulé", False),
+    ):
+        finir(statut, detail)
+        expect(dit).to_contain_text(attendu)
+        assert ("deny" in dit.get_attribute("class")) is rouge, detail
+        expect(bouton).to_be_enabled()
+    banc.horloge["t"] += timedelta(minutes=10)
+    etat(banc, s.jeton, instance())
+    relire(page)
+    expect(mach(page, s.id).locator(".cc-note")).to_have_count(0)
+    # `fait` : la machine se dit éteinte, les tirets, les fiches grises.
+    for jeton in banc.db[AgentJeton]:
+        jeton.emis_le = T0 - timedelta(days=1)
+    ident = arreter_par_l_api(banc, s.id)
+    canal(banc, s.jeton, annonces=MACHINE)
+    for jeton in banc.db[AgentJeton]:
+        jeton.annonce_le = jeton.dernier_envoi_le = None
+    rendre(banc, s.jeton, ident, "fait", "arrêt de Windows demandé")
+    relire(page)
+    expect(dit).to_contain_text("Machine éteinte le ")
+    expect(dit).to_contain_text(" par Kestrel.")
+    expect(page.locator(".srv-bande .et")).to_contain_text("Éteint", ignore_case=True)
+    expect(page.locator(".srv-bande .l:not(.tete) .z")).to_have_count(4)
+    expect(page.locator(".srv-tete .age")).to_contain_text("dernier état reçu")
+    expect(page.locator("#cc-srv-inst .srv-f")).to_have_class(re.compile("vieux"))
+    expect(bouton).to_have_count(0)
+    expect(page.locator(PANNEAU + " > .cc-note")).to_have_text("Machine éteinte.")
+    expect(page.locator(PANNEAU + ' [data-act="agent-srv-geste"], #srv-pause-auto, #srv-mission')).to_have_count(0)
+    etat(banc, s.jeton, instance())                   # l'agent revient
+    banc.horloge["t"] += timedelta(minutes=3)
+    etat(banc, s.jeton, instance())
+    relire(page)
+    expect(mach(page, s.id).locator(".cc-note")).to_have_count(0)
+    expect(bouton).to_be_enabled()
+
+
+def test_arret_deux_serveurs_une_seule_note_et_qui_voit_quoi(banc, ecran, monkeypatch):
+    a = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    b = brancher(banc, "Bravo", instance(), annonces=MACHINE)
+    sans = brancher(banc, "Charlie", instance())                      # son agent n'annonce pas l'arrêt
+    page = ecran(1280).page
+    expect(page.locator(".srv-grp #" + f"srv-am-{a.id}")).to_have_count(1)
+    expect(page.locator(f"#srv-am-{sans.id}, #srv-mach-{sans.id}")).to_have_count(0)
+    n = page.locator(NOTE_ARRET)
+    page.locator(f"#srv-am-{a.id}").click()
+    page.locator(f"#srv-am-{b.id}").click()
+    expect(n).to_have_count(1)
+    expect(n.locator(".rr-confirm-titre")).to_have_text("Arrêter la machine « Bravo » ?")
+    fiche(page, a.id).click()                                         # choisir une fiche ne la ferme pas
+    expect(n).to_have_count(1)
+    gestes(page).filter(has_text="Relancer").click()                  # une note de mission la ferme
+    expect(n).to_have_count(0)
+    expect(note(page)).to_have_count(1)
+    page.locator(f"#srv-am-{a.id}").click()                           # et réciproquement
+    expect(page.locator("#view-cc-serveur .rr-confirm")).to_have_count(1)
+    expect(n).to_have_count(1)
+    poser(banc, a.id, "mission-pause")                                # le geste n'est plus possible : la note se ferme
+    relire(page)
+    expect(n).to_have_count(0)
+    expect(page.locator(f"#srv-am-{a.id}")).to_be_disabled()
+    pris = page.locator(f"#srv-am-pris-{a.id}")
+    expect(pris).to_have_text("Un ordre est déjà en cours sur ce serveur.")
+    expect(page.locator(f"#srv-am-{a.id}")).to_have_attribute("aria-describedby", f"srv-am-pris-{a.id}")
+    arreter_par_l_api(banc, b.id)
+
+    async def non(db, user):
+        return False
+
+    pilote = ecran(1280, pilote=True).page                            # pilote sans les missions
+    monkeypatch.setattr(centre_api, "peut_gerer_missions", non)
+    pilote.reload()
+    expect(mach(pilote, b.id)).to_contain_text("Arrêter la machine · En attente")      # la bande, pour tous
+    expect(pilote.locator('[data-act^="agent-srv-am-"]')).to_have_count(0)
+    expect(pilote.locator(f"#srv-mach-{a.id}")).to_have_count(0)
+
+
+def test_arret_a_360_px_dans_les_deux_langues(banc, ecran):
+    s = brancher(banc, "Alpha", instance(), annonces=MACHINE)
+    brancher(banc, "Bravo", instance(), annonces=MACHINE)
+    # 60 caractères sans espace : plus que les 40 qu'accepte la route, pour la marge.
+    next(x for x in banc.db[AgentServeur] if x.id == s.id).nom = "x" * 60
+    page = ecran(360).page
+    au_doigt(page)
+
+    def large():
+        sans_debordement(page)
+        trop = page.evaluate("""() => Array.from(document.querySelectorAll('#view-cc-serveur .cartouche *, #cc-srv-inst *'))
+            .filter(e => e.getClientRects().length && !e.closest('select') && getComputedStyle(e).position !== 'absolute'
+                && e.getBoundingClientRect().right > 360.5).map(e => e.tagName + '.' + e.className)""")
+        assert trop == []
+
+    for langue in ("fr", "en"):
+        page.locator(f'.lang-toggle button[data-lang="{langue}"]').first.dispatch_event("click")
+        bouton = page.locator(f"#srv-am-{s.id}")
+        hauteurs_de_44(page, f"#srv-am-{s.id}")
+        groupe = page.locator("#cc-srv-inst .srv-grp").first.bounding_box()
+        assert bouton.bounding_box()["y"] > groupe["y"] + 20                       # sous la ligne au téléphone
+        large()
+        bouton.click()
+        large()
+        hauteurs_de_44(page, NOTE_ARRET + " #srv-preavis", NOTE_ARRET + ' [data-act="agent-srv-am-annuler"]',
+                       NOTE_ARRET + ' [data-act="agent-srv-am-confirmer"]')
+        page.locator(NOTE_ARRET + ' [data-act="agent-srv-am-annuler"]').click()
+    arreter_par_l_api(banc, s.id)
+    relire(page)
+    hauteurs_de_44(page, f"#srv-am-annuler-{s.id}")
+    large()

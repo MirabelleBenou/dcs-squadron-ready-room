@@ -1824,6 +1824,23 @@ const I18N = {
     cc_srv_joueurs_tete:"Joueurs",
     cc_srv_ok:"OK",
     cc_srv_injoignable:"Injoignable",
+    // Lot « rr-v2.0.1+48 » : arrêter la machine du serveur DCS.
+    cc_srv_eteint:"Éteint",
+    cc_agent_ordre_machine_arreter:"Arrêter la machine",
+    cc_agent_ordre_machine_annuler:"Annuler l'arrêt de la machine",
+    cc_agent_ordre_etape_fermeture:"Fermeture de DCS",
+    cc_agent_ordre_etape_envoi:"Envoi des .rrlog",
+    cc_srv_am_titre:"Arrêter la machine « {nom} » ?",
+    cc_srv_am_texte:"Les missions s'arrêtent, DCS se ferme, l'agent envoie les .rrlog, puis Windows s'éteint. Les autres programmes ouverts se ferment sans enregistrer. Rallumage impossible depuis la Ready Room.",
+    cc_srv_am_eteinte_le:"Machine éteinte le {date} à {heure} par {nom}.",
+    cc_srv_p_machine_eteinte:"Machine éteinte.",
+    cc_srv_am_en_cours:"Arrêt de la machine en cours.",
+    cc_srv_p_machine_en_cours:"Un arrêt de la machine est en cours.",
+    cc_srv_am_occupe:"Un ordre est déjà en cours sur ce serveur.",
+    cc_srv_am_refus_droit:"Refusé : le compte de l'agent n'a pas le droit d'éteindre Windows.",
+    cc_srv_am_refus_windows:"Échec : Windows a refusé de s'éteindre. DCS est fermé.",
+    cc_srv_am_demande:"Arrêt de Windows demandé",
+    cc_srv_am_joueurs:"Des joueurs sont connectés.",
     cc_srv_non_transmis:"Non transmis",
     cc_srv_en_cours:"En cours",
     cc_srv_en_pause:"En pause",
@@ -2008,6 +2025,7 @@ const I18N = {
     cc_jr_a_agent_version_retiree:"Version de l'agent retirée",
     cc_jr_a_agent_mode_impose:"Mode du serveur DCS changé",
     cc_jr_a_agent_maj_demandee:"Mise à jour du serveur DCS demandée",
+    cc_jr_a_agent_machine_rendu:"Arrêt de la machine",      // lot « rr-v2.0.1+48 »
     cc_jr_a_agent_ordre_pose:"Ordre posé à l'agent",
     // Lot « Plusieurs serveurs DCS » : les gestes sur les serveurs.
     cc_jr_a_agent_serveur_ajoute:"Serveur DCS ajouté",
@@ -3930,6 +3948,23 @@ const I18N = {
     cc_srv_joueurs_tete:"Players",
     cc_srv_ok:"OK",
     cc_srv_injoignable:"Unreachable",
+    // Lot « rr-v2.0.1+48 »
+    cc_srv_eteint:"Off",
+    cc_agent_ordre_machine_arreter:"Shut down the machine",
+    cc_agent_ordre_machine_annuler:"Cancel the machine shutdown",
+    cc_agent_ordre_etape_fermeture:"Closing DCS",
+    cc_agent_ordre_etape_envoi:"Sending .rrlog files",
+    cc_srv_am_titre:"Shut down the machine “{nom}”?",
+    cc_srv_am_texte:"Missions stop, DCS closes, the agent sends the .rrlog files, then Windows shuts down. Other open programs close without saving. It cannot be turned back on from the Ready Room.",
+    cc_srv_am_eteinte_le:"Machine shut down on {date} at {heure} by {nom}.",
+    cc_srv_p_machine_eteinte:"Machine shut down.",
+    cc_srv_am_en_cours:"Machine shutting down.",
+    cc_srv_p_machine_en_cours:"The machine is being shut down.",
+    cc_srv_am_occupe:"An order is already in progress on this server.",
+    cc_srv_am_refus_droit:"Refused: the agent's account is not allowed to shut down Windows.",
+    cc_srv_am_refus_windows:"Failed: Windows refused to shut down. DCS is closed.",
+    cc_srv_am_demande:"Windows shutdown requested",
+    cc_srv_am_joueurs:"Players are connected.",
     cc_srv_non_transmis:"Not sent",
     cc_srv_en_cours:"Running",
     cc_srv_en_pause:"Paused",
@@ -4112,6 +4147,7 @@ const I18N = {
     cc_jr_a_agent_version_retiree:"Agent version withdrawn",
     cc_jr_a_agent_mode_impose:"DCS server mode changed",
     cc_jr_a_agent_maj_demandee:"DCS server update requested",
+    cc_jr_a_agent_machine_rendu:"Machine shutdown",      // lot « rr-v2.0.1+48 »
     cc_jr_a_agent_ordre_pose:"Order posted to the agent",
     cc_jr_a_agent_serveur_ajoute:"DCS server added",
     cc_jr_a_agent_serveur_renomme:"DCS server renamed",
@@ -22417,7 +22453,8 @@ function commandAgentOrdreEtatNom(etat){
 function commandAgentOrdreEtatDit(x){
   if(commandSrvDeMission(x)){
     if(commandSrvAnnule(x)) return t("cc_agent_ordre_annule");
-    if(x.etat === "remis" && (x.etape === "preavis" || x.etape === "chargement" || x.etape === "telechargement")) return t("cc_agent_ordre_etape_" + x.etape);
+    // Lot « rr-v2.0.1+48 » : `fermeture` et `envoi`, les étapes d'un arrêt de la machine.
+    if(x.etat === "remis" && ["preavis", "chargement", "telechargement", "fermeture", "envoi"].includes(x.etape)) return t("cc_agent_ordre_etape_" + x.etape);
   }
   return commandAgentOrdreEtatNom(x.etat);
 }
@@ -22487,6 +22524,8 @@ function commandAgentOrdresHtml(){
   const s = commandAgentVise();
   const j = commandAgentActif(s);
   const dis = !j || commandAgentOrdreOccupe ? " disabled" : "";
+  // Lot « rr-v2.0.1+48 » : pendant un arrêt de la machine du serveur choisi, ses ordres sont grisés.
+  const arret = !!j && !!(commandSrvServeur(s.id) || {}).machine_ordre;
   const libelle = t("cc_srv_serveur");
   const liste_serveurs = multi
     ? `<span class="cc-office">${escapeHtml(libelle)}</span><select class="cc-set" data-act="agent-ordre-serveur" aria-label="${escapeAttr(libelle)}"${commandAgentOrdreOccupe ? " disabled" : ""}>` +
@@ -22496,9 +22535,11 @@ function commandAgentOrdresHtml(){
   const sansDiag = !!j && !s.diagnostic;
   const boutons = `<div class="cc-row">${liste_serveurs}${AGENT_ORDRES.map(ty => {
     const grise = ty === "diagnostic" && sansDiag;
-    return `<button type="button" class="btn btn-sm cc-act" data-act="agent-ordre" data-type="${ty}"${dis || (grise ? " disabled" : "")}${grise ? ' aria-describedby="cc-agent-diag-requis"' : ""}>${escapeHtml(commandAgentOrdreNom(ty))}</button>`;
+    const decrit = arret ? "cc-agent-arret" : grise ? "cc-agent-diag-requis" : "";
+    return `<button type="button" class="btn btn-sm cc-act" data-act="agent-ordre" data-type="${ty}"${dis || (grise || arret ? " disabled" : "")}${decrit ? ` aria-describedby="${decrit}"` : ""}>${escapeHtml(commandAgentOrdreNom(ty))}</button>`;
   }).join("")}</div>`
-    + (sansDiag ? `<p class="cc-hint" id="cc-agent-diag-requis">${escapeHtml(t("cc_agent_diag_requis"))}</p>` : "");
+    + (sansDiag ? `<p class="cc-hint" id="cc-agent-diag-requis">${escapeHtml(t("cc_agent_diag_requis"))}</p>` : "")
+    + (arret ? `<p class="cc-hint" id="cc-agent-arret">${escapeHtml(t("cc_srv_am_en_cours"))}</p>` : "");
   let ecoute;
   if(!j){
     ecoute = `<div class="cc-note"><span>${escapeHtml(t("cc_agent_ordres_sans_jeton"))}</span></div>`;
@@ -22808,6 +22849,7 @@ const COMMAND_SRV_PERIODE = 10000;
 const COMMAND_SRV_SERVEUR = {
   "ok": ["actif", "cc_srv_ok"], "injoignable": ["sommeil creux", "cc_srv_injoignable"],
   "non-transmis": ["sommeil creux", "cc_srv_non_transmis"],
+  "eteint": ["sommeil creux", "cc_srv_eteint"],      // lot « rr-v2.0.1+48 »
 };
 const COMMAND_SRV_INSTANCE = {
   "en-cours": ["actif", "cc_srv_en_cours"], "en-pause": ["pause", "cc_srv_en_pause"],
@@ -22845,7 +22887,7 @@ function commandSrvAge(s){
     const age = s.age_s + Math.max(0, Math.floor((Date.now() - COMMAND_AGENT.etatLe) / 1000));
     return `<span class="age">${escapeHtml(age < 60 ? escFill(t("cc_srv_age_s"), {n: age}) : escFill(t("cc_srv_age_min"), {n: Math.floor(age / 60)}))}</span>`;
   }
-  if(s.etat === "injoignable"){
+  if(s.etat === "injoignable" || s.etat === "eteint"){
     const texte = commandAgentQuand(s.vu_le, "cc_srv_recu_a", "cc_srv_recu_le");
     return `<span class="age"${chezVousTitre(s.vu_le)}>${escapeHtml(texte)}</span>`;
   }
@@ -22902,9 +22944,10 @@ function commandSrvFicheHtml(s, i, choisie){
 function commandSrvPanneauHtml(serveurs, choisie){
   const multi = serveurs.length > 1;
   const age = !multi && serveurs.length ? commandSrvAge(serveurs[0]) : "";
-  const tete = `<div class="srv-tete"><h2>${escapeHtml(t("cc_srv_instances"))}</h2>${age}</div>`;
+  const tete = `<div class="srv-tete"><h2>${escapeHtml(t("cc_srv_instances"))}</h2>${age}${!multi && serveurs.length ? commandSrvArretBoutonHtml(serveurs[0]) : ""}</div>`;
   const corps = !serveurs.length ? `<div class="cc-state">${escapeHtml(t("cc_srv_sans_jeton"))}</div>` : serveurs.map(s => {
-    const groupe = multi ? `<div class="srv-grp">${escapeHtml(s.nom || "—")}${commandSrvAge(s)}</div>` : "";
+    const groupe = (multi ? `<div class="srv-grp">${escapeHtml(s.nom || "—")}${commandSrvAge(s)}${commandSrvArretBoutonHtml(s)}</div>` : "") +
+      commandSrvArretHtml(s);      // lot « rr-v2.0.1+48 »
     if(s.etat === "non-transmis") return `${groupe}<div class="cc-state">${escapeHtml(t("cc_srv_aucun_etat"))}</div>`;
     if(!s.instances.length) return `${groupe}<div class="cc-state">${escapeHtml(t("cc_srv_aucune_instance"))}</div>`;
     return `${groupe}<ul class="srv-fiches">${s.instances.map(i => commandSrvFicheHtml(s, i, choisie)).join("")}</ul>`;
@@ -22961,6 +23004,15 @@ const COMMAND_SRV_DETAILS = new Map([
   ["fichier non écrit", "cc_srv_d_non_ecrit"], ["fichier tenu par dcs", "cc_srv_d_tenu"],
   ["un dépôt est déjà en cours sur cette instance", "cc_srv_d_depot"], ["fichier de plus de 100 mio", "cc_srv_m_trop_gros"],
   ["le fichier n'est pas une mission dcs (.miz)", "cc_srv_d_pas_mission"],
+  // Lot « rr-v2.0.1+48 » : les refus d'une pose pendant un arrêt de la machine, ou quand elle est éteinte.
+  ["un arrêt de la machine est en cours", "cc_srv_p_machine_en_cours"], ["machine éteinte", "cc_srv_p_machine_eteinte"],
+]);
+// Lot « rr-v2.0.1+48 » : les détails propres à l'arrêt de la machine, à part : le panneau Discord reprend les clés de
+// `COMMAND_SRV_DETAILS`, et Discord n'arrête pas la machine.
+const COMMAND_SRV_DETAILS_ARRET = new Map([
+  ["arrêt de windows demandé", "cc_srv_am_demande"], ["des joueurs sont connectés", "cc_srv_am_joueurs"],
+  ["droit d'éteindre absent", "cc_srv_am_refus_droit"], ["arrêt refusé par windows", "cc_srv_am_refus_windows"],
+  ["un ordre est déjà en cours sur ce serveur", "cc_srv_am_occupe"],
 ]);
 let commandSrvChoix = null;           // {serveur, cle, auto} : la fiche choisie, tant que l'écran vit (`auto` : prise d'office)
 let commandSrvNote = null;            // la note ouverte : {type, serveur, cle, mission, nom, attendue, depuis, tourne, preavis, err, occupe}
@@ -22987,7 +23039,10 @@ let commandSrvFichierPour = null;       // {serveur, cle} : l'instance pour laqu
 function commandSrvIdent(serveur, cle){ return JSON.stringify([serveur, cle]); }
 
 function commandSrvDeMission(x){
-  return COMMAND_SRV_ORDRES.includes(x.type) || ["mission-annuler", "mission-supprimer", "mission-deposer"].includes(x.type);
+  // Lot « rr-v2.0.1+48 » : les deux ordres de machine ont aussi les délais, les étapes et les détails traduits d'un ordre de
+  // mission.
+  return COMMAND_SRV_ORDRES.includes(x.type) ||
+    ["mission-annuler", "mission-supprimer", "mission-deposer", "machine-arreter", "machine-annuler"].includes(x.type);
 }
 
 function commandSrvNomOrdre(type, mission){
@@ -23019,7 +23074,8 @@ function commandSrvNorme(texte){ return String(texte || "").trim().replace(/\.+$
 
 // Un détail inconnu s'affiche tel quel.
 function commandSrvDetail(texte){
-  const cle = COMMAND_SRV_DETAILS.get(commandSrvNorme(texte));
+  const norme = commandSrvNorme(texte);
+  const cle = COMMAND_SRV_DETAILS.get(norme) || COMMAND_SRV_DETAILS_ARRET.get(norme);
   return cle ? t(cle) : texte;
 }
 
@@ -23057,7 +23113,7 @@ function commandSrvPossible(type, v){
   const agent = commandAgentServeur(v.s.id);
   // Lot « rr-v2.0.1+47 » : un dépôt n'occupe pas l'instance, un ordre en cours ne l'empêche pas.
   return !commandSrvBarre(agent) && (agent.ordres_missions || []).includes(type) && (type === "mission-deposer" || !v.i.ordre) &&
-    v.s.etat === "ok" && v.i.pilotable === true && COMMAND_SRV_PERMIS[type].includes(v.i.etat);
+    !v.s.machine_ordre && v.s.etat === "ok" && v.i.pilotable === true && COMMAND_SRV_PERMIS[type].includes(v.i.etat);
 }
 
 // La mission vue à l'ouverture de la note n'est plus là : un autre nom, ou un `depuis` à plus de 2 s.
@@ -23099,6 +23155,11 @@ function commandSrvNotePossible(note, v){
 function commandSrvAccorder(v){
   const n = commandSrvNote;
   if(!n) return;
+  if(n.type === "machine-arreter"){      // lot « rr-v2.0.1+48 » : elle ne tient à aucune fiche
+    const s = commandSrvServeur(n.serveur);
+    if(!s || (!n.occupe && !n.err && !commandSrvArretPossible(s))) commandSrvNote = null;
+    return;
+  }
   if(!v || v.s.id !== n.serveur || v.i.cle !== n.cle) commandSrvNote = null;
   else if(!n.occupe && !n.err && !commandSrvNotePossible(n, v)) commandSrvNote = null;
 }
@@ -23175,13 +23236,13 @@ function commandSrvRegleHtml(v, agent){
   const envoi = commandSrvRegleEnvoi && commandSrvRegleEnvoi.serveur === s.id && commandSrvRegleEnvoi.cle === i.cle ? commandSrvRegleEnvoi : null;
   const ordre = i.pause_auto_ordre;
   const regle = !annonce ? "dcs" : envoi ? envoi.regle : ordre ? ordre.regle : i.pause_auto || "dcs";
-  const grise = !annonce || !i.pause_auto || s.etat !== "ok" || commandSrvOccupe;
+  const grise = !annonce || !i.pause_auto || s.etat !== "ok" || !!s.machine_ordre || commandSrvOccupe;
   const phrase = !annonce ? "cc_srv_pa_requis" : !i.pause_auto ? "cc_srv_p_pas_prete" : "cc_srv_pa_" + regle.replace("-", "_") + "_texte";
   const pastille = !annonce || !i.pause_auto || (envoi && !envoi.parti) ? ""
     : envoi || ordre ? `<span class="sqn-status pause">${escapeHtml(t("cc_srv_pa_envoye"))}</span>`
     : regle !== "dcs" ? `<span class="sqn-status actif">${escapeHtml(t("cc_srv_pa_applique"))}</span>` : "";
   return `<div class="cc-row srv-pa"><label class="cc-office" for="srv-pause-auto">${escapeHtml(t("cc_agent_ordre_pause_auto"))}</label>` +
-    `<select class="cc-set" id="srv-pause-auto" data-act="agent-srv-pause-auto" aria-describedby="srv-pa-texte"${grise ? " disabled" : ""}>` +
+    `<select class="cc-set" id="srv-pause-auto" data-act="agent-srv-pause-auto" aria-describedby="${s.machine_ordre ? "srv-aide " : ""}srv-pa-texte"${grise ? " disabled" : ""}>` +
     COMMAND_SRV_REGLES.map(r => `<option value="${r}"${r === regle ? " selected" : ""}>${escapeHtml(commandSrvRegleNom(r))}</option>`).join("") +
     `</select>${pastille}</div><p class="cc-hint" id="srv-pa-texte">${escapeHtml(t(phrase))}</p>` + commandSrvRegleEchecHtml(v);
 }
@@ -23341,7 +23402,7 @@ function commandSrvMissionsHtml(v, decrit, note){
     return `<option value="${escapeAttr(m.id)}"${courante ? " disabled" : ""}${choix && choix.id === m.id ? " selected" : ""}>${escapeHtml(nom)}</option>`;
   }).join("");
   const gere = commandSrvGere() && commandSrvSait(commandAgentServeur(v.s.id));   // lot « rr-v2.0.1+47 » : « Supprimer »
-  return titre(missions.length) + erreur + `<div class="cc-row srv-charge"><select class="cc-set" id="srv-mission" data-act="agent-srv-mission" aria-labelledby="srv-missions-titre">` +
+  return titre(missions.length) + erreur + `<div class="cc-row srv-charge"><select class="cc-set" id="srv-mission" data-act="agent-srv-mission" aria-labelledby="srv-missions-titre"${v.s.machine_ordre ? ` disabled aria-describedby="${decrit}"` : ""}>` +
     `<option value="">${escapeHtml(t("cc_srv_p_choisir"))}</option>${options}</select>` +
     (commandSrvPilote() ? commandSrvBoutonHtml(v, "srv-charger", "mission-charger", decrit, choix) : "") +
     (gere ? commandSrvSupprimerHtml(v, decrit, choix) : "") + `</div>` +
@@ -23354,7 +23415,7 @@ function commandSrvChoisieHtml(v){
   const {s, i} = v;
   const agent = commandAgentServeur(s.id);
   const barre = commandSrvBarre(agent);
-  const aide = barre || i.ordre ? "" : s.etat === "injoignable" ? "cc_srv_p_injoignable"
+  const aide = barre ? "" : s.machine_ordre ? "cc_srv_am_en_cours" : i.ordre ? "" : s.etat === "injoignable" ? "cc_srv_p_injoignable"
     : !i.pilotable && i.etat !== "dcs-arrete" && i.etat !== "inconnu" ? "cc_srv_p_pas_prete" : "";
   const decrit = aide ? "srv-aide" : "srv-etat";
   const ligne = `<div class="srv-id${s.etat === "ok" ? "" : " vieux"}" id="srv-etat" tabindex="-1">${commandSrvPastille(COMMAND_SRV_INSTANCE, i.etat)}` +
@@ -23373,8 +23434,175 @@ function commandSrvChoisieHtml(v){
   const n = commandSrvNote && commandSrvNote.serveur === s.id && commandSrvNote.cle === i.cle ? commandSrvNote : null;
   const sousLaMission = !!n && ["mission-charger", "mission-supprimer", "mission-deposer"].includes(n.type) && !barre && !!commandSrvMissionListee(v, n.mission);
   const note = n ? commandSrvNoteHtml(v) : "";
+  // Lot « rr-v2.0.1+48 » : la machine éteinte, une seule ligne à la place des commandes, du réglage et des missions.
+  if(s.etat === "eteint")
+    return `<div class="srv-p" data-serveur="${s.id}" data-cle="${escapeAttr(i.cle)}">${ligne}<div class="cc-note"><span>` +
+      `${escapeHtml(t("cc_srv_p_machine_eteinte"))}</span></div>${note}${refus}${commandSrvDernierHtml(v)}</div>`;
   return `<div class="srv-p" data-serveur="${s.id}" data-cle="${escapeAttr(i.cle)}">${ligne}${commandes}${sousLaMission ? "" : note}${refus}` +
     commandSrvDernierHtml(v) + (barre ? "" : (pilote ? commandSrvRegleHtml(v, agent) : "") + commandSrvMissionsHtml(v, decrit, sousLaMission ? note : "")) + `</div>`;
+}
+
+// Lot « rr-v2.0.1+48 » : « Arrêter la machine ». Le bouton, sur la ligne du serveur ; juste sous elle, une seule des quatre
+// choses : la note, la bande de l'ordre, la machine éteinte, ou le dernier résultat. Les règles sont d'`app/agent_machine.py`.
+const COMMAND_SRV_ARRET_PREAVIS_DEFAUT = 300;
+const COMMAND_SRV_DIT_ARRET = 10 * 60 * 1000;     // le résultat d'un arrêt se dit 10 min
+
+function commandSrvServeur(id){
+  const etat = COMMAND_AGENT && COMMAND_AGENT.etat;
+  return (etat && etat.serveurs.find(x => x.id === id)) || null;
+}
+
+// Les joueurs connectés : la somme des instances, un compte inconnu vaut 0.
+function commandSrvArretJoueurs(s){ return s.instances.reduce((n, i) => n + (i.joueurs || 0), 0); }
+
+function commandSrvArretOffert(s){
+  const agent = commandAgentServeur(s.id);
+  return commandSrvGere() && s.etat === "ok" && !!agent && (agent.ordres_missions || []).includes("machine-arreter");
+}
+
+// Un ordre ou un dépôt en cours sur une instance l'empêche.
+function commandSrvArretOccupe(s){ return s.instances.some(i => i.ordre || i.depot_ordre); }
+
+function commandSrvArretPossible(s){
+  return commandSrvArretOffert(s) && !s.machine_ordre && !commandSrvArretOccupe(s);
+}
+
+function commandSrvArretBoutonHtml(s){
+  if(!commandSrvArretOffert(s) || s.machine_ordre) return "";
+  const pris = commandSrvArretOccupe(s);
+  return `<span class="srv-am" data-serveur="${s.id}"><button type="button" class="btn btn-sm cc-act" id="srv-am-${s.id}" data-act="agent-srv-am-ouvrir"` +
+    `${pris ? ` disabled aria-describedby="srv-am-pris-${s.id}"` : commandSrvOccupe ? " disabled" : ""}>${escapeHtml(t("cc_agent_ordre_machine_arreter"))}</button>` +
+    (pris ? `<span class="cc-hint" id="srv-am-pris-${s.id}">${escapeHtml(t("cc_srv_am_occupe"))}</span>` : "") + `</span>`;
+}
+
+function commandSrvArretNoteHtml(s){
+  const n = commandSrvNote, joueurs = commandSrvArretJoueurs(s);
+  const dits = joueurs === 0 ? t("cc_srv_p_aucun_joueur") : joueurs === 1 ? t("cc_srv_p_un_joueur") : escFill(t("cc_srv_p_n_joueurs"), {n: joueurs});
+  const preavis = joueurs
+    ? `<div class="cc-row"><label class="cc-office" for="srv-preavis">${escapeHtml(t("cc_srv_p_preavis"))}</label><select class="cc-set" id="srv-preavis" data-act="agent-srv-preavis">` +
+      COMMAND_SRV_PREAVIS.map(p => `<option value="${p}"${p === n.preavis ? " selected" : ""}>${escapeHtml(p ? escFill(t("cc_srv_minutes"), {m: p / 60}) : t("cc_srv_p_sans_preavis"))}</option>`).join("") +
+      `</select></div>` : "";
+  const occupe = commandSrvOccupe || n.occupe;
+  return ccConfirmHtml({titre: escFill(t("cc_srv_am_titre"), {nom: s.nom || "—"}),
+    texte: `${escapeHtml(t("cc_srv_am_texte"))} <span class="vif">${escapeHtml(dits)}</span>`, choix: preavis, err: n.err, danger: true,
+    annuler: "agent-srv-am-annuler", ok: "agent-srv-am-confirmer", libelle: t("cc_agent_ordre_machine_arreter"), occupe,
+    attrs: !occupe && !commandSrvArretPossible(s) ? " disabled" : ""});
+}
+
+// La bande de l'arrêt en cours, pour tous ; « Annuler l'ordre » à qui gère les missions, tant que l'annulation est possible.
+function commandSrvArretBandeHtml(s){
+  const o = s.machine_ordre, agent = commandAgentServeur(s.id);
+  const etape = !o.remis_le ? t("cc_agent_ordre_etat_pose")
+    : o.etape === "preavis" ? t("cc_agent_ordre_etape_preavis") + (o.preavis_s ? " " + escFill(t("cc_srv_minutes"), {m: o.preavis_s / 60}) : "")
+    : o.etape === "fermeture" || o.etape === "envoi" ? t("cc_agent_ordre_etape_" + o.etape) : t("cc_agent_ordre_etat_remis");
+  let droite = "";
+  if(o.annulation) droite = `<span class="srv-fin">${escapeHtml(t("cc_srv_p_annulation"))}</span>`;
+  else if(commandSrvGere() && (!o.remis_le || (o.preavis_s && o.etape !== "fermeture" && o.etape !== "envoi"))){
+    const grise = commandSrvOccupe || (!!o.remis_le && !((agent && agent.ordres_missions) || []).includes("machine-annuler"));
+    droite = `<button type="button" class="btn btn-sm cc-act srv-fin" id="srv-am-annuler-${s.id}" data-act="agent-srv-am-annuler-ordre"` +
+      `${grise ? ` disabled aria-describedby="srv-am-etat-${s.id}"` : ""}>${escapeHtml(t("cc_agent_ordre_mission_annuler"))}</button>`;
+  }
+  return `<div class="cc-note" role="status"><span id="srv-am-etat-${s.id}">${escapeHtml(t("cc_agent_ordre_machine_arreter") + " · " + etape)}</span>${droite}</div>`;
+}
+
+function commandSrvArretEteintHtml(s){
+  const phrase = escFill(t("cc_srv_am_eteinte_le"), {date: fmtLocalDate(s.eteint.le), heure: fmtLocalTime(s.eteint.le),
+    nom: s.eteint.par ? callsign(s.eteint.par) : "—"});
+  return `<div class="cc-note"><span${chezVousTitre(s.eteint.le)}>${escapeHtml(phrase)}</span></div>`;
+}
+
+// Le dernier arrêt qui n'a pas abouti, 10 min après sa fin ; un arrêt `fait` ne se dit pas ici.
+function commandSrvArretResultat(s){
+  const liste = (COMMAND_AGENT.ordres && COMMAND_AGENT.ordres.liste) || [];
+  const x = liste.find(o => o.type === "machine-arreter" && o.serveur && o.serveur.id === s.id);
+  if(!x || !["refuse", "echec", "expire", "sans_reponse"].includes(x.etat)) return null;
+  // Sans résultat rendu, la fin est l'échéance : 2 min sans être remis, 10 min et le préavis après la remise.
+  const le = x.rendu_le ? Date.parse(x.rendu_le)
+    : x.etat === "expire" ? Date.parse(x.emis_le) + 120000 : Date.parse(x.remis_le) + (10 * 60 + (x.preavis_s || 0)) * 1000;
+  return commandSrvMaintenant(s) - le < COMMAND_SRV_DIT_ARRET ? x : null;
+}
+
+// Refus et échec en rouge, le reste neutre ; les deux phrases qui disent tout se montrent seules.
+function commandSrvArretResultatHtml(x){
+  const rouge = (x.etat === "refuse" || x.etat === "echec") && !commandSrvAnnule(x);
+  const seule = ["droit d'éteindre absent", "arrêt refusé par windows"].includes(commandSrvNorme(x.detail));
+  let dit;
+  if(seule) dit = escapeHtml(commandSrvDetail(x.detail));
+  else {
+    const texte = escFill(t("cc_srv_p_dernier"), {ordre: commandSrvNomOrdre(x.type), heure: fmtLocalTime(x.emis_le)});
+    const reponse = commandAgentOrdreReponseHtml(x);
+    dit = uiJoin([`<span${chezVousTitre(x.emis_le)}>${escapeHtml(texte)}</span>`, commandAgentOrdreEtatHtml(x), reponse === "—" ? "" : reponse]);
+  }
+  return `<div class="cc-note${rouge ? " deny" : ""}"><span>${dit}</span></div>`;
+}
+
+function commandSrvArretHtml(s){
+  const n = commandSrvNote && commandSrvNote.type === "machine-arreter" && commandSrvNote.serveur === s.id;
+  const x = commandSrvArretResultat(s);
+  const dedans = n ? commandSrvArretNoteHtml(s) : s.machine_ordre ? commandSrvArretBandeHtml(s)
+    : s.eteint ? commandSrvArretEteintHtml(s) : x ? commandSrvArretResultatHtml(x) : "";
+  // Offert, l'emplacement existe même vide : la note s'y pose sans que le reste du panneau bouge.
+  return dedans || commandSrvArretOffert(s)
+    ? `<div class="srv-mach" id="srv-mach-${s.id}" data-serveur="${s.id}" tabindex="-1">${dedans}</div>` : "";
+}
+
+async function commandSrvArretEnvoyer(serveur, corps, note){
+  if(commandSrvOccupe) return;
+  commandSrvOccupe = true;
+  commandSrvRefus = null;
+  if(note){ note.occupe = true; note.err = null; }
+  else commandSrvNote = null;
+  commandSrvArreter();   // la relecture en route ne recouvre pas la réponse
+  commandAgentGeneration++;
+  commandSrvDessiner();
+  let rep = null, refus = null;
+  try {
+    rep = await apiFetch(commandAgentUrl("/api/command/agent/ordres", serveur), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps)});
+  } catch(err){
+    refus = commandSrvDetail((err && err.message) || t("error_generic"));
+  }
+  commandSrvGeneration = ++commandAgentGeneration;
+  if(refus === null){
+    if(commandSrvNote === note) commandSrvNote = null;
+    if(COMMAND_AGENT && rep && rep.ordres) COMMAND_AGENT.ordres = rep.ordres;
+  } else if(note) note.err = refus;
+  commandAgentRedessinerSiChange();
+  await commandSrvRelever();
+  commandSrvOccupe = false;
+  if(note) note.occupe = false;
+  commandAgentRedessinerSiChange();
+  commandSrvReprendre([note ? "srv-am-" + serveur : "srv-am-annuler-" + serveur, "srv-am-annuler-" + serveur, "srv-mach-" + serveur]);
+  // Le refus reste dans la note ; sans elle, le message bref le dit.
+  if(refus !== null && (!note || commandSrvNote !== note || !commandSrvAffiche())) showToast(refus, "erreur");
+  commandAgentSuivre(36);
+  if(commandSrvAffiche()) commandSrvRelire(COMMAND_SRV_PERIODE);
+}
+
+function commandSrvArretClic(b){
+  const act = b.dataset.act, porteur = b.closest("[data-serveur]");
+  const s = porteur && commandSrvServeur(Number(porteur.dataset.serveur));
+  if(!s || commandSrvOccupe) return;
+  if(act === "agent-srv-am-annuler"){ commandSrvAnnulerNote(); return; }
+  if(act === "agent-srv-am-ouvrir"){
+    if(!commandSrvArretPossible(s)) return;
+    commandSrvSeuleNote();
+    commandSrvRefus = null;
+    commandSrvNote = {type: "machine-arreter", serveur: s.id, cle: null, preavis: COMMAND_SRV_ARRET_PREAVIS_DEFAUT, err: null, occupe: false};
+    renderCommandServeur();
+    // Safari ne donne pas le focus au bouton cliqué : sans lui, Échap ne répondrait pas.
+    const bouton = document.getElementById("srv-am-" + s.id);
+    if(bouton && document.activeElement !== bouton) bouton.focus({preventScroll:true});
+    return;
+  }
+  if(act === "agent-srv-am-confirmer"){
+    const n = commandSrvNote;
+    if(!n || n.type !== "machine-arreter" || n.serveur !== s.id || !commandSrvArretPossible(s)) return;
+    const joueurs = commandSrvArretJoueurs(s);      // le nombre montré au moment du clic
+    commandSrvArretEnvoyer(s.id, {type: "machine-arreter", preavis_s: joueurs ? n.preavis : 0, joueurs_vus: joueurs, langue: currentLang}, n);
+    return;
+  }
+  if(act === "agent-srv-am-annuler-ordre" && s.machine_ordre)
+    commandSrvArretEnvoyer(s.id, {type: "machine-annuler", annule: s.machine_ordre.id}, null);
 }
 
 // La liste de l'instance choisie, gardée par serveur et `cle`, relue quand `change_le` change ; une réponse tardive se range
@@ -23416,7 +23644,10 @@ function commandSrvChoisir(serveur, cle){
   const meme = !!commandSrvChoix && commandSrvChoix.serveur === serveur && commandSrvChoix.cle === cle;
   // Au compact, toucher la fiche ouverte la referme.
   const fermer = meme && !commandSrvChoix.auto && document.documentElement.dataset.layout === "compact";
-  if(!meme || fermer){ commandSrvNote = null; commandSrvRefus = null; }
+  if(!meme || fermer){      // lot « rr-v2.0.1+48 » : la note d'un arrêt ne tient à aucune fiche, elle reste
+    if(commandSrvNote && commandSrvNote.cle !== null) commandSrvNote = null;
+    commandSrvRefus = null;
+  }
   commandSrvChoix = fermer ? null : {serveur, cle, auto: false};
   commandSrvDessiner();
 }
@@ -23431,7 +23662,7 @@ function commandSrvAnnulerNote(){
   if(!n || n.occupe) return;
   commandSrvNote = null;
   commandSrvDessiner();
-  commandSrvReprendre([commandSrvIdGeste(n.type), "srv-etat"]);
+  commandSrvReprendre(n.cle === null ? ["srv-am-" + n.serveur] : [commandSrvIdGeste(n.type), "srv-etat"]);
 }
 
 // Une seule note à la fois dans l'écran : celles du jeton, de la version et du calque se ferment.
@@ -23706,6 +23937,7 @@ function commandSrvCorps(type, i, attendue, depuis, preavis){
 function commandSrvClic(b){
   const act = b.dataset.act;
   if(act === "agent-srv-choisir"){ commandSrvChoisir(Number(b.dataset.serveur), b.dataset.cle); return; }
+  if(act.startsWith("agent-srv-am-")){ commandSrvArretClic(b); return; }      // lot « rr-v2.0.1+48 »
   const p = b.closest(".srv-p");
   const v = p && commandSrvTrouver(Number(p.dataset.serveur), p.dataset.cle);
   if(!v) return;
@@ -23791,11 +24023,26 @@ function commandSrvDessiner(){
 function commandSrvEcrire(zone, html){
   const corps = html.replace(COMMAND_SRV_VIFS, "");
   if(corps !== commandSrvDessines.get(zone)){
-    zone.innerHTML = html;
+    if(!commandSrvRemplacerAutour(zone, html)) zone.innerHTML = html;
     commandSrvDessines.set(zone, corps);
   } else {
     commandSrvDaterEnPlace(zone, html);
   }
+}
+
+// Lot « rr-v2.0.1+48 » : la note d'un arrêt ouverte dans la zone, seuls les éléments du panneau qui changent se réécrivent :
+// elle, son menu ouvert et son focus restent d'une relecture à l'autre. Faux : la zone se réécrit entière.
+function commandSrvRemplacerAutour(zone, html){
+  if(!zone.querySelector(".srv-mach > .rr-confirm")) return false;
+  const neuf = document.createElement("template");
+  neuf.innerHTML = html;
+  const bloc = zone.firstElementChild, autre = neuf.content.firstElementChild;
+  if(!bloc || !autre || bloc.children.length !== autre.children.length) return false;
+  const nu = e => e.outerHTML.replace(COMMAND_SRV_VIFS, "");
+  const anciens = [...bloc.children];
+  [...autre.children].forEach((e, i) => { if(nu(anciens[i]) !== nu(e)) anciens[i].replaceWith(e.cloneNode(true)); });
+  commandSrvDaterEnPlace(zone, html);
+  return true;
 }
 
 // Seuls les textes qui courent ont changé : ils se mettent à jour en place, avec leur info-bulle.
@@ -24047,7 +24294,8 @@ function wireCommandServeurEvents(){
   document.addEventListener("pointercancel", ()=>{ commandSrvPointeur = false; }, true);
   view.addEventListener("keydown", e=>{
     if(e.target.id === "srv-pause-auto" && commandSrvRegleTouche(e)) return;
-    if(e.key === "Escape" && commandSrvNote && e.target.closest(".srv-p")){ e.preventDefault(); commandSrvAnnulerNote(); return; }
+    // Lot « rr-v2.0.1+48 » : la note d'un arrêt est sous la ligne du serveur.
+    if(e.key === "Escape" && commandSrvNote && e.target.closest(commandSrvNote.cle === null ? ".srv-mach, .srv-am" : ".srv-p")){ e.preventDefault(); commandSrvAnnulerNote(); return; }
     const saisie = e.target.closest(".cc-agent-saisie");
     if(saisie && e.key === "Escape"){ e.preventDefault(); commandAgentSaisieFermer(); return; }
     if(e.target.id === "cc-agent-nom" && e.key === "Enter" && !e.isComposing){ e.preventDefault(); commandAgentSaisieValider(); return; }
