@@ -139,7 +139,7 @@ def test_les_instances_six_codes_et_un_etat_perime(banc, releases, ecran):
     envoyer_l_etat(banc, s, {"cle": "a", "nom": "Caucase", "etat": "inconnu"})
     vu = ecran(390)
     page, boite = vu.page, vu.page.locator("#cc-srv-version")
-    expect(boite).to_contain_text("Aucune version reçue.")
+    expect(boite).to_contain_text("Versions par instance : aucune reçue.")
     long = "N" * 100
 
     def instance(cle, nom, service, pose, attend=None):
