@@ -52,7 +52,7 @@ def test_bouton_grise_puis_actif_et_cause_sur_la_fiche(banc, ecran, largeur):
     expect(ordres.locator('[data-act="agent-ordre"]').last).to_have_text("Demander un diagnostic")
     expect(diag).to_be_disabled()
     expect(diag).to_have_attribute("aria-describedby", "cc-agent-diag-requis")
-    expect(aide).to_have_text("Diagnostic : agent RRA-V1.10.0 ou plus requis.")
+    expect(aide).to_have_text("Diagnostic indisponible sur ce serveur.")
     expect(ordres.locator('[data-type="rrlog"]')).to_be_enabled()
     expect(page.locator("#cc-srv-inst .srv-f .m")).to_have_text(["DCS ne répond plus", "—"])
     sans_debordement(page)

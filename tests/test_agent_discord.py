@@ -337,7 +337,7 @@ def test_version_repond_sans_poser_et_en_anglais(banc, monkeypatch):
     monkeypatch.setattr(agent_discord.agent_mod, "version_designee", designee)
     rep = traiter(banc.db, corps("version", permissions="8", locale="en-US"))
     assert texte(rep) == ("On the server: RRA-V1.7.0 · no designated version\n"
-                          "Versions by instance: agent RRA-V1.11.0 or later required.\nAgent never listening")
+                          "Versions by instance: none received.\nAgent never listening")
     assert rep["data"]["allowed_mentions"] == {"parse": []}
     assert banc.db.ordres == [] and banc.suivis == [] and banc.db.commits == 0 and banc.db.journal == []
 

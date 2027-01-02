@@ -189,8 +189,8 @@ def test_les_commandes_selon_le_serveur_et_l_instance(banc, ecran, largeur):
         relire(page)
 
     for entetes, texte in (({"pilotage": "0"}, "Pilotage non autorisé : case décochée dans l'agent."),
-                           ({"annonces": ANCIENS}, "Commandes de mission : agent RRA-V1.11.0 ou plus requis."),
-                           ({"pilotage": None}, "Commandes de mission : agent RRA-V1.11.0 ou plus requis.")):
+                           ({"annonces": ANCIENS}, "Commandes de mission indisponibles sur ce serveur."),
+                           ({"pilotage": None}, "Commandes de mission indisponibles sur ce serveur.")):
         montrer(**entetes)
         expect(note_grise).to_have_text(texte)
         expect(page.locator(PANNEAU + ' [data-act="agent-srv-geste"]')).to_have_count(0)
@@ -703,7 +703,7 @@ def test_la_pause_automatique(banc, ecran, largeur):
     # Un agent qui ne l'annonce pas : grisé, « Réglage de DCS ».
     expect(menu).to_be_disabled()
     expect(menu).to_have_value("dcs")
-    expect(phrase).to_have_text("Demande une version plus récente de l'agent.")
+    expect(phrase).to_have_text("Réglage indisponible sur ce serveur.")
     expect(pastille).to_have_count(0)
 
     montrer()
@@ -1233,16 +1233,15 @@ def test_qui_voit_quoi(banc, ecran, monkeypatch, tmp_path):
     expect(page.locator('#view-cc-serveur .srv-inst')).to_be_visible()
     expect(page.locator('button[data-cc-nav="serveur"]')).not_to_have_attribute("hidden", "")
 
-    for pilotage, annonces, attendu in (("1", TOUS, "Déposer et supprimer : agent RRA-V1.13.0 ou plus requis."),
-                                        ("0", CHANGER, None)):
+    for pilotage, annonces in (("1", TOUS), ("0", CHANGER)):
         canal(banc, s.jeton, pilotage, annonces)
         page.reload()
         ouvrir(page, 390, s.id)
-        if attendu:
-            expect(page.locator(PANNEAU + " .srv-depot")).to_have_text(attendu)
+        if pilotage == "1":   # sans le dépôt annoncé : le panneau et son geste, sans la ligne du dépôt
+            expect(page.locator(PANNEAU + ' [data-act="agent-srv-geste"]')).to_have_count(1)
         else:
             expect(page.locator(PANNEAU + " > .cc-note")).to_contain_text("case décochée")
-            expect(page.locator(PANNEAU + " .srv-depot")).to_have_count(0)
+        expect(page.locator(PANNEAU + " .srv-depot")).to_have_count(0)
         expect(page.locator("#srv-supprimer, #srv-deposer")).to_have_count(0)
 
 

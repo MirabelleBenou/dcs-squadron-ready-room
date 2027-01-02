@@ -5,7 +5,9 @@ Le banc navigateur de `test_centre_plusieurs_serveurs` (vraies routes, base en m
 """
 from __future__ import annotations
 
+import re
 from datetime import timedelta
+from pathlib import Path
 
 import test_agent_serveurs as serveurs_dcs
 import test_agent_versions as versions
@@ -16,6 +18,13 @@ from test_centre_plusieurs_serveurs import bloc, ecritures, expect, geste, relir
 
 banc, releases = serveurs_dcs.banc, versions.releases          # la vraie App ; des releases de la plus récente à la plus ancienne
 navigateur, ecran = multi.navigateur, multi.ecran
+
+
+def test_aucun_texte_ne_donne_la_version_d_agent_requise():
+    """Lot « Retirer les mentions de la version d'agent requise » : ni texte ni commentaire ne porte un numéro."""
+    app = Path(__file__).resolve().parents[1] / "app"
+    for chemin in (app / "static" / "app.js", app / "langue.py"):
+        assert re.findall(r"RRA-V\d[^\n]*", chemin.read_text(encoding="utf-8")) == [], chemin.name
 
 
 def envoi(page, geste_, methode="PUT"):
@@ -130,7 +139,7 @@ def test_les_instances_six_codes_et_un_etat_perime(banc, releases, ecran):
     envoyer_l_etat(banc, s, {"cle": "a", "nom": "Caucase", "etat": "inconnu"})
     vu = ecran(390)
     page, boite = vu.page, vu.page.locator("#cc-srv-version")
-    expect(boite).to_contain_text("Versions par instance : agent RRA-V1.11.0 ou plus requis.")
+    expect(boite).to_contain_text("Aucune version reçue.")
     long = "N" * 100
 
     def instance(cle, nom, service, pose, attend=None):
