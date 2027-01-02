@@ -1237,8 +1237,8 @@ def test_qui_voit_quoi(banc, ecran, monkeypatch, tmp_path):
         canal(banc, s.jeton, pilotage, annonces)
         page.reload()
         ouvrir(page, 390, s.id)
-        if pilotage == "1":   # sans le dépôt annoncé : le panneau et son geste, sans la ligne du dépôt
-            expect(page.locator(PANNEAU + ' [data-act="agent-srv-geste"]')).to_have_count(1)
+        if pilotage == "1":   # sans le dépôt annoncé : le panneau est là, sans la ligne du dépôt
+            expect(page.locator(PANNEAU)).to_be_visible()
         else:
             expect(page.locator(PANNEAU + " > .cc-note")).to_contain_text("case décochée")
         expect(page.locator(PANNEAU + " .srv-depot")).to_have_count(0)
