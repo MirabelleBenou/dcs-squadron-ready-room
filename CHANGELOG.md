@@ -14,6 +14,11 @@ The footer of the home page shows the version the server runs: `RR-V1.2.0` for a
 
 ## Unreleased
 
+**Shut down the DCS server's machine**
+- Administrators, squadron leaders and their deputies can shut down the server's machine from the DCS Server tab: missions stop, DCS closes, the agent sends the .rrlog files, then Windows shuts down.
+- With players connected, a 5-minute in-game notice is offered. The order can be cancelled until the notice ends. While it runs, every other order to that server is refused.
+- The screen then shows the machine as off, when and by whom, until the agent returns. The Ready Room cannot turn it back on. The agent must be RRA-V1.14.0 or later, with its "Shut down the machine from the Ready Room" box ticked.
+
 **Upload a mission to the DCS server, or delete one**
 - From an instance's panel, administrators, squadron leaders and their deputies upload a .miz (100 MB at most) to the DCS server: it joins the server's list without loading. A mission of the same name is replaced only once confirmed.
 - They can also delete a mission from the list. What is replaced or deleted stays 30 days in a bin on the server. The current mission cannot be deleted or replaced.
